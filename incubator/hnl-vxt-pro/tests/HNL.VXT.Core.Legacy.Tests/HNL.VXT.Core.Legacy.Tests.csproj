@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Run the unchanged canonical regression suite against legacy Core builds
+       in a .NET Framework 4.8 test host. NOT AutoCAD runtime verification. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <LegacyCoreFramework Condition="'$(LegacyCoreFramework)' == ''">45</LegacyCoreFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\HNL.VXT.Core.Tests\**\*.cs"
+             Exclude="..\HNL.VXT.Core.Tests\bin\**;..\HNL.VXT.Core.Tests\obj\**" />
+    <Compile Include="LegacyArrayContractTests.cs" Condition="'$(LegacyCoreFramework)' == '45'" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="MSTest.TestAdapter" Version="3.6.2" />
+    <PackageReference Include="MSTest.TestFramework" Version="3.6.2" />
+    <ProjectReference Include="..\..\src\LegacyCompatibility\CoreNet$(LegacyCoreFramework)\HNL.VXT.Core.Net$(LegacyCoreFramework).csproj" />
+  </ItemGroup>
+  <Target Name="ValidateLegacyCoreFramework" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(LegacyCoreFramework)' != '45' And '$(LegacyCoreFramework)' != '46'" Text="Only NET45 and NET46 candidates are supported." />
+  </Target>
+</Project>

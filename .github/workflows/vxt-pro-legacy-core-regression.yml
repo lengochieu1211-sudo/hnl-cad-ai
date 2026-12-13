@@ -1,0 +1,55 @@
+name: HNL HCF Legacy Core Regression NET45 and NET46
+
+on:
+  push:
+    branches:
+      - research/vxt-pro-v7-bootstrap
+    paths:
+      - ".github/workflows/vxt-pro-legacy-core-regression.yml"
+      - "incubator/hnl-vxt-pro/src/LegacyCompatibility/**"
+      - "incubator/hnl-vxt-pro/src/HNL.VXT.Core/**"
+      - "incubator/hnl-vxt-pro/tests/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core-regression:
+    name: Legacy Core NET${{ matrix.framework }} regression on NET48 test host
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: ["45", "46"]
+    env:
+      VXT_ROOT: ${{ github.workspace }}\incubator\hnl-vxt-pro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Run canonical Core regression suite against actual legacy Core project
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = Join-Path $env:VXT_ROOT 'tests/HNL.VXT.Core.Legacy.Tests/HNL.VXT.Core.Legacy.Tests.csproj'
+          $result = Join-Path $env:RUNNER_TEMP 'hcf-legacy-trx'
+          dotnet test $project -c Release "-p:LegacyCoreFramework=${{ matrix.framework }}" --logger "trx;LogFileName=legacy-net${{ matrix.framework }}.trx" --results-directory $result
+          if ($LASTEXITCODE -ne 0) { throw "Legacy Core regression failed: $LASTEXITCODE" }
+          $file = Join-Path $result "legacy-net${{ matrix.framework }}.trx"
+          [xml]$trx = Get-Content -LiteralPath $file -Raw
+          $counter = $trx.TestRun.ResultSummary.Counters
+          $minimum = if ('${{ matrix.framework }}' -eq '45') { 263 } else { 262 }
+          if ([int]$counter.passed -lt $minimum -or [int]$counter.failed -ne 0 -or [int]$counter.notExecuted -ne 0 -or [int]$counter.total -ne [int]$counter.passed) {
+            throw "Regression gate failed: total=$($counter.total) passed=$($counter.passed) failed=$($counter.failed) notExecuted=$($counter.notExecuted)"
+          }
+          Write-Host "Legacy Core NET${{ matrix.framework }} regression: $($counter.passed)/$($counter.total) PASS. NET48 test host, NOT AutoCAD runtime."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HNL-HCF-Legacy-Core-NET${{ matrix.framework }}-Regression
+          path: ${{ runner.temp }}/hcf-legacy-trx/*.trx
+          if-no-files-found: warn
+          retention-days: 14
