@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net45</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>HNL.VXT.AutoCAD</RootNamespace>
+    <AssemblyName>HNL.VXT.AutoCAD</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Net45Compat\LegacyArrayAlias.cs" />
+    <!-- Shared HCF implementation, no solver/UI source edits. -->
+    <Compile Include="..\..\HNL.VXT.AutoCAD\*.cs" Link="%(Filename)%(Extension)" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="AutoCAD.NET" Version="20.1.0" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CoreNet45\HNL.VXT.Core.Net45.csproj" />
+    <ProjectReference Include="..\UiNet45\HNL.VXT.UI.Net45.csproj" />
+  </ItemGroup>
+</Project>
