@@ -33,7 +33,7 @@ jobs:
           - cad: "2018"
             api: "22.0.0"
     env:
-      NUGET_PACKAGES: ${{ runner.temp }}\hcf-net46-nuget
+      NUGET_PACKAGES: ${{ github.workspace }}\.hcf-net46-nuget
       VXT_ROOT: ${{ github.workspace }}\incubator\hnl-vxt-pro
     steps:
       - uses: actions/checkout@v4
