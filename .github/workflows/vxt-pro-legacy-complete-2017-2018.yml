@@ -1,0 +1,82 @@
+name: HNL HCF Complete Legacy Bridge Candidate 2017-2018
+
+on:
+  push:
+    branches:
+      - research/vxt-pro-v7-bootstrap
+    paths:
+      - ".github/workflows/vxt-pro-legacy-complete-2017-2018.yml"
+      - "incubator/hnl-vxt-pro/src/LegacyCompatibility/**"
+      - "incubator/hnl-vxt-pro/src/HNL.VXT.AutoCAD/**"
+      - "incubator/hnl-vxt-pro/src/HNL.VXT.Core/**"
+      - "incubator/hnl-vxt-pro/src/HNL.VXT.UI/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hcf-legacy-complete-2017-2018-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  net46-bridge-candidate:
+    name: AutoCAD ${{ matrix.cad }} / complete NET46 bridge (CI, not runtime)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cad: "2017"
+            api: "21.0.2"
+          - cad: "2018"
+            api: "22.0.0"
+    env:
+      NUGET_PACKAGES: ${{ runner.temp }}\hcf-net46-nuget
+      VXT_ROOT: ${{ github.workspace }}\incubator\hnl-vxt-pro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore complete legacy NET46 HCF bridge
+        shell: pwsh
+        run: dotnet restore (Join-Path $env:VXT_ROOT "src/LegacyCompatibility/AutoCAD${{ matrix.cad }}/HNL.VXT.AutoCAD.${{ matrix.cad }}.Net46.csproj")
+      - name: Build NET46 Core / WPF UI / Autodesk year-specific bridge
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $frameworkRoot = Join-Path $env:NUGET_PACKAGES 'microsoft.netframework.referenceassemblies.net46/1.0.3/build'
+          $refs = Join-Path $frameworkRoot '.NETFramework/v4.6'
+          foreach ($file in @('mscorlib.dll','PresentationFramework.dll','PresentationCore.dll','WindowsBase.dll','RedistList/FrameworkList.xml')) {
+            if (-not (Test-Path (Join-Path $refs $file))) { throw "Missing NET46 reference assembly: $file" }
+          }
+          Write-Host "Using restored NET46 reference assemblies: $refs"
+          $project = Join-Path $env:VXT_ROOT "src/LegacyCompatibility/AutoCAD${{ matrix.cad }}/HNL.VXT.AutoCAD.${{ matrix.cad }}.Net46.csproj"
+          dotnet build $project -c Release --no-restore "-p:TargetFrameworkRootPath=$frameworkRoot"
+          if ($LASTEXITCODE -ne 0) { throw "NET46 bridge build failed: $LASTEXITCODE" }
+      - name: Stage candidate; reject Autodesk SDK binaries and ensure TFM
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:VXT_ROOT "src/LegacyCompatibility/AutoCAD${{ matrix.cad }}/bin/Release/net46"
+          $stage = Join-Path $env:VXT_ROOT "artifacts/legacy-net46/${{ matrix.cad }}"
+          if (-not (Test-Path $out)) { throw "Missing bridge build output: $out" }
+          New-Item -Force -ItemType Directory -Path $stage | Out-Null
+          Get-ChildItem $out -File | Where-Object {
+            $_.Extension -in @('.dll','.config','.json') -and $_.Name -notmatch '^(Ac|AutoCAD).*\.dll$'
+          } | Copy-Item -Destination $stage -Force
+          foreach ($dll in @('HNL.VXT.AutoCAD.dll','HNL.VXT.Core.dll','HNL.VXT.UI.dll','System.ValueTuple.dll')) {
+            if (-not (Test-Path (Join-Path $stage $dll))) { throw "Missing net46 output $dll" }
+          }
+          $bad = Get-ChildItem $stage -File | Where-Object { $_.Name -match '^(Ac|AutoCAD).*\.dll$' }
+          if ($bad) { throw 'Autodesk managed runtime DLL must not be redistributed' }
+          Write-Host "HCF complete net46 candidate for AutoCAD ${{ matrix.cad }} compiled and staged."
+          Write-Host "NOT installed / NOT actual AutoCAD Runtime Golden."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNL-HCF-Net46-Bridge-Candidate-${{ matrix.cad }}
+          path: ${{ env.VXT_ROOT }}/artifacts/legacy-net46/${{ matrix.cad }}
+          retention-days: 14
+          if-no-files-found: error
