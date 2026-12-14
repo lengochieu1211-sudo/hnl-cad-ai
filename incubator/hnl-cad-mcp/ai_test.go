@@ -1,0 +1,128 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+const planJSON = `{"shapes":[{"kind":"rectangle","start":[0,0],"end":[6000,8000]},{"kind":"circle","center":[3000,4000],"radius":500}]}`
+
+func TestProviderAdapters(t *testing.T) {
+	for _, kind := range []string{"ollama", "compatible", "claude"} {
+		t.Run(kind, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "POST" {
+					t.Error("method")
+				}
+				var body M
+				if json.NewDecoder(r.Body).Decode(&body) != nil || body["model"] != "test-model" {
+					t.Error("body")
+				}
+				var reply M
+				switch kind {
+				case "ollama":
+					if r.Header.Get("Authorization") != "" || body["format"] != "json" {
+						t.Error("local headers")
+					}
+					reply = M{"message": M{"content": planJSON}}
+				case "compatible":
+					if r.Header.Get("Authorization") != "Bearer test-key" {
+						t.Error("auth")
+					}
+					reply = M{"choices": []M{{"message": M{"content": planJSON}}}}
+				case "claude":
+					if r.Header.Get("x-api-key") != "test-key" || body["system"] == nil {
+						t.Error("auth/system")
+					}
+					reply = M{"content": []M{{"type": "text", "text": planJSON}}}
+				}
+				json.NewEncoder(w).Encode(reply)
+			}))
+			defer srv.Close()
+			p, e := aiPlan(context.Background(), srv.Client(), provider{srv.URL, kind}, AIInput{Model: "test-model", Key: "test-key", Prompt: "Vẽ phòng 6000 x 8000"}, 4)
+			if e != nil || len(p["shapes"].([]any)) != 2 {
+				t.Fatalf("%v %v", p, e)
+			}
+		})
+	}
+}
+func TestRejectAIOutput(t *testing.T) {
+	for _, raw := range []string{`{"shapes":[{"kind":"lisp","code":"(command)"}]}`, `{"drawing":"another.dwg","shapes":[]}`, `{"shapes":[{"kind":"circle","center":[0,0],"radius":0}]}`, `not json`, `{"shapes":null}`, `{"message":"x","shapes":[]}`} {
+		t.Run(raw, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				json.NewEncoder(w).Encode(M{"message": M{"content": raw}})
+			}))
+			defer srv.Close()
+			_, e := aiPlan(context.Background(), srv.Client(), provider{srv.URL, "ollama"}, AIInput{Model: "test", Prompt: "vẽ"}, 4)
+			if e == nil {
+				t.Fatal("invalid AI accepted")
+			}
+		})
+	}
+}
+func TestUIFlow(t *testing.T) {
+	drawing := "a.dwg"
+	units := 4
+	draws := 0
+	s := &uiSession{call: func(name string, a M) (any, error) {
+		if name == "cad_info" {
+			return M{"drawing": drawing, "insunits": units}, nil
+		}
+		draws++
+		if a["drawing"] != drawing || a["expected_units"] != units {
+			t.Error("unexpected target")
+		}
+		return M{"created": 2}, nil
+	}, generate: func(context.Context, AIInput, any) (M, error) { return decode(planJSON), nil }}
+	h := s.handler("127.0.0.1:12345", "secret")
+	req := func(path, body, origin, key string) (int, M) {
+		r := httptest.NewRequest("POST", "http://127.0.0.1:12345"+path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", origin)
+		r.Header.Set("X-HNL-Token", key)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var m M
+		json.Unmarshal(w.Body.Bytes(), &m)
+		return w.Code, m
+	}
+	post := func(path, body string) M { _, m := req(path, body, "http://127.0.0.1:12345", "secret"); return m }
+	plan := func() string {
+		m := post("/plan", `{"Provider":"Ollama"}`)
+		if m["ok"] != true {
+			t.Fatal(m)
+		}
+		return m["result"].(map[string]any)["id"].(string)
+	}
+	apply := func(id string) M { return post("/apply", `{"ID":"`+id+`"}`) }
+	if c, _ := req("/plan", "{}", "https://evil.test", "secret"); c != 403 {
+		t.Fatal("origin bypass")
+	}
+	if c, _ := req("/plan", "{}", "http://127.0.0.1:12345", "bad"); c != 403 {
+		t.Fatal("token bypass")
+	}
+	id := plan()
+	if draws != 0 {
+		t.Fatal("preview drew")
+	}
+	if apply(id)["ok"] != true || draws != 1 {
+		t.Fatal("apply failed")
+	}
+	if apply(id)["ok"] != false || draws != 1 {
+		t.Fatal("replay")
+	}
+	id = plan()
+	drawing = "b.dwg"
+	if apply(id)["ok"] != false || draws != 1 {
+		t.Fatal("DWG changed")
+	}
+	id = plan()
+	units = 6
+	if apply(id)["ok"] != false || draws != 1 {
+		t.Fatal("units changed")
+	}
+}

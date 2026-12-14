@@ -1,0 +1,196 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestGeminiNativePlan(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/models/gemini-test:generateContent" || r.Header.Get("x-goog-api-key") != "test-key" || r.Header.Get("Authorization") != "" {
+			t.Error("bad endpoint/auth")
+		}
+		var x M
+		if json.NewDecoder(r.Body).Decode(&x) != nil || x["contents"] == nil || x["systemInstruction"] == nil || x["generationConfig"].(map[string]any)["responseMimeType"] != "application/json" {
+			t.Error("bad request")
+		}
+		json.NewEncoder(w).Encode(M{"candidates": []M{{"content": M{"parts": []M{{"text": "internal thought", "thought": true}, {"text": planJSON}}}}}})
+	}))
+	defer s.Close()
+	p, e := aiPlan(context.Background(), s.Client(), provider{s.URL + "/models/", "gemini"}, AIInput{Model: "models/gemini-test", Key: "test-key", Prompt: "Vẽ hình chữ nhật"}, 4)
+	if e != nil || len(p["shapes"].([]any)) != 2 {
+		t.Fatalf("%v %v", p, e)
+	}
+}
+func TestGeminiModelDiscovery(t *testing.T) {
+	calls := 0
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.Header.Get("x-goog-api-key") != "secret-test" || r.URL.Query().Get("key") != "" {
+			t.Error("bad auth")
+		}
+		if r.URL.Query().Get("pageToken") == "next" {
+			w.Write([]byte(`{"models":[{"name":"models/gemini-b","supportedGenerationMethods":["generateContent"]},{"name":"models/gemini-a","supportedGenerationMethods":["generateContent"]}]}`))
+			return
+		}
+		w.Write([]byte(`{"models":[{"name":"models/gemini-a","supportedGenerationMethods":["generateContent"]},{"name":"models/embed","supportedGenerationMethods":["embedContent"]}],"nextPageToken":"next"}`))
+	}))
+	defer s.Close()
+	ids, e := listModels(context.Background(), s.Client(), modelSpec{s.URL, "gemini"}, "secret-test")
+	if e != nil || strings.Join(ids, ",") != "gemini-a,gemini-b" || calls != 2 {
+		t.Fatalf("%v %v %d", ids, e, calls)
+	}
+}
+func TestOtherModelDiscovery(t *testing.T) {
+	for _, x := range []struct{ kind, body, want string }{{"compatible", `{"data":[{"id":"model-x"}]}`, "model-x"}, {"claude", `{"data":[{"id":"claude-test"}],"has_more":false}`, "claude-test"}, {"ollama", `{"models":[{"name":"local:3b"}]}`, "local:3b"}} {
+		t.Run(x.kind, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if x.kind == "claude" && r.Header.Get("x-api-key") != "key" {
+					t.Error("auth")
+				}
+				if x.kind == "compatible" && r.Header.Get("Authorization") != "Bearer key" {
+					t.Error("auth")
+				}
+				if x.kind == "ollama" && r.Header.Get("Authorization") != "" {
+					t.Error("unexpected auth")
+				}
+				w.Write([]byte(x.body))
+			}))
+			defer s.Close()
+			ids, e := listModels(context.Background(), s.Client(), modelSpec{s.URL, x.kind}, "key")
+			if e != nil || strings.Join(ids, ",") != x.want {
+				t.Fatalf("%v %v", ids, e)
+			}
+		})
+	}
+}
+func TestAPIErrorDoesNotLeak(t *testing.T) {
+	e := apiError(400, []byte(`{"error":{"status":"INVALID_ARGUMENT","message":"secret-key-leak"}}`))
+	if strings.Contains(e.Error(), "secret-key-leak") || !strings.Contains(e.Error(), "400") {
+		t.Fatal(e)
+	}
+}
+func TestPaletteDemoProtocol(t *testing.T) {
+	var b bytes.Buffer
+	if e := paletteCLI(strings.NewReader(`{"Action":"plan","Provider":"Demo","Units":4}`), &b); e != nil {
+		t.Fatal(e)
+	}
+	var x M
+	if e := json.Unmarshal(b.Bytes(), &x); e != nil || x["ok"] != true || len(x["result"].(map[string]any)["shapes"].([]any)) != 2 {
+		t.Fatal(b.String())
+	}
+}
+func TestPaletteManifest(t *testing.T) {
+	app := t.TempDir()
+	var log bytes.Buffer
+	if e := installPalettes(app, map[string][]byte{"2023": []byte("test fixture")}, &log); e != nil {
+		t.Fatal(e)
+	}
+	root := filepath.Join(app, "Autodesk", "ApplicationPlugins", "HNL.CadMcp.bundle")
+	raw, e := os.ReadFile(filepath.Join(root, "PackageContents.xml"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !strings.Contains(string(raw), `LoadOnAutoCADStartup="False" LoadOnCommandInvocation="True"`) || !strings.Contains(string(raw), `Global="HNLCADAI" Local="HNLCADAI"`) || !strings.Contains(string(raw), `Global="HNLAI" Local="HNLAI"`) {
+		t.Fatal("Native palette must demand-load only on its own commands")
+	}
+	var p struct {
+		Components []struct {
+			Requirements struct {
+				Min string `xml:"SeriesMin,attr"`
+				Max string `xml:"SeriesMax,attr"`
+			} `xml:"RuntimeRequirements"`
+			Entry struct {
+				Module string `xml:"ModuleName,attr"`
+			} `xml:"ComponentEntry"`
+		} `xml:"Components"`
+	}
+	if e = xml.Unmarshal(raw, &p); e != nil || len(p.Components) != 2 || p.Components[1].Requirements.Min != "R24.2" || p.Components[1].Requirements.Max != "R24.2" {
+		t.Fatalf("bad manifest %+v %v", p, e)
+	}
+	if e = verifyBytes(filepath.Join(root, "Contents", "2023", "Hnl.CadMcp.Palette.dll"), []byte("test fixture")); e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestProbeGeometry(t *testing.T) {
+	good := M{"shapes": []any{M{"kind": "line", "start": []any{0., 0.}, "end": []any{100., 0.}}}}
+	if r, e := verifyProbe(good); e != nil || r["verified"] != true {
+		t.Fatalf("%v %v", r, e)
+	}
+	for _, p := range []M{
+		{"message": "clarification"},
+		{"shapes": []any{M{"kind": "circle", "center": []any{0., 0.}, "radius": 100.}}},
+		{"shapes": []any{M{"kind": "line", "start": []any{0., 0.}, "end": []any{99., 0.}}}},
+		{"shapes": []any{M{"kind": "line", "start": []any{0., 0.}, "end": []any{100., 0.}}, M{"kind": "line"}}},
+	} {
+		if _, e := verifyProbe(p); e == nil {
+			t.Fatalf("incorrect probe accepted: %v", p)
+		}
+	}
+}
+func TestPaletteWorkerVersionAndDemoProbe(t *testing.T) {
+	var b bytes.Buffer
+	if e := paletteCLI(strings.NewReader(`{"Action":"probe","Provider":"Demo"}`), &b); e != nil {
+		t.Fatal(e)
+	}
+	var r M
+	if e := json.Unmarshal(b.Bytes(), &r); e != nil || r["ok"] != false || r["version"] != version {
+		t.Fatal(b.String())
+	}
+}
+func TestPaletteDrawReceiptContract(t *testing.T) {
+	s := string(paletteSource)
+	for _, v := range []string{"ent.Handle.ToString()", "tr.Commit();committed=true", "FitNewObjects(doc,extents.Value)", "if(!d.Editor.IsQuiescent)", "Kiểm tra model AI (không vẽ)", "0.4.6-test"} {
+		if !strings.Contains(s, v) {
+			t.Fatalf("missing source contract: %s", v)
+		}
+	}
+	if strings.Index(s, "tr.Commit();committed=true") > strings.Index(s, "FitNewObjects(doc,extents.Value)") {
+		t.Fatal("zoom must happen after commit")
+	}
+}
+
+func TestStagePaletteKeepsExistingManifest(t *testing.T) {
+	app := t.TempDir()
+	var log bytes.Buffer
+	path := filepath.Join(app, "Autodesk", "ApplicationPlugins", "HNL.CadMcp.bundle", "PackageContents.xml")
+	old := []byte("old manifest fixture")
+	if e := put(path, old); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := stagePalettes(app, nil, &log); e == nil {
+		t.Fatal("accepted empty DLL set")
+	}
+	if e := verifyBytes(path, old); e != nil {
+		t.Fatal(e)
+	}
+	final, e := stagePalettes(app, map[string][]byte{"2023": []byte("fixture DLL")}, &log)
+	if e != nil || !strings.Contains(string(final), "Hnl.CadMcp.Palette.dll") {
+		t.Fatalf("%s %v", final, e)
+	}
+	if e := verifyBytes(path, old); e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestModelPaginationRejectsIncomplete(t *testing.T) {
+	for _, tc := range []struct{ kind, body string }{{"gemini", `{"models":[{"name":"models/a","supportedGenerationMethods":["generateContent"]}],"nextPageToken":"same"}`}, {"claude", `{"data":[{"id":"claude-a"}],"has_more":true}`}} {
+		t.Run(tc.kind, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(tc.body)) }))
+			defer s.Close()
+			ids, e := listModels(context.Background(), s.Client(), modelSpec{s.URL, tc.kind}, "key")
+			if e == nil || ids != nil {
+				t.Fatal(ids, e)
+			}
+		})
+	}
+}

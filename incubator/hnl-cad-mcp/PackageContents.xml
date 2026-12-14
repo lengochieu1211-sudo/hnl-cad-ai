@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0" AppVersion="0.4.6" Name="HNL CAD MCP Pro" Icon="./Contents/HNL-CAD-MCP.ico" Description="Local CAD MCP bridge commands" ProductCode="{C784A51B-D120-4E11-8CB9-672DD7ED0E3B}" UpgradeCode="{28B259B6-2C8C-40BC-986B-9D5B96BD0D60}">
+  <CompanyDetails Name="HNL" />
+  <Components>
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD" SeriesMin="R19.0" />
+    <ComponentEntry AppName="HNLCadMcp" AppDescription="HNL MCP authorization commands" Version="0.4.6" ModuleName="./Contents/hnl.lsp" LoadOnAutoCADStartup="True" PerDocument="True" />
+  </Components>
+</ApplicationPackage>

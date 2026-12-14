@@ -1,0 +1,99 @@
+name: HNL CAD MCP Professional Installer TEST
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/hnl-cad-mcp-pro-dev]
+    paths:
+      - 'incubator/hnl-cad-mcp/**'
+      - '.github/workflows/hnl-cad-mcp-pro.yml'
+permissions:
+  contents: read
+concurrency:
+  group: hnl-cad-mcp-installer-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: incubator/hnl-cad-mcp
+jobs:
+  native-compile:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cad: '2023'
+            api: '24.2.0'
+          - cad: '2024'
+            api: '24.3.0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile against AutoCAD SDK (not runtime)
+        shell: pwsh
+        run: |
+          dotnet build native/Hnl.CadMcp.Palette.csproj -c Release -p:AcadApiVersion=${{ matrix.api }} -o native-out
+          if ($LASTEXITCODE -ne 0) { throw 'Native compile failed' }
+          $dll=Join-Path $PWD 'native-out/Hnl.CadMcp.Palette.dll'
+          if (-not (Test-Path $dll)) { throw 'Missing palette DLL' }
+          $expected='0.4.6-test+acad${{ matrix.api }}'
+          if ([Diagnostics.FileVersionInfo]::GetVersionInfo($dll).ProductVersion -ne $expected) { throw 'Wrong SDK identity' }
+          @{ commit=$env:GITHUB_SHA; year='${{ matrix.cad }}'; api='${{ matrix.api }}'; sha256=(Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant() } | ConvertTo-Json | Set-Content native-out/build-info.json -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNL-CAD-MCP-Palette-${{ matrix.cad }}-0.4.6-TEST
+          path: |
+            incubator/hnl-cad-mcp/native-out/Hnl.CadMcp.Palette.dll
+            incubator/hnl-cad-mcp/native-out/build-info.json
+          if-no-files-found: error
+  installer:
+    needs: native-compile
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: incubator/hnl-cad-mcp/go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNL-CAD-MCP-Palette-2023-0.4.6-TEST
+          path: incubator/hnl-cad-mcp/native-out/2023
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNL-CAD-MCP-Palette-2024-0.4.6-TEST
+          path: incubator/hnl-cad-mcp/native-out/2024
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Locate Inno Setup 6 (install only if missing)
+        shell: pwsh
+        run: |
+          $iscc=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          }
+          if (-not (Test-Path $iscc)) { throw 'ISCC.exe missing' }
+      - name: Validate CAD bridge PowerShell syntax
+        shell: powershell
+        run: |
+          $tokens=$null; $errors=$null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'bridge.ps1'),[ref]$tokens,[ref]$errors)
+          if($errors.Count){$errors | Format-List; throw 'Bridge parser failed'}
+      - name: Package professional installer with both prebuilt DLLs
+        shell: pwsh
+        run: ./scripts/build-professional-installer.ps1 -UsePrebuilt
+      - name: Clean Windows install and uninstall smoke test
+        shell: pwsh
+        run: ./scripts/test-installer-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNL-CAD-MCP-Pro-0.4.6-TEST-Inno-Installer
+          path: |
+            incubator/hnl-cad-mcp/dist/*
+            incubator/hnl-cad-mcp/native-out/2023/build-info.json
+            incubator/hnl-cad-mcp/native-out/2024/build-info.json
+          if-no-files-found: error

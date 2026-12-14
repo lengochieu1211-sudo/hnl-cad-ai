@@ -1,0 +1,33 @@
+HNL CAD MCP 0.4.6 TEST
+Baseline SHA256 verified; Go PASS 70/70; Go vet PASS; Engine cross-build PASS.
+Windows DLL/Inno/Runtime/real AI NOT RUN.
+New: opt-in MCP setup, config-only path, installed-engine protocol smoke (script only).
+test_engine_as_dll_rejected (__main__.Staging.test_engine_as_dll_rejected) ... ok
+test_lazy_manifest (__main__.Staging.test_lazy_manifest) ... ok
+test_missing_native_keeps_previous_stage (__main__.Staging.test_missing_native_keeps_previous_stage) ... ok
+test_promotion_failure_restores_previous_stage (__main__.Staging.test_promotion_failure_restores_previous_stage) ... ok
+test_promotion_success_replaces_previous_stage (__main__.Staging.test_promotion_success_replaces_previous_stage) ... ok
+test_same_artifact_rejected (__main__.Staging.test_same_artifact_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.014s
+
+OK
+70eb15d25956014c542204ecdc94a032660c081c0d0325c97bccbec218424278 Contents/2023/Hnl.CadMcp.Palette.dll
+70eb15d25956014c542204ecdc94a032660c081c0d0325c97bccbec218424278 Contents/2024/Hnl.CadMcp.Palette.dll
+ff286716ed6cef17bc7566fa468c88b491c7271b5b48a89e9a1ac8b0f2d7cef4 Contents/HNL-CAD-MCP.ico
+e80578964f3fdb2c223f86ba91e5a5726faf5821bf5b645515bf44c7a2f69e47 Contents/hnl-ai.dcl
+49e716df9b6d1a744a4d146a94302f6e21038c1440a00dbf05585dce1811dd7c Contents/hnl.lsp
+65a9b53d51fc1296bcdf2a6d6808dfe33db4ece27a8a782c75858017a740ccb6 HNL-CAD-MCP.exe
+e4dbccfe8faef10c6bd63ee1755a23a24251eb074045f69ea58f4b7f92e5f55d PackageContents.xml
+70eb15d25956014c542204ecdc94a032660c081c0d0325c97bccbec218424278 Contents/2023/Hnl.CadMcp.Palette.dll
+70eb15d25956014c542204ecdc94a032660c081c0d0325c97bccbec218424278 Contents/2024/Hnl.CadMcp.Palette.dll
+ff286716ed6cef17bc7566fa468c88b491c7271b5b48a89e9a1ac8b0f2d7cef4 Contents/HNL-CAD-MCP.ico
+e80578964f3fdb2c223f86ba91e5a5726faf5821bf5b645515bf44c7a2f69e47 Contents/hnl-ai.dcl
+49e716df9b6d1a744a4d146a94302f6e21038c1440a00dbf05585dce1811dd7c Contents/hnl.lsp
+65a9b53d51fc1296bcdf2a6d6808dfe33db4ece27a8a782c75858017a740ccb6 HNL-CAD-MCP.exe
+e4dbccfe8faef10c6bd63ee1755a23a24251eb074045f69ea58f4b7f92e5f55d PackageContents.xml
+HCF source logo blob verified; ICO sizes: [16, 24, 32, 48, 64, 128, 256]
+Installer ICO and wizard bitmap SHA256 verified
+PE RT_ICON / RT_GROUP_ICON: PASS; exact source ICO images: [16, 24, 32, 48, 64, 128, 256]
+Compiled PE icon gate PASS: 03cfaa25fda4a820386ce8748a45622d60aaedf889f5cc0c81d53fbb53268e3d

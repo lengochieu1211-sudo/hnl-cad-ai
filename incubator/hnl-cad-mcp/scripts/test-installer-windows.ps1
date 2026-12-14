@@ -1,0 +1,54 @@
+# Windows file-install smoke test only. Do not run on a user's configured machine.
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Use only on clean GitHub Actions Windows runners' }
+Set-Location (Split-Path $PSScriptRoot -Parent)
+$root=Join-Path $env:LOCALAPPDATA 'HNL\CAD MCP Pro'
+$bundle=Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\HNL.CadMcp.bundle'
+if ((Test-Path $root) -or (Test-Path $bundle)) { throw 'Not a clean runner; abort' }
+$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_TEST.exe').Path
+$log=Join-Path $PWD 'dist/install-smoke.log'
+$p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$log+'"')) -Wait -PassThru
+if ($p.ExitCode -ne 0) { throw "Install exit $($p.ExitCode)" }
+$engine=Join-Path $root 'HNL-CAD-MCP.exe'
+if ((& $engine --version) -ne '0.4.6-test') { throw 'Engine version mismatch' }
+# Exercise installed executable's stdin/stdout contract without an API key or CAD.
+$demo = '{"Action":"plan","Provider":"Demo","Model":"offline-test","Units":4}' | & $engine --palette | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $demo.ok -or $demo.version -ne '0.4.6-test' -or $demo.result.shapes.Count -ne 2 -or $demo.result.shapes[0].kind -ne 'rectangle' -or $demo.result.shapes[1].kind -ne 'circle') { throw 'Installed engine Demo protocol failed' }
+$mcp = '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | & $engine --mcp | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not ($mcp.result.tools.name -contains 'cad_draw')) { throw 'Installed engine MCP protocol failed' }
+if ((Get-FileHash $engine).Hash -ne (Get-FileHash 'stage/HNL-CAD-MCP.exe').Hash) {throw 'Engine mismatch'}
+foreach ($f in Get-ChildItem 'stage/Contents' -File -Recurse) {
+    $relative=$f.FullName.Substring((Resolve-Path stage).Path.Length+1)
+    $dest=Join-Path $bundle $relative
+    if (-not (Test-Path $dest) -or (Get-FileHash $dest).Hash -ne (Get-FileHash $f.FullName).Hash) { throw "Installed file missing or wrong: $relative" }
+}
+if ((Get-FileHash (Join-Path $bundle 'PackageContents.xml')).Hash -ne (Get-FileHash 'stage/PackageContents.xml').Hash) { throw 'Manifest mismatch' }
+$uninstaller=Get-ChildItem $root -Filter 'unins*.exe' | Select-Object -First 1
+if (-not $uninstaller) {throw 'Missing uninstaller'}
+$sentinel=Join-Path $root 'keep-user-file.txt'
+Set-Content $sentinel 'preserve'
+# Exercise repair/upgrade from deliberately stale installer-owned bytes.
+# These are fixtures, not a real V0.4.2 installation.
+$oldManifest=Join-Path $bundle 'PackageContents.xml'
+$oldDll=Join-Path $bundle 'Contents/2023/Hnl.CadMcp.Palette.dll'
+[IO.File]::WriteAllText($oldManifest,'stale-manifest-fixture')
+[IO.File]::WriteAllText($oldDll,'stale-dll-fixture')
+$oldManifestHash=(Get-FileHash $oldManifest).Hash
+$oldDllHash=(Get-FileHash $oldDll).Hash
+$secret=Join-Path $root 'private-key-fixture.txt'
+Set-Content $secret 'synthetic-secret-not-an-api-key'
+$write=Join-Path $root 'write.enabled'
+Set-Content $write 'synthetic-permission'
+$rlog=Join-Path $PWD 'dist/repair-smoke.log'
+$p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$rlog+'"')) -Wait -PassThru
+if ($p.ExitCode -ne 0) {throw "Repair exit $($p.ExitCode)"}
+$backup=Get-ChildItem (Join-Path $root 'backups') -Directory -Filter 'pre-inno-*' | Sort-Object Name -Descending | Select-Object -First 1
+if (-not $backup) {throw 'Missing repair backup'}
+if ((Get-FileHash (Join-Path $backup.FullName 'Bundle/PackageContents.xml')).Hash -ne $oldManifestHash -or (Get-FileHash (Join-Path $backup.FullName 'Bundle/Contents/2023/Hnl.CadMcp.Palette.dll')).Hash -ne $oldDllHash) {throw 'Repair backup hash mismatch'}
+if ((Get-FileHash $oldManifest).Hash -ne (Get-FileHash 'stage/PackageContents.xml').Hash -or (Get-FileHash $oldDll).Hash -ne (Get-FileHash 'stage/Contents/2023/Hnl.CadMcp.Palette.dll').Hash) {throw 'Repair did not restore current payload'}
+if ((Test-Path $write) -or -not (Test-Path $secret) -or (Get-ChildItem $backup.FullName -Recurse -File | Where-Object {$_.Name -eq 'private-key-fixture.txt'})) {throw 'Repair credential/permission isolation failed'}
+$ulog=Join-Path $PWD 'dist/uninstall-smoke.log'
+$p=Start-Process $uninstaller.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$ulog+'"')) -Wait -PassThru
+if ($p.ExitCode -ne 0) {throw "Uninstall exit $($p.ExitCode)"}
+if ((Test-Path $engine) -or (Test-Path (Join-Path $bundle 'PackageContents.xml')) -or -not (Test-Path $sentinel) -or -not (Test-Path $secret) -or -not (Test-Path $backup.FullName)) {throw 'Uninstall ownership check failed'}
+Write-Host 'Clean Windows install/repair/uninstall and file hash smoke PASS; NOT AutoCAD runtime'

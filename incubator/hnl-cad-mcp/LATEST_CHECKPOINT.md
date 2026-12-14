@@ -1,0 +1,2 @@
+# CHECKPOINT – 0.4.6 TEST
+2026-12-14; baseline 0.4.5 SHA256 718e82515810bb9fb248e34d38f542a83a9944f49f41005af299ebacb6669709. Go 70/70, vet PASS; staging 6/6 synthetic; Windows x64 Engine cross-build / 7 embedded ICO frames verified. Native DLL / ISCC / Windows smoke / real AutoCAD and AI NOT RUN. GitHub source MCP not yet committed at time of archive creation. Drive V0.4.5 ZIP verified at https://drive.google.com/file/d/1lJ7l7VKhAhUlSSRjMC2VsmglkQfnFVqM/view; V0.4.6 backup pending verification. Existing HNL CAD AI folder structure created. No Golden.
