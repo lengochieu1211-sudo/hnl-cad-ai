@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using Font = System.Drawing.Font;
+using Image = System.Drawing.Image;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
