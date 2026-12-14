@@ -14,6 +14,19 @@ if ((& $engine --version) -ne '0.4.6-test') { throw 'Engine version mismatch' }
 # Exercise installed executable's stdin/stdout contract without an API key or CAD.
 $demo = '{"Action":"plan","Provider":"Demo","Model":"offline-test","Units":4}' | & $engine --palette | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $demo.ok -or $demo.version -ne '0.4.6-test' -or $demo.result.shapes.Count -ne 2 -or $demo.result.shapes[0].kind -ne 'rectangle' -or $demo.result.shapes[1].kind -ne 'circle') { throw 'Installed engine Demo protocol failed' }
+# Exercise the same redirected UTF-8 process pipe used by the .NET Palette.
+$psi=[System.Diagnostics.ProcessStartInfo]::new($engine,'--palette')
+$psi.UseShellExecute=$false; $psi.CreateNoWindow=$true; $psi.RedirectStandardInput=$true; $psi.RedirectStandardOutput=$true
+$psi.StandardOutputEncoding=[Text.Encoding]::UTF8
+$proc=[Diagnostics.Process]::Start($psi)
+$raw=[Text.Encoding]::UTF8.GetBytes('{"Action":"plan","Provider":"Demo","Units":4,"Prompt":"Vẽ hình chữ nhật"}')
+$proc.StandardInput.BaseStream.Write($raw,0,$raw.Length); $proc.StandardInput.Close()
+$read=$proc.StandardOutput.ReadToEndAsync()
+if (-not $proc.WaitForExit(30000)) { $proc.Kill(); throw 'Palette pipe timed out' }
+$pipe=$read.GetAwaiter().GetResult() | ConvertFrom-Json
+if ($proc.ExitCode -ne 0 -or -not $pipe.ok -or $pipe.result.shapes.Count -ne 2) {throw 'Palette UTF-8 process pipe failed'}
+$proc.Dispose()
+Write-Host 'Palette redirected UTF-8 process pipe PASS (no AutoCAD runtime)'
 $mcp = '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | & $engine --mcp | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not ($mcp.result.tools.name -contains 'cad_draw')) { throw 'Installed engine MCP protocol failed' }
 if ((Get-FileHash $engine).Hash -ne (Get-FileHash 'stage/HNL-CAD-MCP.exe').Hash) {throw 'Engine mismatch'}

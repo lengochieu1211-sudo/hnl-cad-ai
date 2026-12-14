@@ -149,7 +149,7 @@ func TestPaletteWorkerVersionAndDemoProbe(t *testing.T) {
 }
 func TestPaletteDrawReceiptContract(t *testing.T) {
 	s := string(paletteSource)
-	for _, v := range []string{"ent.Handle.ToString()", "tr.Commit();committed=true", "FitNewObjects(doc,extents.Value)", "if(!d.Editor.IsQuiescent)", "Kiểm tra model AI (không vẽ)", "0.4.6-test"} {
+	for _, v := range []string{"ent.Handle.ToString()", "tr.Commit();committed=true", "FitNewObjects(doc,extents.Value)", "doc.SendStringToExecute(\"HNLCADAPPLY \"", "CommandMethod(\"HNLCADAPPLY\",CommandFlags.Modal)", "verify.GetObject(id,OpenMode.ForRead)", "CommandMethod(\"HNLCADTEST\",CommandFlags.Modal)", "Kiểm tra model AI (không vẽ)", "0.4.6-test"} {
 		if !strings.Contains(s, v) {
 			t.Fatalf("missing source contract: %s", v)
 		}
@@ -193,4 +193,12 @@ func TestModelPaginationRejectsIncomplete(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPaletteUTF8Preamble(t *testing.T) {
+ var b bytes.Buffer
+ req := "\ufeff" + `{"Action":"plan","Provider":"Demo","Units":4,"Prompt":"Vẽ hình chữ nhật"}`
+ if e := paletteCLI(strings.NewReader(req), &b); e != nil { t.Fatal(e) }
+ var x M
+ if e := json.Unmarshal(b.Bytes(), &x); e != nil || x["ok"] != true { t.Fatal(b.String()) }
 }

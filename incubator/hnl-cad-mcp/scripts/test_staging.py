@@ -18,7 +18,7 @@ class Staging(unittest.TestCase):
     def test_lazy_manifest(self):
         s.stage(self.engine,{'2023':self.a,'2024':self.b});root=ET.parse(self.root/'stage/PackageContents.xml').getroot()
         for comp in root.findall('Components')[1:]:
-            entry=comp.find('ComponentEntry');self.assertEqual(entry.get('LoadOnAutoCADStartup'),'False');self.assertEqual(entry.get('LoadOnCommandInvocation'),'True');self.assertEqual({c.get('Global') for c in entry.findall('Commands/Command')},{'HNLCADAI','HNLAI'})
+            entry=comp.find('ComponentEntry');self.assertEqual(entry.get('LoadOnAutoCADStartup'),'False');self.assertEqual(entry.get('LoadOnCommandInvocation'),'True');self.assertEqual({c.get('Global') for c in entry.findall('Commands/Command')},{'HNLCADAI','HNLAI','HNLCADTEST'})
         self.assertEqual(len(list(root.iter('ComponentEntry'))),3)
     def test_missing_native_keeps_previous_stage(self):
         target=self.root/'stage';target.mkdir();(target/'keep').write_text('old')

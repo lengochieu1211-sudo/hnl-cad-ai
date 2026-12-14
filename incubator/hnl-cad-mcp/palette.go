@@ -191,6 +191,8 @@ func paletteCLI(r io.Reader, w io.Writer) error {
 		Action, Provider, Model, Key, Prompt string
 		Units                                int
 	}
+	// .NET Framework stdin may emit an optional UTF-8 preamble.
+	raw = []byte(strings.TrimPrefix(string(raw), "\ufeff"))
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid JSON")
 	}

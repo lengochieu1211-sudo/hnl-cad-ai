@@ -24,7 +24,7 @@ func preparePalettes(app string, built map[string][]byte) ([]byte, []coreFile, e
 		rel := "Contents/" + item.year + "/Hnl.CadMcp.Palette.dll"
 		path := filepath.Join(root, filepath.FromSlash(rel))
 		files = append(files, coreFile{path, b})
-		fmt.Fprintf(&components, "  <Components Description=\"Native AI Palette %s\">\n    <RuntimeRequirements OS=\"Win64\" Platform=\"AutoCAD*\" SeriesMin=\"%s\" SeriesMax=\"%s\" />\n    <ComponentEntry AppName=\"HNLCadMcpPalette%s\" Version=\"0.4.6\" ModuleName=\"./%s\" LoadOnAutoCADStartup=\"False\" LoadOnCommandInvocation=\"True\">\n      <Commands GroupName=\"HNL_CAD_MCP\"><Command Global=\"HNLCADAI\" Local=\"HNLCADAI\"/><Command Global=\"HNLAI\" Local=\"HNLAI\"/></Commands>\n    </ComponentEntry>\n  </Components>\n", item.year, item.series, item.series, item.year, rel)
+		fmt.Fprintf(&components, "  <Components Description=\"Native AI Palette %s\">\n    <RuntimeRequirements OS=\"Win64\" Platform=\"AutoCAD*\" SeriesMin=\"%s\" SeriesMax=\"%s\" />\n    <ComponentEntry AppName=\"HNLCadMcpPalette%s\" Version=\"0.4.6\" ModuleName=\"./%s\" LoadOnAutoCADStartup=\"False\" LoadOnCommandInvocation=\"True\">\n      <Commands GroupName=\"HNL_CAD_MCP\"><Command Global=\"HNLCADAI\" Local=\"HNLCADAI\"/><Command Global=\"HNLAI\" Local=\"HNLAI\"/><Command Global=\"HNLCADTEST\" Local=\"HNLCADTEST\"/></Commands>\n    </ComponentEntry>\n  </Components>\n", item.year, item.series, item.series, item.year, rel)
 	}
 	if components.Len() == 0 {
 		return nil, nil, fmt.Errorf("Không có DLL Palette phù hợp phiên bản AutoCAD")
