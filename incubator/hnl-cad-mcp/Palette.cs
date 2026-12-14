@@ -23,7 +23,7 @@ namespace Hnl.CadMcp {
   static PaletteSet palette;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R3",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(380,420); palette.Size=new Size(455,760);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -34,36 +34,75 @@ namespace Hnl.CadMcp {
   [CommandMethod("HNLAI",CommandFlags.Session)] public void Alias(){Open();}
  }
  class PanelAI:UserControl {
-  readonly Color ink=Color.FromArgb(24,45,68), blue=Color.FromArgb(25,91,151), light=Color.FromArgb(241,245,249);
+  // HCF dark theme tokens (VxtPaletteView.xaml.cs, reference 02ff90c5).
+  static readonly Color background=Color.FromArgb(27,31,35), card=Color.FromArgb(37,42,48),
+   border=Color.FromArgb(59,66,74), ink=Color.FromArgb(241,245,249),
+   muted=Color.FromArgb(174,184,196), input=Color.FromArgb(30,35,40),
+   inputBorder=Color.FromArgb(74,83,93), hover=Color.FromArgb(50,57,65),
+   accent=Color.FromArgb(56,189,248), accentSoft=Color.FromArgb(16,47,62),
+   accentBorder=Color.FromArgb(21,94,117), headerColor=Color.FromArgb(11,17,24);
   ComboBox provider,model; TextBox key,prompt,status,preview; Button fetch,probe,plan,draw; CheckBox zoomAfter; Label docLabel; Timer debounce; bool busy;
   Dictionary<string,object> pending; Document target; int targetUnits; ObjectId targetLayer;
   readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=2097152};
   public PanelAI(){
-   Font=new Font("Segoe UI",10); BackColor=light; Dock=DockStyle.Fill;
-   var root=new TableLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,ColumnCount=1,Padding=new Padding(12),BackColor=light};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));Controls.Add(root);
-   var header=new TableLayoutPanel{ColumnCount=2,Dock=DockStyle.Top,Height=66,BackColor=ink,Padding=new Padding(8)};header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,56));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+   Font=new Font("Segoe UI",10); BackColor=background; ForeColor=ink; Dock=DockStyle.Fill;
+   var root=new TableLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,ColumnCount=1,Padding=new Padding(8),BackColor=background};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));Controls.Add(root);
+   var header=new TableLayoutPanel{ColumnCount=2,Dock=DockStyle.Top,Height=70,BackColor=headerColor,Padding=new Padding(8),Margin=new Padding(0,0,0,8)};header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,56));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
    var logo=new PictureBox{Size=new Size(48,48),SizeMode=PictureBoxSizeMode.Zoom};try{using(var stream=typeof(PanelAI).Assembly.GetManifestResourceStream("HNL.Logo.png")){if(stream!=null)using(var im=Image.FromStream(stream))logo.Image=new Bitmap(im);}}catch{}
-   header.Controls.Add(logo,0,0);header.Controls.Add(new Label{Text="HNL Tool – CAD MCP Pro\nTrợ lý thiết kế AutoCAD • TEST",ForeColor=Color.White,Font=new Font("Segoe UI",11,FontStyle.Bold),Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft},1,0);Add(root,header);
-   docLabel=Label("Bản vẽ hiện hành");Add(root,docLabel);
-   Add(root,Label("01  •  Nhà cung cấp AI"));provider=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Top};provider.Items.AddRange(new object[]{"Demo","Gemini","OpenAI","Claude","Grok","DeepSeek","Ollama"});Add(root,provider);
-   Add(root,Label("API key (không lưu, có thể dùng biến môi trường)"));key=new TextBox{UseSystemPasswordChar=true,Dock=DockStyle.Top};Add(root,key);
-   Add(root,Label("Model khả dụng"));model=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown,Dock=DockStyle.Top};Add(root,model);
-   fetch=Button("Tải / kiểm tra danh sách model",false);Add(root,fetch);
-   probe=Button("Kiểm tra model AI (không vẽ)",false);Add(root,probe);
-   Add(root,Label("02  •  Yêu cầu vẽ bằng tiếng Việt"));prompt=new TextBox{Multiline=true,Height=90,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Text="Vẽ hình chữ nhật 6000 × 8000 từ (0,0), đường tròn tâm (3000,4000), bán kính 500 theo đơn vị bản vẽ."};Add(root,prompt);
-   plan=Button("Tạo kế hoạch / Demo",true);Add(root,plan);
-   Add(root,Label("03  •  Xem trước đối tượng"));preview=new TextBox{ReadOnly=true,Multiline=true,Height=150,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,BackColor=Color.White};Add(root,preview);
-   zoomAfter=new CheckBox{Text="Hiển thị vùng vừa vẽ",Checked=true,AutoSize=true,ForeColor=ink};Add(root,zoomAfter);
-   draw=Button("Xác nhận vẽ vào AutoCAD",true);draw.Enabled=false;Add(root,draw);
-   Add(root,Label("Trạng thái"));status=new TextBox{ReadOnly=true,Multiline=true,Height=70,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,BackColor=Color.White};Add(root,status);
-   Add(root,Label("Không tự lưu DWG • Không thực thi mã AI • Chỉ tạo hình 2D"));
+   header.Controls.Add(logo,0,0);header.Controls.Add(new Label{Text="HNL Tool – CAD MCP Pro\nTrợ lý thiết kế AutoCAD • R3 TEST",ForeColor=Color.White,Font=new Font("Segoe UI",11,FontStyle.Bold),Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft},1,0);Add(root,header);
+   var connection=Section(root,"01  •  KẾT NỐI AI");
+   docLabel=Label("Bản vẽ hiện hành");docLabel.ForeColor=muted;Add(connection,docLabel);
+   Add(connection,Label("Nhà cung cấp AI"));provider=DarkCombo(ComboBoxStyle.DropDownList);provider.Items.AddRange(new object[]{"Demo","Gemini","OpenAI","Claude","Grok","DeepSeek","Ollama"});Add(connection,provider);
+   Add(connection,Label("API key (không lưu, có thể dùng biến môi trường)"));key=new TextBox{UseSystemPasswordChar=true,Dock=DockStyle.Top};StyleText(key);Add(connection,key);
+   Add(connection,Label("Model khả dụng"));model=DarkCombo(ComboBoxStyle.DropDown);Add(connection,model);
+   fetch=Button("Tải / kiểm tra danh sách model",false);Add(connection,fetch);
+   probe=Button("Kiểm tra model AI (không vẽ)",false);Add(connection,probe);
+   var request=Section(root,"02  •  YÊU CẦU VẼ");
+   prompt=new TextBox{Multiline=true,Height=96,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Text="Vẽ hình chữ nhật 6000 × 8000 từ (0,0), đường tròn tâm (3000,4000), bán kính 500 theo đơn vị bản vẽ."};StyleText(prompt);Add(request,prompt);
+   plan=Button("Tạo kế hoạch / Demo",true);Add(request,plan);
+   var result=Section(root,"03  •  XEM TRƯỚC VÀ THỰC HIỆN");
+   preview=new TextBox{ReadOnly=true,Multiline=true,Height=145,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top};StyleText(preview);Add(result,preview);
+   zoomAfter=new CheckBox{Text="Hiển thị vùng vừa vẽ",Checked=true,AutoSize=true,ForeColor=ink,BackColor=card,FlatStyle=FlatStyle.Flat,UseVisualStyleBackColor=false};zoomAfter.FlatAppearance.BorderColor=inputBorder;zoomAfter.FlatAppearance.CheckedBackColor=accentSoft;Add(result,zoomAfter);
+   draw=Button("Xác nhận vẽ vào AutoCAD",true);draw.Enabled=false;Add(result,draw);
+   var report=Section(root,"04  •  TRẠNG THÁI");
+   status=new TextBox{ReadOnly=true,Multiline=true,Height=76,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top};StyleText(status);Add(report,status);
+   var footer=Label("Không tự lưu DWG • Không thực thi mã AI • Chỉ tạo hình 2D");footer.ForeColor=muted;Add(root,footer);
    debounce=new Timer{Interval=1600};debounce.Tick+=(s,e)=>{debounce.Stop();if(!busy && provider.Text!="Demo") LoadModels();};
    provider.SelectedIndexChanged+=(s,e)=>{InvalidatePlan();key.Clear();model.Items.Clear();model.Text="";key.Enabled=provider.Text!="Demo"&&provider.Text!="Ollama";model.Enabled=provider.Text!="Demo";fetch.Enabled=provider.Text!="Demo";probe.Enabled=provider.Text!="Demo";if(provider.Text=="Demo"){model.Text="offline-test";Say("Demo tạo hai hình mẫu, không cần API key hoặc Internet.");}else{Say("Nhập API key hoặc dùng biến môi trường. Đang chuẩn bị tải model.");Schedule();}};
    key.TextChanged+=(s,e)=>{InvalidatePlan();model.Items.Clear();model.Text="";debounce.Stop();if(!String.IsNullOrWhiteSpace(key.Text))Schedule();};model.TextChanged+=(s,e)=>InvalidatePlan();prompt.TextChanged+=(s,e)=>InvalidatePlan();fetch.Click+=(s,e)=>{debounce.Stop();LoadModels();};probe.Click+=(s,e)=>{debounce.Stop();Probe();};plan.Click+=(s,e)=>{debounce.Stop();Plan();};draw.Click+=(s,e)=>Apply();provider.SelectedIndex=0;
    RefreshDocument();VisibleChanged+=(s,e)=>{if(Visible)RefreshDocument();};
   }
-  Label Label(string text){return new Label{Text=text,AutoSize=true,Dock=DockStyle.Top,ForeColor=ink,Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,9,0,3)};}
-  Button Button(string text,bool primary){var b=new Button{Text=text,Height=37,Dock=DockStyle.Top,FlatStyle=FlatStyle.Flat,BackColor=primary?blue:Color.White,ForeColor=primary?Color.White:ink,Font=new Font("Segoe UI",10,FontStyle.Bold),Margin=new Padding(0,6,0,4)};b.FlatAppearance.BorderColor=blue;return b;}
+  TableLayoutPanel Section(TableLayoutPanel root,string title){
+   var frame=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,BackColor=border,Padding=new Padding(1),Margin=new Padding(0,0,0,8)};
+   frame.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+   var body=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,BackColor=card,Padding=new Padding(9),Margin=new Padding(0)};
+   body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+   Add(frame,body);Add(root,frame);
+   var heading=Label(title);heading.ForeColor=accent;heading.Margin=new Padding(0,0,0,7);Add(body,heading);
+   return body;
+  }
+  Label Label(string text){return new Label{Text=text,AutoSize=true,Dock=DockStyle.Top,ForeColor=ink,Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,6,0,3)};}
+  void StyleText(TextBox t){t.BackColor=input;t.ForeColor=ink;t.BorderStyle=BorderStyle.FixedSingle;t.Margin=new Padding(0,2,0,4);}
+  ComboBox DarkCombo(ComboBoxStyle style){
+   var c=new ComboBox{DropDownStyle=style,Dock=DockStyle.Top,BackColor=input,ForeColor=ink,FlatStyle=FlatStyle.Flat,DrawMode=DrawMode.OwnerDrawFixed,IntegralHeight=false,MaxDropDownItems=12,Margin=new Padding(0,2,0,4)};
+   c.ItemHeight=Math.Max(c.Font.Height+6,22);
+   c.DrawItem+=(sender,e)=>{
+    bool selected=(e.State&DrawItemState.Selected)!=0;
+    bool disabled=(e.State&DrawItemState.Disabled)!=0||!c.Enabled;
+    string value=e.Index>=0&&e.Index<c.Items.Count?c.GetItemText(c.Items[e.Index]):c.Text;
+    using(var brush=new SolidBrush(selected?accentSoft:input))e.Graphics.FillRectangle(brush,e.Bounds);
+    TextRenderer.DrawText(e.Graphics,value,c.Font,e.Bounds,disabled?muted:ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+    if((e.State&DrawItemState.Focus)!=0)e.DrawFocusRectangle();
+   };
+   return c;
+  }
+  Button Button(string text,bool primary){
+   var b=new Button{Text=text,Height=36,Dock=DockStyle.Top,FlatStyle=FlatStyle.Flat,BackColor=primary?accentSoft:input,ForeColor=primary?accent:ink,Font=new Font("Segoe UI",10,FontStyle.Bold),Margin=new Padding(0,5,0,3),UseVisualStyleBackColor=false};
+   b.FlatAppearance.BorderColor=primary?accentBorder:inputBorder;
+   b.FlatAppearance.MouseOverBackColor=hover;b.FlatAppearance.MouseDownBackColor=accentSoft;
+   b.EnabledChanged+=(s,e)=>{b.BackColor=b.Enabled?(primary?accentSoft:input):card;b.ForeColor=b.Enabled?(primary?accent:ink):muted;b.FlatAppearance.BorderColor=b.Enabled?(primary?accentBorder:inputBorder):border;};
+   return b;
+  }
   void Add(TableLayoutPanel p,Control c){int n=p.RowCount;p.RowCount=n+1;p.RowStyles.Add(new RowStyle(SizeType.AutoSize));p.Controls.Add(c,0,n);}
   void RefreshDocument(){var d=AcApp.DocumentManager.MdiActiveDocument;docLabel.Text=d==null?"Chưa có bản vẽ":"Bản vẽ: "+Path.GetFileName(d.Name)+" | INSUNITS="+(int)d.Database.Insunits;}
   void Say(string s){status.Text=s;}
