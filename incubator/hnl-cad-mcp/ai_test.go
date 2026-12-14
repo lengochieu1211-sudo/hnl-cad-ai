@@ -126,3 +126,65 @@ func TestUIFlow(t *testing.T) {
 		t.Fatal("units changed")
 	}
 }
+
+func TestGeminiHTTP400RetryPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, category string
+		retry                bool
+	}{
+		{"key", `{"error":{"status":"INVALID_ARGUMENT","message":"secret-key-fixture","details":[{"reason":"API_KEY_INVALID"}]}}`, "API_KEY_INVALID", false},
+		{"unknown", `{"error":{"status":"INVALID_ARGUMENT","message":"secret-key-fixture"}}`, "INVALID_ARGUMENT", false},
+		{"mime", `{"error":{"status":"INVALID_ARGUMENT","message":"responseMimeType application/json is not supported"}}`, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				var body M
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				if r.Header.Get("x-goog-api-key") != "test-key" || body["systemInstruction"] == nil {
+					t.Error("request contract")
+				}
+				if calls == 1 {
+					if body["generationConfig"] == nil {
+						t.Error("missing initial JSON mode")
+					}
+					w.WriteHeader(400)
+					w.Write([]byte(tc.body))
+					return
+				}
+				if body["generationConfig"] != nil {
+					t.Error("fallback still sets JSON mode")
+				}
+				json.NewEncoder(w).Encode(M{"candidates": []M{{"content": M{"parts": []M{{"text": planJSON}}}}}})
+			}))
+			defer srv.Close()
+			p, e := aiPlan(context.Background(), srv.Client(), provider{srv.URL + "/models/", "gemini"}, AIInput{Model: "gemini-test", Key: ` "test-key" `, Prompt: "Vẽ phòng"}, 4)
+			if tc.retry {
+				if e != nil || calls != 2 || len(p["shapes"].([]any)) != 2 {
+					t.Fatalf("%v %v %d", p, e, calls)
+				}
+			} else if e == nil || calls != 1 || !strings.Contains(e.Error(), tc.category) || strings.Contains(e.Error(), "secret-key-fixture") {
+				t.Fatalf("diagnostic %v, calls %d", e, calls)
+			}
+		})
+	}
+}
+func TestGeminiFallbackRejectsUnsafePlan(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.WriteHeader(400)
+			w.Write([]byte(`{"error":{"message":"responseMimeType is unsupported"}}`))
+			return
+		}
+		json.NewEncoder(w).Encode(M{"candidates": []M{{"content": M{"parts": []M{{"text": `{"shapes":[{"kind":"lisp","code":"bad"}]}`}}}}}})
+	}))
+	defer srv.Close()
+	if _, e := aiPlan(context.Background(), srv.Client(), provider{srv.URL + "/models/", "gemini"}, AIInput{Model: "gemini-test", Key: "test", Prompt: "Vẽ"}, 4); e == nil || calls != 2 {
+		t.Fatalf("%v %d", e, calls)
+	}
+}

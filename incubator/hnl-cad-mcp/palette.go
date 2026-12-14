@@ -25,11 +25,22 @@ var modelEndpoints = map[string]modelSpec{
 	"Ollama":   {"http://127.0.0.1:11434/api/tags", "ollama"},
 }
 
+func normalizeKey(key string) string {
+	key = strings.TrimSpace(key)
+	if len(key) >= 2 && ((key[0] == '"' && key[len(key)-1] == '"') || (key[0] == 39 && key[len(key)-1] == 39)) {
+		key = strings.TrimSpace(key[1 : len(key)-1])
+	}
+	return key
+}
 func providerKey(name, key string) string {
-	if key != "" {
+	if key = normalizeKey(key); key != "" {
 		return key
 	}
-	return os.Getenv(map[string]string{"OpenAI": "OPENAI_API_KEY", "Claude": "ANTHROPIC_API_KEY", "Gemini": "GEMINI_API_KEY", "Grok": "XAI_API_KEY", "DeepSeek": "DEEPSEEK_API_KEY"}[name])
+	key = normalizeKey(os.Getenv(map[string]string{"OpenAI": "OPENAI_API_KEY", "Claude": "ANTHROPIC_API_KEY", "Gemini": "GEMINI_API_KEY", "Grok": "XAI_API_KEY", "DeepSeek": "DEEPSEEK_API_KEY"}[name]))
+	if key == "" && name == "Gemini" {
+		key = normalizeKey(os.Getenv("GOOGLE_API_KEY"))
+	}
+	return key
 }
 func apiAuth(req *http.Request, kind, key string) {
 	switch kind {
@@ -44,39 +55,102 @@ func apiAuth(req *http.Request, kind, key string) {
 	}
 }
 
-// Do not echo provider error bodies; they may contain credentials or prompts.
+// Only fixed, allowlisted diagnostics are returned. Provider text is used for
+// classification, never copied into logs/UI (it may contain keys or prompts).
+type apiFailure struct {
+	status                int
+	category, explanation string
+}
+
+func (e *apiFailure) Error() string {
+	return fmt.Sprintf("AI HTTP %d [%s]: %s", e.status, e.category, e.explanation)
+}
 func apiError(status int, raw []byte) error {
 	var x struct {
 		Error struct {
-			Code         any
-			Status, Type string
+			Code                  any
+			Status, Type, Message string
+			Details               []struct {
+				Reason          string
+				FieldViolations []struct{ Field, Description string }
+			}
 		}
 	}
 	_ = json.Unmarshal(raw, &x)
-	reason := "Yêu cầu không hợp lệ; kiểm tra model và tham số."
+	e := &apiFailure{status, "REQUEST_REJECTED", "Yêu cầu bị từ chối. Kiểm tra key và model; thử tải danh sách model trước."}
 	switch status {
 	case 401, 403:
-		reason = "API key không hợp lệ hoặc tài khoản không có quyền."
+		e.category = "AUTH_OR_PERMISSION"
+		e.explanation = "API key không hợp lệ hoặc tài khoản không có quyền."
 	case 404:
-		reason = "Model hoặc endpoint không tồn tại."
+		e.category = "MODEL_NOT_FOUND"
+		e.explanation = "Model hoặc endpoint không tồn tại/không còn được cấp quyền. Tải lại danh sách."
 	case 402:
-		reason = "Tài khoản API cần kiểm tra số dư hoặc thanh toán."
+		e.category = "BILLING"
+		e.explanation = "Tài khoản API cần kiểm tra số dư hoặc thanh toán."
 	case 413:
-		reason = "Yêu cầu vượt kích thước cho phép."
+		e.category = "REQUEST_TOO_LARGE"
+		e.explanation = "Yêu cầu vượt kích thước cho phép."
 	case 429:
-		reason = "Vượt hạn mức hoặc giới hạn tốc độ."
+		e.category = "QUOTA"
+		e.explanation = "Vượt hạn mức hoặc giới hạn tốc độ."
 	case 500, 502, 503, 504:
-		reason = "Máy chủ AI đang lỗi hoặc quá tải."
+		e.category = "SERVER_ERROR"
+		e.explanation = "Máy chủ AI đang lỗi hoặc quá tải."
+	}
+	msg := strings.ToLower(x.Error.Message)
+	for _, d := range x.Error.Details {
+		switch d.Reason {
+		case "API_KEY_INVALID":
+			e.category = "API_KEY_INVALID"
+			e.explanation = "API key bị máy chủ từ chối. Với Gemini, kiểm tra hoặc tạo Auth key mới tại Google AI Studio."
+			return e
+		case "API_KEY_SERVICE_BLOCKED", "API_KEY_HTTP_REFERRER_BLOCKED", "API_KEY_IP_ADDRESS_BLOCKED", "SERVICE_DISABLED", "ACCESS_TOKEN_TYPE_UNSUPPORTED", "API_KEY_EXPIRED":
+			e.category = d.Reason
+			e.explanation = "Kiểm tra loại key, quyền và giới hạn API trong dự án của nhà cung cấp."
+			return e
+		}
+		for _, v := range d.FieldViolations {
+			msg += " " + strings.ToLower(v.Field+" "+v.Description)
+		}
+	}
+	if strings.Contains(msg, "api key not valid") || strings.Contains(msg, "invalid api key") || strings.Contains(msg, "api key is invalid") || strings.Contains(msg, "incorrect api key") {
+		e.category = "API_KEY_INVALID"
+		e.explanation = "API key bị máy chủ từ chối. Kiểm tra key chính thức của nhà cung cấp."
+		return e
 	}
 	if x.Error.Status == "FAILED_PRECONDITION" {
-		reason = "Tài khoản, khu vực hoặc điều kiện sử dụng chưa đáp ứng."
+		e.category = "FAILED_PRECONDITION"
+		e.explanation = "Tài khoản, khu vực hoặc điều kiện sử dụng chưa đáp ứng."
+		return e
 	}
-	if x.Error.Status == "INVALID_ARGUMENT" {
-		reason = "Tham số, API key hoặc model không hợp lệ."
+	if status == 400 {
+		// Retry only a positively identified unsupported optional JSON MIME setting.
+		mime := strings.Contains(msg, "responsemimetype") || strings.Contains(msg, "response_mime_type") || strings.Contains(msg, "mime type") || strings.Contains(msg, "mimetype") || strings.Contains(msg, "application/json")
+		unsupported := strings.Contains(msg, "not support") || strings.Contains(msg, "unsupported") || strings.Contains(msg, "unknown name") || strings.Contains(msg, "not allowed")
+		if mime && unsupported {
+			e.category = "JSON_MODE_UNSUPPORTED"
+			e.explanation = "Model không hỗ trợ chế độ JSON bắt buộc."
+			return e
+		}
+		if x.Error.Status == "INVALID_ARGUMENT" {
+			e.category = "INVALID_ARGUMENT"
+			e.explanation = "Máy chủ báo tham số không hợp lệ nhưng không xác định được trường lỗi. Nếu tải model thành công, thử model văn bản khác."
+		}
 	}
-	return fmt.Errorf("AI HTTP %d: %s", status, reason)
+	return e
+}
+func geminiTextCandidate(id string) bool {
+	n := strings.ToLower(id)
+	for _, term := range []string{"image", "imagen", "audio", "tts", "live", "embedding", "embed-", "veo", "lyria", "robotics", "computer-use", "aqa", "deep-research"} {
+		if strings.Contains(n, term) {
+			return false
+		}
+	}
+	return strings.HasPrefix(n, "gemini-") || strings.HasPrefix(n, "gemma-")
 }
 func listModels(ctx context.Context, c *http.Client, p modelSpec, key string) ([]string, error) {
+	key = normalizeKey(key)
 	if p.Kind != "ollama" && (strings.TrimSpace(key) == "" || strings.ContainsAny(key, "\r\n") || len(key) > 4096) {
 		return nil, errors.New("Nhập API key hợp lệ trước khi tải model.")
 	}
@@ -114,7 +188,7 @@ func listModels(ctx context.Context, c *http.Client, p modelSpec, key string) ([
 			return nil, e
 		}
 		if resp.StatusCode != 200 {
-			return nil, apiError(resp.StatusCode, raw)
+			return nil, fmt.Errorf("Tải danh sách model: %w", apiError(resp.StatusCode, raw))
 		}
 		if len(raw) > 2<<20 {
 			return nil, errors.New("Danh sách model vượt giới hạn phản hồi.")
@@ -141,7 +215,10 @@ func listModels(ctx context.Context, c *http.Client, p modelSpec, key string) ([
 			if p.Kind == "gemini" {
 				for _, method := range m.SupportedGenerationMethods {
 					if method == "generateContent" {
-						add(strings.TrimPrefix(m.Name, "models/"))
+						id := strings.TrimPrefix(m.Name, "models/")
+						if geminiTextCandidate(id) {
+							add(id)
+						}
 						break
 					}
 				}

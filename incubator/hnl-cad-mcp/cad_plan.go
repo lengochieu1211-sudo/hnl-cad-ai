@@ -42,12 +42,7 @@ func cadGenerate(ctx context.Context, in AIInput, units int) (M, error) {
 	if !ok {
 		return nil, errors.New("Unsupported provider")
 	}
-	if in.Key == "" {
-		names := map[string]string{"OpenAI": "OPENAI_API_KEY", "Claude": "ANTHROPIC_API_KEY", "Gemini": "GEMINI_API_KEY", "Grok": "XAI_API_KEY", "DeepSeek": "DEEPSEEK_API_KEY"}
-		if n := names[in.Provider]; n != "" {
-			in.Key = os.Getenv(n)
-		}
-	}
+	in.Key = providerKey(in.Provider, in.Key)
 	return aiPlan(ctx, aiHTTP, p, in, units)
 }
 

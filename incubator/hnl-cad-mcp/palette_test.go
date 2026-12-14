@@ -196,9 +196,46 @@ func TestModelPaginationRejectsIncomplete(t *testing.T) {
 }
 
 func TestPaletteUTF8Preamble(t *testing.T) {
- var b bytes.Buffer
- req := "\ufeff" + `{"Action":"plan","Provider":"Demo","Units":4,"Prompt":"Vẽ hình chữ nhật"}`
- if e := paletteCLI(strings.NewReader(req), &b); e != nil { t.Fatal(e) }
- var x M
- if e := json.Unmarshal(b.Bytes(), &x); e != nil || x["ok"] != true { t.Fatal(b.String()) }
+	var b bytes.Buffer
+	req := "\ufeff" + `{"Action":"plan","Provider":"Demo","Units":4,"Prompt":"Vẽ hình chữ nhật"}`
+	if e := paletteCLI(strings.NewReader(req), &b); e != nil {
+		t.Fatal(e)
+	}
+	var x M
+	if e := json.Unmarshal(b.Bytes(), &x); e != nil || x["ok"] != true {
+		t.Fatal(b.String())
+	}
+}
+
+func TestGeminiTextModelFiltering(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"models":[{"name":"models/gemini-test-flash","supportedGenerationMethods":["generateContent"]},{"name":"models/gemini-test-flash-image","supportedGenerationMethods":["generateContent"]},{"name":"models/gemini-test-tts","supportedGenerationMethods":["generateContent"]},{"name":"models/gemini-robotics","supportedGenerationMethods":["generateContent"]},{"name":"models/gemma-test","supportedGenerationMethods":["generateContent"]}]}`))
+	}))
+	defer s.Close()
+	ids, e := listModels(context.Background(), s.Client(), modelSpec{s.URL, "gemini"}, "key")
+	if e != nil || strings.Join(ids, ",") != "gemini-test-flash,gemma-test" {
+		t.Fatalf("%v %v", ids, e)
+	}
+}
+func TestGeminiKeyResolution(t *testing.T) {
+	t.Setenv("GEMINI_API_KEY", "  ")
+	t.Setenv("GOOGLE_API_KEY", ` "AQ.test" `)
+	if providerKey("Gemini", "") != "AQ.test" || providerKey("Gemini", " 'explicit' ") != "explicit" {
+		t.Fatal("fallback or explicit precedence")
+	}
+	t.Setenv("GEMINI_API_KEY", " gemini-test ")
+	if providerKey("Gemini", "") != "gemini-test" {
+		t.Fatal("environment priority")
+	}
+}
+func TestGeminiListDiagnostics(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(400)
+		w.Write([]byte(`{"error":{"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_SERVICE_BLOCKED"}],"message":"private-fixture"}}`))
+	}))
+	defer s.Close()
+	_, e := listModels(context.Background(), s.Client(), modelSpec{s.URL, "gemini"}, "key")
+	if e == nil || !strings.Contains(e.Error(), "Tải danh sách model") || !strings.Contains(e.Error(), "API_KEY_SERVICE_BLOCKED") || strings.Contains(e.Error(), "private-fixture") {
+		t.Fatal(e)
+	}
 }

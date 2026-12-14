@@ -28,6 +28,10 @@ var aiHTTP = &http.Client{Timeout: 100 * time.Second, Transport: &http.Transport
 type AIInput struct{ Provider, Model, Key, Prompt string }
 
 func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units any) (M, error) {
+	in.Key = normalizeKey(in.Key)
+	in.Model = strings.TrimSpace(in.Model)
+	ctx, cancel := context.WithTimeout(ctx, 100*time.Second)
+	defer cancel()
 	if !str(in.Model, 200) || (len(strings.TrimSpace(in.Prompt)) == 0 || len(in.Prompt) > 12000 || strings.ContainsRune(in.Prompt, 0)) || len(in.Key) > 4096 || strings.ContainsAny(in.Key, "\r\n") {
 		return nil, errors.New("Model, câu lệnh hoặc API key không hợp lệ")
 	}
@@ -52,28 +56,17 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 		endpoint += url.PathEscape(model) + ":generateContent"
 		body = M{"systemInstruction": M{"parts": []M{{"text": system}}}, "contents": []M{{"role": "user", "parts": []M{{"text": in.Prompt}}}}, "generationConfig": M{"responseMimeType": "application/json"}}
 	}
-	raw, _ := json.Marshal(body)
-	req, e := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(raw))
+	raw, e := sendPlanRequest(ctx, c, p, endpoint, in.Key, body)
+	if e != nil && p.Kind == "gemini" {
+		var failure *apiFailure
+		if errors.As(e, &failure) && failure.status == 400 && failure.category == "JSON_MODE_UNSUPPORTED" {
+			// Same model and same constraints; no automatic retry for auth, quota, or unknown 400.
+			delete(body, "generationConfig")
+			raw, e = sendPlanRequest(ctx, c, p, endpoint, in.Key, body)
+		}
+	}
 	if e != nil {
-		return nil, e
-	}
-	req.Header.Set("Content-Type", "application/json")
-	apiAuth(req, p.Kind, in.Key)
-	resp, e := c.Do(req)
-	if e != nil {
-		return nil, errors.New("Không kết nối được AI. Kiểm tra mạng, Ollama hoặc thời gian chờ.")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 65536))
-		return nil, apiError(resp.StatusCode, raw)
-	}
-	raw, e = io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))
-	if e != nil {
-		return nil, e
-	}
-	if len(raw) > 2<<20 {
-		return nil, errors.New("Phản hồi AI vượt giới hạn.")
+		return nil, fmt.Errorf("Tạo kế hoạch: %w", e)
 	}
 	var r struct {
 		Message    struct{ Content string }
@@ -132,4 +125,34 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 		return nil, e
 	}
 	return plan, nil
+}
+
+func sendPlanRequest(ctx context.Context, c *http.Client, p provider, endpoint, key string, body M) ([]byte, error) {
+	raw, e := json.Marshal(body)
+	if e != nil {
+		return nil, e
+	}
+	req, e := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(raw))
+	if e != nil {
+		return nil, errors.New("Không tạo được yêu cầu AI.")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	apiAuth(req, p.Kind, key)
+	resp, e := c.Do(req)
+	if e != nil {
+		return nil, errors.New("Không kết nối được AI. Kiểm tra mạng, Ollama hoặc thời gian chờ.")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		raw, _ = io.ReadAll(io.LimitReader(resp.Body, 65536))
+		return nil, apiError(resp.StatusCode, raw)
+	}
+	raw, e = io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))
+	if e != nil {
+		return nil, e
+	}
+	if len(raw) > 2<<20 {
+		return nil, errors.New("Phản hồi AI vượt giới hạn.")
+	}
+	return raw, nil
 }
