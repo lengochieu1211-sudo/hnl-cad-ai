@@ -20,6 +20,9 @@ Remove-Item Env:GOOGLE_API_KEY -ErrorAction SilentlyContinue
 $catalog='{"Action":"models","Provider":"Gemini"}' | & $engine --palette | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $catalog.ok -or $catalog.model_source -ne 'reference' -or $catalog.result.Count -lt 1) {throw 'Offline model catalog failed'}
 Write-Host 'Installed offline model catalog PASS'
+$local='{"Action":"plan","Provider":"HNL Offline","Units":4,"Prompt":"vẽ đường tròn tâm (0,0) bán kính 123"}' | & $engine --palette | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $local.ok -or $local.result.shapes.Count -ne 1 -or $local.result.shapes[0].radius -ne 123) {throw 'Offline geometry planner failed'}
+Write-Host 'Installed offline geometry planner PASS (no AutoCAD runtime)' 
 # Exercise the same redirected UTF-8 process pipe used by the .NET Palette.
 $psi=[System.Diagnostics.ProcessStartInfo]::new($engine,'--palette')
 $psi.UseShellExecute=$false; $psi.CreateNoWindow=$true; $psi.RedirectStandardInput=$true; $psi.RedirectStandardOutput=$true

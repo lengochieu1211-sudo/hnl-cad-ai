@@ -35,6 +35,9 @@ func readCADInput(r io.Reader, key string) (AIInput, int, error) {
 	return in, units, nil
 }
 func cadGenerate(ctx context.Context, in AIInput, units int) (M, error) {
+	if in.Provider == "HNL Offline" {
+		return offlinePlan(in.Prompt)
+	}
 	if in.Provider == "Demo" {
 		return M{"shapes": []any{M{"kind": "rectangle", "start": []any{0.0, 0.0}, "end": []any{6000.0, 8000.0}}, M{"kind": "circle", "center": []any{3000.0, 4000.0}, "radius": 500.0}}}, nil
 	}
