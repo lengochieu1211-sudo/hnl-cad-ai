@@ -24,7 +24,8 @@ func nativeShapesSchema() M {
 		shape("door", M{"hinge": p, "width": positive, "closed_angle": n, "opening": n}, "hinge", "width", "closed_angle", "opening"),
 		shape("mtext",M{"position":p,"height":positive,"width":positive,"text":M{"type":"string","maxLength":1000}},"position","height","width","text"),
 		shape("dim",M{"start":p,"end":p,"position":p},"start","end","position"),
-		shape("ceiling_grid",M{"start":p,"end":p,"module_x":positive,"module_y":positive},"start","end","module_x","module_y"))
+		shape("ceiling_grid",M{"start":p,"end":p,"module_x":positive,"module_y":positive},"start","end","module_x","module_y"),
+        shape("ceiling_polygon_grid",M{"boundary":M{"type":"array","minItems":3,"maxItems":128,"items":p},"holes":M{"type":"array","maxItems":8,"items":M{"type":"array","minItems":3,"maxItems":128,"items":p}},"module_x":positive,"module_y":positive},"boundary","module_x","module_y"))
 	return M{"type": "array", "minItems": 1, "maxItems": 100, "items": M{"oneOf": variants}}
 }
 func xy(x, y float64) []any { return []any{x, y} }
@@ -56,7 +57,7 @@ func expandNativePlan(plan M) (M, error) {
 	}
 	out := make([]any, 0, len(raw))
 	budget:=100
-	for _,item:=range raw{if v,ok:=item.(M);ok&&v["kind"]=="ceiling_grid"{budget=512;break}}
+	for _,item:=range raw{if v,ok:=item.(M);ok&&(v["kind"]=="ceiling_grid"||v["kind"]=="ceiling_polygon_grid"){budget=512;break}}
 	vertices:=0
 	for i, item := range raw {
 		s, ok := item.(M)
@@ -66,7 +67,11 @@ func expandNativePlan(plan M) (M, error) {
 		var produced []M
 		role := ""
 		switch s["kind"] {
-		case "ceiling_grid":
+        case "ceiling_polygon_grid":
+            var err error
+            produced,err=polygonGrid(s);if err!=nil{return nil,fmt.Errorf("Lưới đa giác %d: %w",i+1,err)}
+            role="ceiling_grid"
+        case "ceiling_grid":
 			var err error
 			produced,err=balancedGrid(s);if err!=nil{return nil,fmt.Errorf("Lưới trần %d: %w",i+1,err)}
 			role="ceiling_grid"
@@ -198,8 +203,11 @@ func nativeOfflinePlan(prompt string) (M, error) {
 		if line == "" {
 			continue
 		}
-		var m []string
-		kind := ""
+		if recipe,matched,err:=parsePolygonGrid(line);matched{
+            if err!=nil{return nil,err};shapes=append(shapes,recipe);continue
+        }
+        var m []string
+        kind := ""
 		if match:=wallDoorRule.FindStringSubmatch(line);match!=nil{
 			values:=make([]float64,8);indices:=[]int{1,2,3,4,5,6,7,9}
 			for i,j:=range indices{v,e:=strconv.ParseFloat(match[j],64);if _,ok:=num(v);e!=nil||!ok{return nil,errors.New("Số vượt phạm vi")};values[i]=v}
