@@ -1,2 +1,2 @@
-# START HERE – HNL CAD MCP Pro 0.4.6 TEST R49
-Parent R48 7c703c2fdaf98460f265b6e9863a2aa7a8202759, CI 49510154191 4/4, FULL verified delivery on Drive. R49 adds read-only external MCP layer measurement. Read LATEST_CHECKPOINT.md, R49_AUDIT.md and Drive checkpoint. Verify exact HEAD and CI; no MAIN/HCE/HCF changes, no public private CAD.
+# START HERE – HNL CAD MCP Pro 0.4.6 TEST R50
+Parent R49 6b7ffc8af53350f41759fa2a2599cb7beb2556cd, CI 49512856716 4/4, FULL delivery verified. R50 implements bounded read-only entity query. Read LATEST_CHECKPOINT.md and R50_AUDIT.md. Verify HEAD and CI. No MAIN/HCE/HCF or private CAD changes.

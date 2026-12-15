@@ -1,2 +1,2 @@
-# R49 source candidate – 2026-12-15
-Parent R48 exact 7c703c2fdaf98460f265b6e9863a2aa7a8202759; CI 4/4, regression 239/239, FULL EXE Drive 16fpDVIRSkqxUfpbkABEp6det8FITFvqJ. R49 adds cad_measure_layer to external MCP, exact active DWG and layer, count/area/length and Hatch-only filter. Bounded direct Model scan, no selection/write, per-type totals and error counts. COM runtime, real AI clients, voice and FULL wrapper runtime unverified. Exact R49 CI and packaging required. Not GOLDEN.
+# R50 candidate – 2026-12-15
+Parent R49 6b7ffc8af53350f41759fa2a2599cb7beb2556cd, CI 4/4, regression 240/240. New cad_query_entities supports exact layer/class/handle/effective block name and literal Text/Mtext search, AND filters and bounded pagination. Metadata only. No editing/selection, nested or Layout queries. Live scan not a revision snapshot. Exact R50 CI/FULL pending. Actual CAD and AI client runtime unverified. Not GOLDEN.

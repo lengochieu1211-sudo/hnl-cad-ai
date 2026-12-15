@@ -32,7 +32,7 @@ func desktopStatus() string {
  if !filepath.IsAbs(app){return "MCP Desktop: không xác định thư mục cài. ChatGPT / Claude chưa được kiểm tra."}
  claude:="không xác định thư mục";if a:=os.Getenv("APPDATA");filepath.IsAbs(a){claude=desktopConfigStatus(filepath.Join(a,"Claude","claude_desktop_config.json"),exe)}
  plugin:="chưa có gói";if st,e:=os.Stat(filepath.Join(app,"Desktop","HNL-ChatGPT-Desktop-TEST.zip"));e==nil&&st.Mode().IsRegular(){plugin="có gói TEST; cần kích hoạt được hỗ trợ"}
- return fmt.Sprintf("Claude Desktop: %s.\nChatGPT Desktop: %s.\nMCP: cad_info, cad_layers, cad_draw, cad_measure_layer.\nCodex local: cấu hình tùy chọn riêng.\nChưa xác minh ứng dụng AI thực tế. Mở kết nối để xem cách thử.",claude,plugin)
+ return fmt.Sprintf("Claude Desktop: %s.\nChatGPT Desktop: %s.\nMCP: cad_info, cad_layers, cad_draw, cad_measure_layer, cad_query_entities.\nCodex local: cấu hình tùy chọn riêng.\nChưa xác minh ứng dụng AI thực tế. Mở kết nối để xem cách thử.",claude,plugin)
 }
 
 // Bundled plugin entry point only forwards stdio to the current installed

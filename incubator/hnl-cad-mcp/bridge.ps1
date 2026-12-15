@@ -72,6 +72,50 @@ try {
     }
     return @{layer=$layerName;measure=$measure;hatch_only=$hatchOnly;insunits=$units;model_entities=$count;matched=$matched;measured=$measured;unsupported=$unsupported;failed=$failed;filtered=$filtered;total=$total;metric_total=$metric;metric_unit=$metricUnit;groups=$groups;complete=($failed -eq 0 -and $unsupported -eq 0);scope='direct ModelSpace only';warning='Sum of individual entities, not geometric union; overlap and hatch boundaries may double count. No nested block or Xref geometry. Counts include direct references only.'}
   }
+  # Bounded read-only scan of existing entities, no selection change, no content returned.
+  function QueryEntities($ms,$query) {
+    $count=[int]$ms.Count
+    if($count -gt 25000){throw 'Model exceeds 25000 entities; query not executed.'}
+    $watch=[Diagnostics.Stopwatch]::StartNew()
+    $rows=New-Object 'System.Collections.Generic.List[object]'
+    $matched=0;$failed=0;$limit=50
+    if($null -ne $query.limit){$limit=[int]$query.limit}
+    $offset=0;if($null -ne $query.offset){$offset=[int]$query.offset}
+    for($i=0;$i -lt $count;$i++){
+      if($watch.Elapsed.TotalSeconds -gt 60){throw 'Query deadline exceeded; no result returned.'}
+      try{
+        $e=$ms.Item($i)
+        $kind=[string]$e.ObjectName
+        $layer=[string]$e.Layer
+        $handle=[string]$e.Handle
+        if([string]::IsNullOrWhiteSpace($handle) -or [string]::IsNullOrWhiteSpace($kind) -or [string]::IsNullOrWhiteSpace($layer)){throw 'Missing entity identity'}
+        if($query.layer -and ![string]::Equals($layer,[string]$query.layer,[StringComparison]::OrdinalIgnoreCase)){continue}
+        if($query.kind -and ![string]::Equals($kind,[string]$query.kind,[StringComparison]::OrdinalIgnoreCase)){continue}
+        if($query.handle -and ![string]::Equals($handle,[string]$query.handle,[StringComparison]::OrdinalIgnoreCase)){continue}
+        if($query.text_contains){
+          if($kind -notin @('AcDbText','AcDbMText')){continue}
+          $content=$e.TextString
+          if($null -eq $content){throw 'Text unavailable'}
+          if(([string]$content).IndexOf([string]$query.text_contains,[StringComparison]::OrdinalIgnoreCase) -lt 0){continue}
+        }
+        $blockName=$null
+        if($query.block_name){
+          if($kind -notin @('AcDbBlockReference','AcDbMInsertBlock')){continue}
+          $blockName=[string]$e.EffectiveName
+          if([string]::IsNullOrWhiteSpace($blockName)){throw 'Effective name unavailable'}
+          if(![string]::Equals($blockName,[string]$query.block_name,[StringComparison]::OrdinalIgnoreCase)){continue}
+        }
+        $matched++
+        if($matched -le $offset -or $rows.Count -ge $limit){continue}
+        $row=@{handle=$handle;kind=$kind;layer=$layer}
+        if($query.block_name){$row.effective_name=$blockName}
+        $rows.Add($row)
+      }catch{$failed++}
+    }
+    if([int]$ms.Count -ne $count){throw 'Model changed during query; no result returned.'}
+    $next=$null;if($offset+$rows.Count -lt $matched){$next=$offset+$rows.Count}
+    return @{model_entities=$count;matched=$matched;failed=$failed;complete=($failed -eq 0);offset=$offset;limit=$limit;next_offset=$next;rows=$rows.ToArray();scope='direct ModelSpace';warning='Live scan, not a revision snapshot. Re-query before editing. Text search matches raw TextString, case insensitive, accent sensitive. No nested entities, attributes, layout or Xref contents. Text content is not returned.'}
+  }
   switch ($r.name) {
     'cad_info' {
       $result = @{drawing=$key;version=[string]$acad.Version;model_entities=[int]$doc.ModelSpace.Count;current_layer=[string]$doc.ActiveLayer.Name;insunits=[int]$doc.GetVariable('INSUNITS');space='ModelSpace';coordinates='WCS drawing units'}
@@ -93,6 +137,17 @@ try {
       if([string]::IsNullOrEmpty($activeKey)){$activeKey=[string]$active.Name}
       if($activeKey -cne $key -or [int]$active.GetVariable('INSUNITS') -ne $units -or !$acad.GetAcadState().IsQuiescent){throw 'Drawing context changed during read. No total returned.'}
       $result.drawing=$key
+    }
+    'cad_query_entities' {
+      if([string]$a.drawing -cne $key){throw 'Active drawing changed. Call cad_info again.'}
+      if(!$acad.GetAcadState().IsQuiescent){throw 'AutoCAD is busy.'}
+      $units=[int]$doc.GetVariable('INSUNITS')
+      $result=QueryEntities $doc.ModelSpace $a
+      $active=$acad.ActiveDocument
+      $activeKey=[string]$active.FullName
+      if([string]::IsNullOrEmpty($activeKey)){$activeKey=[string]$active.Name}
+      if($activeKey -cne $key -or [int]$active.GetVariable('INSUNITS') -ne $units -or !$acad.GetAcadState().IsQuiescent){throw 'Drawing context changed; no result returned.'}
+      $result.drawing=$key;$result.insunits=$units
     }
     'cad_draw' {
       CheckWrite

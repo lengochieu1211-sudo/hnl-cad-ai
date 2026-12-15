@@ -33,7 +33,27 @@ $mock.Count=25001
 $rejected=$false;try{MeasureLayer $mock 'TRAN' 'area' $true 4|Out-Null}catch{$rejected=$true}
 if(!$rejected){throw 'Oversize measurement accepted'}
 Write-Host 'R49 MCP layer aggregation synthetic PASS (no COM runtime)'
-$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R49_TEST.exe').Path
+$fn=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'QueryEntities'},$true)
+if($null -eq $fn){throw 'Query function missing'}
+. ([scriptblock]::Create($fn.Extent.Text))
+$mock.Count=4
+$mock.Entities=@(
+ [pscustomobject]@{Layer='TRAN';ObjectName='AcDbText';Handle='A1';TextString='TC01 SECRET_FIXTURE'},
+ [pscustomobject]@{Layer='tran';ObjectName='AcDbMText';Handle='A2';TextString='tc01'},
+ [pscustomobject]@{Layer='TRAN2';ObjectName='AcDbText';Handle='A3';TextString='TC01'},
+ [pscustomobject]@{Layer='TRAN';ObjectName='AcDbBlockReference';Handle='A4';EffectiveName='CUA'}
+)
+$q=QueryEntities $mock ([pscustomobject]@{layer='TRAN';text_contains='tc01';limit=1})
+if($q.matched -ne 2 -or $q.rows.Count -ne 1 -or $q.rows[0].handle -ne 'A1' -or $q.next_offset -ne 1 -or !$q.complete -or ($q|ConvertTo-Json -Depth 8) -match 'SECRET_FIXTURE'){throw 'Query filter/pagination/privacy failed'}
+$q=QueryEntities $mock ([pscustomobject]@{layer='TRAN';text_contains='tc01';limit=1;offset=1})
+if($q.rows[0].handle -ne 'A2' -or $null -ne $q.next_offset){throw 'Query second page failed'}
+$q=QueryEntities $mock ([pscustomobject]@{block_name='cua';handle='a4'})
+if($q.matched -ne 1 -or $q.rows[0].effective_name -ne 'CUA'){throw 'Block/handle filter failed'}
+$mock.Count=25001
+$rejected=$false;try{QueryEntities $mock ([pscustomobject]@{})|Out-Null}catch{$rejected=$true}
+if(!$rejected){throw 'Oversize query accepted'}
+Write-Host 'R50 query AND filters, pagination, identity and text privacy synthetic PASS (not COM runtime)'
+$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R50_TEST.exe').Path
 $log=Join-Path $PWD 'dist/install-smoke.log'
 $p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$log+'"')) -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Install exit $($p.ExitCode)" }
@@ -65,7 +85,7 @@ if ($proc.ExitCode -ne 0 -or -not $pipe.ok -or $pipe.result.shapes.Count -ne 2) 
 $proc.Dispose()
 Write-Host 'Palette redirected UTF-8 process pipe PASS (no AutoCAD runtime)'
 $mcp = '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | & $engine --mcp | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not ($mcp.result.tools.name -contains 'cad_draw') -or -not ($mcp.result.tools.name -contains 'cad_measure_layer')) { throw 'Installed engine MCP protocol failed' }
+if ($LASTEXITCODE -ne 0 -or -not ($mcp.result.tools.name -contains 'cad_draw') -or -not ($mcp.result.tools.name -contains 'cad_measure_layer') -or -not ($mcp.result.tools.name -contains 'cad_query_entities')) { throw 'Installed engine MCP protocol failed' }
 if ((Get-FileHash $engine).Hash -ne (Get-FileHash 'stage/HNL-CAD-MCP.exe').Hash) {throw 'Engine mismatch'}
 $desktop=Join-Path $root 'Desktop'
 foreach($f in Get-ChildItem 'stage/Desktop' -File -Recurse){
@@ -82,7 +102,7 @@ $launch=Join-Path $desktop 'marketplace/plugins/hnl-cad/server/HNL-CAD-MCP.exe'
 $local='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}','{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | & $launch --desktop-mcp
 if ($LASTEXITCODE -ne 0 -or $local.Count -ne 2){throw 'Desktop stdio forward failed'}
 $list=$local[1] | ConvertFrom-Json
-if (-not ($list.result.tools.name -contains 'cad_draw') -or -not ($list.result.tools.name -contains 'cad_measure_layer')){throw 'Desktop tools missing'}
+if (-not ($list.result.tools.name -contains 'cad_draw') -or -not ($list.result.tools.name -contains 'cad_measure_layer') -or -not ($list.result.tools.name -contains 'cad_query_entities')){throw 'Desktop tools missing'}
 # Execute the shipped diagnostic itself, not just the underlying launcher.
 $probe=Join-Path $desktop 'Probe-Desktop.ps1'
 $tokens=$null; $errors=$null
