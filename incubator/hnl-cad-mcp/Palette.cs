@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R52",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R53",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -91,15 +91,23 @@ namespace Hnl.CadMcp {
    var desktopCheck=Button("Kiểm tra",false);var desktopOpen=Button("Mở kết nối",false);Add(desktopSection,Pair(desktopCheck,desktopOpen));
    desktopCheck.Click+=async (s,e)=>{if(busy||!desktopCheck.Enabled)return;desktopCheck.Enabled=false;desktopStatus.Text="Đang kiểm tra cục bộ…";
     try{var reply=await Task.Run(()=>Call(new Dictionary<string,object>{{"Action","desktop_status"}}));if(!desktopStatus.IsDisposed)desktopStatus.Text=Convert.ToString(reply["result"]).Replace("\r\n","\n").Replace("\n",Environment.NewLine);}
-    catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Cài đúng bộ R52 FULL.";}
+    catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Cài đúng bộ R53 FULL.";}
     finally{if(!desktopCheck.IsDisposed)desktopCheck.Enabled=true;}
    };
-   desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Cài lại R52 FULL.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Cài đúng R52 FULL hoặc mở thư mục Desktop trong thư mục HNL.");}};
+   desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Cài lại R53 FULL.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Cài đúng R53 FULL hoặc mở thư mục Desktop trong thư mục HNL.");}};
    var voiceSettings=Section(settingsRoot,"GIỌNG NÓI");
    useWindowsVoice=DraftCheck("Dùng giọng nói Windows (tùy chọn cũ)",false);Add(voiceSettings,useWindowsVoice);
    useWindowsVoice.CheckedChanged+=(s,e)=>{StopReadAloud(true);voiceDraft=false;localVoiceDraft=false;UpdateVoiceUi();};
    var installVoice=Button("Cài HNL Voice tiếng Việt",true);Add(voiceSettings,installVoice);
-   installVoice.Click+=(s,e)=>{if(busy||localVoiceCancel!=null||readCancellation!=null)return;try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","Setup-Voice.cmd");if(!File.Exists(path))throw new WinException("Thiếu công cụ cài Voice. Cài R52.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được trình cài HNL Voice. Kiểm tra bộ cài R52.");}};
+   installVoice.Click+=async (s,e)=>{if(busy||localVoiceCancel!=null||readCancellation!=null||!installVoice.Enabled)return;
+    if(MessageBox.Show("Tải hoặc kiểm tra HNL Voice tiếng Việt (khoảng 240 MB nếu chưa cài). Không gửi âm thanh lên cloud. Tiếp tục?","HNL Voice",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+    installVoice.Enabled=false;installVoice.Text="Đang cài / kiểm tra...";
+    try{string exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","HNL-CAD-MCP.exe");
+     if(!File.Exists(exe))throw new WinException("Thiếu HNL Engine.");
+     int code=await Task.Run(()=>{using(var proc=Process.Start(new ProcessStartInfo(exe,"--setup-voice"){UseShellExecute=false,CreateNoWindow=true})){if(proc==null)return 1;proc.WaitForExit();return proc.ExitCode;}});
+     if(!IsDisposed)Say(code==0?"HNL Voice đã kiểm tra xong. Thử Nói và Đọc.":"HNL Voice chưa sẵn sàng. Xem voice-setup.log trong thư mục cài HNL.");
+    }catch(System.Exception){if(!IsDisposed)Say("Không cài được HNL Voice. Kiểm tra mạng và bộ cài R53.");}
+    finally{if(!installVoice.IsDisposed){installVoice.Enabled=true;installVoice.Text="Cài / kiểm tra HNL Voice tiếng Việt";}}};
    autoReadVoice=DraftCheck("Tự đọc phản hồi sau lượt nói đã xác nhận",false);Add(voiceSettings,autoReadVoice);
    modeTip.SetToolTip(autoReadVoice,"Chỉ sau khi xác nhận đã dừng micro và gửi văn bản. Giọng HNL Voice cục bộ; không tự bật micro. Tùy chọn chỉ giữ trong phiên.");
    autoReadVoice.CheckedChanged+=(s,e)=>{if(!autoReadVoice.Checked){voiceTurns.Invalidate();StopReadAloud(false);}};

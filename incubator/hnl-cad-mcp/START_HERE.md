@@ -1,2 +1,2 @@
-# R52 source candidate — independent Vietnamese voice
-Parent R51 exact c9b03d31cc807211cebb1e9554ca82a98576a15c verified FULL. Read LATEST_CHECKPOINT.md and R52_AUDIT.md. R52 local Whisper/Piper adapter, separately provisioned voice pack (not embedded). Verify exact CI and actual inference before delivery. No rollback, MAIN/HCE/HCF edits or private CAD publication.
+# R53 source candidate — automatic Voice installation
+Parent R52 b48fd375b6285b0b0fbe9f64c57e212a6486ebd3 verified FULL. Read LATEST_CHECKPOINT.md and R53_AUDIT.md. Native EXE Voice provisioning, default task, no PowerShell policy change. Exact CI required. R52 remains previous verified delivery. No MAIN/HCE/HCF changes.

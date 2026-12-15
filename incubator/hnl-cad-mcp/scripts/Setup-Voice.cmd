@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
-echo HNL Voice R52 TEST - download about 240 MB from GitHub and Hugging Face.
-echo Read VOICE_PACK.md for licenses, pinned hashes and test limits.
-choice /C YN /M "Install local voice files? No speech will be sent to cloud"
+echo HNL Voice - download once, use offline.
+echo See VOICE_PACK.md. No speech is sent to the cloud.
+choice /C YN /M "Install or verify local voice files?"
 if errorlevel 2 exit /b 0
-powershell.exe -NoProfile -File "%~dp0Setup-Voice.ps1" -Confirmed
+"%~dp0..\HNL-CAD-MCP.exe" --setup-voice
 set "HNL_EXIT=%ERRORLEVEL%"
 pause
 exit /b %HNL_EXIT%

@@ -278,7 +278,11 @@ func coreMain() {
 			consoleUTF8()
 			fmt.Println(desktopStatus())
 			return
-		case "--setup-preflight", "--setup-uninstall-check":
+		case "--setup-voice":
+            if runtime.GOOS != "windows" || len(os.Args)!=2 {os.Exit(1)}
+            exe,e:=os.Executable();if e!=nil||!strings.EqualFold(exe,filepath.Join(installDir(),"HNL-CAD-MCP.exe")){os.Exit(1)}
+            consoleUTF8();if e=setupVoiceCLI(installDir());e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)};return
+        case "--setup-preflight", "--setup-uninstall-check":
 			os.Exit(setupPreflight(os.Args[1] == "--setup-preflight"))
 		case "--version":
 			fmt.Println(version)
