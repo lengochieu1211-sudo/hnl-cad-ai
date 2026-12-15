@@ -106,6 +106,8 @@ public static class ContrastRegression {
   }
   using(var card=new GlassCard{Size=new Size(220,100),BackColor=Color.FromArgb(34,41,51)})using(var bmp=new Bitmap(220,100)){card.DrawToBitmap(bmp,new Rectangle(0,0,220,100));if(bmp.GetPixel(110,5).ToArgb()==bmp.GetPixel(110,94).ToArgb())throw new Exception("Glass gradient absent");}
   using(var badge=new GlassStatus{Text="AI OK",Active=true,Size=new Size(180,30),ForeColor=Color.FromArgb(74,222,128),BackColor=Color.FromArgb(34,41,51)})using(var bmp=new Bitmap(180,30)){badge.DrawToBitmap(bmp,new Rectangle(0,0,180,30));int green=0;for(int y=0;y<30;y++)for(int x=0;x<180;x++){var px=bmp.GetPixel(x,y);if(px.G>150&&px.G>px.R+50&&px.G>px.B+30)green++;}if(green<8)throw new Exception("Verified status not visible");}
+  using(var card=new GlassCard{Size=new Size(220,100)})using(var badge=new GlassStatus{Size=new Size(180,30)}){if(card.Region==null||card.Region.IsVisible(0,0)||badge.Region==null||badge.Region.IsVisible(0,0))throw new Exception("Card/badge region missing");}
+  using(var stop2=new System.Threading.CancellationTokenSource()){stop2.Cancel();bool cancelled=false;try{ReadAloudText.OneCore("test",false,stop2.Token);}catch(OperationCanceledException){cancelled=true;}if(!cancelled)throw new Exception("Cancelled OneCore must not start process");}
   foreach(bool primary in new[]{true,false})using(var b=new ContrastButton(primary)){
    b.Text="Test";b.Size=new Size(150,32);
    foreach(bool enabled in new[]{true,false}){
@@ -116,9 +118,8 @@ public static class ContrastRegression {
      b.DrawToBitmap(bmp,new Rectangle(0,0,150,32));
      int bright=0;for(int y=3;y<29;y++)for(int x=5;x<145;x++){var c=bmp.GetPixel(x,y);if(c.G>135&&c.B>150)bright++;}
      if(bright<10)throw new Exception("Text render missing");
-     int corner=Color.FromArgb(27,31,35).ToArgb();
-     if(bmp.GetPixel(0,0).ToArgb()!=corner||bmp.GetPixel(149,0).ToArgb()!=corner||bmp.GetPixel(0,31).ToArgb()!=corner||bmp.GetPixel(149,31).ToArgb()!=corner)throw new Exception("Rounded corner pixels missing");
-     if(bmp.GetPixel(75,2).ToArgb()==corner)throw new Exception("Rounded fill missing");
+     if(b.Region==null||b.Region.IsVisible(0,0)||b.Region.IsVisible(149,0)||b.Region.IsVisible(0,31)||b.Region.IsVisible(149,31)||!b.Region.IsVisible(75,16))throw new Exception("Native rounded window region missing");
+     if(bmp.GetPixel(75,2).ToArgb()==Color.FromArgb(27,31,35).ToArgb())throw new Exception("Rounded fill missing");
     }
    }
   }
@@ -132,4 +133,9 @@ $speechAssembly=[System.Speech.Synthesis.SpeechSynthesizer].Assembly.Location
 if (-not (Test-Path -LiteralPath $speechAssembly)) { throw 'System.Speech framework assembly unavailable' }
 Add-Type -TypeDefinition $code -ReferencedAssemblies @('System.dll','System.Drawing.dll','System.Windows.Forms.dll',$speechAssembly) -Language CSharp
 [Hnl.CadMcp.ContrastRegression]::Run()
+$script=[regex]::Match($src,'(?s)internal const string OneCoreScript=@"(.*?)";').Groups[1].Value.Replace('""','"')
+if([string]::IsNullOrWhiteSpace($script)){throw 'OneCore script missing'}
+$tokens=$null;$parseErrors=$null;[void][System.Management.Automation.Language.Parser]::ParseInput($script,[ref]$tokens,[ref]$parseErrors)
+if($parseErrors.Count){throw 'OneCore PowerShell parser failed'}
+Write-Host 'R45 native rounded regions and OneCore script syntax/cancellation PASS (not actual audio)'
 Write-Host 'Standalone glass header spacing / dark button contrast/render PASS (not AutoCAD runtime)'

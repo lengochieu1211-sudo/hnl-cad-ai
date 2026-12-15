@@ -27,11 +27,11 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R43",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R45",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
-    panel=new PanelAI();palette.Add("Vẽ CAD",panel);
+    panel=new PanelAI(value=>palette.KeepFocus=value);palette.Add("Vẽ CAD",panel);
    }
    palette.Visible=true;
   }
@@ -56,7 +56,7 @@ namespace Hnl.CadMcp {
    inputBorder=Color.FromArgb(74,89,107), hover=Color.FromArgb(49,62,77),
    accent=Color.FromArgb(125,211,252), accentSoft=Color.FromArgb(18,48,66),
    accentBorder=Color.FromArgb(45,91,114), headerColor=Color.FromArgb(15,22,31);
-  ComboBox provider,model; TextBox key,prompt,preview,modelFilter; SessionFeed status; string lastStatus="Sẵn sàng"; Button fetch,probe,plan,draw,settings,closeSettings,clearFeed,openPreview; CheckBox zoomAfter,autoLayers,autoDims,autoFrame,readSelection,scaleText,makeLayout; ComboBox sheetScale,sheetSize; NumericUpDown paperTextHeight; Label docLabel,modelSourceLabel,modeLabel,connectionLabel,attachmentLabel; readonly ToolTip modeTip=new ToolTip(); Button attachButton,removeAttachment,voiceButton,readButton; bool voiceDraft,voiceNoticeAccepted; Document voiceDraftDoc,voiceContextDoc; CheckBox autoReadVoice; readonly VoiceTurnGate voiceTurns=new VoiceTurnGate(); string readableAnswer=""; Document readableDoc; System.Threading.CancellationTokenSource readCancellation; string connectionState="Chưa thử",attachmentMime,attachmentData,attachmentName; TableLayoutPanel cloud,settingsRoot,previewRoot; readonly List<string> allModels=new List<string>(); string catalogSource="Chưa tải"; bool bindingModels,auditRequested; Form settingsDialog; TextBox settingsStatus; LinkLabel keyHelp; PlanPreviewCanvas picture; Timer debounce,queueTimer,planTimer; bool busy; System.Threading.CancellationTokenSource planCancellation; readonly Stopwatch planWatch=new Stopwatch(); readonly ChatMemory conversation=new ChatMemory(); Document conversationDoc; int conversationUnits; ObjectId conversationLayer; string conversationModel;
+  ComboBox provider,model; TextBox key,prompt,preview,modelFilter; SessionFeed status; string lastStatus="Sẵn sàng"; Button fetch,probe,plan,draw,settings,closeSettings,clearFeed,openPreview; CheckBox zoomAfter,autoLayers,autoDims,autoFrame,readSelection,scaleText,makeLayout; ComboBox sheetScale,sheetSize; NumericUpDown paperTextHeight; Label docLabel,modelSourceLabel,modeLabel,connectionLabel,attachmentLabel; readonly ToolTip modeTip=new ToolTip(); Button attachButton,removeAttachment,voiceButton,readButton,testReadVoice; readonly Action<bool> retainPaletteFocus; bool voiceDraft,voiceNoticeAccepted; Document voiceDraftDoc,voiceContextDoc; CheckBox autoReadVoice; readonly VoiceTurnGate voiceTurns=new VoiceTurnGate(); string readableAnswer=""; Document readableDoc; System.Threading.CancellationTokenSource readCancellation; string connectionState="Chưa thử",attachmentMime,attachmentData,attachmentName; TableLayoutPanel cloud,settingsRoot,previewRoot; readonly List<string> allModels=new List<string>(); string catalogSource="Chưa tải"; bool bindingModels,auditRequested; Form settingsDialog; TextBox settingsStatus; LinkLabel keyHelp; PlanPreviewCanvas picture; Timer debounce,queueTimer,planTimer; bool busy; System.Threading.CancellationTokenSource planCancellation; readonly Stopwatch planWatch=new Stopwatch(); readonly ChatMemory conversation=new ChatMemory(); Document conversationDoc; int conversationUnits; ObjectId conversationLayer; string conversationModel;
   Dictionary<string,object> pending,queued; Document target; int targetUnits; ObjectId targetLayer;
   DateTime queuedUntil; bool queuedZoom,queuedLayers,queuedDims,queuedFrame,queuedNormalize,queuedLayout; int queuedScale; string queuedPaper; double queuedPaperText;
   readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=2097152};
@@ -64,7 +64,8 @@ namespace Hnl.CadMcp {
   const string OfflineExample="Vẽ hình chữ nhật 6000 × 8000 từ (0,0); Vẽ đường tròn tâm (3000,4000) bán kính 500";
   bool BuiltInMode(){return provider.Text=="Demo"||provider.Text=="HNL Offline";}
   static bool IsOfflineProceed(string text){string s=System.Text.RegularExpressions.Regex.Replace((text??"").Trim().ToLowerInvariant(),@"\s+"," ").Trim(' ','.','!');return s=="cứ vẽ đi"||s=="cứ vẽ"||s=="vẽ đi"||s=="tự bố trí giúp"||s=="tự đề xuất"||s=="thiết kế sơ bộ";}
-  public PanelAI(){
+  public PanelAI(Action<bool> retainFocus){
+   retainPaletteFocus=retainFocus??(_=>{});
    AutoScaleMode=AutoScaleMode.Dpi; Font=new Font("Segoe UI",9); BackColor=background; ForeColor=ink; Dock=DockStyle.Fill;
    var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(8),BackColor=background,ForeColor=ink};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));GlassPaletteLayout.Configure(root);Controls.Add(root);
    var top=new GlassCard{Height=46,Dock=DockStyle.Fill,BackColor=card,ForeColor=ink,Padding=new Padding(6),Margin=new Padding(0,0,0,6)};
@@ -90,15 +91,18 @@ namespace Hnl.CadMcp {
    var desktopCheck=Button("Kiểm tra",false);var desktopOpen=Button("Mở kết nối",false);Add(desktopSection,Pair(desktopCheck,desktopOpen));
    desktopCheck.Click+=async (s,e)=>{if(busy||!desktopCheck.Enabled)return;desktopCheck.Enabled=false;desktopStatus.Text="Đang kiểm tra cục bộ…";
     try{var reply=await Task.Run(()=>Call(new Dictionary<string,object>{{"Action","desktop_status"}}));if(!desktopStatus.IsDisposed)desktopStatus.Text=Convert.ToString(reply["result"]).Replace("\r\n","\n").Replace("\n",Environment.NewLine);}
-    catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Cài đúng bộ R43 FULL.";}
+    catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Cài đúng bộ R45 FULL.";}
     finally{if(!desktopCheck.IsDisposed)desktopCheck.Enabled=true;}
    };
-   desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Cài lại R43 FULL.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Cài đúng R43 FULL hoặc mở thư mục Desktop trong thư mục HNL.");}};
+   desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Cài lại R45 FULL.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Cài đúng R45 FULL hoặc mở thư mục Desktop trong thư mục HNL.");}};
    var voiceSettings=Section(settingsRoot,"GIỌNG NÓI");
    autoReadVoice=DraftCheck("Tự đọc phản hồi sau lượt nói đã xác nhận",false);Add(voiceSettings,autoReadVoice);
    modeTip.SetToolTip(autoReadVoice,"Chỉ sau khi xác nhận đã dừng micro và gửi văn bản. Giọng tiếng Việt SAPI cục bộ; không tự bật micro. Tùy chọn chỉ giữ trong phiên.");
    autoReadVoice.CheckedChanged+=(s,e)=>{if(!autoReadVoice.Checked){voiceTurns.Invalidate();StopReadAloud(false);}};
-   var voiceNote=Label("Nói → dừng micro Windows → kiểm tra chữ → Gửi yêu cầu. AI không tự vẽ. Đọc tự động là tùy chọn; không đọc vùng chọn hoặc tệp.");voiceNote.ForeColor=muted;Add(voiceSettings,voiceNote);
+   var voiceNote=Label("Nói → chọn tiếng Việt (Win+Space) → dừng micro Windows → kiểm tra chữ → Gửi yêu cầu. Đọc bằng giọng tiếng Việt cài trên Windows, không đọc tệp hoặc vùng chọn.");voiceNote.ForeColor=muted;Add(voiceSettings,voiceNote);
+   testReadVoice=Button("Thử giọng đọc",false);testReadVoice.Click+=(x,e)=>{if(readCancellation!=null)StopReadAloud(false);else if(!busy&&!voiceDraft)PlayReadAloud("Xin chào. Đây là giọng đọc tiếng Việt của HNL CAD.",true);};
+   var micSettings=Button("Micro Windows",false);micSettings.Click+=(x,e)=>{try{Process.Start(new ProcessStartInfo("ms-settings:privacy-microphone"){UseShellExecute=true});}catch(WinException){Say("Mở Cài đặt Windows > Quyền riêng tư và bảo mật > Micrô.");}};Add(voiceSettings,Pair(testReadVoice,micSettings));
+   var ttsSettings=Button("Cài giọng tiếng Việt",false);ttsSettings.Click+=(x,e)=>{try{Process.Start(new ProcessStartInfo("ms-settings:speech"){UseShellExecute=true});}catch(WinException){Say("Mở Cài đặt Windows > Thời gian và ngôn ngữ > Giọng nói.");}};Add(voiceSettings,ttsSettings);
    var drafting=Section(settingsRoot,"TRÌNH BÀY BẢN VẼ");
    autoLayers=DraftCheck("Layer, màu và nét ByLayer",true);Add(drafting,autoLayers);
    autoDims=DraftCheck("Tự DIM hình chữ nhật khi chưa có DIM riêng",true);Add(drafting,autoDims);
@@ -151,9 +155,9 @@ namespace Hnl.CadMcp {
    queueTimer=new Timer{Interval=250};queueTimer.Tick+=(s,e)=>{if(queued!=null&&(DateTime.UtcNow>queuedUntil||!System.Object.ReferenceEquals(AcApp.DocumentManager.MdiActiveDocument,target)))CancelQueued("Đã hủy lệnh vẽ chờ do hết thời gian hoặc chuyển DWG. Tạo lại kế hoạch.");};
    provider.SelectedIndexChanged+=(s,e)=>{StopReadAloud(true);SetConnection("Chưa thử");ClearAttachment();readSelection.Checked=false;readSelection.Enabled=!BuiltInMode();conversation.Clear();InvalidatePlan();UpdateMode();prompt.ReadOnly=provider.Text=="Demo";cloud.Visible=!BuiltInMode();keyHelp.Visible=provider.Text=="Gemini";UpdatePlanButton();key.Clear();allModels.Clear();catalogSource="Chưa tải";bindingModels=true;try{modelFilter.Clear();model.Items.Clear();model.Text="";}finally{bindingModels=false;}key.ReadOnly=BuiltInMode()||provider.Text=="Ollama";model.Enabled=!BuiltInMode();fetch.Enabled=!BuiltInMode();probe.Enabled=!BuiltInMode();if(provider.Text=="HNL Offline"){model.Text="hnl-rules";modelSourceLabel.Text="Nguồn: bộ phân tích lệnh cục bộ, không phải AI cloud";Say("Offline • Lệnh độc lập, không gọi AI. Thử: Phân tích bản vẽ này; Thống kê block; Thống kê theo layer. Lệnh vẽ có mẫu nhà cấp 4.");if(prompt.Text==DefaultDemoPrompt)prompt.Text=OfflineExample;}else if(provider.Text=="Demo"){model.Text="offline-test";modelSourceLabel.Text="Nguồn model: Demo offline";Say("Demo: 2 hình mẫu cố định.");}else{modelSourceLabel.Text="Nguồn model: đang chuẩn bị";Say("Chọn model trước, nhập key sau.");Schedule();}};
    key.TextChanged+=(s,e)=>{StopReadAloud(true);SetConnection("Chưa thử");conversation.Clear();InvalidatePlan();debounce.Stop();if(!BuiltInMode())modelSourceLabel.Text="Cần xác thực key";};key.Leave+=(s,e)=>{if(!busy&&!BuiltInMode()&&provider.Text!="Ollama"&&modelSourceLabel.Text.StartsWith("Cần xác thực"))Schedule();};model.TextChanged+=(s,e)=>{StopReadAloud(true);SetConnection("Chưa thử");if(!bindingModels)conversation.Clear();InvalidatePlan();UpdateMode();};prompt.TextChanged+=(s,e)=>InvalidatePlan();fetch.Click+=(s,e)=>{debounce.Stop();LoadModels();};probe.Click+=(s,e)=>{debounce.Stop();Probe();};plan.Click+=(s,e)=>{debounce.Stop();if(planCancellation!=null){planCancellation.Cancel();UpdatePlanButton();}else if(!busy)Plan();};draw.Click+=(s,e)=>QueueApply();provider.SelectedIndex=1;
-   RefreshDocument();voiceContextDoc=AcApp.DocumentManager.MdiActiveDocument;VisibleChanged+=(s,e)=>{if(Visible)RefreshDocument();else StopReadAloud(true);};
+   RefreshDocument();voiceContextDoc=AcApp.DocumentManager.MdiActiveDocument;VisibleChanged+=(s,e)=>{if(Visible){RefreshDocument();UpdateVoiceUi();}else{retainPaletteFocus(false);StopReadAloud(true);}};
    AcApp.DocumentManager.DocumentActivated+=ReadDocumentChanged;
-   Disposed+=(s,e)=>{AcApp.DocumentManager.DocumentActivated-=ReadDocumentChanged;StopReadAloud(true);};
+   Disposed+=(s,e)=>{retainPaletteFocus(false);AcApp.DocumentManager.DocumentActivated-=ReadDocumentChanged;StopReadAloud(true);};
    UpdateReadUi();
   }
   void OpenPreview(){
@@ -199,6 +203,7 @@ namespace Hnl.CadMcp {
   void UpdateReadUi(){
    if(readButton==null||IsDisposed||readButton.IsDisposed)return;
    bool running=readCancellation!=null;
+   if(testReadVoice!=null&&!testReadVoice.IsDisposed){testReadVoice.Text=running?"Dừng đọc":"Thử giọng đọc";testReadVoice.Enabled=running?!readCancellation.IsCancellationRequested:!busy&&!voiceDraft;}
    readButton.Text=running?(readCancellation.IsCancellationRequested?"Chờ":"Dừng"):"Đọc";
    if(voiceButton!=null&&!voiceButton.IsDisposed)voiceButton.Enabled=!running&&!busy&&provider!=null&&(voiceDraft||provider.Text!="Demo");
    readButton.Enabled=running?!readCancellation.IsCancellationRequested:!busy&&!voiceDraft&&readableAnswer.Length>0&&settingsDialog==null;
@@ -206,7 +211,7 @@ namespace Hnl.CadMcp {
    modeTip.SetToolTip(readButton,running?"Dừng đọc.":"Đọc câu trả lời gần nhất bằng giọng tiếng Việt đã cài trên Windows. Không tự đọc. Dừng micro trước.");
   }
   void StopReadAloud(bool clear){
-   if(clear){readableAnswer="";readableDoc=null;voiceTurns.Invalidate();if(voiceDraft)voiceDraftDoc=null;}
+   if(clear){readableAnswer="";readableDoc=null;voiceTurns.Invalidate();if(voiceDraft){voiceDraftDoc=null;retainPaletteFocus(false);}}
    if(readCancellation!=null)readCancellation.Cancel();
    UpdateReadUi();
   }
@@ -215,25 +220,30 @@ namespace Hnl.CadMcp {
    if(IsDisposed||!Visible||!System.Object.ReferenceEquals(target,AcApp.DocumentManager.MdiActiveDocument))return;
    readableAnswer=ReadAloudText.Prepare(Redact(answer??""));readableDoc=target;UpdateReadUi();
   }
-  async void ReadLatestAnswer(){
+  void ReadLatestAnswer(){
    if(readCancellation!=null){StopReadAloud(false);return;}
    if(busy||voiceDraft||settingsDialog!=null||!Visible||readableAnswer.Length==0)return;
    if(!System.Object.ReferenceEquals(readableDoc,AcApp.DocumentManager.MdiActiveDocument)){StopReadAloud(true);return;}
-   string text=readableAnswer;var cancel=new System.Threading.CancellationTokenSource();readCancellation=cancel;UpdateReadUi();
+   PlayReadAloud(readableAnswer,false);
+  }
+  async void PlayReadAloud(string text,bool diagnostic){
+   if(readCancellation!=null||busy||voiceDraft||IsDisposed||String.IsNullOrWhiteSpace(text))return;
+   var cancel=new System.Threading.CancellationTokenSource();readCancellation=cancel;UpdateReadUi();
    try{
     string result=await Task.Run(()=>ReadAloudText.Speak(text,cancel.Token));
-    if(!cancel.IsCancellationRequested&&!IsDisposed&&!String.IsNullOrEmpty(result))Say(result);
+    if(!cancel.IsCancellationRequested&&!IsDisposed){if(!String.IsNullOrEmpty(result))Say(result);else if(diagnostic)Say("Engine báo đã phát mẫu tiếng Việt. Kiểm tra anh có nghe được âm thanh không.");}
    }catch(OperationCanceledException){}catch(WinException){if(!cancel.IsCancellationRequested&&!IsDisposed)Say("Không phát được giọng tiếng Việt. Kiểm tra giọng đọc và thiết bị âm thanh trong Windows.");}
    finally{if(System.Object.ReferenceEquals(readCancellation,cancel))readCancellation=null;cancel.Dispose();if(!IsDisposed)UpdateVoiceUi();}
   }
   void UpdateVoiceUi(){
    if(voiceButton==null)return;
+   retainPaletteFocus(voiceDraft&&voiceDraftDoc!=null&&Visible&&settingsDialog==null&&!busy);
    voiceButton.Enabled=!busy&&provider!=null&&(voiceDraft||provider.Text!="Demo")&&readCancellation==null;
    voiceButton.Text=voiceDraft?"Gõ":"Nói";
    voiceButton.AccessibleName=voiceDraft?"Trở về chế độ nhập bàn phím":"Nhập yêu cầu bằng giọng nói Windows";
    modeTip.SetToolTip(voiceButton,voiceDraft?"Dừng micro trên Windows rồi Gửi yêu cầu, hoặc bấm Gõ để trở lại bàn phím.":"Nhập bằng giọng nói Windows (Win+H). Văn bản có thể sửa trước khi gửi.");UpdateReadUi();if(plan!=null)UpdatePlanButton();
   }
-  void ToggleVoiceDraft(){
+  async void ToggleVoiceDraft(){
    if(busy||settingsDialog!=null||!Visible||readCancellation!=null)return;
    if(voiceDraft){
     if(MessageBox.Show("Đã dừng micro trên thanh nhập giọng nói Windows? Bấm Có để bật lại phím Enter gửi yêu cầu.","HNL • Trở về bàn phím",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
@@ -248,6 +258,8 @@ namespace Hnl.CadMcp {
    voiceDraftDoc=AcApp.DocumentManager.MdiActiveDocument;voiceDraft=true;UpdateVoiceUi();
    Say("Nhập giọng nói Windows • Enter chỉ xuống dòng. Dừng micro trên Windows, kiểm tra chữ rồi bấm Gửi yêu cầu. Bấm Gõ để hủy chế độ nói.");
    try{
+    var requestedDoc=voiceDraftDoc;prompt.Focus();prompt.SelectAll();await Task.Delay(180);
+    if(IsDisposed||!Visible||!voiceDraft||busy||settingsDialog!=null||!System.Object.ReferenceEquals(requestedDoc,voiceDraftDoc)||!System.Object.ReferenceEquals(requestedDoc,AcApp.DocumentManager.MdiActiveDocument))return;
     if(!prompt.Focus()||!VoiceTyping.TryOpen(prompt))Say("Chưa mở được thanh giọng nói tự động. Kích ô yêu cầu và nhấn Win+H; chọn bàn phím tiếng Việt bằng Win+Space. HNL vẫn ở chế độ không gửi bằng Enter.");
    }catch(WinException){Say("Windows chưa cho mở thanh giọng nói. Kích ô yêu cầu rồi nhấn Win+H; văn bản vẫn có thể nhập bằng bàn phím.");}
   }
@@ -326,12 +338,12 @@ namespace Hnl.CadMcp {
   }
   void OpenSettings(){
    if(busy||settingsDialog!=null)return;
-   voiceTurns.Invalidate();if(voiceDraft)voiceDraftDoc=null;StopReadAloud(false);auditRequested=false;
+   voiceTurns.Invalidate();if(voiceDraft)voiceDraftDoc=null;retainPaletteFocus(false);StopReadAloud(false);auditRequested=false;
    using(var dialog=new Form{Text="Cài đặt AI",Font=new Font("Segoe UI",9),BackColor=background,ForeColor=ink,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.Sizable,MinimizeBox=false,MaximizeBox=false,ShowInTaskbar=false,ClientSize=new Size(450,600),MinimumSize=new Size(380,300)}){
     RefreshDocument();settingsDialog=dialog;settingsStatus.Text=lastStatus;var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(8),BackColor=background};GlassPaletteLayout.ConfigureSettings(shell);shell.Controls.Add(settingsRoot,0,0);shell.Controls.Add(closeSettings,0,1);dialog.Controls.Add(shell);
     dialog.FormClosing+=(x,e)=>{if(busy){e.Cancel=true;return;}debounce.Stop();};
     dialog.Shown+=(x,e)=>{cloud.Visible=!BuiltInMode();keyHelp.Visible=provider.Text=="Gemini";if(!BuiltInMode()&&model.Items.Count==0)Schedule();};
-    try{AcApp.ShowModalDialog(dialog);}finally{debounce.Stop();shell.Controls.Remove(settingsRoot);shell.Controls.Remove(closeSettings);settingsDialog=null;UpdateMode();UpdateReadUi();}
+    try{AcApp.ShowModalDialog(dialog);}finally{StopReadAloud(false);debounce.Stop();shell.Controls.Remove(settingsRoot);shell.Controls.Remove(closeSettings);settingsDialog=null;UpdateMode();UpdateVoiceUi();}
    }
    if(auditRequested){auditRequested=false;try{var doc=AcApp.DocumentManager.MdiActiveDocument;if(doc!=null)doc.SendStringToExecute("HNLCADAUDIT ",false,false,false);}catch(WinException e){Say("Audit DWG: "+e.Message);}}
   }
@@ -401,7 +413,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R43 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R45 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -513,6 +525,7 @@ namespace Hnl.CadMcp {
     bool selected=LocalBlockQuery.IsSelected(scope)||readSelection.Checked;
     string report=filter!=null?DrawingAudit.CountModelBlocks(doc,selected,filter):scope<=2?DrawingAudit.CountModelBlocks(doc,selected):DrawingAudit.ReadModelSummary(doc,scope,selected);
     conversation.Clear();readSelection.Checked=false;Say(report);
+    if(!selected&&Visible&&System.Object.ReferenceEquals(doc,AcApp.DocumentManager.MdiActiveDocument)){readableAnswer=ReadAloudText.Prepare(Redact(report));readableDoc=doc;UpdateReadUi();}
    }catch(WinException e){Say("Đọc bản vẽ cục bộ: "+e.Message);}
    prompt.SelectAll();return true;
   }
@@ -905,8 +918,21 @@ namespace Hnl.CadMcp {
 // END HNL_SESSION_FEED
 // BEGIN HNL_CONTRAST_BUTTON
  // Locally painted glass-like surfaces. No WS_EX_LAYERED, DWM or backdrop capture.
+ public static class RoundedSurface {
+  public static void Update(Control control,float diameter){
+   if(control.Width<3||control.Height<3){control.Region=null;return;}
+   float dpi=96f;if(control.IsHandleCreated)using(var g=control.CreateGraphics()){dpi=g.DpiX;}
+   float w=control.Width,h=control.Height,d=Math.Min(Math.Min(w,h),diameter*dpi/96f);
+   using(var p=new System.Drawing.Drawing2D.GraphicsPath()){
+    p.AddArc(0,0,d,d,180,90);p.AddArc(w-d,0,d,d,270,90);p.AddArc(w-d,h-d,d,d,0,90);p.AddArc(0,h-d,d,d,90,90);p.CloseFigure();
+    control.Region=new System.Drawing.Region(p);
+   }
+  }
+ }
  public sealed class GlassCard : TableLayoutPanel {
   public GlassCard(){DoubleBuffered=true;ResizeRedraw=true;}
+  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);RoundedSurface.Update(this,24f);}
+  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);RoundedSurface.Update(this,24f);}
   protected override void OnPaintBackground(PaintEventArgs e){
    var g=e.Graphics;g.Clear(Parent==null?Color.FromArgb(22,27,34):Parent.BackColor);
    if(Width<3||Height<3)return;
@@ -1089,15 +1115,86 @@ namespace Hnl.CadMcp {
    string text=b.ToString().Trim();
    return text.Length==0?"":text+(clipped?" … Phần còn lại xem trong hội thoại.":"");
   }
+  internal const string OneCoreScript=@"$ErrorActionPreference='Stop'
+try {
+  $mode=[Console]::ReadLine()
+  if($mode -ne 'probe' -and $mode -ne 'speak'){throw 'mode'}
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $null=[Windows.Media.SpeechSynthesis.SpeechSynthesizer,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime]
+  $null=[Windows.Media.SpeechSynthesis.SpeechSynthesisStream,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime]
+  $voice=[Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices | Where-Object {$_.Language -eq 'vi' -or $_.Language -like 'vi-*'} | Select-Object -First 1
+  if($null -eq $voice){[Console]::WriteLine('NO_VI');exit 0}
+  if($mode -eq 'probe'){[Console]::WriteLine('AVAILABLE');exit 0}
+  $encoded=[Console]::ReadLine()
+  if([string]::IsNullOrWhiteSpace($encoded) -or $encoded.Length -gt 10000){throw 'text length'}
+  $text=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))
+  if($text.Length -gt 1650){throw 'text length'}
+  $synth=New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer
+  try {
+    $synth.Voice=$voice
+    $asTask=[System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {$_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name.StartsWith('IAsyncOperation')} | Select-Object -First 1
+    if($null -eq $asTask){throw 'WinRT async'}
+    $op=$synth.SynthesizeTextToStreamAsync($text)
+    $task=$asTask.MakeGenericMethod([Windows.Media.SpeechSynthesis.SpeechSynthesisStream]).Invoke($null,@($op))
+    if(-not $task.Wait(30000)){throw 'synthesis timeout'}
+    $stream=$task.Result
+    try {
+      $input=$stream.GetInputStreamAt(0)
+      $managed=[System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($input)
+      try{
+        $memory=New-Object System.IO.MemoryStream
+        try {
+          $managed.CopyTo($memory);if($memory.Length -lt 44 -or $memory.Length -gt 33554432){throw 'audio length'}
+          $memory.Position=0
+          $player=New-Object System.Media.SoundPlayer($memory)
+          try{$player.Load();$player.PlaySync()}finally{$player.Dispose()}
+        }finally{$memory.Dispose()}
+      }finally{$managed.Dispose()}
+    }finally{$stream.Dispose()}
+  }finally{$synth.Dispose()}
+  [Console]::WriteLine('OK')
+}catch{[Console]::WriteLine('FAILED');exit 1}
+";
+  internal static string OneCore(string text,bool probe,System.Threading.CancellationToken cancel){
+   cancel.ThrowIfCancellationRequested();
+   string shell=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe");
+   if(!System.IO.File.Exists(shell))return "FAILED";
+   string code=Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(OneCoreScript));
+   var psi=new System.Diagnostics.ProcessStartInfo(shell,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+code){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=System.Text.Encoding.UTF8};
+   using(var process=System.Diagnostics.Process.Start(psi)){
+    if(process==null)return "FAILED";
+    var output=process.StandardOutput.ReadToEndAsync();var errors=process.StandardError.ReadToEndAsync();
+    try{
+     process.StandardInput.WriteLine(probe?"probe":"speak");
+     if(!probe)process.StandardInput.WriteLine(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text)));
+     process.StandardInput.Close();
+     var clock=System.Diagnostics.Stopwatch.StartNew();
+     while(!process.WaitForExit(80)){cancel.ThrowIfCancellationRequested();if(clock.Elapsed.TotalSeconds>(probe?15:240))return "FAILED";}
+     cancel.ThrowIfCancellationRequested();
+     if(!output.Wait(2000)||!errors.Wait(2000)||process.ExitCode!=0)return "FAILED";
+     string value=output.Result.Trim();
+     return value=="OK"||value=="AVAILABLE"||value=="NO_VI"?value:"FAILED";
+    }finally{if(!process.HasExited){try{process.Kill();}catch(System.InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}}}
+   }
+  }
+  internal static string SpeakOneCore(string text,System.Threading.CancellationToken cancel){
+   string result=OneCore(text,false,cancel);
+   if(result=="OK")return "";
+   if(result=="NO_VI")return "Windows chưa có giọng tiếng Việt. Cài giọng An (Vietnamese) trong Cài đặt Windows > Thời gian và ngôn ngữ > Giọng nói, rồi thử đọc lại.";
+   return "Không phát được giọng Windows (OneCore). Kiểm tra giọng tiếng Việt, thiết bị âm thanh và quyền chạy PowerShell.";
+  }
   internal static string Speak(string text,System.Threading.CancellationToken cancel){
    cancel.ThrowIfCancellationRequested();
-   using(var synth=new System.Speech.Synthesis.SpeechSynthesizer()){
-    string name=null;
-    foreach(var voice in synth.GetInstalledVoices()){
+   System.Speech.Synthesis.SpeechSynthesizer legacy=null;string name=null;
+   try{legacy=new System.Speech.Synthesis.SpeechSynthesizer();
+    foreach(var voice in legacy.GetInstalledVoices()){
      if(voice.Enabled&&Vietnamese(voice.VoiceInfo.Culture.Name)){name=voice.VoiceInfo.Name;break;}
     }
-    if(name==null)return "Windows chưa có giọng tiếng Việt tương thích SAPI. Mở Cài đặt Windows > Thời gian và ngôn ngữ > Giọng nói để thêm giọng, nếu có. HNL không tự đổi sang tiếng Anh.";
-    cancel.ThrowIfCancellationRequested();synth.SelectVoice(name);synth.Rate=0;synth.Volume=85;synth.SetOutputToDefaultAudioDevice();
+    if(name!=null)legacy.SelectVoice(name);
+   }catch(System.Exception ex){if(ex is OperationCanceledException)throw;if(legacy!=null)legacy.Dispose();legacy=null;name=null;}
+   if(name==null){if(legacy!=null)legacy.Dispose();return SpeakOneCore(text,cancel);}
+   using(var synth=legacy){
+    cancel.ThrowIfCancellationRequested();synth.Rate=0;synth.Volume=85;synth.SetOutputToDefaultAudioDevice();
     var completed=new System.Threading.Tasks.TaskCompletionSource<System.Speech.Synthesis.SpeakCompletedEventArgs>();
     EventHandler<System.Speech.Synthesis.SpeakCompletedEventArgs> handler=(s,e)=>completed.TrySetResult(e);
     synth.SpeakCompleted+=handler;
@@ -1261,6 +1358,8 @@ namespace Hnl.CadMcp {
  public sealed class GlassStatus : Label {
   public bool Active {get;set;}
   public GlassStatus(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
+  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);RoundedSurface.Update(this,20f);}
+  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);RoundedSurface.Update(this,20f);}
   protected override void OnPaint(PaintEventArgs e){
    var g=e.Graphics;g.Clear(Parent==null?BackColor:Parent.BackColor);if(Width<8||Height<8)return;
    float w=Width-1,h=Height-1,d=Math.Min(h,20f*g.DpiX/96f);var old=g.SmoothingMode;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
@@ -1273,6 +1372,8 @@ namespace Hnl.CadMcp {
  public sealed class ContrastButton : Button {
   readonly bool primary; bool over,down;
   public ContrastButton(bool main){primary=main;FlatStyle=FlatStyle.Flat;UseVisualStyleBackColor=false;BackColor=Color.FromArgb(30,35,40);ForeColor=Color.FromArgb(241,245,249);SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
+  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);RoundedSurface.Update(this,20f);}
+  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);RoundedSurface.Update(this,20f);}
   protected override void OnMouseEnter(EventArgs e){over=true;base.OnMouseEnter(e);Invalidate();}
   protected override void OnMouseLeave(EventArgs e){over=false;down=false;base.OnMouseLeave(e);Invalidate();}
   protected override void OnMouseDown(MouseEventArgs e){down=e.Button==MouseButtons.Left;base.OnMouseDown(e);Invalidate();}

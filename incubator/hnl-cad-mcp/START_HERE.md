@@ -1,2 +1,2 @@
-# START HERE – HNL CAD MCP Pro 0.4.6 TEST R44
-Development branch research/hnl-cad-mcp-pro-dev. Read LATEST_CHECKPOINT.md, R44_AUDIT.md, and the latest verified Drive checkpoint. The newest source candidate is not automatically a verified FULL installer. Do not roll back, merge MAIN, modify HCF/HCE, or publish private BLM/BLM2. Check exact HEAD and CI before building.
+# START HERE – HNL CAD MCP Pro 0.4.6 TEST R45
+Read LATEST_CHECKPOINT.md, R45_AUDIT.md and the verified Drive checkpoint. R45 changes voice and rounded control rendering; exact HEAD CI required. R43 remains last verified FULL delivery until private wrapper is packaged and checked. Do not roll back, merge MAIN or change HCE/HCF.
