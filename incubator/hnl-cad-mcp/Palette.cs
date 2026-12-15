@@ -99,6 +99,9 @@ namespace Hnl.CadMcp {
    modelSourceLabel=Label("Chưa tải model");modelSourceLabel.ForeColor=muted;Add(cloud,modelSourceLabel);
    connectionLabel=Label("● Chưa thử");connectionLabel.ForeColor=muted;Add(cloud,connectionLabel);
    fetch=Button("Tải model",false);probe=Button("Thử AI",false);Add(cloud,Pair(fetch,probe));
+   var choiceNote=Label("Chỉ lưu nhà cung cấp và model đã chọn từ danh sách; không lưu API Key. Khôi phục không tự gọi API.");choiceNote.ForeColor=muted;Add(connection,choiceNote);
+   var saveChoice=Button("Lưu lựa chọn AI",false);var forgetChoice=Button("Xóa lựa chọn đã lưu",false);Add(connection,Pair(saveChoice,forgetChoice));
+   saveChoice.Click+=(x,e)=>SaveAiChoice();forgetChoice.Click+=(x,e)=>ForgetAiChoice();
    var memoryNote=Label("Giữ tối đa 5 lượt chat cho AI; Chat mới để xóa. Không lưu lịch sử xuống đĩa.");memoryNote.ForeColor=muted;Add(cloud,memoryNote);
    var desktopSection=Section(settingsRoot,"KẾT NỐI AI DESKTOP (MCP)");
    var desktopStatus=new TextBox{ReadOnly=true,Multiline=true,Height=100,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Text="ChatGPT / Claude Desktop: nhấn Kiểm tra.\r\nKhông đồng nghĩa với nhà cung cấp API ở trên."};StyleText(desktopStatus);Add(desktopSection,desktopStatus);
@@ -178,19 +181,48 @@ namespace Hnl.CadMcp {
    prompt.KeyDown+=(x,e)=>{if(VoiceTyping.EnterSends(voiceDraft,e.KeyCode==Keys.Enter,e.Shift,e.Control,e.Alt)){e.SuppressKeyPress=true;if(!busy){debounce.Stop();Plan();}}};
    var shortcuts=new ToolTip();shortcuts.SetToolTip(prompt,"Enter: gửi · Shift+Enter: xuống dòng · Ctrl+V: dán chữ hoặc ảnh · Kéo thả một tệp");
 
-   debounce=new Timer{Interval=1600};debounce.Tick+=(s,e)=>{debounce.Stop();if(settingsDialog!=null&&settingsDialog.Visible&&!busy && !BuiltInMode() && !key.Focused) LoadModels();};
+   debounce=new Timer{Interval=1600};debounce.Tick+=(s,e)=>{debounce.Stop();if(settingsDialog!=null&&settingsDialog.Visible&&!busy && !BuiltInMode() && !key.Focused&&(provider.Text=="Ollama"||!String.IsNullOrWhiteSpace(key.Text))) LoadModels();};
    queueTimer=new Timer{Interval=250};queueTimer.Tick+=(s,e)=>{if(queued!=null&&(DateTime.UtcNow>queuedUntil||!System.Object.ReferenceEquals(AcApp.DocumentManager.MdiActiveDocument,target)))CancelQueued("Đã hủy lệnh vẽ chờ do hết thời gian hoặc chuyển DWG. Tạo lại kế hoạch.");};
    provider.SelectedIndexChanged+=(s,e)=>{StopReadAloud(true);SetConnection("Chưa thử");ClearAttachment();conversation.Clear();InvalidatePlan();UpdateMode();prompt.ReadOnly=provider.Text=="Demo";cloud.Visible=!BuiltInMode();keyHelp.Visible=provider.Text=="Gemini";UpdatePlanButton();key.Clear();allModels.Clear();catalogSource="Chưa tải";bindingModels=true;try{modelFilter.Clear();model.Items.Clear();model.Text="";}finally{bindingModels=false;}key.ReadOnly=BuiltInMode()||provider.Text=="Ollama";model.Enabled=!BuiltInMode();fetch.Enabled=!BuiltInMode();probe.Enabled=!BuiltInMode();if(provider.Text=="HNL Offline"){model.Text="hnl-rules";modelSourceLabel.Text="Nguồn: bộ phân tích lệnh cục bộ, không phải AI cloud";Say("Offline • Lệnh độc lập, không gọi AI. Thử: Phân tích bản vẽ này; Thống kê block; Thống kê theo layer. Lệnh vẽ có mẫu nhà cấp 4.");if(prompt.Text==DefaultDemoPrompt)prompt.Text=OfflineExample;}else if(provider.Text=="Demo"){model.Text="offline-test";modelSourceLabel.Text="Nguồn model: Demo offline";Say("Demo: 2 hình mẫu cố định.");}else{modelSourceLabel.Text="Nguồn model: đang chuẩn bị";Say("Chọn model trước, nhập key sau.");Schedule();}};
-   key.TextChanged+=(s,e)=>{StopReadAloud(true);SetConnection("Chưa thử");conversation.Clear();InvalidatePlan();debounce.Stop();if(!BuiltInMode())modelSourceLabel.Text="Cần xác thực key";};key.Leave+=(s,e)=>{if(!busy&&!BuiltInMode()&&provider.Text!="Ollama"&&modelSourceLabel.Text.StartsWith("Cần xác thực"))Schedule();};model.TextChanged+=(s,e)=>{StopReadAloud(true);SetConnection("Chưa thử");if(!bindingModels)conversation.Clear();InvalidatePlan();UpdateMode();};prompt.TextChanged+=(s,e)=>InvalidatePlan();fetch.Click+=(s,e)=>{debounce.Stop();LoadModels();};probe.Click+=(s,e)=>{debounce.Stop();Probe();};plan.Click+=(s,e)=>{debounce.Stop();if(planCancellation!=null){planCancellation.Cancel();UpdatePlanButton();}else if(!busy)Plan();};draw.Click+=(s,e)=>QueueApply();provider.SelectedIndex=1;
+   key.TextChanged+=(s,e)=>{StopReadAloud(true);SetConnection("Chưa thử");conversation.Clear();InvalidatePlan();debounce.Stop();if(!BuiltInMode())modelSourceLabel.Text="Cần xác thực key";};key.Leave+=(s,e)=>{if(!busy&&!BuiltInMode()&&provider.Text!="Ollama"&&modelSourceLabel.Text.StartsWith("Cần xác thực"))Schedule();};model.TextChanged+=(s,e)=>{StopReadAloud(true);SetConnection("Chưa thử");if(!bindingModels)conversation.Clear();InvalidatePlan();UpdateMode();};prompt.TextChanged+=(s,e)=>InvalidatePlan();fetch.Click+=(s,e)=>{debounce.Stop();LoadModels();};probe.Click+=(s,e)=>{debounce.Stop();Probe();};plan.Click+=(s,e)=>{debounce.Stop();if(planCancellation!=null){planCancellation.Cancel();UpdatePlanButton();}else if(!busy)Plan();};draw.Click+=(s,e)=>QueueApply();provider.SelectedIndex=1;RestoreAiChoice();
    RefreshDocument();voiceContextDoc=AcApp.DocumentManager.MdiActiveDocument;VisibleChanged+=(s,e)=>{if(Visible){RefreshDocument();UpdateVoiceUi();}else{retainPaletteFocus(false);StopReadAloud(true);}};
    AcApp.DocumentManager.DocumentActivated+=ReadDocumentChanged;
    AcApp.DocumentManager.DocumentToBeDestroyed+=RevisionDocumentClosing;
    Disposed+=(s,e)=>{retainPaletteFocus(false);AcApp.DocumentManager.DocumentActivated-=ReadDocumentChanged;AcApp.DocumentManager.DocumentToBeDestroyed-=RevisionDocumentClosing;StopRevisionWatch();StopReadAloud(true);};
    UpdateReadUi();
   }
+  void RestoreAiChoice(){
+   try{
+    string savedProvider,savedModel;
+    if(!new AiChoiceStore().TryLoad(out savedProvider,out savedModel))return;
+    if(!provider.Items.Contains(savedProvider))return;
+    provider.SelectedItem=savedProvider;
+    if(!BuiltInMode()&&!String.IsNullOrEmpty(savedModel)){
+     model.Text=savedModel;modelSourceLabel.Text="Model đã lưu cục bộ • chưa xác thực";
+    }
+    debounce.Stop();SetConnection("Chưa thử");
+   }catch(WinException){Say("Không đọc được lựa chọn AI đã lưu. Giữ cấu hình hiện tại.");}
+  }
+  void SaveAiChoice(){
+   if(busy||localVoiceCancel!=null)return;
+   try{
+    string name=provider.Text,chosen=model.Text.Trim();
+    if(!BuiltInMode()){
+     if(!String.IsNullOrEmpty(chosen)&&!allModels.Contains(chosen)){Say("Hãy chọn model từ danh sách đã tải trước khi lưu. Model nhập tay không lưu.");return;}
+     if(!String.IsNullOrEmpty(chosen)&&!String.IsNullOrEmpty(key.Text.Trim())&&chosen.IndexOf(key.Text.Trim(),StringComparison.Ordinal)>=0){Say("Không lưu lựa chọn chứa thông tin xác thực.");return;}
+    }
+    new AiChoiceStore().Save(name,chosen);Say("Đã lưu lựa chọn AI trên máy. Không lưu API Key.");
+   }catch(WinException){Say("Không lưu được lựa chọn AI. Kiểm tra model hoặc quyền lưu cài đặt Windows.");}
+  }
+  void ForgetAiChoice(){
+   if(busy||localVoiceCancel!=null)return;
+   try{new AiChoiceStore().Forget();Say("Đã xóa lựa chọn AI đã lưu. Cấu hình phiên hiện tại không đổi.");}
+   catch(WinException){Say("Không xóa được lựa chọn AI đã lưu.");}
+  }
   void OpenPreview(){
    if(busy||pending==null)return;
-   if(!RevisionMatches(AcApp.DocumentManager.MdiActiveDocument)){InvalidatePlan();Say("Bản vẽ đã thay đổi. Lập lại kế hoạch trước khi xem trước.");return;}
+   var doc=AcApp.DocumentManager.MdiActiveDocument;
+   if(!RevisionMatches(doc)||!System.Object.ReferenceEquals(doc,target)||targetUnits!=(int)doc.Database.Insunits||targetLayer!=doc.Database.Clayer){InvalidatePlan();Say("Ngữ cảnh bản vẽ, đơn vị hoặc layer đã đổi. Lập lại kế hoạch trước khi xem trước.");return;}
    using(var dialog=new Form{Text="Xem trước bản vẽ",Font=Font,BackColor=background,ForeColor=ink,StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(650,440),MinimumSize=new Size(350,260),MinimizeBox=false,ShowInTaskbar=false}){
     var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(6),BackColor=background,ForeColor=ink};
     layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,0));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,35));
@@ -492,7 +524,7 @@ namespace Hnl.CadMcp {
     modelSourceLabel.Text=model.Items.Count+"/"+allModels.Count+" • "+catalogSource;
    }finally{model.EndUpdate();bindingModels=false;}UpdateMode();
   }
-  void Schedule(){debounce.Stop();if(settingsDialog!=null&&!busy&&!BuiltInMode())debounce.Start();}
+  void Schedule(){debounce.Stop();if(settingsDialog!=null&&!busy&&!BuiltInMode()&&(provider.Text=="Ollama"||!String.IsNullOrWhiteSpace(key.Text)))debounce.Start();}
   void InvalidatePlan(){StopRevisionWatch();pending=null;draw.Enabled=false;openPreview.Enabled=false;preview.Clear();picture.ClearPlan();previewRoot.Visible=false;}
   void UpdatePlanButton(){if(planCancellation!=null){plan.Text=planCancellation.IsCancellationRequested?"Đang dừng…":"Dừng • "+(int)planWatch.Elapsed.TotalSeconds+" giây";plan.Enabled=!planCancellation.IsCancellationRequested;}else{plan.Text=voiceDraft?"Gửi yêu cầu":provider.Text=="Demo"?"Hình mẫu Demo":"Lập kế hoạch";plan.Enabled=!busy&&localVoiceCancel==null;}}
   void Busy(bool b){if(b)StopReadAloud(false);busy=b;scaleText.Enabled=!b;makeLayout.Enabled=!b;sheetScale.Enabled=!b;sheetSize.Enabled=!b;paperTextHeight.Enabled=!b;UpdateAttachments();clearFeed.Enabled=!b;modelFilter.ReadOnly=b;autoLayers.Enabled=!b;autoDims.Enabled=!b;autoFrame.Enabled=!b;settings.Enabled=!b;closeSettings.Enabled=!b;provider.Enabled=!b;key.ReadOnly=b||BuiltInMode()||provider.Text=="Ollama";model.Enabled=!b&&!BuiltInMode();prompt.ReadOnly=b||provider.Text=="Demo";fetch.Enabled=!b&&!BuiltInMode();probe.Enabled=!b&&!BuiltInMode();UpdatePlanButton();draw.Enabled=!b&&pending!=null;openPreview.Enabled=!b&&pending!=null;}

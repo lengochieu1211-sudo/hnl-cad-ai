@@ -17,6 +17,7 @@
     <Compile Include="../Palette.cs" />
     <Compile Include="../LocalVoice.cs" />
     <Compile Include="../LocalCredentialVault.cs" />
+    <Compile Include="../AiChoiceStore.cs" />
     <Compile Include="../DrawingAudit.cs" />
     <EmbeddedResource Include="../assets/HNL-VXT-EXE-Logo.png" LogicalName="HNL.Logo.png" />
     <Reference Include="System.Web.Extensions" />

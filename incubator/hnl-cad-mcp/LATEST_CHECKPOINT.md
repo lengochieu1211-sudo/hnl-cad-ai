@@ -1,2 +1,2 @@
-# R63 DEV — 2026-12-15
-Parent R62.1 11bd91477b62cf652b67c2c1599fab0805857870, isolated CI 49555271102 PASS (8 PCM + 5 revision checks). R63 credential vault component and security diagnostics; isolated tests pending. R58 expected final staged engine SHA256 c645bef854f1649a346feb7888b786716607c7b592b242adc9a956e1b2f5119a from CI 49548956277 log, not confirmed user MD5. Security hold remains. No actual API key persistence in Palette, no new EXE, no Golden.
+# R64 DEV — 2026-12-15
+Parent R63 32fcf0098d2865485ccde1b6155310408feed7ba. R63 isolated CI 49556565167 PASS (14 DPAPI, 8 PCM, 5 revision). R64 registry selection store and UI source, preview guard. Isolated tests pending. No actual credential integration, runtime, full CI or EXE. Security hold remains. NOT GOLDEN.

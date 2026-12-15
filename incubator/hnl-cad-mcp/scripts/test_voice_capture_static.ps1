@@ -73,3 +73,5 @@ Write-Host 'R62 revision diagnostics, consent and dispatch source contracts PASS
 
 # R63 synthetic local vault only; never load any real credentials.
 & (Join-Path $PSScriptRoot 'test_credential_vault_windows.ps1')
+
+& (Join-Path $PSScriptRoot 'test_ai_choice_windows.ps1')

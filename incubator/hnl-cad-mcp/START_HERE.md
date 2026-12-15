@@ -1,2 +1,2 @@
-# R63 DEV — SECURITY HOLD
-Parent R62.1 11bd91477b62cf652b67c2c1599fab0805857870. Local DPAPI vault component (not integrated), safer missing-engine messages, historical CI hash evidence. Read R63_SECURITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer, no real keys.
+# R64 DEV — SECURITY HOLD
+Parent R63 32fcf0098d2865485ccde1b6155310408feed7ba. Explicit nonsecret AI choice persistence, preview guard. Read R64_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer, real API keys or security clearance.
