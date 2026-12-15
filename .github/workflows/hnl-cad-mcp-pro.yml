@@ -120,4 +120,12 @@ jobs:
         run: ./scripts/Setup-Voice.ps1 -Confirmed
       - name: Test actual local Vietnamese synthesis and transcription
         shell: powershell
+        env:
+          HNL_VOICE_EVIDENCE: ${{ runner.temp }}\hnl-voice-synthetic
         run: ./scripts/test-local-voice-windows.ps1 -ActualInference
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HNL-Voice-Synthetic-Evidence
+          path: ${{ runner.temp }}\hnl-voice-synthetic
+          if-no-files-found: warn

@@ -1,4 +1,4 @@
-param([switch]$ActualInference)
+﻿param([switch]$ActualInference)
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $src=[IO.File]::ReadAllText((Join-Path $PWD 'LocalVoice.cs'),[Text.Encoding]::UTF8)
@@ -10,10 +10,15 @@ namespace Hnl.CadMcp {
    string tmp=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"HnlVoiceActual-"+System.Guid.NewGuid().ToString("N"));System.IO.Directory.CreateDirectory(tmp);
    try{
     string wav=System.IO.Path.Combine(tmp,"sample.wav");
-    LocalVoice.Synthesize(root,"Xin chào. Hôm nay chúng ta kiểm tra giọng nói tiếng Việt.",wav,token);
+    string sample="Xin chào. Hôm nay chúng ta kiểm tra giọng nói tiếng Việt.";
+    if(sample.IndexOf('\u00E0')<0||sample.IndexOf('\u1EC7')<0)throw new System.Exception("Vietnamese fixture encoding corrupted");
+    LocalVoice.Synthesize(root,sample,wav,token);
     double duration=LocalVoice.WavSeconds(wav,false);if(duration<1||duration>25)throw new System.Exception("Unexpected TTS duration");
     string result=LocalVoice.Transcribe(root,wav,System.IO.Path.Combine(tmp,"transcript"),token);
-    string lower=result.ToLowerInvariant();
+    System.Console.WriteLine("Fixed synthetic sample transcript: "+result);
+    string evidence=System.Environment.GetEnvironmentVariable("HNL_VOICE_EVIDENCE");
+    if(!System.String.IsNullOrWhiteSpace(evidence)){System.IO.Directory.CreateDirectory(evidence);System.IO.File.Copy(wav,System.IO.Path.Combine(evidence,"sample-vi.wav"),true);System.IO.File.WriteAllText(System.IO.Path.Combine(evidence,"transcript.txt"),result,new System.Text.UTF8Encoding(false));}
+    string lower=result.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormC);
     if(!lower.Contains("xin chào")&&!lower.Contains("tiếng việt")&&!lower.Contains("giọng nói"))throw new System.Exception("Vietnamese recognition did not match fixed sample");
     System.Console.WriteLine("R52 ACTUAL local Piper WAV + Whisper Vietnamese transcript PASS (fixed sample; no microphone or playback). Duration="+duration.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture));
    }finally{System.IO.Directory.Delete(tmp,true);}

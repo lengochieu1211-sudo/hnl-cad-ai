@@ -36,7 +36,7 @@ try{
  $whisper=Join-Path $work 'whisper.zip';$piper=Join-Path $work 'piper.zip'
  Fetch 'https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.3/whisper-bin-x64.zip' $whisper 'd824b1e37599f882b396e73f1ee0bfd5d0529f700314c48311dcbd00b803321d'
  # The old Piper GitHub release does not publish an official digest. Candidate
- # pin corroborated by third-party provisioning notes; fail closed on mismatch.
+ # pin from third-party notes independently matched the official download in CI 49519690674; fail closed on mismatch.
  Fetch 'https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip' $piper 'f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea'
  CopyEngine $whisper 'whisper' 'whisper-cli.exe'
  CopyEngine $piper 'piper' 'piper.exe'
@@ -46,12 +46,12 @@ try{
  $model='vi_VN-vais1000-medium.onnx'
  Fetch ($url+$model) (Join-Path $models $model) 'ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab'
  $config=Join-Path $models ($model+'.json')
- Fetch ($url+$model+'.json') $config ''
+ Fetch ($url+$model+'.json') $config 'fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0'
  # Hugging Face's git blob ETag for this small JSON is pinned.
  $raw=[IO.File]::ReadAllBytes($config);$header=[Text.Encoding]::ASCII.GetBytes(('blob '+$raw.Length+[char]0))
  $sha=[Security.Cryptography.SHA1]::Create();try{$blobHash=([BitConverter]::ToString($sha.ComputeHash([byte[]]($header+$raw)))).Replace('-','').ToLowerInvariant()}finally{$sha.Dispose()}
  if($blobHash -cne 'b11c938b28c4425d9be76beeb09d68f0d67157ba'){throw 'Piper model config blob mismatch'}
- Fetch ($url+'MODEL_CARD') (Join-Path $models 'MODEL_CARD') ''
+ Fetch ($url+'MODEL_CARD') (Join-Path $models 'MODEL_CARD') '302db8a930ffc2b1c2181db26deaf8272116eca2b08b8f80da6375b0a994af7b'
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'VOICE_PACK.md') -Destination (Join-Path $pack 'VOICE_PACK.md')
  $lines=New-Object 'System.Collections.Generic.List[string]';$lines.Add('HNL-VOICE-R52')
  foreach($f in Get-ChildItem -LiteralPath $pack -Recurse -File -Force){if($f.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Unexpected link'};$rel=$f.FullName.Substring($pack.Length+1);$lines.Add(((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()+[char]9+$rel))}
