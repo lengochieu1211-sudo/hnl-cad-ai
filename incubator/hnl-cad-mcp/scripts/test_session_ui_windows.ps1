@@ -21,6 +21,7 @@ public static class SessionRegression {
   }
  }
 }
+}
 '@
 Add-Type -TypeDefinition $code -ReferencedAssemblies 'System.dll','System.Drawing.dll','System.Windows.Forms.dll' -Language CSharp
 [Hnl.CadMcp.SessionRegression]::Run()

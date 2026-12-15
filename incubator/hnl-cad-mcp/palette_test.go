@@ -350,9 +350,14 @@ func TestDraftingPresentationContract(t *testing.T) {
 
 func TestSessionFeedAndModelSearchContract(t *testing.T) {
 	s := string(paletteSource)
-	for _, want := range []string{`root.Controls.Add(composer,0,3)`, `root.Controls.Add(work,0,2)`, `status.AppendEntry("Bạn · "+Path.GetFileName(target.Name)`, `ModelFilter.Match(allModels,term)`, `model.Text=selected`, `TextLength>40000`, `previewRoot.Visible=true`, `previewRoot.Visible=false`, `e.SuppressKeyPress=true`, `ReadOnly=true;DetectUrls=false`} {
+	for _, want := range []string{`root.Controls.Add(composer,0,2)`, `root.Controls.Add(work,0,1)`, `status.AppendEntry("Bạn",`, `ModelFilter.Match(allModels,term)`, `model.Text=selected`, `TextLength>40000`, `previewRoot.Visible=true`, `previewRoot.Visible=false`, `e.SuppressKeyPress=true`, `ReadOnly=true;DetectUrls=false`} {
 		if !strings.Contains(s, want) {
 			t.Fatal("missing session UI contract: ", want)
 		}
 	}
+}
+
+func TestHiddenTechnicalDocumentLabel(t *testing.T) {
+ s:=string(paletteSource)
+ if strings.Contains(s,"root.Controls.Add(docLabel") || !strings.Contains(s,"Add(settingsRoot,docLabel)") || !strings.Contains(s,"targetUnits!=(int)current.Database.Insunits") {t.Fatal("DWG label must be settings only, with context checks intact")}
 }
