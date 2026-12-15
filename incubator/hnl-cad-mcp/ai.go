@@ -145,7 +145,11 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 		return nil, errors.New("AI đọc vùng chọn phải trả về phân tích, không tạo hình")
 	}
 	result, err := normalizeAIPlan(plan, in.Key, in.NativePalette)
-	if err == nil && in.NativePalette && in.Selection == nil { return checkTwoFloorScope(in.Prompt, result) }
+	if err == nil && in.NativePalette && in.Selection == nil {
+		scopePrompt:=in.Prompt
+		if houseProceed(in.Prompt)&&len(history)==1 {scopePrompt=history[0].User}
+		return checkTwoFloorScope(scopePrompt, result)
+	}
 	return result, err
 }
 
