@@ -1,0 +1,5 @@
+# R28 development candidate — office shared room model
+Baseline R27 ff28c8f967ed31771db268f4d2b89f82ef81b7e0.
+Scope: local bounded proposal and tests, no HCF/HCE/MAIN changes. Existing complex-package guard remains; unsupported constraints are not silently ignored.
+Root cause: existing native cap and single-plan data structure; the R26 guard blocks full scope, not a solver. Shared room IDs and consistent clear bounds now support two preliminary views within existing budget without arbitrary CAD commands. Explicit commands: Mẫu văn phòng 25x40m - mặt bằng / trần / hai mặt bằng. Use a blank mm DWG. Both views are schematic; combined view offsets C01 by 35000 mm. No code or CAD compliance claim.
+Outstanding: true multi-stage orchestration with persistent stage state, arbitrary polygon clipping and holes, deterministic concealed/exposed framing, MEP, elevations, details, quantity takeoff, annotation collision, separate layouts and real AutoCAD acceptance. Version protocol remains 0.4.6-test; R28 is a development revision, not a Golden release. CI and runtime not yet verified at authoring.
