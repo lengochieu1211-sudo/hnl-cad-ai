@@ -1,2 +1,4 @@
 # R48 exact layer measurements
 User reports AI instructs selecting layer manually. Root cause: local routing recognized fixed selection commands, not named layer measurements. Add bounded read-only parser and direct exact layer scan in current Model; no QSELECT, no changes to drawing or selected entities; use actual entity area/curve length with existing error counters. Optional explicit Hatch-only filter; no silent fuzzy layer matching; totals are sums, not net union, warn of duplicate hatch/boundaries and unsupported entities. mm/m conversion only, other units remain drawing units. No actual DWG evidence, no new MCP tool, no HCF/HCE or MAIN edits. Test parser and compile before packaging.
+
+CI 49507486865 failed both SDK builds: layer validation accidentally inserted in CountModelBlocks, outside exactLayer/db scope (CS0103). Move validation into ReadModelSummary only; preserve CountModelBlocks. Reverify exact HEAD.

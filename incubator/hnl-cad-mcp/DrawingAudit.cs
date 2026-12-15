@@ -40,7 +40,6 @@ namespace Hnl.CadMcp {
     var bt=(BlockTable)tr.GetObject(doc.Database.BlockTableId,OpenMode.ForRead);
     var modelId=bt[BlockTableRecord.ModelSpace];
     var ms=(BlockTableRecord)tr.GetObject(modelId,OpenMode.ForRead);
-    if(exactLayer!=null){var lt=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);if(!lt.Has(exactLayer))throw new System.Exception("Không tìm thấy layer chính xác: "+Clean(exactLayer)+". Kiểm tra tên layer trong bản vẽ.");}
     System.Collections.IEnumerable ids=ms;
     if(selected){
      if(!doc.Database.TileMode)throw new System.Exception("Chuyển sang Model để thống kê vùng chọn.");
@@ -102,6 +101,7 @@ namespace Hnl.CadMcp {
     var bt=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForRead);
     var modelId=bt[BlockTableRecord.ModelSpace];
     var ms=(BlockTableRecord)tr.GetObject(modelId,OpenMode.ForRead);
+    if(exactLayer!=null){var lt=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);if(!lt.Has(exactLayer))throw new System.Exception("Không tìm thấy layer chính xác: "+Clean(exactLayer)+". Kiểm tra tên layer trong bản vẽ.");}
     System.Collections.IEnumerable ids=ms;
     if(selected){
      if(!db.TileMode)throw new System.Exception("Chuyển sang Model để đọc vùng chọn.");
