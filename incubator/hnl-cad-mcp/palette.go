@@ -298,13 +298,14 @@ func listModels(ctx context.Context, c *http.Client, p modelSpec, key string) ([
 	return ids, nil
 }
 func paletteCLI(r io.Reader, w io.Writer) error {
-	raw, e := io.ReadAll(io.LimitReader(r, 32769))
-	if e != nil || len(raw) > 32768 {
+	raw, e := io.ReadAll(io.LimitReader(r, 65537))
+	if e != nil || len(raw) > 65536 {
 		return errors.New("Invalid request")
 	}
 	var in struct {
 		Action, Provider, Model, Key, Prompt string
 		Units                                int
+		History                              []ChatTurn
 	}
 	// .NET Framework stdin may emit an optional UTF-8 preamble.
 	raw = []byte(strings.TrimPrefix(string(raw), "\ufeff"))
@@ -348,7 +349,7 @@ func paletteCLI(r io.Reader, w io.Writer) error {
 		if in.Units < 0 || in.Units > 24 {
 			err = errors.New("Đơn vị bản vẽ không hỗ trợ")
 		} else {
-			result, err = cadGenerate(context.Background(), AIInput{Provider: in.Provider, Model: in.Model, Key: in.Key, Prompt: in.Prompt, NativePalette: true}, in.Units)
+			result, err = cadGenerate(context.Background(), AIInput{Provider: in.Provider, Model: in.Model, Key: in.Key, Prompt: in.Prompt, NativePalette: true, History: in.History}, in.Units)
 		}
 	default:
 		err = errors.New("Lệnh không hợp lệ")

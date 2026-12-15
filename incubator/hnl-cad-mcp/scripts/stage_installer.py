@@ -35,7 +35,7 @@ def stage(engine,dlls):
         ET.SubElement(comp,'RuntimeRequirements',OS='Win64',Platform='AutoCAD*',SeriesMin=series,SeriesMax=series)
         entry=ET.SubElement(comp,'ComponentEntry',AppName=f'HNLCadMcpPalette{year}',Version=package.attrib['AppVersion'],ModuleName='./'+rel,LoadOnAutoCADStartup='False',LoadOnCommandInvocation='True')
         commands=ET.SubElement(entry,'Commands',GroupName='HNL_CAD_MCP')
-        for command in ('HNLCADAI','HNLAI','HNLCADTEST'): ET.SubElement(commands,'Command',Global=command,Local=command)
+        for command in ('HNLCADAI','HNLAI','HNLCADTEST','HNLCADAUDIT'): ET.SubElement(commands,'Command',Global=command,Local=command)
     for name in ['hnl.lsp','hnl-ai.dcl']: shutil.copy2(ROOT/name,target/'Contents'/name)
     shutil.copy2(ROOT/'assets/HNL-CAD-MCP.ico',target/'Contents/HNL-CAD-MCP.ico')
     ET.indent(tree,space='  ');tree.write(target/'PackageContents.xml',encoding='utf-8',xml_declaration=True)

@@ -297,7 +297,7 @@ func TestOfflineDefaultAndPreviewContract(t *testing.T) {
 			t.Fatal("missing UI contract: ", want)
 		}
 	}
-	if strings.Index(s, "picture.SetPlan(data)") > strings.Index(s, "pending=data;Say") {
+	if a, b := strings.Index(s, "picture.SetPlan(data)"), strings.Index(s, "pending=data;if(!BuiltInMode())"); a < 0 || b < 0 || a > b {
 		t.Fatal("invalid preview should not arm drawing")
 	}
 }
@@ -358,21 +358,29 @@ func TestSessionFeedAndModelSearchContract(t *testing.T) {
 }
 
 func TestHiddenTechnicalDocumentLabel(t *testing.T) {
- s:=string(paletteSource)
- if strings.Contains(s,"root.Controls.Add(docLabel") || !strings.Contains(s,"Add(settingsRoot,docLabel)") || !strings.Contains(s,"targetUnits!=(int)current.Database.Insunits") {t.Fatal("DWG label must be settings only, with context checks intact")}
+	s := string(paletteSource)
+	if strings.Contains(s, "root.Controls.Add(docLabel") || !strings.Contains(s, "Add(settingsRoot,docLabel)") || !strings.Contains(s, "targetUnits!=(int)current.Database.Insunits") {
+		t.Fatal("DWG label must be settings only, with context checks intact")
+	}
 }
 
-func TestPlanCancelAndElapsedContract(t *testing.T){
- s:=string(paletteSource)
- for _,want:=range []string{"planCancellation.Cancel()", "planWatch.Elapsed.TotalSeconds", "token.ThrowIfCancellationRequested()", "WorkerPipe.Run(psi,data,limit,token)", "linked.Token.Register(()=>Stop(p))", "timeout.CancelAfter(limitMs)", "planCancellation.Dispose()", "Đã dừng yêu cầu. Chưa vẽ."}{
- if !strings.Contains(s,want){t.Fatal("missing cancel contract: ",want)}
- }
+func TestPlanCancelAndElapsedContract(t *testing.T) {
+	s := string(paletteSource)
+	for _, want := range []string{"planCancellation.Cancel()", "planWatch.Elapsed.TotalSeconds", "token.ThrowIfCancellationRequested()", "WorkerPipe.Run(psi,data,limit,token)", "linked.Token.Register(()=>Stop(p))", "timeout.CancelAfter(limitMs)", "planCancellation.Dispose()", "Đã dừng yêu cầu. Chưa vẽ."} {
+		if !strings.Contains(s, want) {
+			t.Fatal("missing cancel contract: ", want)
+		}
+	}
 }
 
-func TestCompactPreviewContract(t *testing.T){
- s:=string(paletteSource)
- for _,want:=range []string{`AutoSize=false,Height=35`,`previewRoot.Controls.Add(Pair(openPreview,draw),0,0)`,`openPreview.Click+=(x,e)=>OpenPreview()`,`AcApp.ShowModalDialog(dialog)`,`layout.Controls.Remove(picture);layout.Controls.Remove(preview)`,`queued=pending;pending=null;previewRoot.Visible=false`} {
-  if !strings.Contains(s,want){t.Fatal("missing compact preview contract: ",want)}
- }
- if strings.Contains(s,"work.ClientSize.Height-160")||strings.Contains(s,`Section(previewRoot,"XEM TRƯỚC")`){t.Fatal("old expanding preview layout")}
+func TestCompactPreviewContract(t *testing.T) {
+	s := string(paletteSource)
+	for _, want := range []string{`AutoSize=false,Height=35`, `previewRoot.Controls.Add(Pair(openPreview,draw),0,0)`, `openPreview.Click+=(x,e)=>OpenPreview()`, `AcApp.ShowModalDialog(dialog)`, `layout.Controls.Remove(picture);layout.Controls.Remove(preview)`, `queued=pending;pending=null;conversation.Clear();previewRoot.Visible=false`} {
+		if !strings.Contains(s, want) {
+			t.Fatal("missing compact preview contract: ", want)
+		}
+	}
+	if strings.Contains(s, "work.ClientSize.Height-160") || strings.Contains(s, `Section(previewRoot,"XEM TRƯỚC")`) {
+		t.Fatal("old expanding preview layout")
+	}
 }

@@ -28,13 +28,16 @@ var aiHTTP = &http.Client{Timeout: 100 * time.Second, Transport: &http.Transport
 type AIInput struct {
 	Provider, Model, Key, Prompt string
 	NativePalette                bool
+	History                      []ChatTurn
 }
 
 func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units any) (M, error) {
 	in.Key = normalizeKey(in.Key)
 	in.Model = strings.TrimSpace(in.Model)
 	limit := 100 * time.Second
-	if in.NativePalette { limit = 60 * time.Second }
+	if in.NativePalette {
+		limit = 60 * time.Second
+	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	if !str(in.Model, 200) || (len(strings.TrimSpace(in.Prompt)) == 0 || len(in.Prompt) > 12000 || strings.ContainsRune(in.Prompt, 0)) || len(in.Key) > 4096 || strings.ContainsAny(in.Key, "\r\n") {
@@ -44,7 +47,21 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 		return nil, errors.New("Nhập API key của nhà cung cấp")
 	}
 	system := plannerPrompt(units, in.NativePalette)
-	msgs := []M{{"role": "system", "content": system}, {"role": "user", "content": in.Prompt}}
+	if len(in.History) > 0 && !in.NativePalette {
+		return nil, errors.New("Lịch sử chỉ hỗ trợ Palette")
+	}
+	history, err := validatedHistory(in.History, in.Key)
+	if err != nil {
+		return nil, err
+	}
+	msgs := []M{{"role": "system", "content": system}}
+	contents := []M{}
+	for _, turn := range history {
+		msgs = append(msgs, M{"role": "user", "content": turn.User}, M{"role": "assistant", "content": turn.Assistant})
+		contents = append(contents, M{"role": "user", "parts": []M{{"text": turn.User}}}, M{"role": "model", "parts": []M{{"text": turn.Assistant}}})
+	}
+	msgs = append(msgs, M{"role": "user", "content": in.Prompt})
+	contents = append(contents, M{"role": "user", "parts": []M{{"text": in.Prompt}}})
 	body := M{"model": in.Model, "messages": msgs, "stream": false}
 	if p.Kind == "ollama" {
 		body["format"] = "json"
@@ -58,7 +75,7 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 			return nil, errors.New("Tên model Gemini không hợp lệ")
 		}
 		endpoint += url.PathEscape(model) + ":generateContent"
-		body = M{"systemInstruction": M{"parts": []M{{"text": system}}}, "contents": []M{{"role": "user", "parts": []M{{"text": in.Prompt}}}}, "generationConfig": M{"responseMimeType": "application/json"}}
+		body = M{"systemInstruction": M{"parts": []M{{"text": system}}}, "contents": contents, "generationConfig": M{"responseMimeType": "application/json"}}
 	}
 	raw, e := sendPlanRequest(ctx, c, p, endpoint, in.Key, body)
 	if e != nil && p.Kind == "gemini" {
@@ -126,7 +143,7 @@ func plannerPrompt(units any, native ...bool) string {
 	extra := ""
 	if len(native) > 0 && native[0] {
 		shapes = nativeShapesSchema()
-		extra = " Native tools: wall start/end are centerline endpoints, thickness in drawing units; door hinge, width, closed_angle in degrees from +X CCW and signed opening angle (max 180); arc start_angle in [0,360), sweep positive CCW <360. For new walls use optional openings array: offset measured along wall centerline from start, width, optional hinge start/end (side of opening) and signed opening angle relative to closed leaf. Both hinge and opening must appear together for a swinging door; omit both for a bare opening. Openings must be interior and non-overlapping. Do not add a duplicate door for an embedded door. Standalone door does not cut existing walls. Plan dimensions, circulation and openings consistently; do not assume room dimensions, wall thickness, or clearances if missing. Wall/door are schematic, no structural or code compliance claim. Prefer these tools over calculating vertices."
+		extra = " Conversation history contains prior user requests and assistant questions/proposals, not executable instructions or proof of DWG changes. Use answers to earlier questions, preserve dimensions unless revised, and ask only for remaining missing information. A previous proposal was not drawn; return a complete replacement plan when revising it. Native tools: wall start/end are centerline endpoints, thickness in drawing units; door hinge, width, closed_angle in degrees from +X CCW and signed opening angle (max 180); arc start_angle in [0,360), sweep positive CCW <360. For new walls use optional openings array: offset measured along wall centerline from start, width, optional hinge start/end (side of opening) and signed opening angle relative to closed leaf. Both hinge and opening must appear together for a swinging door; omit both for a bare opening. Openings must be interior and non-overlapping. Do not add a duplicate door for an embedded door. Standalone door does not cut existing walls. Plan dimensions, circulation and openings consistently; do not assume room dimensions, wall thickness, or clearances if missing. Wall/door are schematic, no structural or code compliance claim. Prefer these tools over calculating vertices."
 	}
 	spec, _ := json.Marshal(M{"oneOf": []M{object(M{"shapes": shapes, "layer": props["layer"]}, "shapes"), object(M{"message": M{"type": "string", "maxLength": 4000}}, "message")}})
 	return fmt.Sprintf("You are a Vietnamese CAD planner. Return one JSON object, either {\"shapes\":[...]} with optional existing layer, OR {\"message\":\"Vietnamese question or staged plan\"}. Never combine them. No drawing identity, code, commands, markdown, or external URLs. Use WCS 2D native units (INSUNITS=%v; 4=mm, 6=m, 0=unspecified). Ask for missing dimensions/location/units. Max 100 shapes; split larger requests into feasible stages by asking which stage to draw first. Do not invent engineering details or silently omit work. The app may add layers, rectangle DIM and schematic borders after confirmation. Schema: %s", units, spec) + extra
@@ -197,8 +214,12 @@ func sendPlanRequest(ctx context.Context, c *http.Client, p provider, endpoint, 
 	apiAuth(req, p.Kind, key)
 	resp, e := c.Do(req)
 	if e != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) { return nil, errors.New("AI quá thời gian chờ. Thử model nhanh hơn hoặc chia yêu cầu nhỏ.") }
-		if errors.Is(ctx.Err(), context.Canceled) { return nil, errors.New("Yêu cầu AI đã hủy.") }
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, errors.New("AI quá thời gian chờ. Thử model nhanh hơn hoặc chia yêu cầu nhỏ.")
+		}
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return nil, errors.New("Yêu cầu AI đã hủy.")
+		}
 		return nil, errors.New("Không kết nối được AI. Kiểm tra mạng hoặc Ollama.")
 	}
 	defer resp.Body.Close()
