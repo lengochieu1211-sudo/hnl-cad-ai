@@ -306,12 +306,14 @@ func paletteCLI(r io.Reader, w io.Writer) error {
 		Action, Provider, Model, Key, Prompt string
 		Units                                int
 		History                              []ChatTurn
+		Selection                            []SelectionEntity
 	}
 	// .NET Framework stdin may emit an optional UTF-8 preamble.
 	raw = []byte(strings.TrimPrefix(string(raw), "\ufeff"))
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid JSON")
 	}
+	if in.Selection != nil && in.Action != "plan" { return errors.New("Vùng chọn chỉ hỗ trợ lập kế hoạch") }
 	var result any
 	var err error
 	modelSource, modelNotice := "", ""
@@ -349,7 +351,7 @@ func paletteCLI(r io.Reader, w io.Writer) error {
 		if in.Units < 0 || in.Units > 24 {
 			err = errors.New("Đơn vị bản vẽ không hỗ trợ")
 		} else {
-			result, err = cadGenerate(context.Background(), AIInput{Provider: in.Provider, Model: in.Model, Key: in.Key, Prompt: in.Prompt, NativePalette: true, History: in.History}, in.Units)
+			result, err = cadGenerate(context.Background(), AIInput{Provider: in.Provider, Model: in.Model, Key: in.Key, Prompt: in.Prompt, NativePalette: true, History: in.History, Selection: in.Selection}, in.Units)
 		}
 	default:
 		err = errors.New("Lệnh không hợp lệ")

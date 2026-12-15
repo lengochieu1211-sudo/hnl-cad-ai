@@ -29,6 +29,7 @@ type AIInput struct {
 	Provider, Model, Key, Prompt string
 	NativePalette                bool
 	History                      []ChatTurn
+	Selection                    []SelectionEntity
 }
 
 func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units any) (M, error) {
@@ -47,6 +48,13 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 		return nil, errors.New("Nhập API key của nhà cung cấp")
 	}
 	system := plannerPrompt(units, in.NativePalette)
+	if in.Selection != nil {
+		if !in.NativePalette || len(in.History) != 0 { return nil, errors.New("Đọc vùng chọn chỉ hỗ trợ Palette, không kèm lịch sử") }
+		selection, err := selectionPrompt(in.Selection)
+		if err != nil { return nil, err }
+		system += " READ-ONLY SELECTION MODE OVERRIDES DRAWING INSTRUCTIONS: analyze only the bounded WCS snapshot in the current user message. Return only JSON with message in Vietnamese (max 4000 characters), never shapes, no claims of CAD modification. Bounds are not exact shape or area. Do not infer omitted data, text, layers or full DWG contents."
+		in.Prompt += "\n\n" + selection
+	}
 	if len(in.History) > 0 && !in.NativePalette {
 		return nil, errors.New("Lịch sử chỉ hỗ trợ Palette")
 	}
@@ -132,6 +140,9 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 	var plan M
 	if json.Unmarshal([]byte(s), &plan) != nil || plan == nil {
 		return nil, errors.New("AI chưa trả về kế hoạch JSON hợp lệ; hãy diễn đạt lại")
+	}
+	if in.Selection != nil && (!only(plan, "message") || !str(plan["message"], 4000)) {
+		return nil, errors.New("AI đọc vùng chọn phải trả về phân tích, không tạo hình")
 	}
 	return normalizeAIPlan(plan, in.Key, in.NativePalette)
 }
