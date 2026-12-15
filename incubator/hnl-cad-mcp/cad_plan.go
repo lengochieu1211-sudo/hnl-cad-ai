@@ -47,6 +47,7 @@ func cadGenerate(ctx context.Context, in AIInput, units int) (M, error) {
 		if houseProceed(in.Prompt)&&len(in.History)==1&&complexCeilingPackage(in.History[0].User){return M{"message":ceilingPackageNotice},nil}
 	}
 	if in.Selection == nil && in.Attachment==nil && in.NativePalette && (in.Provider == "HNL Offline" || cloud) {
+		if in.Provider == "HNL Offline" { if plan, matched, err := officeStageProposal(in.Prompt, units); matched { return plan, err } }
 		if plan, matched, err := officeProposal(in.Prompt, units, len(in.History) == 0 || in.Provider == "HNL Offline"); matched { return plan, err }
 		if plan, matched, err := twoFloorProposal(in.Prompt, units, len(in.History) == 0 || in.Provider == "HNL Offline"); matched { return plan, err }
 		if plan, matched, err := houseProposal(in.Prompt, units, len(in.History) == 0 || in.Provider == "HNL Offline"); matched {
