@@ -1,2 +1,2 @@
-# R55 candidate — typed CAD query and bridge transport
-Parent R54 exact 1d5e54927e4534e14b5fb876cdd22fe4a9a8487b, CI 49523615971 5/5, 244/244, FULL verified. Read LATEST_CHECKPOINT.md and R55_AUDIT.md. R55 extends existing read-only MCP query with typed predicates and compresses the trusted embedded bridge to stay below the Windows command-line limit. No rollback, MAIN/HCE/HCF changes or private CAD publication. Exact CI/FULL pending.
+# R56 source candidate — read-only quantity and reusable filters
+Parent verified R55 5ef9d6ad86d6d097394a73b204362e698968bcd8, CI 49529173581 5/5, regression 246/246. See LATEST_CHECKPOINT.md and R56_AUDIT.md. Exact R56 CI, core installer, FULL private bundle and real CAD runtime pending. NOT GOLDEN.

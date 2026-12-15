@@ -1,0 +1,8 @@
+# R56 source candidate — reusable read filters and quantity semantics
+Parent exact R55 5ef9d6ad86d6d097394a73b204362e698968bcd8; CI 49529173581 5/5; regression 246/246 per verified checkpoint. MAIN remains untouched.
+- Audit Part 2 groups 01–25 and Part 3 Q01–Q15: native Palette uses local .NET reads and phrase parsers; MCP uses COM bridge. Full typed query parity and revision-bound selection not implemented.
+- R56 adds optional bounded exact handles (AND with other filters), optional count/area/length aggregate over all resolved matches, independent of pagination, min/max/average, independent coverage. Missing handles are not asserted to be deleted. Live read only; no selection state or write.
+- Reuse one COM property reader for layer measurement and typed query/aggregate; missing applicable value is a failure rather than zero. Area is closed geometry or Hatch/Region/Circle; length supported COM line/polyline/arc/circle subset, not all native curves. No Boolean union or nested/layout/Xref.
+- Layer measurement now accepts optional expected_units. Both Palette and bridge convert declared INSUNITS 1 inch, 2 foot, 4 mm, 5 cm, 6 m, 7 km; area squares factor. Unitless/other unsupported remains raw. No physical calibration.
+- New Go validation and synthetic Windows bridge tests, exact CI pending. SDK compile/COM mocks are not Runtime Golden.
+- Remaining: native typed query service, revision/session identity, selection lifecycle, preview + transaction + undo + verification before existing-entity edits; text/Field/block/table, quantity Boolean, layout/Sheet Set/Xref, annotation collision, voice accuracy, task graph. No change to HCE/HCF, MAIN, private CAD, voice install or wire version. No 360-case completion claim.

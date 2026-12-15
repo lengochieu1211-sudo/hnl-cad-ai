@@ -25,6 +25,39 @@ try {
     if ($null -ne $a.expected_units -and [int]$doc.GetVariable('INSUNITS') -ne [int]$a.expected_units) { throw 'Drawing units changed. Create a new plan.' }
     if ([int]$doc.GetVariable('TILEMODE') -ne 1) { throw 'Switch to Model space before editing.' }
   }
+  # Shared read-only COM measurement property contract. Null is inapplicable;
+  # missing/invalid applicable values are failures, never silently zero.
+  function ReadMeasureValue($e,[string]$kind,[string]$measure) {
+    $raw=$null
+    if($measure -eq 'count'){return 1.0}
+    if($measure -eq 'area'){
+      if($kind -in @('AcDbHatch','AcDbRegion','AcDbCircle')){$raw=$e.Area}
+      elseif($kind -in @('AcDbPolyline','AcDb2dPolyline','AcDbEllipse','AcDbSpline')){
+        if($null -eq $e.Closed){throw 'Closed property unavailable'}
+        if(!$e.Closed){return $null};$raw=$e.Area
+      }else{return $null}
+    }elseif($measure -eq 'length'){
+      if($kind -in @('AcDbLine','AcDbPolyline','AcDb2dPolyline','AcDb3dPolyline')){$raw=$e.Length}
+      elseif($kind -eq 'AcDbArc'){$raw=$e.ArcLength}
+      elseif($kind -eq 'AcDbCircle'){$raw=$e.Circumference}
+      else{return $null}
+    }else{throw 'Invalid measurement'}
+    if($null -eq $raw){throw 'Measurement property unavailable'}
+    $v=[double]$raw
+    if([double]::IsNaN($v) -or [double]::IsInfinity($v) -or $v -lt 0){throw 'Invalid measurement property'}
+    return $v
+  }
+  function MetricLengthScale([int]$units) {
+    switch($units){
+      1 {return 0.0254}
+      2 {return 0.3048}
+      4 {return 0.001}
+      5 {return 0.01}
+      6 {return 1.0}
+      7 {return 1000.0}
+      default {return $null}
+    }
+  }
   # Read-only aggregation, independent of the COM write authorization.
   function MeasureLayer($ms, [string]$layerName, [string]$measure, [bool]$hatchOnly, [int]$units) {
     $count=[int]$ms.Count
@@ -39,22 +72,8 @@ try {
         $matched++
         $kind=[string]$e.ObjectName
         if($hatchOnly -and $kind -ne 'AcDbHatch'){$filtered++;continue}
-        $v=0.0
-        if($measure -eq 'count'){$v=1.0}
-        elseif($measure -eq 'area'){
-          if($kind -in @('AcDbHatch','AcDbRegion','AcDbCircle')){$v=[double]$e.Area}
-          elseif($kind -in @('AcDbPolyline','AcDb2dPolyline','AcDbEllipse','AcDbSpline') -and [bool]$e.Closed){$v=[double]$e.Area}
-          else{$unsupported++;continue}
-        }elseif($measure -eq 'length'){
-          switch($kind){
-            {$_ -in @('AcDbLine','AcDbPolyline','AcDb2dPolyline','AcDb3dPolyline')} {$v=[double]$e.Length;break}
-            'AcDbArc' {$v=[double]$e.ArcLength;break}
-            'AcDbCircle' {$v=[double]$e.Circumference;break}
-            default {$unsupported++;continue}
-          }
-          if($kind -notin @('AcDbLine','AcDbPolyline','AcDb2dPolyline','AcDb3dPolyline','AcDbArc','AcDbCircle')){continue}
-        }else{throw 'Invalid measurement'}
-        if([double]::IsNaN($v) -or [double]::IsInfinity($v) -or $v -lt 0){$failed++;continue}
+        $v=ReadMeasureValue $e $kind $measure
+        if($null -eq $v){$unsupported++;continue}
         $next=$total+$v
         if([double]::IsInfinity($next)){throw 'Measurement overflow'}
         $total=$next;$measured++
@@ -64,21 +83,26 @@ try {
     }
     if([int]$ms.Count -ne $count){throw 'Model changed during measurement. No total returned.'}
     $metric=$null;$metricUnit=$null
-    if($measure -ne 'count' -and $units -in @(4,6)){
-      $factor=1.0
-      if($units -eq 4){if($measure -eq 'area'){$factor=0.000001}else{$factor=0.001}}
+    $factor=MetricLengthScale $units
+    if($measure -ne 'count' -and $null -ne $factor){
+      if($measure -eq 'area'){$factor=$factor*$factor}
       $metric=$total*$factor
+      if([double]::IsInfinity($metric)){throw 'Metric measurement overflow'}
       if($measure -eq 'area'){$metricUnit='m2'}else{$metricUnit='m'}
     }
     return @{layer=$layerName;measure=$measure;hatch_only=$hatchOnly;insunits=$units;model_entities=$count;matched=$matched;measured=$measured;unsupported=$unsupported;failed=$failed;filtered=$filtered;total=$total;metric_total=$metric;metric_unit=$metricUnit;groups=$groups;complete=($failed -eq 0 -and $unsupported -eq 0);scope='direct ModelSpace only';warning='Sum of individual entities, not geometric union; overlap and hatch boundaries may double count. No nested block or Xref geometry. Counts include direct references only.'}
   }
   # Bounded read-only scan of existing entities, no selection change, no content returned.
-  function QueryEntities($ms,$query) {
+  function QueryEntities($ms,$query,[int]$units=0) {
     $count=[int]$ms.Count
     if($count -gt 25000){throw 'Model exceeds 25000 entities; query not executed.'}
     $watch=[Diagnostics.Stopwatch]::StartNew()
     $rows=New-Object 'System.Collections.Generic.List[object]'
     $matched=0;$failed=0;$unavailable=0;$limit=50
+    $aggregate=[string]$query.aggregate
+    $sum=0.0;$min=$null;$max=$null;$measured=0;$unsupported=0;$aggregateFailed=0
+    $handleSet=@{}
+    if($query.handles){foreach($h in $query.handles){$handleSet[[string]$h]=$true}}
     if($null -ne $query.limit){$limit=[int]$query.limit}
     $offset=0;if($null -ne $query.offset){$offset=[int]$query.offset}
     for($i=0;$i -lt $count;$i++){
@@ -92,6 +116,7 @@ try {
         if($query.layer -and ![string]::Equals($layer,[string]$query.layer,[StringComparison]::OrdinalIgnoreCase)){continue}
         if($query.kind -and ![string]::Equals($kind,[string]$query.kind,[StringComparison]::OrdinalIgnoreCase)){continue}
         if($query.handle -and ![string]::Equals($handle,[string]$query.handle,[StringComparison]::OrdinalIgnoreCase)){continue}
+        if($handleSet.Count -gt 0 -and !$handleSet.ContainsKey($handle)){continue}
         if($query.text_contains){
           if($kind -notin @('AcDbText','AcDbMText')){continue}
           $content=$e.TextString
@@ -122,15 +147,8 @@ try {
                 'lineweight' {$value=$e.Lineweight}
                 'visible' {$value=$e.Visible}
                 'closed' {if($kind -in @('AcDbPolyline','AcDb2dPolyline','AcDb3dPolyline','AcDbSpline','AcDbEllipse')){$value=$e.Closed}}
-                'area' {
-                  if($kind -in @('AcDbHatch','AcDbRegion','AcDbCircle')){$value=$e.Area}
-                  elseif($kind -in @('AcDbPolyline','AcDb2dPolyline','AcDbEllipse','AcDbSpline') -and $e.Closed -eq $true){$value=$e.Area}
-                }
-                'length' {
-                  if($kind -in @('AcDbLine','AcDbPolyline','AcDb2dPolyline','AcDb3dPolyline')){$value=$e.Length}
-                  elseif($kind -eq 'AcDbArc'){$value=$e.ArcLength}
-                  elseif($kind -eq 'AcDbCircle'){$value=$e.Circumference}
-                }
+                'area' {$value=ReadMeasureValue $e $kind 'area'}
+                'length' {$value=ReadMeasureValue $e $kind 'length'}
                 'radius' {if($kind -in @('AcDbCircle','AcDbArc')){$value=$e.Radius}}
                 'text_height' {if($kind -in @('AcDbText','AcDbMText')){$value=$e.Height}}
                 'rotation' {if($kind -in @('AcDbText','AcDbMText','AcDbBlockReference','AcDbMInsertBlock')){$value=$e.Rotation}}
@@ -175,6 +193,19 @@ try {
           }
         }
         $matched++
+        if($aggregate){
+          try{
+            $v=ReadMeasureValue $e $kind $aggregate
+            if($null -eq $v){$unsupported++}
+            else{
+              $nextSum=$sum+$v
+              if([double]::IsInfinity($nextSum)){throw 'Aggregate overflow'}
+              $sum=$nextSum;$measured++
+              if($null -eq $min -or $v -lt $min){$min=$v}
+              if($null -eq $max -or $v -gt $max){$max=$v}
+            }
+          }catch{$aggregateFailed++}
+        }
         if($matched -le $offset -or $rows.Count -ge $limit){continue}
         $row=@{handle=$handle;kind=$kind;layer=$layer}
         if($query.block_name){$row.effective_name=$blockName}
@@ -183,7 +214,18 @@ try {
     }
     if([int]$ms.Count -ne $count){throw 'Model changed during query; no result returned.'}
     $next=$null;if($offset+$rows.Count -lt $matched){$next=$offset+$rows.Count}
-    return @{model_entities=$count;matched=$matched;failed=$failed;unavailable=$unavailable;complete=($failed -eq 0 -and $unavailable -eq 0);offset=$offset;limit=$limit;next_offset=$next;rows=$rows.ToArray();scope='direct ModelSpace';warning='Live scan, not a revision snapshot. Re-query before editing. Text search matches raw TextString, case insensitive, accent sensitive. No nested entities, attributes, layout or Xref contents. Text content is not returned. Numeric predicates use native drawing units, rotation radians; unavailable means unresolved property. No regex, nested or layer-effective visibility.'}
+    $answer=@{model_entities=$count;matched=$matched;failed=$failed;unavailable=$unavailable;complete=($failed -eq 0 -and $unavailable -eq 0);offset=$offset;limit=$limit;next_offset=$next;rows=$rows.ToArray();scope='direct ModelSpace';warning='Live scan, not a revision snapshot. Re-query before editing. Text search matches raw TextString, case insensitive, accent sensitive. No nested entities, attributes, layout or Xref contents. Text content is not returned. Numeric predicates use native drawing units, rotation radians; unavailable means unresolved property. No regex, nested or layer-effective visibility.'}
+    if($aggregate){
+      $mean=$null;if($measured -gt 0){$mean=$sum/$measured}
+      $metric=$null;$metricUnit=$null;$factor=MetricLengthScale $units
+      if($aggregate -ne 'count' -and $null -ne $factor){
+        if($aggregate -eq 'area'){$factor=$factor*$factor;$metricUnit='m2'}else{$metricUnit='m'}
+        $metric=$sum*$factor
+        if([double]::IsInfinity($metric)){throw 'Metric aggregate overflow'}
+      }
+      $answer.aggregate=@{measure=$aggregate;scope='all resolved matches, not page';measured=$measured;unsupported=$unsupported;failed=$aggregateFailed;total=$sum;min=$min;max=$max;average=$mean;insunits=$units;metric_total=$metric;metric_unit=$metricUnit;complete=($failed -eq 0 -and $unavailable -eq 0 -and $unsupported -eq 0 -and $aggregateFailed -eq 0);warning='Individual entity sum, not geometric union. INSUNITS is a declaration, not physical calibration.'}
+    }
+    return $answer
   }
   switch ($r.name) {
     'cad_info' {
@@ -198,6 +240,7 @@ try {
       if([string]$a.drawing -cne $key){throw 'Active drawing changed. Call cad_info again.'}
       if(!$acad.GetAcadState().IsQuiescent){throw 'AutoCAD is busy. Finish the active command.'}
       $units=[int]$doc.GetVariable('INSUNITS')
+      if($null -ne $a.expected_units -and [int]$a.expected_units -ne $units){throw 'Drawing units changed; call cad_info again.'}
       $layer=$doc.Layers.Item([string]$a.layer)
       if(-not [string]::Equals([string]$layer.Name,[string]$a.layer,[StringComparison]::OrdinalIgnoreCase)){throw 'Exact layer not found.'}
       $result=MeasureLayer $doc.ModelSpace ([string]$layer.Name) ([string]$a.measure) ([bool]$a.hatch_only) $units
@@ -212,7 +255,7 @@ try {
       if(!$acad.GetAcadState().IsQuiescent){throw 'AutoCAD is busy.'}
       $units=[int]$doc.GetVariable('INSUNITS')
       if($null -ne $a.expected_units -and [int]$a.expected_units -ne $units){throw 'Drawing units changed; call cad_info again.'}
-      $result=QueryEntities $doc.ModelSpace $a
+      $result=QueryEntities $doc.ModelSpace $a $units
       $active=$acad.ActiveDocument
       $activeKey=[string]$active.FullName
       if([string]::IsNullOrEmpty($activeKey)){$activeKey=[string]$active.Name}

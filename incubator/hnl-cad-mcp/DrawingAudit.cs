@@ -88,6 +88,10 @@ namespace Hnl.CadMcp {
   }
   // R35 read tools operate on direct ModelSpace only. Scope 3/4=type,
   // 5/6=layer, 7=closed area, 8=finite curve length. No cloud or DWG write.
+  // Common metric contract with bridge.ps1; zero means unknown/unsupported.
+  internal static double MetricLengthScale(int units){
+   switch(units){case 1:return 0.0254;case 2:return 0.3048;case 4:return 0.001;case 5:return 0.01;case 6:return 1.0;case 7:return 1000.0;default:return 0;}
+  }
   internal static string ReadModelSummary(Document doc,int scope,bool selected,string exactLayer=null,bool hatchOnly=false){
    if(scope<3||scope>8)throw new System.ArgumentOutOfRangeException("scope");
    bool area=scope==7,length=scope==8,byLayer=scope==5||scope==6;
@@ -138,6 +142,7 @@ namespace Hnl.CadMcp {
    watch.Stop();
    var sb=new StringBuilder();sb.AppendLine("HNL • "+(area?(exactLayer==null?"DIỆN TÍCH VÙNG CHỌN":"DIỆN TÍCH THEO LAYER"):length?(exactLayer==null?"CHIỀU DÀI VÙNG CHỌN":"CHIỀU DÀI THEO LAYER"):byLayer?"THỐNG KÊ THEO LAYER":"THỐNG KÊ LOẠI ĐỐI TƯỢNG")+" • CỤC BỘ");
    sb.AppendLine("Phạm vi: "+(selected?"vùng chọn Model":"toàn bộ Model")+" | INSUNITS: "+db.Insunits);
+   if(area||length)sb.AppendLine("Quy đổi theo INSUNITS khai báo, chưa xác nhận tỷ lệ kích thước vật lý.");
    if(exactLayer!=null)sb.AppendLine("Layer: "+Clean(exactLayer)+" | đối tượng khớp: "+matched+(hatchOnly?" | chỉ Hatch; bỏ loại khác: "+otherType:""));
    sb.AppendLine("Đã duyệt: "+scanned+" | tính được: "+stats.Count+" | không hỗ trợ: "+unsupported+" | ngoài phạm vi: "+excluded+" | lỗi đọc: "+failed);
    sb.AppendLine("Thời gian đọc: "+watch.ElapsedMilliseconds+" ms | không gọi AI (0 token).");
@@ -145,9 +150,9 @@ namespace Hnl.CadMcp {
    if(area)sb.AppendLine("Cộng diện tích CAD báo theo từng loại; không phải diện tích hợp nhất/net. Hatch và biên, hoặc các hình chồng nhau, có thể đếm trùng. Không kiểm định biên tự cắt.");
    else if(length)sb.AppendLine("Chiều dài thực của đường cong hữu hạn; cộng từng đối tượng, không loại đường trùng. Không đo qua block.");
    else sb.AppendLine("Đếm entity trực tiếp, gồm cả INSERT/Xref reference nếu có; không mở block lồng, Layout hoặc file Xref. Layer được thống kê theo entity thực có.");
-   double scale=db.Insunits==UnitsValue.Millimeters?(area?0.000001:0.001):db.Insunits==UnitsValue.Meters?1:0;
+   double scale=MetricLengthScale((int)db.Insunits);if(area)scale*=scale;
    if(exactLayer!=null){double total=0;foreach(var kv in stats.Rows)total+=kv.Value.Sum;if(Double.IsInfinity(total)||Double.IsNaN(total))throw new System.Exception("Tổng đo vượt giới hạn.");
-    sb.AppendLine("TỔNG "+(area?"DIỆN TÍCH":"CHIỀU DÀI")+": "+F(total)+(area?" đv²":" đv")+(scale>0?" ("+F(total*scale)+(area?" m²)":" m)"):" | chưa quy đổi vì INSUNITS không phải mm/m"));
+    sb.AppendLine("TỔNG "+(area?"DIỆN TÍCH":"CHIỀU DÀI")+": "+F(total)+(area?" đv²":" đv")+(scale>0?" ("+F(total*scale)+(area?" m²)":" m)"):" | chưa quy đổi: INSUNITS không thuộc hệ được hỗ trợ"));
     if(stats.Count==0)sb.AppendLine("Không có đối tượng phù hợp tính được; không suy diễn diện tích thực tế.");}
    int shown=0;
    foreach(var kv in stats.Rows){

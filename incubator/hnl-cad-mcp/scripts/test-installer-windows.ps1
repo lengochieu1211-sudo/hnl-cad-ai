@@ -10,6 +10,11 @@ $bridgeSource=[IO.File]::ReadAllText((Join-Path $PWD 'bridge.ps1'),[Text.Encodin
 $tok=$null;$errs=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseInput($bridgeSource,[ref]$tok,[ref]$errs)
 if($errs.Count){throw 'Bridge syntax invalid'}
+foreach($helper in @('ReadMeasureValue','MetricLengthScale')){
+ $helperAst=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $helper},$true)
+ if($null -eq $helperAst){throw "Missing helper $helper"}
+ . ([scriptblock]::Create($helperAst.Extent.Text))
+}
 $fn=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'MeasureLayer'},$true)
 if($null -eq $fn){throw 'Measurement function missing'}
 . ([scriptblock]::Create($fn.Extent.Text))
@@ -29,6 +34,10 @@ $length=MeasureLayer $mock 'TRAN' 'length' $false 4
 if($length.metric_total -ne 12 -or $length.unsupported -ne 2 -or $length.complete){throw 'Length synthetic mismatch'}
 $count=MeasureLayer $mock 'TRAN' 'count' $false 4
 if($count.total -ne 4 -or $count.metric_total -ne $null -or !$count.complete){throw 'Count synthetic mismatch'}
+$cm=MeasureLayer $mock 'TRAN' 'area' $true 5
+if([Math]::Abs($cm.metric_total-1000) -gt 0.00001){throw 'R56 cm area conversion'}
+$unknown=MeasureLayer $mock 'TRAN' 'length' $false 0
+if($null -ne $unknown.metric_total){throw 'R56 unitless conversion'}
 $mock.Count=25001
 $rejected=$false;try{MeasureLayer $mock 'TRAN' 'area' $true 4|Out-Null}catch{$rejected=$true}
 if(!$rejected){throw 'Oversize measurement accepted'}
@@ -66,11 +75,21 @@ if($q.matched -ne 1 -or $q.rows[0].handle -ne 'B5' -or $q.unavailable -ne 4 -or 
 $q=QueryEntities $mock ([pscustomobject]@{where=@(@{field='layer';op='starts_with';value='tran'},@{field='visible';op='eq';value=$false})})
 if($q.matched -ne 1 -or $q.rows[0].handle -ne 'B3' -or !$q.complete){throw 'R55 string/boolean query failed'}
 Write-Host 'R55 typed predicates AND/OR, area, color, unknown and raw units synthetic PASS (not COM runtime)'
+$q=QueryEntities $mock ([pscustomobject]@{handles=@('b1','B3');kind='AcDbHatch';aggregate='area';limit=1}) 4
+if($q.matched -ne 2 -or $q.rows.Count -ne 1 -or $q.aggregate.measured -ne 2 -or $q.aggregate.total -ne 10000000 -or [Math]::Abs($q.aggregate.metric_total-10) -gt 0.00001 -or $q.aggregate.min -ne 4000000 -or $q.aggregate.max -ne 6000000 -or $q.aggregate.average -ne 5000000 -or !$q.aggregate.complete){throw 'R56 aggregate across pages or handle intersection failed'}
+$q=QueryEntities $mock ([pscustomobject]@{handles=@('B1','B4');aggregate='area'}) 4
+if($q.aggregate.measured -ne 1 -or $q.aggregate.unsupported -ne 1 -or $q.aggregate.complete){throw 'R56 incomplete aggregate'}
+$q=QueryEntities $mock ([pscustomobject]@{handles=@('FFFF');aggregate='count'})
+if($q.matched -ne 0 -or $q.aggregate.total -ne 0 -or $null -ne $q.aggregate.average){throw 'R56 empty aggregate'}
+$mock.Entities[0].Area=$null
+$q=QueryEntities $mock ([pscustomobject]@{handles=@('B1');aggregate='area'}) 4
+if($q.aggregate.failed -ne 1 -or $q.aggregate.measured -ne 0 -or $q.aggregate.complete){throw 'R56 null property treated as zero'}
+Write-Host 'R56 handle filters, aggregation over all matches, metric and null handling synthetic PASS (not COM runtime)'
 $mock.Count=25001
 $rejected=$false;try{QueryEntities $mock ([pscustomobject]@{})|Out-Null}catch{$rejected=$true}
 if(!$rejected){throw 'Oversize query accepted'}
 Write-Host 'R51 query AND filters, pagination, identity and text privacy synthetic PASS (not COM runtime)'
-$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R55_TEST.exe').Path
+$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R56_TEST.exe').Path
 $log=Join-Path $PWD 'dist/install-smoke.log'
 # Simulate an older install that did not install any optional task (R52 state).
 $optOutLog=Join-Path $PWD 'dist/voice-optout-fixture.log'
