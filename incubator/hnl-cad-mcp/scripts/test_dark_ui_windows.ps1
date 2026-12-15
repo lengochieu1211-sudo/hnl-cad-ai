@@ -8,6 +8,12 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  if(GlassPaletteLayout.ClampComposerHeight(400,999,156,88)!=312||GlassPaletteLayout.ClampComposerHeight(400,-1,156,88)!=156||GlassPaletteLayout.ClampComposerHeight(100,999,156,88)!=100)throw new Exception("Resize clamp");
+  using(var req=new TableLayoutPanel{ColumnCount=1,RowCount=3,Size=new Size(300,200)})using(var title=new Label{Text="Request",Dock=DockStyle.Top})using(var text=new TextBox{Multiline=true})using(var footer=new Panel{Height=30,Dock=DockStyle.Top}){
+   req.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));req.RowStyles.Add(new RowStyle(SizeType.AutoSize));req.RowStyles.Add(new RowStyle(SizeType.AutoSize));req.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+   req.Controls.Add(title,0,0);req.Controls.Add(text,0,1);req.Controls.Add(footer,0,2);GlassPaletteLayout.ConfigureRequest(req,text);req.PerformLayout();int h=text.Height;req.Height=320;req.PerformLayout();if(text.Height<h+100||footer.Bottom>req.Height)throw new Exception("Prompt not growing");
+  }
+  Console.WriteLine("R37 resize bounds and expandable prompt PASS (not AutoCAD host)");
   foreach(int width in new[]{250,318,388,500})using(var row=new TableLayoutPanel{Size=new Size(width,30)})using(var add=new ContrastButton(false){Text="+"})using(var label=new Label{Text="Ctrl+V / kéo thả ảnh",AutoEllipsis=true})using(var remove=new ContrastButton(false){Text="×"}){
    AttachmentInput.Arrange(row,add,label,remove);row.PerformLayout();
    if(add.Width!=31||remove.Width!=27||label.Width<150||add.Right>label.Left||label.Right>remove.Left||remove.Right>row.Width||add.Height<26)throw new Exception("Attachment strip clipping "+width);
@@ -32,11 +38,15 @@ public static class ContrastRegression {
   foreach(var kv in stats.Rows)if(kv.Value.Count!=25000||kv.Value.Sum!=62500)throw new Exception("aggregate sum");
   var bounded=new LocalReadStats();for(int i=0;i<2000;i++)bounded.Add("L"+i,0);bool rejected=false;try{bounded.Add("overflow",0);}catch(InvalidOperationException){rejected=true;}if(!rejected||bounded.Count!=2000)throw new Exception("group limit");
   Console.WriteLine("R35 local aggregation synthetic 50000 rows PASS; "+clock.ElapsedMilliseconds+" ms including group guard; not DWG runtime");
-  foreach(int height in new[]{420,530,740})using(var root=new TableLayoutPanel{ColumnCount=1,RowCount=3,Size=new Size(350,height),Padding=new Padding(8)})using(var top=new GlassCard{Dock=DockStyle.Fill,Margin=new Padding(0,0,0,6)})using(var feed=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0)})using(var composer=new GlassCard{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,Padding=new Padding(8),Margin=new Padding(0,5,0,0)})using(var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true})using(var send=new ContrastButton(true){Dock=DockStyle.Fill,Text="Lập kế hoạch",Margin=new Padding(0,2,0,2)}){
+  foreach(int height in new[]{420,530,740})using(var root=new TableLayoutPanel{ColumnCount=1,RowCount=4,Size=new Size(350,height),Padding=new Padding(8)})using(var top=new GlassCard{Dock=DockStyle.Fill,Margin=new Padding(0,0,0,6)})using(var feed=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0)})using(var grip=new GlassResizeGrip{Dock=DockStyle.Fill,Margin=new Padding(0)})using(var composer=new GlassCard{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,Padding=new Padding(8),Margin=new Padding(0,5,0,0)})using(var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true})using(var send=new ContrastButton(true){Dock=DockStyle.Fill,Text="Lập kế hoạch",Margin=new Padding(0,2,0,2)}){
    root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));GlassPaletteLayout.Configure(root);GlassPaletteLayout.ConfigureComposer(composer);
-   root.Controls.Add(top,0,0);root.Controls.Add(feed,0,1);root.Controls.Add(composer,0,2);composer.Controls.Add(scroll,0,0);composer.Controls.Add(send,0,1);
+   root.Controls.Add(top,0,0);root.Controls.Add(feed,0,1);root.Controls.Add(grip,0,2);root.Controls.Add(composer,0,3);composer.Controls.Add(scroll,0,0);composer.Controls.Add(send,0,1);GlassPaletteLayout.BindResize(root,grip);
    root.PerformLayout();composer.PerformLayout();
-   if(composer.Height<225||composer.Bottom>root.ClientSize.Height-8||feed.Height<75||scroll.Height<150||send.Height<30||send.Bottom>composer.ClientSize.Height-8)throw new Exception("Docked composer not visible: "+height);
+   if(composer.Height<225||composer.Bottom>root.ClientSize.Height-8||feed.Height<75||scroll.Height<150||send.Height<30||send.Bottom>composer.ClientSize.Height-8||grip.Height!=10)throw new Exception("Docked composer not visible: "+height);
+   int initial=composer.Height;root.RowStyles[3].Height=GlassPaletteLayout.ClampComposerHeight(height-78,160,156,88);root.PerformLayout();composer.PerformLayout();
+   if(composer.Height>=initial||send.Height<30||feed.Height<75)throw new Exception("Smaller composer");
+   root.RowStyles[3].Height=GlassPaletteLayout.ClampComposerHeight(height-78,900,156,88);root.PerformLayout();composer.PerformLayout();
+   if(composer.Height<initial||feed.Height<88||send.Height<30)throw new Exception("Larger composer");
   }
   using(var shell=new TableLayoutPanel{ColumnCount=1,RowCount=2,Size=new Size(380,280),Padding=new Padding(8)})using(var body=new Panel{Dock=DockStyle.Fill,AutoScroll=true})using(var done=new ContrastButton(true){Dock=DockStyle.Fill,Margin=new Padding(0,2,0,2)}){
    GlassPaletteLayout.ConfigureSettings(shell);shell.Controls.Add(body,0,0);shell.Controls.Add(done,0,1);shell.PerformLayout();

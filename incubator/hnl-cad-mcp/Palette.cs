@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R36",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R37",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -66,7 +66,7 @@ namespace Hnl.CadMcp {
   static bool IsOfflineProceed(string text){string s=System.Text.RegularExpressions.Regex.Replace((text??"").Trim().ToLowerInvariant(),@"\s+"," ").Trim(' ','.','!');return s=="cứ vẽ đi"||s=="cứ vẽ"||s=="vẽ đi"||s=="tự bố trí giúp"||s=="tự đề xuất"||s=="thiết kế sơ bộ";}
   public PanelAI(){
    AutoScaleMode=AutoScaleMode.Dpi; Font=new Font("Segoe UI",9); BackColor=background; ForeColor=ink; Dock=DockStyle.Fill;
-   var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(8),BackColor=background,ForeColor=ink};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));GlassPaletteLayout.Configure(root);Controls.Add(root);
+   var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(8),BackColor=background,ForeColor=ink};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));GlassPaletteLayout.Configure(root);Controls.Add(root);
    var top=new GlassCard{Height=46,Dock=DockStyle.Fill,BackColor=card,ForeColor=ink,Padding=new Padding(6),Margin=new Padding(0,0,0,6)};
    modeLabel=new GlassStatus{Text="Offline",AutoEllipsis=true,AutoSize=false,Dock=DockStyle.Fill,Font=new Font("Segoe UI",9,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,ForeColor=muted,BackColor=card,Margin=new Padding(0,2,4,2)};
    settings=Button("Cài đặt",false);settings.Click+=(x,e)=>OpenSettings();modeLabel.Cursor=Cursors.Hand;modeLabel.Click+=(x,e)=>OpenSettings();clearFeed=Button("Chat mới",false);clearFeed.Click+=(x,e)=>{if(!busy){ClearAttachment();readSelection.Checked=false;conversation.Clear();InvalidatePlan();status.Clear();lastStatus="Sẵn sàng";}};GlassHeader.Arrange(top,modeLabel,clearFeed,settings);root.Controls.Add(top,0,0);
@@ -111,7 +111,7 @@ namespace Hnl.CadMcp {
    zoomAfter=DraftCheck("Zoom sau vẽ",true);Add(drafting,zoomAfter);
    openPreview=Button("Xem trước",false);openPreview.Click+=(x,e)=>OpenPreview();
    draw=Button("Xác nhận vẽ",true);draw.Enabled=false;previewRoot.Controls.Add(Pair(openPreview,draw),0,0);previewRoot.Visible=false;
-   var composer=new GlassCard{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,AutoSize=false,BackColor=card,ForeColor=ink,Padding=new Padding(8),Margin=new Padding(0,5,0,0)};GlassPaletteLayout.ConfigureComposer(composer);root.Controls.Add(composer,0,2);var requestScroll=new TableLayoutPanel{ColumnCount=1,Dock=DockStyle.Fill,AutoScroll=true,BackColor=card,Margin=new Padding(0)};requestScroll.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));composer.Controls.Add(requestScroll,0,0);
+   var composer=new GlassCard{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,AutoSize=false,BackColor=card,ForeColor=ink,Padding=new Padding(8),Margin=new Padding(0,5,0,0)};GlassPaletteLayout.ConfigureComposer(composer);root.Controls.Add(composer,0,3);var requestScroll=new TableLayoutPanel{ColumnCount=1,Dock=DockStyle.Fill,AutoScroll=true,BackColor=card,Margin=new Padding(0)};requestScroll.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));composer.Controls.Add(requestScroll,0,0);
    var composerHeading=Label("YÊU CẦU  ·  HNL AI");composerHeading.ForeColor=accent;Add(requestScroll,composerHeading);
    prompt=new TextBox{Multiline=true,Height=74,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Text=OfflineExample};StyleText(prompt);Add(requestScroll,prompt);
    attachButton=Button("+",false);removeAttachment=Button("×",false);
@@ -123,6 +123,11 @@ namespace Hnl.CadMcp {
    modeTip.SetToolTip(attachButton,"Chọn một tệp hoặc ảnh");modeTip.SetToolTip(removeAttachment,"Bỏ tệp đính kèm");
    WireAttachmentInput(prompt);WireAttachmentInput(status);WireAttachmentInput(feedCard);WireAttachmentInput(requestScroll);
    readSelection=DraftCheck("Đọc vùng chọn (gửi hình học tới AI, chỉ đọc)",false);Add(requestScroll,readSelection);readSelection.Enabled=false;readSelection.CheckedChanged+=(x,e)=>InvalidatePlan();
+   // The editable text grows with the request area, rather than leaving unused space.
+   GlassPaletteLayout.ConfigureRequest(requestScroll,prompt);
+   var grip=new GlassResizeGrip{Dock=DockStyle.Fill,Margin=new Padding(0),BackColor=background,AccessibleName="Kéo để thay đổi chiều cao vùng chat và yêu cầu"};
+   root.Controls.Add(grip,0,2);GlassPaletteLayout.BindResize(root,grip);
+   modeTip.SetToolTip(grip,"Kéo lên/xuống để đổi chiều cao vùng chat và yêu cầu. Nhấp đúp: mặc định. Có thể dùng phím mũi tên.");
    plan=Button("Lập kế hoạch",true);plan.Dock=DockStyle.Fill;composer.Controls.Add(plan,0,1);
    planTimer=new Timer{Interval=250};planTimer.Tick+=(x,e)=>UpdatePlanButton();
    prompt.KeyDown+=(x,e)=>{if(e.KeyCode==Keys.Enter&&!e.Shift&&!e.Control&&!e.Alt){e.SuppressKeyPress=true;if(!busy){debounce.Stop();Plan();}}};
@@ -308,7 +313,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R36 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R37 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -800,10 +805,38 @@ namespace Hnl.CadMcp {
  // Explicit row sizing prevents AutoSize feedback between nested tables in AutoCAD docking.
  public static class GlassPaletteLayout {
   public static void Configure(TableLayoutPanel root){
-   root.RowStyles.Clear();
+   root.RowCount=4;root.RowStyles.Clear();
    root.RowStyles.Add(new RowStyle(SizeType.Absolute,52));
    root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   root.RowStyles.Add(new RowStyle(SizeType.Absolute,10));
    root.RowStyles.Add(new RowStyle(SizeType.Absolute,234));
+  }
+  public static int ClampComposerHeight(int available,int desired,int minComposer,int minChat){
+   available=Math.Max(0,available);
+   int lower=Math.Min(available,Math.Max(0,minComposer));
+   int upper=Math.Max(lower,available-Math.Max(0,minChat));
+   return Math.Max(lower,Math.Min(upper,desired));
+  }
+  static int Pixels(Control c,int logical){return Math.Max(1,(int)Math.Round(logical*c.DeviceDpi/96.0));}
+  public static void BindResize(TableLayoutPanel root,GlassResizeGrip grip){
+   int preferred=234;
+   Action apply=()=>{
+    int available=root.ClientSize.Height-root.Padding.Vertical-(int)root.RowStyles[0].Height-(int)root.RowStyles[2].Height;
+    int h=ClampComposerHeight(available,Pixels(root,preferred),Pixels(root,156),Pixels(root,88));
+    if(Math.Abs(root.RowStyles[3].Height-h)>0.5f)root.RowStyles[3].Height=h;
+   };
+   grip.ResizeRequested+=delta=>{
+    preferred=Math.Max(156,(int)Math.Round((root.RowStyles[3].Height+delta)*96.0/root.DeviceDpi));
+    apply();
+    preferred=Math.Max(156,(int)Math.Round(root.RowStyles[3].Height*96.0/root.DeviceDpi));
+   };
+   grip.ResetRequested+=()=>{preferred=234;apply();};
+   root.SizeChanged+=(s,e)=>apply();root.DpiChangedAfterParent+=(s,e)=>apply();
+   root.HandleCreated+=(s,e)=>apply();apply();
+  }
+  public static void ConfigureRequest(TableLayoutPanel request,TextBox text){
+   int row=request.GetRow(text);request.RowStyles[row].SizeType=SizeType.Percent;request.RowStyles[row].Height=100;
+   text.Dock=DockStyle.Fill;text.MinimumSize=new Size(0,44);
   }
   public static void ConfigureComposer(TableLayoutPanel composer){
    composer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -816,6 +849,41 @@ namespace Hnl.CadMcp {
    shell.RowStyles.Clear();
    shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
    shell.RowStyles.Add(new RowStyle(SizeType.Absolute,40));
+  }
+ }
+ // R37 adjustable splitter, local paint only; no host command or DWG state.
+ public sealed class GlassResizeGrip : Control {
+  public event Action<int> ResizeRequested;
+  public event Action ResetRequested;
+  bool dragging,hover;int lastY;
+  public GlassResizeGrip(){Cursor=Cursors.HSplit;TabStop=true;SetStyle(ControlStyles.Selectable|ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);}
+  protected override void OnMouseDown(MouseEventArgs e){
+   base.OnMouseDown(e);if(e.Button!=MouseButtons.Left)return;Focus();dragging=true;lastY=PointToScreen(e.Location).Y;Capture=true;Invalidate();
+  }
+  protected override void OnMouseMove(MouseEventArgs e){
+   base.OnMouseMove(e);if(!dragging)return;
+   int y=PointToScreen(e.Location).Y,delta=lastY-y;lastY=y;
+   if(delta!=0)ResizeRequested?.Invoke(delta);
+  }
+  protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);dragging=false;Capture=false;Invalidate();}
+  protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture){dragging=false;Invalidate();}}
+  protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover=true;Invalidate();}
+  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=false;Invalidate();}
+  protected override void OnMouseDoubleClick(MouseEventArgs e){base.OnMouseDoubleClick(e);if(e.Button==MouseButtons.Left){dragging=false;Capture=false;ResetRequested?.Invoke();}}
+  protected override bool IsInputKey(Keys keyData){var k=keyData&Keys.KeyCode;return k==Keys.Up||k==Keys.Down||k==Keys.Home||base.IsInputKey(keyData);}
+  protected override void OnKeyDown(KeyEventArgs e){
+   base.OnKeyDown(e);int step=Math.Max(1,(int)Math.Round(12*DeviceDpi/96.0));
+   if(e.KeyCode==Keys.Up){ResizeRequested?.Invoke(step);e.Handled=true;}
+   else if(e.KeyCode==Keys.Down){ResizeRequested?.Invoke(-step);e.Handled=true;}
+   else if(e.KeyCode==Keys.Home){ResetRequested?.Invoke();e.Handled=true;}
+  }
+  protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
+  protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
+  protected override void OnPaint(PaintEventArgs e){
+   base.OnPaint(e);int w=Math.Min(42,Math.Max(0,Width-4));if(w<2||Height<2)return;
+   using(var pen=new Pen(hover||dragging||Focused?Color.FromArgb(125,211,252):Color.FromArgb(100,119,140),2f)){
+    pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Round;e.Graphics.DrawLine(pen,(Width-w)/2,Height/2,(Width+w)/2,Height/2);
+   }
   }
  }
  // R36 compact attachment strip and bounded clipboard bitmap encoder.
