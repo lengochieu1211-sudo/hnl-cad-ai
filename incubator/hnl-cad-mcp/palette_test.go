@@ -297,7 +297,7 @@ func TestOfflineDefaultAndPreviewContract(t *testing.T) {
 			t.Fatal("missing UI contract: ", want)
 		}
 	}
-	if a, b := strings.Index(s, "picture.SetPlan(data)"), strings.Index(s, "pending=data;if(!BuiltInMode())"); a < 0 || b < 0 || a > b {
+	if a, b := strings.Index(s, "picture.SetPlan(data)"), strings.Index(s, "pending=data;if(provider.Text!=\"Demo\")"); a < 0 || b < 0 || a > b {
 		t.Fatal("invalid preview should not arm drawing")
 	}
 }
@@ -382,5 +382,12 @@ func TestCompactPreviewContract(t *testing.T) {
 	}
 	if strings.Contains(s, "work.ClientSize.Height-160") || strings.Contains(s, `Section(previewRoot,"XEM TRƯỚC")`) {
 		t.Fatal("old expanding preview layout")
+	}
+}
+
+func TestOfflineProposalMemoryUIContract(t *testing.T) {
+	s := string(paletteSource)
+	for _, want := range []string{`if(provider.Text!="Demo")input["History"]=conversation.Snapshot()`, `if(provider.Text!="HNL Offline"||!IsOfflineProceed(requestText))`, `if(provider.Text=="HNL Offline")conversation.Clear();conversation.Add(requestText`, `if(provider.Text=="HNL Offline")conversation.Clear();Say("Đã dừng yêu cầu. Chưa vẽ.")`, `queued=pending;pending=null;conversation.Clear()`} {
+		if !strings.Contains(s, want) { t.Fatal("missing offline proposal boundary: ", want) }
 	}
 }
