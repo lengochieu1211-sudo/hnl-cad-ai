@@ -1,2 +1,2 @@
-# R64 DEV — SECURITY HOLD
-Parent R63 32fcf0098d2865485ccde1b6155310408feed7ba. Explicit nonsecret AI choice persistence, preview guard. Read R64_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer, real API keys or security clearance.
+# R65 DEV — SECURITY HOLD
+Parent R64 1e6f36f53411e11b473f5040807be7a3b5db0731. Voice interaction safety, ready/stop/cancel, confirmation identity. Read R65_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.

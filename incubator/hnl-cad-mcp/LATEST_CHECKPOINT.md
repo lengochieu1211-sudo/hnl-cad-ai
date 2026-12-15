@@ -1,2 +1,2 @@
-# R64 DEV — 2026-12-15
-Parent R63 32fcf0098d2865485ccde1b6155310408feed7ba. R63 isolated CI 49556565167 PASS (14 DPAPI, 8 PCM, 5 revision). R64 registry selection store and UI source, preview guard. Isolated tests pending. No actual credential integration, runtime, full CI or EXE. Security hold remains. NOT GOLDEN.
+# R65 DEV — 2026-12-15
+Parent R64 1e6f36f53411e11b473f5040807be7a3b5db0731. R64 isolated CI 49558262366 PASS 40/40. R65 voice interaction and consent guards; tests pending. No actual CAD, microphone or full regression. R59 security hold active, credential vault disconnected. No new EXE, NOT GOLDEN.

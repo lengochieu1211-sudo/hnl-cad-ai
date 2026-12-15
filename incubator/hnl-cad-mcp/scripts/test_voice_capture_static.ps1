@@ -75,3 +75,35 @@ Write-Host 'R62 revision diagnostics, consent and dispatch source contracts PASS
 & (Join-Path $PSScriptRoot 'test_credential_vault_windows.ps1')
 
 & (Join-Path $PSScriptRoot 'test_ai_choice_windows.ps1')
+
+# R65 compile only the interaction gate; no capture, CAD or external engine.
+$voiceGate=[regex]::Match($ui,'(?s)// BEGIN HNL_VOICE_INTERACTION_GATE\s*(.*?)\s*// END HNL_VOICE_INTERACTION_GATE')
+if(!$voiceGate.Success){throw 'Voice interaction gate missing'}
+$gateCode="using System; namespace Hnl.CadMcp {"+$voiceGate.Groups[1].Value+@'
+public static class VoiceInteractionR65Test {
+ static void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
+ public static void Run(){
+  Check(VoiceInteractionGate.CanEdit(false,false),"idle edit");
+  Check(!VoiceInteractionGate.CanEdit(true,false),"busy edit denied");
+  Check(!VoiceInteractionGate.CanEdit(false,true),"recording edit denied");
+  Check(!VoiceInteractionGate.CanStop(true,false,false),"preparation cancel only");
+  Check(VoiceInteractionGate.CanStop(true,true,false),"recording stop");
+  Check(!VoiceInteractionGate.CanStop(true,true,true),"finishing cancel only");
+  Check(!VoiceInteractionGate.CanStop(false,true,false),"idle stop denied");
+  Check(VoiceInteractionGate.CanConfirm(true,true,true,true,true,true),"unchanged approved draft");
+  Check(!VoiceInteractionGate.CanConfirm(false,true,true,true,true,true),"changed document denied");
+  Check(!VoiceInteractionGate.CanConfirm(true,false,true,true,true,true),"changed draft denied");
+  Check(!VoiceInteractionGate.CanConfirm(true,true,false,true,true,true),"changed provider denied");
+  Check(!VoiceInteractionGate.CanConfirm(true,true,true,false,true,true),"changed model denied");
+  Check(!VoiceInteractionGate.CanConfirm(true,true,true,true,false,true),"changed key denied");
+  Check(!VoiceInteractionGate.CanConfirm(true,true,true,true,true,false),"declined draft denied");
+ }
+}
+}
+'@
+Add-Type -TypeDefinition $gateCode
+[Hnl.CadMcp.VoiceInteractionR65Test]::Run()
+foreach($marker in @('localVoiceReady=false;','localVoiceReady=true;UpdateVoiceUi();','if(VoiceInteractionGate.CanStop(true,localVoiceReady','attachButton.Enabled=editable&&CanAttach()','removeAttachment.Enabled=editable','String.Equals(confirmedKey,key.Text.Trim(),StringComparison.Ordinal)','if(!VoiceInteractionGate.CanEdit(busy,localVoiceCancel!=null)||BuiltInMode())return;')){
+ if(!$ui.Contains($marker)){throw ('Missing voice interaction contract: '+$marker)}
+}
+Write-Host 'R65 voice interaction and consent source contracts PASS'
