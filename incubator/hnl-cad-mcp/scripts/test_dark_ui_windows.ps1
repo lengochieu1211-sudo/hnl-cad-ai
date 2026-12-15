@@ -8,6 +8,17 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  if(VoiceTyping.EnterSends(true,true,false,false,false)||!VoiceTyping.EnterSends(false,true,false,false,false)||VoiceTyping.EnterSends(false,true,true,false,false)||VoiceTyping.EnterSends(false,false,false,false,false))throw new Exception("Voice Enter guard");
+  if(!VoiceTyping.CanLaunch(true,true,false)||VoiceTyping.CanLaunch(false,true,false)||VoiceTyping.CanLaunch(true,false,false)||VoiceTyping.CanLaunch(true,true,true))throw new Exception("Voice focus guard");
+  var chord=VoiceTyping.Chord();if(chord.Length!=4||System.Runtime.InteropServices.Marshal.SizeOf(typeof(VoiceTyping.NativeInput))!=(IntPtr.Size==8?40:28))throw new Exception("Native shortcut ABI");
+  if(chord[0].Value.Keyboard.Vk!=0x5B||chord[0].Value.Keyboard.Flags!=1||chord[1].Value.Keyboard.Vk!=0x48||chord[1].Value.Keyboard.Flags!=0||chord[2].Value.Keyboard.Vk!=0x48||chord[2].Value.Keyboard.Flags!=2||chord[3].Value.Keyboard.Vk!=0x5B||chord[3].Value.Keyboard.Flags!=3)throw new Exception("Only Win+H chord allowed");
+  foreach(var k in chord)if(k.Type!=1)throw new Exception("Voice keyboard type");
+  if(VoiceTyping.ReleasePartial(0).Length!=0||VoiceTyping.ReleasePartial(1).Length!=1||VoiceTyping.ReleasePartial(2).Length!=2||VoiceTyping.ReleasePartial(3).Length!=1||VoiceTyping.ReleasePartial(4).Length!=0)throw new Exception("Partial release");
+  foreach(int width in new[]{250,318,388,500})using(var row=new TableLayoutPanel{Size=new Size(width,30)})using(var add=new ContrastButton(false){Text="+"})using(var voice=new ContrastButton(false){Text="Nói"})using(var label=new Label{Text="Ctrl+V / kéo thả ảnh",AutoEllipsis=true})using(var remove=new ContrastButton(false){Text="×"}){
+   AttachmentInput.Arrange(row,add,label,remove,voice);row.PerformLayout();
+   if(add.Width!=31||voice.Width!=45||remove.Width!=27||label.Width<125||add.Right>voice.Left||voice.Right>label.Left||label.Right>remove.Left||remove.Right>row.Width||voice.Height<26)throw new Exception("Voice strip clipping "+width);
+  }
+  Console.WriteLine("R38 voice consent/input contract, native chord ABI, explicit-send guard and compact layout PASS (no microphone/Win+H activation in CI)");
   if(GlassPaletteLayout.ClampComposerHeight(400,999,156,88)!=312||GlassPaletteLayout.ClampComposerHeight(400,-1,156,88)!=156||GlassPaletteLayout.ClampComposerHeight(100,999,156,88)!=100)throw new Exception("Resize clamp");
   using(var req=new TableLayoutPanel{ColumnCount=1,RowCount=3,Size=new Size(300,200)})using(var title=new Label{Text="Request",Dock=DockStyle.Top})using(var text=new TextBox{Multiline=true})using(var footer=new Panel{Height=30,Dock=DockStyle.Top}){
    req.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));req.RowStyles.Add(new RowStyle(SizeType.AutoSize));req.RowStyles.Add(new RowStyle(SizeType.AutoSize));req.RowStyles.Add(new RowStyle(SizeType.AutoSize));

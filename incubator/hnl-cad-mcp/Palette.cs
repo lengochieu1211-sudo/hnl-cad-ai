@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R37",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R38",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -56,7 +56,7 @@ namespace Hnl.CadMcp {
    inputBorder=Color.FromArgb(74,89,107), hover=Color.FromArgb(49,62,77),
    accent=Color.FromArgb(125,211,252), accentSoft=Color.FromArgb(18,48,66),
    accentBorder=Color.FromArgb(45,91,114), headerColor=Color.FromArgb(15,22,31);
-  ComboBox provider,model; TextBox key,prompt,preview,modelFilter; SessionFeed status; string lastStatus="Sẵn sàng"; Button fetch,probe,plan,draw,settings,closeSettings,clearFeed,openPreview; CheckBox zoomAfter,autoLayers,autoDims,autoFrame,readSelection,scaleText,makeLayout; ComboBox sheetScale,sheetSize; NumericUpDown paperTextHeight; Label docLabel,modelSourceLabel,modeLabel,connectionLabel,attachmentLabel; readonly ToolTip modeTip=new ToolTip(); Button attachButton,removeAttachment; string connectionState="Chưa thử",attachmentMime,attachmentData,attachmentName; TableLayoutPanel cloud,settingsRoot,previewRoot; readonly List<string> allModels=new List<string>(); string catalogSource="Chưa tải"; bool bindingModels,auditRequested; Form settingsDialog; TextBox settingsStatus; LinkLabel keyHelp; PlanPreviewCanvas picture; Timer debounce,queueTimer,planTimer; bool busy; System.Threading.CancellationTokenSource planCancellation; readonly Stopwatch planWatch=new Stopwatch(); readonly ChatMemory conversation=new ChatMemory(); Document conversationDoc; int conversationUnits; ObjectId conversationLayer; string conversationModel;
+  ComboBox provider,model; TextBox key,prompt,preview,modelFilter; SessionFeed status; string lastStatus="Sẵn sàng"; Button fetch,probe,plan,draw,settings,closeSettings,clearFeed,openPreview; CheckBox zoomAfter,autoLayers,autoDims,autoFrame,readSelection,scaleText,makeLayout; ComboBox sheetScale,sheetSize; NumericUpDown paperTextHeight; Label docLabel,modelSourceLabel,modeLabel,connectionLabel,attachmentLabel; readonly ToolTip modeTip=new ToolTip(); Button attachButton,removeAttachment,voiceButton; bool voiceDraft,voiceNoticeAccepted; string connectionState="Chưa thử",attachmentMime,attachmentData,attachmentName; TableLayoutPanel cloud,settingsRoot,previewRoot; readonly List<string> allModels=new List<string>(); string catalogSource="Chưa tải"; bool bindingModels,auditRequested; Form settingsDialog; TextBox settingsStatus; LinkLabel keyHelp; PlanPreviewCanvas picture; Timer debounce,queueTimer,planTimer; bool busy; System.Threading.CancellationTokenSource planCancellation; readonly Stopwatch planWatch=new Stopwatch(); readonly ChatMemory conversation=new ChatMemory(); Document conversationDoc; int conversationUnits; ObjectId conversationLayer; string conversationModel;
   Dictionary<string,object> pending,queued; Document target; int targetUnits; ObjectId targetLayer;
   DateTime queuedUntil; bool queuedZoom,queuedLayers,queuedDims,queuedFrame,queuedNormalize,queuedLayout; int queuedScale; string queuedPaper; double queuedPaperText;
   readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=2097152};
@@ -114,12 +114,12 @@ namespace Hnl.CadMcp {
    var composer=new GlassCard{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,AutoSize=false,BackColor=card,ForeColor=ink,Padding=new Padding(8),Margin=new Padding(0,5,0,0)};GlassPaletteLayout.ConfigureComposer(composer);root.Controls.Add(composer,0,3);var requestScroll=new TableLayoutPanel{ColumnCount=1,Dock=DockStyle.Fill,AutoScroll=true,BackColor=card,Margin=new Padding(0)};requestScroll.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));composer.Controls.Add(requestScroll,0,0);
    var composerHeading=Label("YÊU CẦU  ·  HNL AI");composerHeading.ForeColor=accent;Add(requestScroll,composerHeading);
    prompt=new TextBox{Multiline=true,Height=74,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Text=OfflineExample};StyleText(prompt);Add(requestScroll,prompt);
-   attachButton=Button("+",false);removeAttachment=Button("×",false);
+   attachButton=Button("+",false);removeAttachment=Button("×",false);voiceButton=Button("Nói",false);voiceButton.AccessibleName="Nhập yêu cầu bằng giọng nói Windows";voiceButton.Click+=(x,e)=>ToggleVoiceDraft();
    attachButton.AccessibleName="Đính kèm tệp hoặc ảnh";removeAttachment.AccessibleName="Bỏ tệp đính kèm";
    attachButton.Click+=(x,e)=>ChooseAttachment();removeAttachment.Click+=(x,e)=>ClearAttachment();
    attachmentLabel=Label("Ctrl+V / kéo thả ảnh");attachmentLabel.AutoEllipsis=true;attachmentLabel.AutoSize=false;attachmentLabel.ForeColor=muted;
    var attachmentRow=new TableLayoutPanel{Height=30,Dock=DockStyle.Top,BackColor=card,Margin=new Padding(0)};
-   AttachmentInput.Arrange(attachmentRow,attachButton,attachmentLabel,removeAttachment);Add(requestScroll,attachmentRow);
+   AttachmentInput.Arrange(attachmentRow,attachButton,attachmentLabel,removeAttachment,voiceButton);Add(requestScroll,attachmentRow);
    modeTip.SetToolTip(attachButton,"Chọn một tệp hoặc ảnh");modeTip.SetToolTip(removeAttachment,"Bỏ tệp đính kèm");
    WireAttachmentInput(prompt);WireAttachmentInput(status);WireAttachmentInput(feedCard);WireAttachmentInput(requestScroll);
    readSelection=DraftCheck("Đọc vùng chọn (gửi hình học tới AI, chỉ đọc)",false);Add(requestScroll,readSelection);readSelection.Enabled=false;readSelection.CheckedChanged+=(x,e)=>InvalidatePlan();
@@ -130,7 +130,7 @@ namespace Hnl.CadMcp {
    modeTip.SetToolTip(grip,"Kéo lên/xuống để đổi chiều cao vùng chat và yêu cầu. Nhấp đúp: mặc định. Có thể dùng phím mũi tên.");
    plan=Button("Lập kế hoạch",true);plan.Dock=DockStyle.Fill;composer.Controls.Add(plan,0,1);
    planTimer=new Timer{Interval=250};planTimer.Tick+=(x,e)=>UpdatePlanButton();
-   prompt.KeyDown+=(x,e)=>{if(e.KeyCode==Keys.Enter&&!e.Shift&&!e.Control&&!e.Alt){e.SuppressKeyPress=true;if(!busy){debounce.Stop();Plan();}}};
+   prompt.KeyDown+=(x,e)=>{if(VoiceTyping.EnterSends(voiceDraft,e.KeyCode==Keys.Enter,e.Shift,e.Control,e.Alt)){e.SuppressKeyPress=true;if(!busy){debounce.Stop();Plan();}}};
    var shortcuts=new ToolTip();shortcuts.SetToolTip(prompt,"Enter: gửi · Shift+Enter: xuống dòng · Ctrl+V: dán chữ hoặc ảnh · Kéo thả một tệp");
 
    debounce=new Timer{Interval=1600};debounce.Tick+=(s,e)=>{debounce.Stop();if(settingsDialog!=null&&settingsDialog.Visible&&!busy && !BuiltInMode() && !key.Focused) LoadModels();};
@@ -173,6 +173,30 @@ namespace Hnl.CadMcp {
    attachmentLabel.Text=has?attachmentName+" · chờ gửi":CanAttach()?(ImageProvider()?"Ctrl+V / kéo thả ảnh":"Kéo thả tệp TXT"):"Chọn AI để đính kèm";
    attachmentLabel.ForeColor=has?accent:muted;
    modeTip.SetToolTip(attachmentLabel,has?attachmentName+" — chỉ gửi khi xác nhận.":"Chọn + hoặc dán/kéo thả một ảnh/tệp hỗ trợ. Không tự gửi.");
+   UpdateVoiceUi();
+  }
+  void UpdateVoiceUi(){
+   if(voiceButton==null)return;
+   voiceButton.Enabled=!busy&&provider!=null&&provider.Text!="Demo";
+   voiceButton.Text=voiceDraft?"Gõ":"Nói";
+   voiceButton.AccessibleName=voiceDraft?"Trở về chế độ nhập bàn phím":"Nhập yêu cầu bằng giọng nói Windows";
+   modeTip.SetToolTip(voiceButton,voiceDraft?"Dừng micro trên thanh Windows trước; bấm Gõ để bật lại Enter gửi.":"Nhập bằng giọng nói Windows (Win+H). Văn bản có thể sửa trước khi gửi.");
+  }
+  void ToggleVoiceDraft(){
+   if(busy||provider.Text=="Demo"||prompt.ReadOnly||settingsDialog!=null||!Visible)return;
+   if(voiceDraft){
+    if(MessageBox.Show("Đã dừng micro trên thanh nhập giọng nói Windows? Bấm Có để bật lại phím Enter gửi yêu cầu.","HNL • Trở về bàn phím",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+    voiceDraft=false;UpdateVoiceUi();prompt.Focus();return;
+   }
+   if(!voiceNoticeAccepted){
+    if(MessageBox.Show("HNL mở công cụ nhập bằng giọng nói của Windows (Win+H). Windows có thể sử dụng dịch vụ nhận dạng trực tuyến của Microsoft và gửi âm thanh cho dịch vụ đó. HNL không tự thu/lưu âm thanh. Chọn tiếng Việt trong bàn phím Windows. Dừng micro trên thanh Windows, kiểm tra văn bản rồi bấm Lập kế hoạch; không tự gửi hoặc vẽ. Tiếp tục?","HNL • Nhập bằng giọng nói",MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+    voiceNoticeAccepted=true;
+   }
+   voiceDraft=true;UpdateVoiceUi();
+   Say("Nhập giọng nói Windows • Enter chỉ xuống dòng. Dừng micro trên thanh Windows, kiểm tra nội dung rồi bấm Lập kế hoạch. Bấm Gõ để trở lại chế độ thường.");
+   try{
+    if(!prompt.Focus()||!VoiceTyping.TryOpen(prompt))Say("Chưa mở được thanh giọng nói tự động. Kích ô yêu cầu và nhấn Win+H; chọn bàn phím tiếng Việt bằng Win+Space. HNL vẫn ở chế độ không gửi bằng Enter.");
+   }catch(WinException){Say("Windows chưa cho mở thanh giọng nói. Kích ô yêu cầu rồi nhấn Win+H; văn bản vẫn có thể nhập bằng bàn phím.");}
   }
   void ClearAttachment(){attachmentMime=null;attachmentData=null;attachmentName=null;UpdateAttachments();if(picture!=null)InvalidatePlan();}
   void StageAttachment(byte[] bytes,string mime,string name){
@@ -313,7 +337,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R37 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R38 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -886,15 +910,77 @@ namespace Hnl.CadMcp {
    }
   }
  }
+ // R38: explicit user-triggered Windows voice typing. No audio capture,
+ // no arbitrary key sequences, no model-driven input. Win+H only, guarded focus.
+ internal static class VoiceTyping {
+  internal const ushort WinKey=0x5B,HKey=0x48;
+  const uint KeyboardType=1,ExtendedKey=1,KeyUp=2;
+  [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+  internal struct KeyboardInput {public ushort Vk,Scan;public uint Flags,Time;public UIntPtr Extra;}
+  [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+  internal struct MouseInput {public int X,Y;public uint Data,Flags,Time;public UIntPtr Extra;}
+  [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+  internal struct HardwareInput {public uint Message;public ushort Low,High;}
+  [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+  internal struct InputUnion {
+   [System.Runtime.InteropServices.FieldOffset(0)]public KeyboardInput Keyboard;
+   [System.Runtime.InteropServices.FieldOffset(0)]public MouseInput Mouse;
+   [System.Runtime.InteropServices.FieldOffset(0)]public HardwareInput Hardware;
+  }
+  [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+  internal struct NativeInput {public uint Type;public InputUnion Value;}
+  [System.Runtime.InteropServices.DllImport("user32.dll",SetLastError=true)]
+  static extern uint SendInput(uint count,NativeInput[] inputs,int size);
+  [System.Runtime.InteropServices.DllImport("user32.dll")]
+  static extern IntPtr GetFocus();
+  [System.Runtime.InteropServices.DllImport("user32.dll")]
+  static extern IntPtr GetForegroundWindow();
+  [System.Runtime.InteropServices.DllImport("user32.dll")]
+  static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
+  [System.Runtime.InteropServices.DllImport("user32.dll")]
+  static extern short GetAsyncKeyState(int key);
+  internal static bool EnterSends(bool dictation,bool enter,bool shift,bool ctrl,bool alt){return !dictation&&enter&&!shift&&!ctrl&&!alt;}
+  internal static bool CanLaunch(bool focused,bool ownForeground,bool heldKey){return focused&&ownForeground&&!heldKey;}
+  static NativeInput Key(ushort key,bool up){
+   var input=new NativeInput{Type=KeyboardType};
+   input.Value.Keyboard=new KeyboardInput{Vk=key,Flags=(key==WinKey?ExtendedKey:0u)|(up?KeyUp:0u)};
+   return input;
+  }
+  internal static NativeInput[] Chord(){return new[]{Key(WinKey,false),Key(HKey,false),Key(HKey,true),Key(WinKey,true)};}
+  internal static NativeInput[] ReleasePartial(uint sent){
+   if(sent==2)return new[]{Key(HKey,true),Key(WinKey,true)};
+   if(sent==1||sent==3)return new[]{Key(WinKey,true)};
+   return new NativeInput[0];
+  }
+  static bool Held(){foreach(int key in new[]{0x10,0x11,0x12,0x5B,0x5C,0x48})if((GetAsyncKeyState(key)&0x8000)!=0)return true;return false;}
+  internal static bool TryOpen(TextBox text){
+   if(text==null||text.IsDisposed||!text.IsHandleCreated||text.ReadOnly||!text.Enabled||!text.Visible)return false;
+   uint owner;IntPtr foreground=GetForegroundWindow();
+   if(foreground==IntPtr.Zero||GetWindowThreadProcessId(foreground,out owner)==0)return false;
+   uint process;using(var current=System.Diagnostics.Process.GetCurrentProcess())process=(uint)current.Id;
+   if(!CanLaunch(text.Focused&&GetFocus()==text.Handle,owner==process,Held()))return false;
+   int size=System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeInput));
+   if(size!=(IntPtr.Size==8?40:28))return false;
+   var chord=Chord();uint sent=SendInput((uint)chord.Length,chord,size);
+   if(sent==(uint)chord.Length)return true;
+   // Release only the keys we may have inserted; never retry the launch.
+   var release=ReleasePartial(sent);if(release.Length>0)SendInput((uint)release.Length,release,size);
+   return false;
+  }
+ }
  // R36 compact attachment strip and bounded clipboard bitmap encoder.
  public static class AttachmentInput {
-  public static void Arrange(TableLayoutPanel row,Control add,Label label,Control remove){
-   row.ColumnCount=3;row.RowCount=1;
-   row.ColumnStyles.Clear();row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,34));row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,30));
+  public static void Arrange(TableLayoutPanel row,Control add,Label label,Control remove,Control voice=null){
+   row.ColumnCount=voice==null?3:4;row.RowCount=1;
+   row.ColumnStyles.Clear();row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,34));
+   if(voice!=null)row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,48));
+   row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,30));
    row.RowStyles.Clear();row.RowStyles.Add(new RowStyle(SizeType.Percent,100));
    add.Dock=DockStyle.Fill;remove.Dock=DockStyle.Fill;label.Dock=DockStyle.Fill;
    add.Margin=new Padding(0,1,3,1);remove.Margin=new Padding(3,1,0,1);label.Margin=new Padding(4,0,4,0);label.TextAlign=ContentAlignment.MiddleLeft;
-   row.Controls.Add(add,0,0);row.Controls.Add(label,1,0);row.Controls.Add(remove,2,0);
+   int labelCol=1;row.Controls.Add(add,0,0);
+   if(voice!=null){voice.Dock=DockStyle.Fill;voice.Margin=new Padding(0,1,3,1);row.Controls.Add(voice,1,0);labelCol=2;}
+   row.Controls.Add(label,labelCol,0);row.Controls.Add(remove,labelCol+1,0);
   }
   public static bool HasPayload(System.Windows.Forms.IDataObject data){
    return data!=null&&(data.GetDataPresent(DataFormats.FileDrop,false)||data.GetDataPresent(DataFormats.Bitmap,true));
