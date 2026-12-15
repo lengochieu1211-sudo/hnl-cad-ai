@@ -149,7 +149,7 @@ func TestPaletteWorkerVersionAndDemoProbe(t *testing.T) {
 }
 func TestPaletteDrawReceiptContract(t *testing.T) {
 	s := string(paletteSource)
-	for _, v := range []string{"ent.Handle.ToString()", "tr.Commit();committed=true", "FitNewObjects(doc,extents.Value)", "doc.SendStringToExecute(\"HNLCADAPPLY \"", "CommandMethod(\"HNLCADAPPLY\",CommandFlags.Modal)", "verify.GetObject(id,OpenMode.ForRead)", "CommandMethod(\"HNLCADTEST\",CommandFlags.Modal)", "Kiểm tra model AI (không vẽ)", "0.4.6-test"} {
+	for _, v := range []string{"ent.Handle.ToString()", "tr.Commit();committed=true", "FitNewObjects(doc,extents.Value)", "doc.SendStringToExecute(\"HNLCADAPPLY \"", "CommandMethod(\"HNLCADAPPLY\",CommandFlags.Modal)", "verify.GetObject(id,OpenMode.ForRead)", "CommandMethod(\"HNLCADTEST\",CommandFlags.Modal)", `probe=Button("Thử AI",false)`, "0.4.6-test"} {
 		if !strings.Contains(s, v) {
 			t.Fatalf("missing source contract: %s", v)
 		}
