@@ -188,3 +188,49 @@ func TestGeminiFallbackRejectsUnsafePlan(t *testing.T) {
 		t.Fatalf("%v %d", e, calls)
 	}
 }
+
+func TestPlannerSchemaExcludesDrawingIdentity(t *testing.T) {
+	p := plannerPrompt(4)
+	if strings.Contains(p, `"drawing"`) || !strings.Contains(p, `"shapes"`) || !strings.Contains(p, `"message"`) {
+		t.Fatal("wrong planner schema")
+	}
+}
+func TestNormalizeAIPlanMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		raw     string
+		ok      bool
+		message bool
+	}{
+		{`{"shapes":[{"kind":"circle","center":[0,0],"radius":5}],"explanation":"Hình tròn","summary":"Một hình"}`, true, false},
+		{`{"explanation":"Cần kích thước\nChọn tầng trước"}`, true, true},
+		{`{"message":"Bước 1\nBước 2"}`, true, true},
+		{`{"shapes":[{"kind":"circle","center":[0,0],"radius":5}],"commands":"bad"}`, false, false},
+		{`{"drawing":"other.dwg","shapes":[{"kind":"circle","center":[0,0],"radius":5}]}`, false, false},
+		{`{"shapes":[{"kind":"circle","center":[0,0],"radius":0}],"summary":"ok"}`, false, false},
+		{`{"shapes":[{"kind":"circle","center":[0,0],"radius":5}],"explanation":{"code":"x"}}`, false, false},
+		{`{"shapes":[{"kind":"circle","center":[0,0],"radius":5}],"message":"Need dimensions"}`, false, false},
+		{`{"private-key-fixture":"bad"}`, false, false},
+	} {
+		t.Run(tc.raw, func(t *testing.T) {
+			var p M
+			if e := json.Unmarshal([]byte(tc.raw), &p); e != nil {
+				t.Fatal(e)
+			}
+			result, e := normalizeAIPlan(p, "test-key")
+			if (e == nil) != tc.ok {
+				t.Fatalf("%v %v", result, e)
+			}
+			if e != nil && strings.Contains(e.Error(), "private-key-fixture") {
+				t.Fatal("leak")
+			}
+			if tc.ok {
+				if tc.message && !str(result["message"], 4000) {
+					t.Fatal(result)
+				}
+				if !tc.message && !only(result, "shapes", "layer") {
+					t.Fatal(result)
+				}
+			}
+		})
+	}
+}

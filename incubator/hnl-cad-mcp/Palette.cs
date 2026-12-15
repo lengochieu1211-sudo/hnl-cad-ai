@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R11",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R12",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -52,7 +52,7 @@ namespace Hnl.CadMcp {
    inputBorder=Color.FromArgb(74,83,93), hover=Color.FromArgb(50,57,65),
    accent=Color.FromArgb(56,189,248), accentSoft=Color.FromArgb(16,47,62),
    accentBorder=Color.FromArgb(21,94,117), headerColor=Color.FromArgb(11,17,24);
-  ComboBox provider,model; TextBox key,prompt,status,preview; Button fetch,probe,plan,draw,settings,closeSettings; CheckBox zoomAfter,autoLayers,autoDims,autoFrame; Label docLabel,modelSourceLabel,modeLabel; TableLayoutPanel cloud,settingsRoot; Form settingsDialog; TextBox settingsStatus; LinkLabel keyHelp; PlanPreviewCanvas picture; Timer debounce,queueTimer; bool busy;
+  ComboBox provider,model; TextBox key,prompt,preview,modelFilter; SessionFeed status; string lastStatus="Sẵn sàng"; Button fetch,probe,plan,draw,settings,closeSettings,clearFeed; CheckBox zoomAfter,autoLayers,autoDims,autoFrame; Label docLabel,modelSourceLabel,modeLabel; TableLayoutPanel cloud,settingsRoot,previewRoot; readonly List<string> allModels=new List<string>(); string catalogSource="Chưa tải"; bool bindingModels; Form settingsDialog; TextBox settingsStatus; LinkLabel keyHelp; PlanPreviewCanvas picture; Timer debounce,queueTimer; bool busy;
   Dictionary<string,object> pending,queued; Document target; int targetUnits; ObjectId targetLayer;
   DateTime queuedUntil; bool queuedZoom,queuedLayers,queuedDims,queuedFrame;
   readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=2097152};
@@ -60,13 +60,13 @@ namespace Hnl.CadMcp {
   const string OfflineExample="Vẽ hình chữ nhật 6000 × 8000 từ (0,0); Vẽ đường tròn tâm (3000,4000) bán kính 500";
   bool BuiltInMode(){return provider.Text=="Demo"||provider.Text=="HNL Offline";}
   public PanelAI(){
-   Font=new Font("Segoe UI",9); BackColor=background; ForeColor=ink; Dock=DockStyle.Fill;
-   var root=new TableLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,ColumnCount=1,Padding=new Padding(5),BackColor=background,ForeColor=ink};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));Controls.Add(root);
-   var top=new TableLayoutPanel{ColumnCount=2,RowCount=1,Height=34,Dock=DockStyle.Top,BackColor=background,ForeColor=ink,Margin=new Padding(0,0,0,3)};
-   top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,96));
+   AutoScaleMode=AutoScaleMode.Dpi; Font=new Font("Segoe UI",9); BackColor=background; ForeColor=ink; Dock=DockStyle.Fill;
+   var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(5),BackColor=background,ForeColor=ink};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));Controls.Add(root);
+   var top=new TableLayoutPanel{ColumnCount=3,RowCount=1,Height=34,Dock=DockStyle.Top,BackColor=background,ForeColor=ink,Margin=new Padding(0,0,0,3)};
+   top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,66));top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,82));
    modeLabel=Label("Offline");modeLabel.AutoEllipsis=true;modeLabel.AutoSize=false;modeLabel.Dock=DockStyle.Fill;modeLabel.TextAlign=ContentAlignment.MiddleLeft;modeLabel.ForeColor=muted;
-   settings=Button("Cài đặt",false);settings.Click+=(x,e)=>OpenSettings();top.Controls.Add(modeLabel,0,0);top.Controls.Add(settings,1,0);Add(root,top);
-   docLabel=Label("Bản vẽ");docLabel.ForeColor=muted;docLabel.AutoEllipsis=true;docLabel.AutoSize=false;docLabel.Height=18;Add(root,docLabel);
+   settings=Button("Cài đặt",false);settings.Click+=(x,e)=>OpenSettings();modeLabel.Cursor=Cursors.Hand;modeLabel.Click+=(x,e)=>OpenSettings();clearFeed=Button("Xóa log",false);clearFeed.Click+=(x,e)=>{if(!busy){status.Clear();lastStatus="Sẵn sàng";}};top.Controls.Add(modeLabel,0,0);top.Controls.Add(clearFeed,1,0);top.Controls.Add(settings,2,0);root.Controls.Add(top,0,0);
+   docLabel=Label("Bản vẽ");docLabel.ForeColor=muted;docLabel.AutoEllipsis=true;docLabel.AutoSize=false;docLabel.Height=18;root.Controls.Add(docLabel,0,1);
    settingsRoot=new TableLayoutPanel{ColumnCount=1,Dock=DockStyle.Fill,AutoScroll=true,BackColor=background,ForeColor=ink,Padding=new Padding(8)};
    settingsRoot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
    var connection=Section(settingsRoot,"KẾT NỐI AI");
@@ -76,7 +76,7 @@ namespace Hnl.CadMcp {
    Add(cloud,Label("API Key"));key=new TextBox{UseSystemPasswordChar=true,Dock=DockStyle.Top};StyleText(key);Add(cloud,key);
    keyHelp=new LinkLabel{Text="Lấy API Key Gemini",AutoSize=true,Dock=DockStyle.Top,LinkColor=accent,ActiveLinkColor=ink,VisitedLinkColor=accent,ForeColor=ink,BackColor=card,Margin=new Padding(0,1,0,2)};
    keyHelp.LinkClicked+=(s,e)=>{try{Process.Start(new ProcessStartInfo("https://aistudio.google.com/app/apikey"){UseShellExecute=true});}catch(WinException){Say("Mở aistudio.google.com/app/apikey trong trình duyệt.");}};Add(cloud,keyHelp);
-   Add(cloud,Label("Model"));model=DarkCombo(ComboBoxStyle.DropDown);Add(cloud,model);
+   Add(cloud,Label("Lọc model"));modelFilter=new TextBox{Dock=DockStyle.Top};StyleText(modelFilter);Add(cloud,modelFilter);Add(cloud,Label("Model (có thể nhập tay)"));model=DarkCombo(ComboBoxStyle.DropDown);Add(cloud,model);modelFilter.TextChanged+=(x,e)=>{if(!bindingModels)BindModels(model.Text.Trim(),false);};
    modelSourceLabel=Label("Chưa tải model");modelSourceLabel.ForeColor=muted;Add(cloud,modelSourceLabel);
    fetch=Button("Tải model",false);probe=Button("Thử AI",false);Add(cloud,Pair(fetch,probe));
    var drafting=Section(settingsRoot,"TRÌNH BÀY BẢN VẼ");
@@ -86,21 +86,25 @@ namespace Hnl.CadMcp {
    foreach(var check in new[]{autoLayers,autoDims,autoFrame})check.CheckedChanged+=(x,e)=>InvalidatePlan();
    settingsStatus=new TextBox{ReadOnly=true,Multiline=true,Height=70,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top};StyleText(settingsStatus);Add(settingsRoot,settingsStatus);
    closeSettings=Button("Xong",true);closeSettings.Click+=(x,e)=>{if(settingsDialog!=null&&!busy)settingsDialog.Close();};Add(settingsRoot,closeSettings);
-   var request=Section(root,"NHẬP LỆNH");
-   prompt=new TextBox{Multiline=true,Height=78,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Text=OfflineExample};StyleText(prompt);Add(request,prompt);
-   plan=Button("Lập kế hoạch",true);Add(request,plan);
-   var result=Section(root,"XEM TRƯỚC");
-   picture=new PlanPreviewCanvas{Height=174,Dock=DockStyle.Top,Margin=new Padding(0,2,0,3)};Add(result,picture);
-   preview=new TextBox{ReadOnly=true,Multiline=true,Height=66,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top};StyleText(preview);
-   var details=new CheckBox{Text="Chi tiết hình học",AutoSize=true,ForeColor=ink,BackColor=card,FlatStyle=FlatStyle.Flat,UseVisualStyleBackColor=false};Add(result,details);Add(result,preview);preview.Visible=false;details.CheckedChanged+=(s,e)=>{preview.Visible=details.Checked;};
-   zoomAfter=new CheckBox{Text="Zoom sau khi vẽ",Checked=true,AutoSize=true,ForeColor=ink,BackColor=card,FlatStyle=FlatStyle.Flat,UseVisualStyleBackColor=false};zoomAfter.FlatAppearance.BorderColor=inputBorder;zoomAfter.FlatAppearance.CheckedBackColor=accentSoft;Add(result,zoomAfter);
-   draw=Button("Vẽ vào CAD",true);draw.Enabled=false;Add(result,draw);
-   var report=Section(root,"TRẠNG THÁI");
-   status=new TextBox{ReadOnly=true,Multiline=true,Height=64,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top};StyleText(status);Add(report,status);
+   var work=new TableLayoutPanel{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,BackColor=background,ForeColor=ink,Margin=new Padding(0)};
+   work.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));work.RowStyles.Add(new RowStyle(SizeType.Percent,100));work.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.Controls.Add(work,0,2);
+   status=new SessionFeed{Dock=DockStyle.Fill,Font=Font,Margin=new Padding(0,2,0,3)};work.Controls.Add(status,0,0);
+   previewRoot=new TableLayoutPanel{ColumnCount=1,Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,BackColor=background,ForeColor=ink,Margin=new Padding(0)};previewRoot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));work.Controls.Add(previewRoot,0,1);
+   var result=Section(previewRoot,"XEM TRƯỚC");
+   picture=new PlanPreviewCanvas{Height=138,Dock=DockStyle.Top,Margin=new Padding(0,2,0,3)};Add(result,picture);
+   preview=new TextBox{ReadOnly=true,Multiline=true,Height=54,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top};StyleText(preview);
+   var details=DraftCheck("Chi tiết",false);zoomAfter=DraftCheck("Zoom sau vẽ",true);Add(result,Pair(details,zoomAfter));Add(result,preview);preview.Visible=false;details.CheckedChanged+=(x,e)=>{preview.Visible=details.Checked;};
+   draw=Button("Xác nhận vẽ",true);draw.Enabled=false;Add(result,draw);previewRoot.Visible=false;
+   Action resizePreview=()=>{int h=Math.Max(70,Math.Min(174,work.ClientSize.Height-160-(details.Checked?54:0)));if(picture.Height!=h)picture.Height=h;};work.SizeChanged+=(x,e)=>resizePreview();details.CheckedChanged+=(x,e)=>resizePreview();
+   var composer=new TableLayoutPanel{ColumnCount=1,Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,BackColor=card,ForeColor=ink,Padding=new Padding(5),Margin=new Padding(0)};composer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));root.Controls.Add(composer,0,3);
+   prompt=new TextBox{Multiline=true,Height=66,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Text=OfflineExample};StyleText(prompt);Add(composer,prompt);
+   plan=Button("Lập kế hoạch",true);Add(composer,plan);
+   prompt.KeyDown+=(x,e)=>{if(e.KeyCode==Keys.Enter&&!e.Shift&&!e.Control&&!e.Alt){e.SuppressKeyPress=true;if(!busy){debounce.Stop();Plan();}}};
+   var keys=Label("Enter: gửi  •  Shift+Enter: xuống dòng");keys.ForeColor=muted;Add(composer,keys);
 
    debounce=new Timer{Interval=1600};debounce.Tick+=(s,e)=>{debounce.Stop();if(settingsDialog!=null&&settingsDialog.Visible&&!busy && !BuiltInMode() && !key.Focused) LoadModels();};
    queueTimer=new Timer{Interval=250};queueTimer.Tick+=(s,e)=>{if(queued!=null&&(DateTime.UtcNow>queuedUntil||!System.Object.ReferenceEquals(AcApp.DocumentManager.MdiActiveDocument,target)))CancelQueued("Đã hủy lệnh vẽ chờ do hết thời gian hoặc chuyển DWG. Tạo lại kế hoạch.");};
-   provider.SelectedIndexChanged+=(s,e)=>{InvalidatePlan();UpdateMode();prompt.ReadOnly=provider.Text=="Demo";cloud.Visible=!BuiltInMode();keyHelp.Visible=provider.Text=="Gemini";plan.Text=provider.Text=="Demo"?"Hình mẫu Demo":"Lập kế hoạch";key.Clear();model.Items.Clear();model.Text="";key.ReadOnly=BuiltInMode()||provider.Text=="Ollama";model.Enabled=!BuiltInMode();fetch.Enabled=!BuiltInMode();probe.Enabled=!BuiltInMode();if(provider.Text=="HNL Offline"){model.Text="hnl-rules";modelSourceLabel.Text="Nguồn: bộ phân tích lệnh cục bộ, không phải AI cloud";Say("Offline • Tách lệnh bằng dấu ; hoặc xuống dòng.");if(prompt.Text==DefaultDemoPrompt)prompt.Text=OfflineExample;}else if(provider.Text=="Demo"){model.Text="offline-test";modelSourceLabel.Text="Nguồn model: Demo offline";Say("Demo: 2 hình mẫu cố định.");}else{modelSourceLabel.Text="Nguồn model: đang chuẩn bị";Say("Chọn model trước, nhập key sau.");Schedule();}};
+   provider.SelectedIndexChanged+=(s,e)=>{InvalidatePlan();UpdateMode();prompt.ReadOnly=provider.Text=="Demo";cloud.Visible=!BuiltInMode();keyHelp.Visible=provider.Text=="Gemini";plan.Text=provider.Text=="Demo"?"Hình mẫu Demo":"Lập kế hoạch";key.Clear();allModels.Clear();catalogSource="Chưa tải";bindingModels=true;try{modelFilter.Clear();model.Items.Clear();model.Text="";}finally{bindingModels=false;}key.ReadOnly=BuiltInMode()||provider.Text=="Ollama";model.Enabled=!BuiltInMode();fetch.Enabled=!BuiltInMode();probe.Enabled=!BuiltInMode();if(provider.Text=="HNL Offline"){model.Text="hnl-rules";modelSourceLabel.Text="Nguồn: bộ phân tích lệnh cục bộ, không phải AI cloud";Say("Offline • Tách lệnh bằng dấu ; hoặc xuống dòng.");if(prompt.Text==DefaultDemoPrompt)prompt.Text=OfflineExample;}else if(provider.Text=="Demo"){model.Text="offline-test";modelSourceLabel.Text="Nguồn model: Demo offline";Say("Demo: 2 hình mẫu cố định.");}else{modelSourceLabel.Text="Nguồn model: đang chuẩn bị";Say("Chọn model trước, nhập key sau.");Schedule();}};
    key.TextChanged+=(s,e)=>{InvalidatePlan();debounce.Stop();if(!BuiltInMode())modelSourceLabel.Text="Cần xác thực key";};key.Leave+=(s,e)=>{if(!busy&&!BuiltInMode()&&provider.Text!="Ollama"&&modelSourceLabel.Text.StartsWith("Cần xác thực"))Schedule();};model.TextChanged+=(s,e)=>{InvalidatePlan();UpdateMode();};prompt.TextChanged+=(s,e)=>InvalidatePlan();fetch.Click+=(s,e)=>{debounce.Stop();LoadModels();};probe.Click+=(s,e)=>{debounce.Stop();Probe();};plan.Click+=(s,e)=>{debounce.Stop();Plan();};draw.Click+=(s,e)=>QueueApply();provider.SelectedIndex=1;
    RefreshDocument();VisibleChanged+=(s,e)=>{if(Visible)RefreshDocument();};
   }
@@ -115,7 +119,7 @@ namespace Hnl.CadMcp {
   void OpenSettings(){
    if(busy||settingsDialog!=null)return;
    using(var dialog=new Form{Text="Cài đặt AI",Font=new Font("Segoe UI",9),BackColor=background,ForeColor=ink,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.Sizable,MinimizeBox=false,MaximizeBox=false,ShowInTaskbar=false,ClientSize=new Size(400,500),MinimumSize=new Size(340,280)}){
-    settingsDialog=dialog;settingsStatus.Text=status.Text;dialog.Controls.Add(settingsRoot);
+    settingsDialog=dialog;settingsStatus.Text=lastStatus;dialog.Controls.Add(settingsRoot);
     dialog.FormClosing+=(x,e)=>{if(busy){e.Cancel=true;return;}debounce.Stop();};
     dialog.Shown+=(x,e)=>{cloud.Visible=!BuiltInMode();keyHelp.Visible=provider.Text=="Gemini";if(!BuiltInMode()&&model.Items.Count==0)Schedule();};
     try{AcApp.ShowModalDialog(dialog);}finally{debounce.Stop();dialog.Controls.Remove(settingsRoot);settingsDialog=null;UpdateMode();}
@@ -154,10 +158,21 @@ namespace Hnl.CadMcp {
   }
   void Add(TableLayoutPanel p,Control c){int n=p.RowCount;p.RowCount=n+1;p.RowStyles.Add(new RowStyle(SizeType.AutoSize));p.Controls.Add(c,0,n);}
   void RefreshDocument(){var d=AcApp.DocumentManager.MdiActiveDocument;docLabel.Text=d==null?"Chưa có bản vẽ":"Bản vẽ: "+Path.GetFileName(d.Name)+" | INSUNITS="+(int)d.Database.Insunits;}
-  void Say(string s){status.Text=s;if(settingsDialog!=null)settingsStatus.Text=s;}
+  string Redact(string text){string secret=key==null?"":key.Text.Trim();return secret.Length>=4?text.Replace(secret,"[ẩn key]"):text;}
+  void Say(string s){lastStatus=Redact(s??"");if(settingsDialog!=null)settingsStatus.Text=lastStatus;else status.AppendEntry("HNL",lastStatus,false);}
+  void BindModels(string selected,bool chooseDefault){
+   if(bindingModels)return;bindingModels=true;model.BeginUpdate();try{
+    string term=modelFilter.Text.Trim();var visible=ModelFilter.Match(allModels,term);model.Items.Clear();foreach(string name in visible)model.Items.Add(name);
+    int match=model.Items.IndexOf(selected);if(match>=0)model.SelectedIndex=match;
+    else if(!String.IsNullOrWhiteSpace(selected)){model.SelectedIndex=-1;model.Text=selected;}
+    else if(chooseDefault&&model.Items.Count>0){int first=0;if(provider.Text=="Gemini"){for(int j=0;j<model.Items.Count;j++){string name=model.Items[j].ToString();if(name.Contains("flash")&&!name.Contains("preview")){first=j;break;}}}model.SelectedIndex=first;}
+    else{model.SelectedIndex=-1;model.Text="";}
+    modelSourceLabel.Text=model.Items.Count+"/"+allModels.Count+" • "+catalogSource;
+   }finally{model.EndUpdate();bindingModels=false;}UpdateMode();
+  }
   void Schedule(){debounce.Stop();if(settingsDialog!=null&&!busy&&!BuiltInMode())debounce.Start();}
-  void InvalidatePlan(){pending=null;draw.Enabled=false;preview.Clear();picture.ClearPlan();}
-  void Busy(bool b){busy=b;autoLayers.Enabled=!b;autoDims.Enabled=!b;autoFrame.Enabled=!b;settings.Enabled=!b;closeSettings.Enabled=!b;provider.Enabled=!b;key.ReadOnly=b||BuiltInMode()||provider.Text=="Ollama";model.Enabled=!b&&!BuiltInMode();prompt.ReadOnly=b||provider.Text=="Demo";fetch.Enabled=!b&&!BuiltInMode();probe.Enabled=!b&&!BuiltInMode();plan.Enabled=!b;draw.Enabled=!b&&pending!=null;}
+  void InvalidatePlan(){pending=null;draw.Enabled=false;preview.Clear();picture.ClearPlan();previewRoot.Visible=false;}
+  void Busy(bool b){busy=b;clearFeed.Enabled=!b;modelFilter.ReadOnly=b;autoLayers.Enabled=!b;autoDims.Enabled=!b;autoFrame.Enabled=!b;settings.Enabled=!b;closeSettings.Enabled=!b;provider.Enabled=!b;key.ReadOnly=b||BuiltInMode()||provider.Text=="Ollama";model.Enabled=!b&&!BuiltInMode();prompt.ReadOnly=b||provider.Text=="Demo";fetch.Enabled=!b&&!BuiltInMode();probe.Enabled=!b&&!BuiltInMode();plan.Enabled=!b;draw.Enabled=!b&&pending!=null;}
   Dictionary<string,object> Input(string action,int units){return new Dictionary<string,object>{{"Action",action},{"Provider",provider.Text},{"Model",model.Text.Trim()},{"Key",key.Text.Trim()},{"Prompt",action=="plan"?prompt.Text:""},{"Units",units}};}
   static Dictionary<string,object> Call(Dictionary<string,object> input){
    string exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","HNL-CAD-MCP.exe");if(!File.Exists(exe))throw new WinException("Thiếu AI Engine. Chạy lại bộ cài.");
@@ -172,24 +187,19 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R11 để đồng bộ Engine.";
-    model.BeginUpdate();try{
-     model.Items.Clear();foreach(string name in values)model.Items.Add(name);
-     int match=model.Items.IndexOf(old);
-     if(match>=0)model.SelectedIndex=match;
-     else if(!String.IsNullOrWhiteSpace(old)){model.Text=old;notice+=" | Giữ model nhập tay chưa có trong danh sách.";}
-     else if(model.Items.Count>0){int first=0;if(provider.Text=="Gemini"){for(int j=0;j<model.Items.Count;j++){string name=model.Items[j].ToString();if(name.Contains("flash")&&!name.Contains("preview")){first=j;break;}}}model.SelectedIndex=first;}
-    }finally{model.EndUpdate();}
-    modelSourceLabel.Text=model.Items.Count+" model • "+(source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực");
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R12 để đồng bộ Engine.";
+    allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
+    BindModels(old,true);
+    if(!String.IsNullOrWhiteSpace(old)&&!allModels.Contains(old))notice+=" | Giữ model nhập tay.";
     Say(notice);
    }catch(WinException e){modelSourceLabel.Text="Nguồn model: chưa xác thực";Say(provider.Text+" | "+e.Message+" | Giữ danh sách hiện có.");}
    finally{Busy(false);}
   }
   async void Probe(){if(busy||BuiltInMode())return;if(String.IsNullOrWhiteSpace(model.Text)){Say("Tải danh sách và chọn model trước khi kiểm tra.");return;}InvalidatePlan();var input=Input("probe",4);Busy(true);Say("Đang thử AI…");try{await Task.Run(()=>Call(input));Say("AI kiểm tra đạt. Chưa vẽ vào DWG.");}catch(WinException e){Say(provider.Text+" | "+e.Message);}finally{Busy(false);}}
   static Document Context(){var d=AcApp.DocumentManager.MdiActiveDocument;if(d==null)throw new WinException("Mở bản vẽ trước khi vẽ.");if(!d.Database.TileMode)throw new WinException("Chuyển sang Model trước khi vẽ.");if(!d.Editor.CurrentUserCoordinateSystem.IsEqualTo(Matrix3d.Identity))throw new WinException("Chuyển UCS về World trước khi vẽ.");return d;}
-  async void Plan(){if(busy)return;InvalidatePlan();try{target=Context();targetUnits=(int)target.Database.Insunits;targetLayer=target.Database.Clayer;RefreshDocument();if(!BuiltInMode()&&String.IsNullOrWhiteSpace(model.Text))throw new WinException("Tải danh sách model và chọn model trước.");var input=Input("plan",targetUnits);Busy(true);Say("Đang lập kế hoạch…");Dictionary<string,object> reply;
+  async void Plan(){if(busy)return;InvalidatePlan();try{target=Context();targetUnits=(int)target.Database.Insunits;targetLayer=target.Database.Clayer;RefreshDocument();if(!BuiltInMode()&&String.IsNullOrWhiteSpace(model.Text))throw new WinException("Tải danh sách model và chọn model trước.");var input=Input("plan",targetUnits);status.AppendEntry("Bạn · "+Path.GetFileName(target.Name),Redact(provider.Text=="Demo"?"Hình mẫu Demo":prompt.Text),true);Busy(true);Say("Đang lập kế hoạch…");Dictionary<string,object> reply;
     if(provider.Text=="Demo")reply=new Dictionary<string,object>{{"result",DemoPlan()}};
-    else reply=await Task.Run(()=>Call(input));if(!System.Object.ReferenceEquals(AcApp.DocumentManager.MdiActiveDocument,target)){RefreshDocument();Say("Đã chuyển bản vẽ trong lúc AI xử lý. Tạo lại kế hoạch trên bản vẽ hiện hành.");return;}var current=Context();if(targetUnits!=(int)current.Database.Insunits||targetLayer!=current.Database.Clayer){Say("Đơn vị hoặc layer đã đổi trong lúc lập kế hoạch. Tạo lại kế hoạch.");return;}var data=(Dictionary<string,object>)reply["result"];if(data.ContainsKey("message")){Say(Convert.ToString(data["message"]));return;}var shapes=(System.Collections.IEnumerable)data["shapes"];var sb=new StringBuilder();int n=0;foreach(object raw in shapes){var s=(Dictionary<string,object>)raw;sb.AppendLine((++n)+". "+Kind(Convert.ToString(s["kind"]))+"  "+json.Serialize(s));}picture.SetPlan(data);preview.Text="INSUNITS="+targetUnits+" | Layer: "+(data.ContainsKey("layer")?Convert.ToString(data["layer"]):"hiện hành")+Environment.NewLine+sb.ToString();pending=data;Say(n+" hình gốc • "+DraftSummary(data)+" Chờ xác nhận.");}catch(WinException e){Say(provider.Text+" | "+e.Message);}finally{Busy(false);}}
+    else reply=await Task.Run(()=>Call(input));if(!System.Object.ReferenceEquals(AcApp.DocumentManager.MdiActiveDocument,target)){RefreshDocument();Say("Đã chuyển bản vẽ trong lúc AI xử lý. Tạo lại kế hoạch trên bản vẽ hiện hành.");return;}var current=Context();if(targetUnits!=(int)current.Database.Insunits||targetLayer!=current.Database.Clayer){Say("Đơn vị hoặc layer đã đổi trong lúc lập kế hoạch. Tạo lại kế hoạch.");return;}var data=(Dictionary<string,object>)reply["result"];if(data.ContainsKey("message")){Say(Convert.ToString(data["message"]));return;}var shapes=(System.Collections.IEnumerable)data["shapes"];var sb=new StringBuilder();int n=0;foreach(object raw in shapes){var s=(Dictionary<string,object>)raw;sb.AppendLine((++n)+". "+Kind(Convert.ToString(s["kind"]))+"  "+json.Serialize(s));}picture.SetPlan(data);previewRoot.Visible=true;preview.Text="INSUNITS="+targetUnits+" | Layer: "+(data.ContainsKey("layer")?Convert.ToString(data["layer"]):"hiện hành")+Environment.NewLine+sb.ToString();pending=data;Say(n+" hình gốc • "+DraftSummary(data)+" Chờ xác nhận.");}catch(WinException e){Say(provider.Text+" | "+e.Message);}finally{Busy(false);}}
   string DraftSummary(Dictionary<string,object> data){
    int rectangles=0;foreach(object raw in (System.Collections.IEnumerable)data["shapes"])if(Convert.ToString(((Dictionary<string,object>)raw)["kind"])=="rectangle")rectangles++;
    return (autoLayers.Checked?"Layer/nét • ":"")+(autoDims.Checked&&rectangles>0?2*rectangles+" DIM • ":"")+(autoFrame.Checked?"Khung bao • ":"");
@@ -354,7 +364,23 @@ namespace Hnl.CadMcp {
    doc.Editor.WriteMessage("\nHNL AI: "+note);
   }
  }
- // BEGIN HNL_CONTRAST_BUTTON
+ // BEGIN HNL_SESSION_FEED
+ public sealed class SessionFeed : RichTextBox {
+  public SessionFeed(){ReadOnly=true;DetectUrls=false;WordWrap=true;ScrollBars=RichTextBoxScrollBars.Vertical;BackColor=Color.FromArgb(30,35,40);ForeColor=Color.FromArgb(241,245,249);BorderStyle=BorderStyle.FixedSingle;HideSelection=false;}
+  public void AppendEntry(string title,string message,bool user){
+   if(String.IsNullOrWhiteSpace(message))return;
+   if(message.Length>12000)message=message.Substring(0,12000)+"…";
+   Select(TextLength,0);SelectionColor=user?Color.FromArgb(250,204,21):Color.FromArgb(56,189,248);SelectedText=title+Environment.NewLine;
+   SelectionColor=ForeColor;SelectedText=message+Environment.NewLine+Environment.NewLine;
+   if(TextLength>40000){int cut=Text.IndexOf("\n",TextLength-36000);if(cut<0)cut=TextLength-36000;Select(0,cut+1);SelectedText="";}
+   Select(TextLength,0);SelectionColor=ForeColor;ScrollToCaret();
+  }
+ }
+ public static class ModelFilter {
+  public static List<string> Match(IEnumerable<string> models,string query){var result=new List<string>();string q=(query??"").Trim();foreach(string name in models)if(!String.IsNullOrWhiteSpace(name)&&name.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0&&!result.Contains(name))result.Add(name);return result;}
+ }
+// END HNL_SESSION_FEED
+// BEGIN HNL_CONTRAST_BUTTON
  public sealed class ContrastButton : Button {
   readonly bool primary; bool over,down;
   public ContrastButton(bool main){primary=main;FlatStyle=FlatStyle.Flat;UseVisualStyleBackColor=false;BackColor=Color.FromArgb(30,35,40);ForeColor=Color.FromArgb(241,245,249);SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}

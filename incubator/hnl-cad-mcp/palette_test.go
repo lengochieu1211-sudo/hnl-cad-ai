@@ -303,30 +303,56 @@ func TestOfflineDefaultAndPreviewContract(t *testing.T) {
 }
 
 func TestNormalizeCopiedKeyEdges(t *testing.T) {
- for _, input := range []string{"\ufeffAQ.test\u200b", "  \"AQ.test\"  ", " \u200bAQ.test\ufeff "} {
-  if normalizeKey(input)!="AQ.test" {t.Fatal("key edge normalization failed")}
- }
- if normalizeKey("AQ.a b")!="AQ.a b" {t.Fatal("interior characters must not be changed")}
+	for _, input := range []string{"\ufeffAQ.test\u200b", "  \"AQ.test\"  ", " \u200bAQ.test\ufeff "} {
+		if normalizeKey(input) != "AQ.test" {
+			t.Fatal("key edge normalization failed")
+		}
+	}
+	if normalizeKey("AQ.a b") != "AQ.a b" {
+		t.Fatal("interior characters must not be changed")
+	}
 }
 func TestExpandedReferenceCatalog(t *testing.T) {
- for _, name:=range []string{"Gemini","OpenAI","Claude","Grok","DeepSeek","Ollama"} {
-  seen:=map[string]bool{}
-  for _, id:=range referenceModels[name] { if id==""||seen[id] {t.Fatalf("%s invalid catalog",name)};seen[id]=true }
- }
- if len(referenceModels["OpenAI"])<8||len(referenceModels["Gemini"])<6 {t.Fatal("catalog regression")}
+	for _, name := range []string{"Gemini", "OpenAI", "Claude", "Grok", "DeepSeek", "Ollama"} {
+		seen := map[string]bool{}
+		for _, id := range referenceModels[name] {
+			if id == "" || seen[id] {
+				t.Fatalf("%s invalid catalog", name)
+			}
+			seen[id] = true
+		}
+	}
+	if len(referenceModels["OpenAI"]) < 8 || len(referenceModels["Gemini"]) < 6 {
+		t.Fatal("catalog regression")
+	}
 }
 
 func TestSeparateSettingsContract(t *testing.T) {
- s:=string(paletteSource)
- for _, want:=range []string{`settings=Button("Cài đặt",false)`,`Section(settingsRoot,"KẾT NỐI AI")`,`AcApp.ShowModalDialog(dialog)`,`dialog.Controls.Remove(settingsRoot)`,`if(busy){e.Cancel=true;return;}`,`settings.Enabled=!b`,`closeSettings.Enabled=!b`} {
-  if !strings.Contains(s,want) {t.Fatal("missing settings contract: ",want)}
- }
- if strings.Contains(s,"new PictureBox") || strings.Contains(s,`Section(root,"AI")`) {t.Fatal("branding or AI settings in main work area")}
+	s := string(paletteSource)
+	for _, want := range []string{`settings=Button("Cài đặt",false)`, `Section(settingsRoot,"KẾT NỐI AI")`, `AcApp.ShowModalDialog(dialog)`, `dialog.Controls.Remove(settingsRoot)`, `if(busy){e.Cancel=true;return;}`, `settings.Enabled=!b`, `closeSettings.Enabled=!b`} {
+		if !strings.Contains(s, want) {
+			t.Fatal("missing settings contract: ", want)
+		}
+	}
+	if strings.Contains(s, "new PictureBox") || strings.Contains(s, `Section(root,"AI")`) {
+		t.Fatal("branding or AI settings in main work area")
+	}
 }
 
-func TestDraftingPresentationContract(t *testing.T){
- s:=string(paletteSource)
- for _,want:=range []string{"HNL-AI-GEOM","HNL-AI-TEXT","HNL-AI-DIM","HNL-AI-FRAME", "new AlignedDimension", "ent.LineWeight=LineWeight.ByLayer", "if(layersOn&&!explicitLayer)", "queuedLayers=autoLayers.Checked", "DraftSummary(data)", "if(table.Has(name))id=table[name]"} {
-  if !strings.Contains(s,want){t.Fatal("missing drafting contract: ",want)}
- }
+func TestDraftingPresentationContract(t *testing.T) {
+	s := string(paletteSource)
+	for _, want := range []string{"HNL-AI-GEOM", "HNL-AI-TEXT", "HNL-AI-DIM", "HNL-AI-FRAME", "new AlignedDimension", "ent.LineWeight=LineWeight.ByLayer", "if(layersOn&&!explicitLayer)", "queuedLayers=autoLayers.Checked", "DraftSummary(data)", "if(table.Has(name))id=table[name]"} {
+		if !strings.Contains(s, want) {
+			t.Fatal("missing drafting contract: ", want)
+		}
+	}
+}
+
+func TestSessionFeedAndModelSearchContract(t *testing.T) {
+	s := string(paletteSource)
+	for _, want := range []string{`root.Controls.Add(composer,0,3)`, `root.Controls.Add(work,0,2)`, `status.AppendEntry("Bạn · "+Path.GetFileName(target.Name)`, `ModelFilter.Match(allModels,term)`, `model.Text=selected`, `TextLength>40000`, `previewRoot.Visible=true`, `previewRoot.Visible=false`, `e.SuppressKeyPress=true`, `ReadOnly=true;DetectUrls=false`} {
+		if !strings.Contains(s, want) {
+			t.Fatal("missing session UI contract: ", want)
+		}
+	}
 }

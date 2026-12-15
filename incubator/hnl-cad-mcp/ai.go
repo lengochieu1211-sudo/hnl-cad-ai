@@ -38,8 +38,7 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 	if p.Kind != "ollama" && strings.TrimSpace(in.Key) == "" {
 		return nil, errors.New("Nhập API key của nhà cung cấp")
 	}
-	spec, _ := json.Marshal(toolsList()[2]["inputSchema"])
-	system := fmt.Sprintf("You are a Vietnamese CAD drawing planner. Return ONLY one JSON object with keys shapes, optional layer, or only message if unclear. Do not output drawing identity, code, commands, markdown or external URLs. Ask in Vietnamese if dimensions or location are missing; use WCS 2D, native drawing units (AutoCAD INSUNITS=%v; 4=mm, 6=m, 0=unspecified). If units are unspecified and conversion is needed, ask. Never guess conversions. Max 100 shapes. Geometry schema (ignore drawing property; app adds it): %s. Existing layer only. No erase, save or editing existing entities. If the request exceeds one batch, return a message in Vietnamese with short ordered feasible stages and ask which stage and dimensions to use. Never silently omit requested work or invent engineering details. Native Palette may add presentation layers, rectangle dimensions and a schematic frame after confirmation; do not claim these are technical design or paper layouts.", units, spec)
+	system := plannerPrompt(units)
 	msgs := []M{{"role": "system", "content": system}, {"role": "user", "content": in.Prompt}}
 	body := M{"model": in.Model, "messages": msgs, "stream": false}
 	if p.Kind == "ollama" {
@@ -112,16 +111,60 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 	if json.Unmarshal([]byte(s), &plan) != nil || plan == nil {
 		return nil, errors.New("AI chưa trả về kế hoạch JSON hợp lệ; hãy diễn đạt lại")
 	}
-	if only(plan, "message") && str(plan["message"], 4000) {
-		return plan, nil
+	return normalizeAIPlan(plan, in.Key)
+}
+
+// Do not expose the MCP drawing selector in the AI response schema.
+func plannerPrompt(units any) string {
+	props := toolsList()[2]["inputSchema"].(M)["properties"].(M)
+	spec, _ := json.Marshal(M{"oneOf": []M{object(M{"shapes": props["shapes"], "layer": props["layer"]}, "shapes"), object(M{"message": M{"type": "string", "maxLength": 4000}}, "message")}})
+	return fmt.Sprintf("You are a Vietnamese CAD planner. Return one JSON object, either {\"shapes\":[...]} with optional existing layer, OR {\"message\":\"Vietnamese question or staged plan\"}. Never combine them. No drawing identity, code, commands, markdown, or external URLs. Use WCS 2D native units (INSUNITS=%v; 4=mm, 6=m, 0=unspecified). Ask for missing dimensions/location/units. Max 100 shapes; split larger requests into feasible stages by asking which stage to draw first. Do not invent engineering details or silently omit work. The app may add layers, rectangle DIM and schematic borders after confirmation. Schema: %s", units, spec)
+}
+
+func normalizeAIPlan(plan M, secret string) (M, error) {
+	// Accept only bounded textual metadata, never instructions or geometry aliases.
+	// Strip metadata before passing the original geometry to the existing validator.
+	for _, name := range []string{"explanation", "summary", "description"} {
+		if v, exists := plan[name]; exists {
+			s, ok := v.(string)
+			if !ok || len(s) > 4000 || strings.ContainsRune(s, 0) {
+				return nil, errors.New("AI trả metadata không hợp lệ; chưa vẽ.")
+			}
+			if _, has := plan["shapes"]; !has {
+				if _, hasMessage := plan["message"]; !hasMessage && strings.TrimSpace(s) != "" {
+					plan["message"] = s
+				}
+			}
+			delete(plan, name)
+		}
+	}
+	if only(plan, "message") {
+		msg, ok := plan["message"].(string)
+		if ok && len(msg) <= 4000 && !strings.ContainsRune(msg, 0) {
+			if secret != "" {
+				msg = strings.ReplaceAll(msg, secret, "[ẩn key]")
+			}
+			msg = strings.Join(strings.Fields(msg), " ")
+			if str(msg, 4000) {
+				return M{"message": msg}, nil
+			}
+		}
+		return nil, errors.New("AI trả thông báo không hợp lệ; chưa vẽ.")
 	}
 	if !only(plan, "shapes", "layer") {
-		return nil, errors.New("AI trả về trường ngoài phạm vi cho phép")
+		// Never copy arbitrary provider field names or raw payloads into logs.
+		for _, name := range []string{"drawing", "commands", "code", "script", "lisp", "steps", "message"} {
+			if _, exists := plan[name]; exists {
+				return nil, fmt.Errorf("AI trả trường không hỗ trợ (%s). Chưa vẽ; hãy yêu cầu một phần hình học hoặc câu hỏi làm rõ.", name)
+			}
+		}
+		return nil, errors.New("AI trả trường không hỗ trợ. Chỉ nhận shapes/layer hoặc message; chưa vẽ.")
 	}
-	plan["drawing"] = "validation.dwg"
-	e = validate("cad_draw", plan)
-	delete(plan, "drawing")
-	if e != nil {
+	checked := M{"drawing": "validation.dwg", "shapes": plan["shapes"]}
+	if layer, exists := plan["layer"]; exists {
+		checked["layer"] = layer
+	}
+	if e := validate("cad_draw", checked); e != nil {
 		return nil, e
 	}
 	return plan, nil
