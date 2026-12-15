@@ -36,10 +36,37 @@ Write-Host 'R60 static Voice capture and UI guard tests PASS; no microphone, Aut
 if(!$ui.Contains('void ClearAttachment(){ConsumeAttachment();if(picture!=null)InvalidatePlan();}')){throw 'Manual attachment removal must invalidate'}
 $consume=[regex]::Match($ui,'void ConsumeAttachment\(\)\{([^}]+)\}')
 if(!$consume.Success -or $consume.Groups[1].Value -match 'InvalidatePlan|StopRevisionWatch|StartRevisionWatch'){throw 'Attachment consumption must preserve revision'}
-if(!$ui.Contains('{"data",attachmentData}};ConsumeAttachment();')){throw 'Confirmed attachment must use consumption path'}
+if(!$ui.Contains('{"data",confirmedAttachmentData}};')){throw 'Confirmed attachment must use captured payload'}
+if(!$ui.Contains('ConsumeAttachment();Say("Đã chuẩn bị tệp')){throw 'Confirmed attachment must use consumption path'}
 $plan=$ui.Substring($ui.IndexOf('async void Plan()'))
 $guard=$plan.IndexOf('if(!RevisionMatches(beforeSend))')
 $dispatch=$plan.IndexOf('await Task.Run(()=>Call(input,token))')
 if($guard -lt 0 -or $dispatch -lt 0 -or $guard -ge $dispatch){throw 'Missing pre-dispatch revision guard'}
 if(!$plan.Contains('!System.Object.ReferenceEquals(beforeSend,target)||targetUnits!=(int)beforeSend.Database.Insunits||targetLayer!=beforeSend.Database.Clayer')){throw 'Missing active drawing/units/layer guard'}
 Write-Host 'R61 attachment/revision source contracts PASS (not live AutoCAD)'
+
+# R62: compile and exercise revision gate only; no CAD/Engine/Voice process.
+$revision=[regex]::Match($ui,'(?s)// BEGIN HNL_DRAWING_REVISION_GATE\s*(.*?)\s*// END HNL_DRAWING_REVISION_GATE')
+if(!$revision.Success){throw 'Revision gate missing'}
+$revisionCode="using System; namespace Hnl.CadMcp {"+$revision.Groups[1].Value+@'
+public static class RevisionR62Test {
+ static void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
+ public static void Run(){
+  var g=new DrawingRevisionGate();
+  long a=g.Begin();Check(g.Matches(a)&&g.Reason(a)=="","initial token");
+  g.Invalidate("event-A");Check(!g.Matches(a)&&g.Reason(a)=="event-A","event invalidates");
+  g.Invalidate("event-B");Check(g.Reason(a)=="event-A","first reason preserved");
+  long b=g.Begin();Check(!g.Matches(a)&&g.Matches(b)&&g.Reason(b)=="","new token never reuses old");
+  g.Invalidate();Check(!g.Matches(b)&&g.Reason(b)!="","stop invalidates");
+ }
+}
+}
+'@
+Add-Type -TypeDefinition $revisionCode
+[Hnl.CadMcp.RevisionR62Test]::Run()
+$consumeAt=$plan.IndexOf('ConsumeAttachment();Say("Đã chuẩn bị tệp')
+if($consumeAt -le $guard -or $consumeAt -ge $dispatch){throw 'Attachment must be consumed after live guard and before dispatch'}
+if(!$plan.Contains('String.Equals(confirmedAttachmentData,attachmentData,StringComparison.Ordinal)')){throw 'Attachment identity guard missing'}
+if(!$plan.Contains('String.Equals(Convert.ToString(input["Key"]),key.Text.Trim(),StringComparison.Ordinal)')){throw 'Credential change guard missing'}
+if(!$plan.Contains('try{Busy(true);target=Context();StartRevisionWatch(target)')){throw 'Preparation reentry guard missing'}
+Write-Host 'R62 revision diagnostics, consent and dispatch source contracts PASS'

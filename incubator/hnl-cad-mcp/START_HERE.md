@@ -1,2 +1,2 @@
-# R61 REVISION DEV — SECURITY HOLD
-Parent R60 1ede9eb6eaca27efbedea0315dfab1740ab1d045. Fixed confirmed attachment consumption invalidating current revision. Read R61_REVISION_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.
+# R62 DEV — SECURITY HOLD
+Parent R61 c71495888ea2c25013dcf4c22150c5edf9b23453. Revision diagnostics and consent/attachment preparation safeguards. Read R62_AUDIT.md and SECURITY_RELEASE_HOLD.json. No new installer or security clearance.

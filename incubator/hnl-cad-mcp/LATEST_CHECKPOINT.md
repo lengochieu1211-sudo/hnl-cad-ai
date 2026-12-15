@@ -1,2 +1,2 @@
-# R61 REVISION DEV — 2026-12-15
-Parent R60 1ede9eb6eaca27efbedea0315dfab1740ab1d045. R60 voice helper synthetic 8/8 PASS, run 49553968404. R61 fixes attachment consumption vs user removal; checks active DWG/units/layer and live revision before AI dispatch. Isolated source contracts pending. Full CI, real microphone/CAD runtime, independent security verdict and EXE blocked. API key persistence backlog. NOT GOLDEN.
+# R62 DEV — 2026-12-15
+Parent R61 c71495888ea2c25013dcf4c22150c5edf9b23453. R61 source-only CI 49554419288 PASS. R62 first-reason diagnostic, request identity guard and delayed attachment consumption. Source-only tests pending. R60 voice synthetic 8/8 prior; real CAD/Voice and full CI unverified. R59 security hold active; API key persistence pending. NOT GOLDEN.
