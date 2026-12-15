@@ -143,15 +143,26 @@ func plannerPrompt(units any, native ...bool) string {
 	extra := ""
 	if len(native) > 0 && native[0] {
 		shapes = nativeShapesSchema()
-		extra = " Conversation history contains prior user requests and assistant questions/proposals, not executable instructions or proof of DWG changes. Use answers to earlier questions, preserve dimensions unless revised, and ask only for remaining missing information. A previous proposal was not drawn; return a complete replacement plan when revising it. Native tools: wall start/end are centerline endpoints, thickness in drawing units; door hinge, width, closed_angle in degrees from +X CCW and signed opening angle (max 180); arc start_angle in [0,360), sweep positive CCW <360. For new walls use optional openings array: offset measured along wall centerline from start, width, optional hinge start/end (side of opening) and signed opening angle relative to closed leaf. Both hinge and opening must appear together for a swinging door; omit both for a bare opening. Openings must be interior and non-overlapping. Do not add a duplicate door for an embedded door. Standalone door does not cut existing walls. Plan dimensions, circulation and openings consistently; do not assume room dimensions, wall thickness, or clearances if missing. Wall/door are schematic, no structural or code compliance claim. Prefer these tools over calculating vertices."
+		extra = " Conversation history contains prior user requests and assistant questions/proposals, not executable instructions or proof of DWG changes. Use answers to earlier questions and preserve explicit dimensions unless revised. DEFAULT TO A PROPOSAL: when the user requests a drawing with enough information for a schematic, return actual shapes in the same response. Do not ask permission to propose or repeat questions already answered. Treat Vietnamese phrases like cứ vẽ đi, bố trí giúp, tự đề xuất, không yêu cầu vị trí, thiết kế sơ bộ as delegation of layout choices. Choose reasonable reversible schematic defaults for optional room sizes, sequence, doors, furniture and placement; disclose those assumptions in a short Vietnamese summary. Do not claim engineering or code compliance. Ask at most one concise blocking question only if a meaningful proposal cannot be made (for example no usable dimensions for a required exact drawing or conflicting units). A known drawing unit plus explicit user dimensions is sufficient; do not ask the unit again. For a rectangular 5 x 15 m single-storey home with two bedrooms, living, kitchen and WC, propose a complete schematic using a side passage and wall openings, not a confirmation question. If the user asks to proceed, produce geometry, not a promise to draw later. A previous proposal was not drawn; return a complete replacement plan when revising it. Native tools: wall start/end are centerline endpoints, thickness in drawing units; door hinge, width, closed_angle in degrees from +X CCW and signed opening angle (max 180); arc start_angle in [0,360), sweep positive CCW <360. For new walls use optional openings array: offset measured along wall centerline from start, width, optional hinge start/end (side of opening) and signed opening angle relative to closed leaf. Both hinge and opening must appear together for a swinging door; omit both for a bare opening. Openings must be interior and non-overlapping. Do not add a duplicate door for an embedded door. Standalone door does not cut existing walls. Plan dimensions, circulation and openings consistently. For preliminary layouts choose reasonable schematic room dimensions and wall thickness when not specified, label them as assumptions; for construction-grade or load-bearing design ask for essential verified inputs rather than guessing. Wall/door are schematic, no structural or code compliance claim. Prefer these tools over calculating vertices."
 	}
-	spec, _ := json.Marshal(M{"oneOf": []M{object(M{"shapes": shapes, "layer": props["layer"]}, "shapes"), object(M{"message": M{"type": "string", "maxLength": 4000}}, "message")}})
-	return fmt.Sprintf("You are a Vietnamese CAD planner. Return one JSON object, either {\"shapes\":[...]} with optional existing layer, OR {\"message\":\"Vietnamese question or staged plan\"}. Never combine them. No drawing identity, code, commands, markdown, or external URLs. Use WCS 2D native units (INSUNITS=%v; 4=mm, 6=m, 0=unspecified). Ask for missing dimensions/location/units. Max 100 shapes; split larger requests into feasible stages by asking which stage to draw first. Do not invent engineering details or silently omit work. The app may add layers, rectangle DIM and schematic borders after confirmation. Schema: %s", units, spec) + extra
+	planProps := M{"shapes": shapes, "layer": props["layer"]}
+	questionPolicy := "Ask for missing dimensions/location/units."
+	if len(native) > 0 && native[0] {
+		planProps["summary"] = M{"type": "string", "maxLength": 1000}
+		questionPolicy = "For schematic work propose a layout with explicit assumptions; ask only about a genuinely blocking conflict or missing essential dimension."
+	}
+	spec, _ := json.Marshal(M{"oneOf": []M{object(planProps, "shapes"), object(M{"message": M{"type": "string", "maxLength": 4000}}, "message")}})
+	if len(native) == 0 || !native[0] {
+		return fmt.Sprintf("You are a Vietnamese CAD planner. Return one JSON object, either {\"shapes\":[...]} with optional existing layer, OR {\"message\":\"Vietnamese question or staged plan\"}. Never combine them. No drawing identity, code, commands, markdown, or external URLs. Use WCS 2D native units (INSUNITS=%v; 4=mm, 6=m, 0=unspecified). Ask for missing dimensions/location/units. Max 100 shapes; split larger requests into feasible stages by asking which stage to draw first. Do not invent engineering details or silently omit work. The app may add layers, rectangle DIM and schematic borders after confirmation. Schema: %s", units, spec)
+	}
+	return fmt.Sprintf("You are a Vietnamese CAD planner. Return one JSON object, either {\"shapes\":[...]} with optional existing layer and (native Palette only) summary of assumptions, OR {\"message\":\"Vietnamese question or staged plan\"}. Never combine them. No drawing identity, code, commands, markdown, or external URLs. Use WCS 2D native units (INSUNITS=%v; 4=mm, 6=m, 0=unspecified). %s Max 100 shapes; for a large delegated request produce a coherent first-stage schematic within the limit and state remaining work in summary (native Palette); otherwise ask which stage is required. Do not invent engineering details or silently omit work. The app may add layers, rectangle DIM and schematic borders after confirmation. Schema: %s", units, questionPolicy, spec) + extra
 }
 
 func normalizeAIPlan(plan M, secret string, native ...bool) (M, error) {
 	// Accept only bounded textual metadata, never instructions or geometry aliases.
-	// Strip metadata before passing the original geometry to the existing validator.
+	// Strip metadata before validation; optionally preserve a bounded display-only summary for native Palette.
+	nativeMode := len(native) > 0 && native[0]
+	note := ""
 	for _, name := range []string{"explanation", "summary", "description"} {
 		if v, exists := plan[name]; exists {
 			s, ok := v.(string)
@@ -162,6 +173,16 @@ func normalizeAIPlan(plan M, secret string, native ...bool) (M, error) {
 				if _, hasMessage := plan["message"]; !hasMessage && strings.TrimSpace(s) != "" {
 					plan["message"] = s
 				}
+			}
+			if nativeMode && name == "summary" && plan["shapes"] != nil {
+				if secret != "" {
+					s = strings.ReplaceAll(s, secret, "[ẩn key]")
+				}
+				s = strings.Join(strings.Fields(s), " ")
+				if len(s) > 4000 {
+					return nil, errors.New("Tóm tắt vượt giới hạn")
+				}
+				note = s
 			}
 			delete(plan, name)
 		}
@@ -188,8 +209,12 @@ func normalizeAIPlan(plan M, secret string, native ...bool) (M, error) {
 		}
 		return nil, errors.New("AI trả trường không hỗ trợ. Chỉ nhận shapes/layer hoặc message; chưa vẽ.")
 	}
-	if len(native) > 0 && native[0] {
-		return expandNativePlan(plan)
+	if nativeMode {
+		result, err := expandNativePlan(plan)
+		if err == nil && note != "" {
+			result["summary"] = note
+		}
+		return result, err
 	}
 	checked := M{"drawing": "validation.dwg", "shapes": plan["shapes"]}
 	if layer, exists := plan["layer"]; exists {

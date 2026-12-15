@@ -35,6 +35,21 @@ func readCADInput(r io.Reader, key string) (AIInput, int, error) {
 	return in, units, nil
 }
 func cadGenerate(ctx context.Context, in AIInput, units int) (M, error) {
+	// Explicit local house presets are safe, bounded proposals, not AI-generated design.
+	// Never reuse this shortcut across unrelated conversation turns.
+	_, cloud := providers[in.Provider]
+	if in.NativePalette && (in.Provider == "HNL Offline" || cloud) {
+		if plan, matched, err := houseProposal(in.Prompt, units, len(in.History) == 0); matched {
+			return plan, err
+		}
+		// A single prior self-contained request followed by explicit delegation
+		// can use the same preset; do not discard richer multi-turn constraints.
+		if len(in.History) == 1 && houseProceed(in.Prompt) {
+			if plan, matched, err := houseProposal(in.History[0].User, units, true); matched {
+				return plan, err
+			}
+		}
+	}
 	if in.Provider == "HNL Offline" {
 		if in.NativePalette {
 			return nativeOfflinePlan(in.Prompt)
