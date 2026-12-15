@@ -3,14 +3,14 @@ import(_ "embed";"fmt";"os";"os/exec";"path/filepath";"syscall";"unsafe")
 //go:embed payload.zip
 var payload []byte
 var messageBox=syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
-func message(s string,flags uintptr)uintptr{a,_:=syscall.UTF16PtrFromString(s);b,_:=syscall.UTF16PtrFromString("HNL CAD MCP Pro R57 - Thư viện riêng");r,_,_:=messageBox.Call(0,uintptr(unsafe.Pointer(a)),uintptr(unsafe.Pointer(b)),flags);return r}
+func message(s string,flags uintptr)uintptr{a,_:=syscall.UTF16PtrFromString(s);b,_:=syscall.UTF16PtrFromString("HNL CAD MCP Pro R58 - Thư viện riêng");r,_,_:=messageBox.Call(0,uintptr(unsafe.Pointer(a)),uintptr(unsafe.Pointer(b)),flags);return r}
 func run()error{
  base:=os.Getenv("LOCALAPPDATA");if !filepath.IsAbs(base){return fmt.Errorf("Không xác định được LocalAppData.")}
  data,e:=unpackPayload(payload);if e!=nil{return e}
  if message("Bộ cài TEST gồm HNL CAD MCP Pro và thư viện mẫu BLM/BLM2 cục bộ. Đóng AutoCAD và các AI Desktop trước khi tiếp tục.\n\nThư viện riêng không gửi lên AI. HNL chỉ tự dùng 8 mẫu đã phân loại. Tiếp tục?",0x24|0x100)!=6{return nil}
  app:=filepath.Join(base,"HNL","CAD MCP Pro")
  if e:=installLibrary(app,data);e!=nil{return fmt.Errorf("Không ghi đè thư viện hiện có. Sao lưu thư viện R42 trước khi thử lại: %w",e)}
- tmp,e:=os.MkdirTemp("","HNL-R57-");if e!=nil{return e};defer os.RemoveAll(tmp)
+ tmp,e:=os.MkdirTemp("","HNL-R58-");if e!=nil{return e};defer os.RemoveAll(tmp)
  core:=filepath.Join(tmp,coreName);if e=os.WriteFile(core,data[coreName],0700);e!=nil{return e}
  cmd:=exec.Command(core);if e=cmd.Run();e!=nil{return fmt.Errorf("Bộ cài chính chưa hoàn tất (%w). Thư viện cục bộ được giữ lại.",e)}
  if e=verifyLibrary(filepath.Join(app,"library-r42"),data);e!=nil{return e}

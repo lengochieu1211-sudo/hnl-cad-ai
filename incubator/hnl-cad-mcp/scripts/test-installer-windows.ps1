@@ -93,7 +93,7 @@ $mock.Count=25001
 $rejected=$false;try{QueryEntities $mock ([pscustomobject]@{})|Out-Null}catch{$rejected=$true}
 if(!$rejected){throw 'Oversize query accepted'}
 Write-Host 'R51 query AND filters, pagination, identity and text privacy synthetic PASS (not COM runtime)'
-$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R57_TEST.exe').Path
+$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R58_TEST.exe').Path
 $log=Join-Path $PWD 'dist/install-smoke.log'
 # Simulate an older install that did not install any optional task (R52 state).
 $optOutLog=Join-Path $PWD 'dist/voice-optout-fixture.log'

@@ -1,6 +1,25 @@
 ﻿$ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $src=[IO.File]::ReadAllText((Join-Path $PWD 'Palette.cs'),[Text.Encoding]::UTF8)
+$revision=[regex]::Match($src,'(?s)// BEGIN HNL_DRAWING_REVISION_GATE\s*(.*?)\s*// END HNL_DRAWING_REVISION_GATE')
+if(!$revision.Success){throw 'Drawing revision gate missing'}
+$revCode="using System; namespace Hnl.CadMcp {"+$revision.Groups[1].Value+@'
+public static class DrawingRevisionRegression {
+ public static void Run(){
+  var g=new DrawingRevisionGate();
+  if(g.Matches(0))throw new Exception("Zero revision accepted");
+  long a=g.Begin();if(!g.Matches(a))throw new Exception("Current revision rejected");
+  g.Invalidate();if(g.Matches(a))throw new Exception("Modified revision accepted");
+  long b=g.Begin();if(g.Matches(a)||!g.Matches(b))throw new Exception("Old revision reused");
+  g.Invalidate();g.Invalidate();if(g.Matches(b))throw new Exception("Undo/redo revision reused");
+  long c=g.Begin();if(!g.Matches(c))throw new Exception("New plan rejected");
+  Console.WriteLine("R58 drawing revision token lifecycle PASS (synthetic, not CAD event runtime)");
+ }
+}
+}
+'@
+Add-Type -TypeDefinition $revCode
+[Hnl.CadMcp.DrawingRevisionRegression]::Run()
 $m=[regex]::Match($src,'(?s)// BEGIN HNL_CONTRAST_BUTTON\s*(.*?)\s*// END HNL_CONTRAST_BUTTON')
 if(-not $m.Success){throw 'Contrast button class missing'}
 $code="using System; using System.Drawing; using System.Windows.Forms; namespace Hnl.CadMcp {`n"+$m.Groups[1].Value+@'

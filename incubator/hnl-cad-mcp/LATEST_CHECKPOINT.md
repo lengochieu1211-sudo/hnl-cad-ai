@@ -1,2 +1,2 @@
-# R57 source candidate — 2026-12-15
-Parent R56 c2c98fdc134b0f57ff2c5f31723cf9f507241e79; CI 49538182077 4/5, regression 255/255 per local R56 checkpoint. R56 synthetic query/quantity and Inno compile PASS; automatic Voice upgrade FAIL. R57 retry, diagnostic, handle coverage patch. Exact CI and FULL packaging pending. Last verified FULL R55 Drive 1ngqbhZtBckaAO7DBkxps1DvHQkec_Kk7. No rollback or MAIN merge. NOT GOLDEN.
+# R58 source candidate — 2026-12-15
+Parent R57 7c4c6cca0e0c027ca19b1d72d2d807e7ca5aef46, CI 49539623018 5/5, regression 261/261. R57 FULL Drive 1utGxhBAXaNx1sq2brp5vMz4lesdFsFqt. R58 process-local Palette revision event guard and stale selection response check; no existing-entity edit, no cross-client revision. Exact CI/FULL pending. NOT GOLDEN.

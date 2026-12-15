@@ -1,2 +1,2 @@
-# R57 source candidate
-Parent R56 c2c98fdc134b0f57ff2c5f31723cf9f507241e79; CI 49538182077 4/5; installer compiled but Voice auto-install test failed. See R57_AUDIT.md and LATEST_CHECKPOINT.md. R57 bounded Voice retry and diagnostics, conservative handle coverage. NOT GOLDEN.
+# R58 source candidate
+Parent verified R57 7c4c6cca0e0c027ca19b1d72d2d807e7ca5aef46, CI 49539623018 5/5, regression 261/261. R58 native preview revision safety; see R58_AUDIT.md. Exact CI and FULL installer pending. NOT GOLDEN.
