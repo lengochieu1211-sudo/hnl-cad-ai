@@ -30,3 +30,16 @@ foreach($marker in @('localVoiceCancel!=null','!finish.IsSet','displayed=text;pr
  if(!$ui.Contains($marker)){throw ('Missing UI guard: '+$marker)}
 }
 Write-Host 'R60 static Voice capture and UI guard tests PASS; no microphone, AutoCAD or external engine executed'
+
+# R61 source contract: confirmed attachment consumption must not stop the watch;
+# user removal still clears previews, and live context is checked before dispatch.
+if(!$ui.Contains('void ClearAttachment(){ConsumeAttachment();if(picture!=null)InvalidatePlan();}')){throw 'Manual attachment removal must invalidate'}
+$consume=[regex]::Match($ui,'void ConsumeAttachment\(\)\{([^}]+)\}')
+if(!$consume.Success -or $consume.Groups[1].Value -match 'InvalidatePlan|StopRevisionWatch|StartRevisionWatch'){throw 'Attachment consumption must preserve revision'}
+if(!$ui.Contains('{"data",attachmentData}};ConsumeAttachment();')){throw 'Confirmed attachment must use consumption path'}
+$plan=$ui.Substring($ui.IndexOf('async void Plan()'))
+$guard=$plan.IndexOf('if(!RevisionMatches(beforeSend))')
+$dispatch=$plan.IndexOf('await Task.Run(()=>Call(input,token))')
+if($guard -lt 0 -or $dispatch -lt 0 -or $guard -ge $dispatch){throw 'Missing pre-dispatch revision guard'}
+if(!$plan.Contains('!System.Object.ReferenceEquals(beforeSend,target)||targetUnits!=(int)beforeSend.Database.Insunits||targetLayer!=beforeSend.Database.Clayer')){throw 'Missing active drawing/units/layer guard'}
+Write-Host 'R61 attachment/revision source contracts PASS (not live AutoCAD)'

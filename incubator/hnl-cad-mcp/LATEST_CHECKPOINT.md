@@ -1,2 +1,2 @@
-# R60 VOICE DEV — 2026-12-15
-Parent R59 0e608c269743b648df209fea6c18210438892c91; R58 last prior build CI 5/5 regression 262/262, real endpoint acceptance failed. R59 static evidence 4/4, exact setup checksum verified, static extraction blocked, release gate held. R60 voice incremental draft capture and final recognition candidate. Synthetic PCM and source tests pending; no full regression, runtime or packaging. API key persistence backlog remains. NOT GOLDEN.
+# R61 REVISION DEV — 2026-12-15
+Parent R60 1ede9eb6eaca27efbedea0315dfab1740ab1d045. R60 voice helper synthetic 8/8 PASS, run 49553968404. R61 fixes attachment consumption vs user removal; checks active DWG/units/layer and live revision before AI dispatch. Isolated source contracts pending. Full CI, real microphone/CAD runtime, independent security verdict and EXE blocked. API key persistence backlog. NOT GOLDEN.

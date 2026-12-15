@@ -1,2 +1,2 @@
-# R60 VOICE DEV — SECURITY HOLD
-Parent R59 0e608c269743b648df209fea6c18210438892c91. Voice progressive draft and final decode candidate. Read R60_VOICE_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.
+# R61 REVISION DEV — SECURITY HOLD
+Parent R60 1ede9eb6eaca27efbedea0315dfab1740ab1d045. Fixed confirmed attachment consumption invalidating current revision. Read R61_REVISION_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.
