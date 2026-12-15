@@ -556,7 +556,7 @@ namespace Hnl.CadMcp {
    byte[] data=Encoding.UTF8.GetBytes(serializer.Serialize(input));
    string action=Convert.ToString(input["Action"]);int limit=action=="models"?80000:action=="plan"||action=="probe"?70000:120000;
    string raw=WorkerPipe.Run(psi,data,limit,token);
-   var reply=serializer.Deserialize<Dictionary<string,object>>(raw);if(reply==null||!reply.ContainsKey("version")||Convert.ToString(reply["version"])!="0.4.6-test")throw new WinException("AI Engine khác phiên bản Palette. Cài / sửa chữa lại bộ cài 0.4.6.");if(!(bool)reply["ok"])throw new WinException(Convert.ToString(reply["error"]));return reply;
+   return WorkerReplyGuard.Parse(raw,action);
   }
   async void LoadModels(){
    if(!VoiceInteractionGate.CanEdit(busy,localVoiceCancel!=null)||BuiltInMode())return;
@@ -1019,7 +1019,72 @@ namespace Hnl.CadMcp {
    doc.Editor.WriteMessage("\nHNL AI: "+note);
   }
  }
- // BEGIN HNL_WORKER_PIPE
+ // BEGIN HNL_WORKER_REPLY_GUARD
+ public static class WorkerReplyGuard {
+  // Same character budget as the existing JSON serializer, enforced during reading.
+  public const int MaxChars=2097152;
+  public static async Task<string> ReadBoundedAsync(TextReader reader,int limit){
+   if(reader==null||limit<1||limit>MaxChars)throw new ArgumentException("Invalid reply read limit.");
+   var output=new StringBuilder(Math.Min(8192,limit));var buffer=new char[4096];
+   while(true){
+    int remaining=limit-output.Length;
+    int count=await reader.ReadAsync(buffer,0,Math.Min(buffer.Length,remaining+1)).ConfigureAwait(false);
+    if(count==0)return output.ToString();
+    if(count>remaining)throw new InvalidDataException("Phản hồi AI Engine vượt giới hạn. Chưa tạo kế hoạch.");
+    output.Append(buffer,0,count);
+   }
+  }
+  static InvalidDataException Bad(){return new InvalidDataException("Phản hồi AI Engine không đúng cấu trúc. Chưa thực hiện thay đổi.");}
+  public static Dictionary<string,object> Parse(string raw,string action){
+   if(String.IsNullOrWhiteSpace(raw)||raw.Length>MaxChars)throw Bad();
+   Dictionary<string,object> reply;
+   try{reply=new JavaScriptSerializer{MaxJsonLength=MaxChars,RecursionLimit=64}.Deserialize<Dictionary<string,object>>(raw);}
+   catch(ArgumentException){throw Bad();}catch(InvalidOperationException){throw Bad();}
+   object value,okValue;
+   if(reply==null||!reply.TryGetValue("version",out value)||!(value is string)||((string)value)!="0.4.6-test")
+    throw new InvalidDataException("AI Engine khác phiên bản hoặc không có thông tin phiên bản. Kiểm tra bản cài và nhật ký bảo mật.");
+   if(!reply.TryGetValue("ok",out okValue)||!(okValue is bool))throw Bad();
+   if(!(bool)okValue){
+    string message=reply.TryGetValue("error",out value)?value as string:null;
+    if(String.IsNullOrWhiteSpace(message)||message.Length>2048)throw Bad();
+    foreach(char ch in message)if(Char.IsControl(ch)&&ch!='\r'&&ch!='\n'&&ch!='\t')throw Bad();
+    throw new InvalidOperationException(message);
+   }
+   if(reply.ContainsKey("error"))throw Bad();
+   if(reply.TryGetValue("provider_verified",out value)&&!(value is bool))throw Bad();
+   if(!reply.TryGetValue("result",out value)||value==null)throw Bad();
+   if(action=="models"){
+    var items=value as System.Collections.IList;
+    if(items==null||items.Count>5000)throw Bad();
+    foreach(object item in items){string id=item as string;if(String.IsNullOrWhiteSpace(id)||id.Length>512)throw Bad();}
+    object meta;
+    if(reply.TryGetValue("model_source",out meta)&&(!(meta is string)||((string)meta).Length>32))throw Bad();
+    if(reply.TryGetValue("model_notice",out meta)&&(!(meta is string)||((string)meta).Length>2048))throw Bad();
+   }else if(action=="probe"){
+    var result=value as Dictionary<string,object>;object verified;
+    if(result==null||!result.TryGetValue("verified",out verified)||!(verified is bool)||!(bool)verified)throw Bad();
+   }else if(action=="desktop_status"){
+    string status=value as string;if(String.IsNullOrWhiteSpace(status)||status.Length>65536)throw Bad();
+   }else if(action=="plan"){
+    var result=value as Dictionary<string,object>;if(result==null)throw Bad();
+    bool message=result.ContainsKey("message"),shapes=result.ContainsKey("shapes");
+    if(message==shapes)throw Bad();
+    if(message){string msg=result["message"] as string;if(result.Count!=1||String.IsNullOrWhiteSpace(msg)||msg.Length>4000)throw Bad();}
+    else{
+     var items=result["shapes"] as System.Collections.IList;
+     if(items==null||items.Count<1||items.Count>512)throw Bad();
+     foreach(object item in items){
+      var shape=item as Dictionary<string,object>;object kind;
+      if(shape==null||!shape.TryGetValue("kind",out kind)||!(kind is string)||String.IsNullOrWhiteSpace((string)kind)||((string)kind).Length>64)throw Bad();
+     }
+     // Structural gate only; existing geometry validation and revision/confirmation remain mandatory.
+    }
+   }else throw Bad();
+   return reply;
+  }
+ }
+// END HNL_WORKER_REPLY_GUARD
+// BEGIN HNL_WORKER_PIPE
  public static class WorkerPipe {
   static void Stop(Process p){try{if(!p.HasExited)p.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}}
   public static string Run(ProcessStartInfo psi,byte[] data,int limitMs,System.Threading.CancellationToken token){
@@ -1031,14 +1096,15 @@ namespace Hnl.CadMcp {
      if(p==null)throw new InvalidOperationException("Không khởi động được AI Engine.");
      using(linked.Token.Register(()=>Stop(p))){
       try{
-       var read=p.StandardOutput.ReadToEndAsync();
+       var read=WorkerReplyGuard.ReadBoundedAsync(p.StandardOutput,WorkerReplyGuard.MaxChars);
        p.StandardInput.BaseStream.Write(data,0,data.Length);p.StandardInput.Close();
-       while(!p.WaitForExit(100))linked.Token.ThrowIfCancellationRequested();
+       while(!p.WaitForExit(100)){linked.Token.ThrowIfCancellationRequested();if(read.IsFaulted)read.GetAwaiter().GetResult();}
        while(!read.IsCompleted){linked.Token.ThrowIfCancellationRequested();System.Threading.Thread.Sleep(20);}
        linked.Token.ThrowIfCancellationRequested();
        if(p.ExitCode!=0)throw new InvalidOperationException("AI Engine không phản hồi hợp lệ.");
        return read.GetAwaiter().GetResult();
       }catch(System.Exception){
+       Stop(p);
        token.ThrowIfCancellationRequested();
        if(timeout.IsCancellationRequested)throw new TimeoutException("AI quá thời gian chờ. Thử model nhanh hơn hoặc chia yêu cầu nhỏ.");
        throw;

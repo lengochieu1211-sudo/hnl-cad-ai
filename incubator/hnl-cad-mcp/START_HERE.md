@@ -1,2 +1,2 @@
-# R65 DEV — SECURITY HOLD
-Parent R64 1e6f36f53411e11b473f5040807be7a3b5db0731. Voice interaction safety, ready/stop/cancel, confirmation identity. Read R65_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.
+# R66 DEV — SECURITY HOLD
+Parent R65 c9f55444e8d53064ccc3bf6abaa01f2f6595a67e. Bounded reply framing and structural validation. Read R66_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.

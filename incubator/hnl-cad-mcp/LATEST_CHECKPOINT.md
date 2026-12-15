@@ -1,2 +1,2 @@
-# R65 DEV — 2026-12-15
-Parent R64 1e6f36f53411e11b473f5040807be7a3b5db0731. R64 isolated CI 49558262366 PASS 40/40. R65 voice interaction and consent guards; tests pending. No actual CAD, microphone or full regression. R59 security hold active, credential vault disconnected. No new EXE, NOT GOLDEN.
+# R66 DEV — 2026-12-15
+Parent R65 c9f55444e8d53064ccc3bf6abaa01f2f6595a67e; previous isolated CI 49559504290 54/54 PASS. R66 bounded Engine replies and action-specific structural gate; synthetic tests pending. Full SDK/regression/runtime and EXE remain blocked. R58 incident unresolved, DPAPI integration pending. NOT GOLDEN.

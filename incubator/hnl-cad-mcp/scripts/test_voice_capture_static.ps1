@@ -107,3 +107,47 @@ foreach($marker in @('localVoiceReady=false;','localVoiceReady=true;UpdateVoiceU
  if(!$ui.Contains($marker)){throw ('Missing voice interaction contract: '+$marker)}
 }
 Write-Host 'R65 voice interaction and consent source contracts PASS'
+
+# R66: isolated reply framing and parser tests, no process or external Engine executed.
+$replyGate=[regex]::Match($ui,'(?s)// BEGIN HNL_WORKER_REPLY_GUARD\s*(.*?)\s*// END HNL_WORKER_REPLY_GUARD')
+if(!$replyGate.Success){throw 'Reply guard missing'}
+$replyCode="using System; using System.IO; using System.Text; using System.Threading.Tasks; using System.Collections.Generic; using System.Web.Script.Serialization; namespace Hnl.CadMcp {"+$replyGate.Groups[1].Value+@'
+public static class ReplyR66Test {
+ static void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
+ static bool Reject(Action run){try{run();return false;}catch(InvalidDataException){return true;}catch(InvalidOperationException){return true;}}
+ static string Ok(string payload){return "{\"version\":\"0.4.6-test\",\"ok\":true,\"result\":"+payload+"}";}
+ public static void Run(){
+  Check(WorkerReplyGuard.ReadBoundedAsync(new StringReader("abc"),3).GetAwaiter().GetResult()=="abc","reply exact limit");
+  Check(WorkerReplyGuard.ReadBoundedAsync(new StringReader(""),3).GetAwaiter().GetResult()=="","reply empty stream");
+  Check(Reject(()=>WorkerReplyGuard.ReadBoundedAsync(new StringReader("abcd"),3).GetAwaiter().GetResult()),"reply overflow rejected");
+  Check(Reject(()=>WorkerReplyGuard.Parse("{broken","plan")),"malformed JSON");
+  Check(Reject(()=>WorkerReplyGuard.Parse("null","plan")),"null reply");
+  Check(Reject(()=>WorkerReplyGuard.Parse("{\"version\":\"other\",\"ok\":true,\"result\":{}}","plan")),"wrong version");
+  Check(Reject(()=>WorkerReplyGuard.Parse("{\"version\":\"0.4.6-test\",\"ok\":\"true\",\"result\":{}}","plan")),"nonboolean status");
+  Check(Reject(()=>WorkerReplyGuard.Parse("{\"version\":\"0.4.6-test\",\"ok\":false,\"error\":\"fixture\"}","plan")),"engine failure surfaced");
+  Check(Reject(()=>WorkerReplyGuard.Parse(Ok("null"),"models")),"missing result");
+  Check(WorkerReplyGuard.Parse(Ok("[\"model-a\",\"model-b\"]"),"models")!=null,"valid model array");
+  Check(Reject(()=>WorkerReplyGuard.Parse(Ok("\"model-a\""),"models")),"string not model array");
+  Check(Reject(()=>WorkerReplyGuard.Parse(Ok("[1]"),"models")),"nonstring model rejected");
+  Check(Reject(()=>WorkerReplyGuard.Parse(Ok("[\"\"]"),"models")),"empty model rejected");
+  Check(WorkerReplyGuard.Parse(Ok("{\"verified\":true}"),"probe")!=null,"verified probe");
+  Check(Reject(()=>WorkerReplyGuard.Parse(Ok("{\"verified\":false}"),"probe")),"unverified probe rejected");
+  Check(WorkerReplyGuard.Parse(Ok("\"desktop fixture\""),"desktop_status")!=null,"desktop status text");
+  Check(WorkerReplyGuard.Parse(Ok("{\"message\":\"clarification\"}"),"plan")!=null,"message plan accepted");
+  Check(Reject(()=>WorkerReplyGuard.Parse(Ok("{\"message\":1}"),"plan")),"nonstring message rejected");
+  Check(Reject(()=>WorkerReplyGuard.Parse(Ok("{\"message\":\"x\",\"shapes\":[]}"),"plan")),"ambiguous plan rejected");
+  Check(WorkerReplyGuard.Parse(Ok("{\"shapes\":[{\"kind\":\"line\",\"start\":[0,0],\"end\":[1,1]}]}"),"plan")!=null,"structured plan");
+  Check(Reject(()=>WorkerReplyGuard.Parse(Ok("{\"shapes\":[]}"),"plan")),"empty plan rejected");
+  Check(Reject(()=>WorkerReplyGuard.Parse(Ok("{\"shapes\":[{}]}"),"plan")),"missing shape kind");
+  Check(Reject(()=>WorkerReplyGuard.Parse(Ok("{\"shapes\":[1]}"),"plan")),"nonobject shape");
+  var many=new string[513];for(int i=0;i<many.Length;i++)many[i]="{\"kind\":\"line\"}";
+  Check(Reject(()=>WorkerReplyGuard.Parse(Ok("{\"shapes\":["+String.Join(",",many)+"]}"),"plan")),"shape count bounded");
+  Check(Reject(()=>WorkerReplyGuard.Parse(Ok("{\"verified\":true}"),"unknown")),"unknown action rejected");
+ }
+}
+}
+'@
+Add-Type -TypeDefinition $replyCode -ReferencedAssemblies 'System.dll','System.Core.dll','System.Web.Extensions.dll'
+[Hnl.CadMcp.ReplyR66Test]::Run()
+if(!$ui.Contains('WorkerReplyGuard.ReadBoundedAsync(p.StandardOutput,WorkerReplyGuard.MaxChars)') -or !$ui.Contains('return WorkerReplyGuard.Parse(raw,action);')){throw 'Reply guard not connected'}
+Write-Host 'R66 reply boundary source contracts PASS (no Engine or AutoCAD executed)'
