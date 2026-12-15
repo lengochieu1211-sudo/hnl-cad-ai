@@ -1,6 +1,6 @@
 package main
 
-import ("fmt";"math";"strings")
+import ("fmt";"math")
 
 var queryStringFields=[]string{"layer","kind","handle","block_name","text","linetype","text_style"}
 var queryNumericFields=[]string{"color","lineweight","area","length","radius","text_height","rotation"}

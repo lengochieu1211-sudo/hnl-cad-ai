@@ -10,3 +10,5 @@ Gap matrix (capability, Palette/MCP, offline local, permission, evidence):
 - Q14 agent: Palette conversational plan and limited context; no task graph, cross-provider verified state or revision snapshot.
 - Q15 security/performance: schema/timeout/mutex/write gate and bounded scans partial; no idempotency, million-object benchmark or recovery. R55 addresses command-length risk only. No 150-case completion claim.
 - Future: common native service, exact revision and object set, typed selection, property edit transaction, Field/Boolean/layout/visual verification. Part 1/2 full matrices not independently re-audited here. All new behavior requires actual AutoCAD 2023/2024 acceptance; no Golden. No changes to Voice-R52 pack or R54 install behavior, MAIN, HCE/HCF, private CAD.
+
+Local audit of initial exact source identified unused import in query_predicates.go. Removed it; local equivalent patch Go 246/246 PASS, Windows amd64 cross-build PASS. Reverify exact committed source and CI.
