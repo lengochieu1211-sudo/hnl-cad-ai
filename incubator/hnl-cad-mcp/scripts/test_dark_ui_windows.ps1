@@ -8,6 +8,15 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  var measure=LayerMeasureQuery.Parse("Tính tổng diện tích layer 'trần thạch cao khung nổi'");
+  if(measure==null||!measure.Area||measure.HatchOnly||measure.Name!="trần thạch cao khung nổi")throw new Exception("R48 layer area intent");
+  var hatch=LayerMeasureQuery.Parse("Tính diện tích các Hatch thuộc layer TRAN_NOI");
+  if(hatch==null||!hatch.HatchOnly||hatch.Name!="TRAN_NOI")throw new Exception("R48 hatch filter");
+  var length=LayerMeasureQuery.Parse("Thống kê tổng chiều dài theo layer XA_CHINH");
+  if(length==null||length.Area||length.Name!="XA_CHINH")throw new Exception("R48 length");
+  if(!LayerMeasureQuery.Matches("TRAN_NOI","tran_noi")||LayerMeasureQuery.Matches("TRAN_NOI_2","TRAN_NOI"))throw new Exception("R48 exact layer");
+  foreach(string q in new[]{"Tính diện tích vùng chọn","Vẽ layer A","Tính diện tích layer A rồi xóa","Tính diện tích layer A; vẽ","Tính diện tích layer A và B","Tính diện tích layer *","Tính diện tích layer 'A' rồi xóa"})if(LayerMeasureQuery.Parse(q)!=null)throw new Exception("R48 unsafe or ambiguous intent "+q);
+  Console.WriteLine("R48 layer measurement intent, exact filter and rejection PASS (not DWG runtime)");
   foreach(string q in new[]{"Phân tích vùng chọn","Bố trí trần thạch cao trong vùng này","Chỉnh sửa các đối tượng này","Đếm các Hatch đang chọn","bo tri tran trong vung nay","Read selected objects","Đề xuất cho mặt bằng này"})if(!SelectionIntent.NeedsSelection(q))throw new Exception("Selection intent missed: "+q);
   foreach(string q in new[]{"Vẽ nhà cấp 4 5x15m","Vẽ đường tròn","Phân tích bản vẽ hiện tại","Không gửi vùng chọn","Vẽ nhà không dùng vùng chọn","Draw without selection","",null})if(SelectionIntent.NeedsSelection(q))throw new Exception("Selection intent overreach: "+q);
   if(LocalBlockQuery.Scope("Tính diện tích vùng chọn")!=7||LocalBlockQuery.Scope("Tính chiều dài vùng chọn")!=8||LocalBlockQuery.Scope("Phân tích bản vẽ này")!=3)throw new Exception("Local selection routes");

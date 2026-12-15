@@ -40,6 +40,7 @@ namespace Hnl.CadMcp {
     var bt=(BlockTable)tr.GetObject(doc.Database.BlockTableId,OpenMode.ForRead);
     var modelId=bt[BlockTableRecord.ModelSpace];
     var ms=(BlockTableRecord)tr.GetObject(modelId,OpenMode.ForRead);
+    if(exactLayer!=null){var lt=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);if(!lt.Has(exactLayer))throw new System.Exception("Không tìm thấy layer chính xác: "+Clean(exactLayer)+". Kiểm tra tên layer trong bản vẽ.");}
     System.Collections.IEnumerable ids=ms;
     if(selected){
      if(!doc.Database.TileMode)throw new System.Exception("Chuyển sang Model để thống kê vùng chọn.");
@@ -88,12 +89,13 @@ namespace Hnl.CadMcp {
   }
   // R35 read tools operate on direct ModelSpace only. Scope 3/4=type,
   // 5/6=layer, 7=closed area, 8=finite curve length. No cloud or DWG write.
-  internal static string ReadModelSummary(Document doc,int scope,bool selected){
+  internal static string ReadModelSummary(Document doc,int scope,bool selected,string exactLayer=null,bool hatchOnly=false){
    if(scope<3||scope>8)throw new System.ArgumentOutOfRangeException("scope");
    bool area=scope==7,length=scope==8,byLayer=scope==5||scope==6;
-   selected=selected||LocalBlockQuery.IsSelected(scope);
+   if(exactLayer!=null&&(scope!=7&&scope!=8||hatchOnly&&scope!=7))throw new System.ArgumentException("Phạm vi đo layer không hợp lệ.");
+   selected=exactLayer==null&&(selected||LocalBlockQuery.IsSelected(scope));
    var watch=System.Diagnostics.Stopwatch.StartNew();
-   var stats=new LocalReadStats();int scanned=0,failed=0,unsupported=0,excluded=0;
+   var stats=new LocalReadStats();int scanned=0,failed=0,unsupported=0,excluded=0,matched=0,otherType=0;
    var db=doc.Database;
    using(doc.LockDocument())
    using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
@@ -113,6 +115,9 @@ namespace Hnl.CadMcp {
      try{
       var ent=tr.GetObject(id,OpenMode.ForRead) as Entity;
       if(ent==null||ent.OwnerId!=modelId){excluded++;continue;}
+      if(exactLayer!=null&&!LayerMeasureQuery.Matches(ent.Layer,exactLayer))continue;
+      matched++;
+      if(hatchOnly&&!(ent is Hatch)){otherType++;continue;}
       name=byLayer?Clean(ent.Layer):ent.GetType().Name;
       if(area){
        var hatch=ent as Hatch;var region=ent as Autodesk.AutoCAD.DatabaseServices.Region;var curve=ent as Curve;
@@ -131,8 +136,9 @@ namespace Hnl.CadMcp {
     }
    }
    watch.Stop();
-   var sb=new StringBuilder();sb.AppendLine("HNL • "+(area?"DIỆN TÍCH VÙNG CHỌN":length?"CHIỀU DÀI VÙNG CHỌN":byLayer?"THỐNG KÊ THEO LAYER":"THỐNG KÊ LOẠI ĐỐI TƯỢNG")+" • CỤC BỘ");
+   var sb=new StringBuilder();sb.AppendLine("HNL • "+(area?(exactLayer==null?"DIỆN TÍCH VÙNG CHỌN":"DIỆN TÍCH THEO LAYER"):length?(exactLayer==null?"CHIỀU DÀI VÙNG CHỌN":"CHIỀU DÀI THEO LAYER"):byLayer?"THỐNG KÊ THEO LAYER":"THỐNG KÊ LOẠI ĐỐI TƯỢNG")+" • CỤC BỘ");
    sb.AppendLine("Phạm vi: "+(selected?"vùng chọn Model":"toàn bộ Model")+" | INSUNITS: "+db.Insunits);
+   if(exactLayer!=null)sb.AppendLine("Layer: "+Clean(exactLayer)+" | đối tượng khớp: "+matched+(hatchOnly?" | chỉ Hatch; bỏ loại khác: "+otherType:""));
    sb.AppendLine("Đã duyệt: "+scanned+" | tính được: "+stats.Count+" | không hỗ trợ: "+unsupported+" | ngoài phạm vi: "+excluded+" | lỗi đọc: "+failed);
    sb.AppendLine("Thời gian đọc: "+watch.ElapsedMilliseconds+" ms | không gọi AI (0 token).");
    if(failed>0||unsupported>0||excluded>0)sb.AppendLine("CẢNH BÁO: kết quả chỉ bao gồm đối tượng đọc/tính được.");
@@ -140,6 +146,9 @@ namespace Hnl.CadMcp {
    else if(length)sb.AppendLine("Chiều dài thực của đường cong hữu hạn; cộng từng đối tượng, không loại đường trùng. Không đo qua block.");
    else sb.AppendLine("Đếm entity trực tiếp, gồm cả INSERT/Xref reference nếu có; không mở block lồng, Layout hoặc file Xref. Layer được thống kê theo entity thực có.");
    double scale=db.Insunits==UnitsValue.Millimeters?(area?0.000001:0.001):db.Insunits==UnitsValue.Meters?1:0;
+   if(exactLayer!=null){double total=0;foreach(var kv in stats.Rows)total+=kv.Value.Sum;if(Double.IsInfinity(total)||Double.IsNaN(total))throw new System.Exception("Tổng đo vượt giới hạn.");
+    sb.AppendLine("TỔNG "+(area?"DIỆN TÍCH":"CHIỀU DÀI")+": "+F(total)+(area?" đv²":" đv")+(scale>0?" ("+F(total*scale)+(area?" m²)":" m)"):" | chưa quy đổi vì INSUNITS không phải mm/m"));
+    if(stats.Count==0)sb.AppendLine("Không có đối tượng phù hợp tính được; không suy diễn diện tích thực tế.");}
    int shown=0;
    foreach(var kv in stats.Rows){
     string line=kv.Key+" : "+kv.Value.Count;

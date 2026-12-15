@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R47",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R48",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -91,10 +91,10 @@ namespace Hnl.CadMcp {
    var desktopCheck=Button("Kiểm tra",false);var desktopOpen=Button("Mở kết nối",false);Add(desktopSection,Pair(desktopCheck,desktopOpen));
    desktopCheck.Click+=async (s,e)=>{if(busy||!desktopCheck.Enabled)return;desktopCheck.Enabled=false;desktopStatus.Text="Đang kiểm tra cục bộ…";
     try{var reply=await Task.Run(()=>Call(new Dictionary<string,object>{{"Action","desktop_status"}}));if(!desktopStatus.IsDisposed)desktopStatus.Text=Convert.ToString(reply["result"]).Replace("\r\n","\n").Replace("\n",Environment.NewLine);}
-    catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Cài đúng bộ R47 FULL.";}
+    catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Cài đúng bộ R48 FULL.";}
     finally{if(!desktopCheck.IsDisposed)desktopCheck.Enabled=true;}
    };
-   desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Cài lại R47 FULL.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Cài đúng R47 FULL hoặc mở thư mục Desktop trong thư mục HNL.");}};
+   desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Cài lại R48 FULL.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Cài đúng R48 FULL hoặc mở thư mục Desktop trong thư mục HNL.");}};
    var voiceSettings=Section(settingsRoot,"GIỌNG NÓI");
    autoReadVoice=DraftCheck("Tự đọc phản hồi sau lượt nói đã xác nhận",false);Add(voiceSettings,autoReadVoice);
    modeTip.SetToolTip(autoReadVoice,"Chỉ sau khi xác nhận đã dừng micro và gửi văn bản. Giọng tiếng Việt SAPI cục bộ; không tự bật micro. Tùy chọn chỉ giữ trong phiên.");
@@ -414,7 +414,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R47 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R48 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -514,7 +514,9 @@ namespace Hnl.CadMcp {
   }
   // Local read-only inventory is dispatched before any AI planning.
   bool TryLocalBlockInventory(){
+   var layerQuery=LayerMeasureQuery.Parse(prompt.Text);
    int scope=LocalBlockQuery.Scope(prompt.Text);
+   if(layerQuery!=null)scope=layerQuery.Area?7:8;
    BlockNameQuery filter=scope==0?BlockNameQuery.Parse(prompt.Text):null;
    if(filter!=null)scope=filter.Selected?2:1;
    if(scope==0)return false;
@@ -523,8 +525,8 @@ namespace Hnl.CadMcp {
     if(!String.IsNullOrEmpty(attachmentData))throw new WinException("Bỏ tệp đính kèm trước khi thống kê block cục bộ.");
     var doc=AcApp.DocumentManager.MdiActiveDocument;
     if(doc==null)throw new WinException("Mở bản vẽ trước khi thống kê block.");
-    bool selected=LocalBlockQuery.IsSelected(scope);
-    string report=filter!=null?DrawingAudit.CountModelBlocks(doc,selected,filter):scope<=2?DrawingAudit.CountModelBlocks(doc,selected):DrawingAudit.ReadModelSummary(doc,scope,selected);
+    bool selected=layerQuery==null&&LocalBlockQuery.IsSelected(scope);
+    string report=layerQuery!=null?DrawingAudit.ReadModelSummary(doc,scope,false,layerQuery.Name,layerQuery.HatchOnly):filter!=null?DrawingAudit.CountModelBlocks(doc,selected,filter):scope<=2?DrawingAudit.CountModelBlocks(doc,selected):DrawingAudit.ReadModelSummary(doc,scope,selected);
     conversation.Clear();Say(report);
     if(!selected&&Visible&&System.Object.ReferenceEquals(doc,AcApp.DocumentManager.MdiActiveDocument)){readableAnswer=ReadAloudText.Prepare(Redact(report));readableDoc=doc;UpdateReadUi();}
    }catch(WinException e){Say("Đọc bản vẽ cục bộ: "+e.Message);}
@@ -1328,6 +1330,28 @@ try {
    foreach(string phrase in new[]{" vung chon "," vung nay "," khu vuc nay "," doi tuong nay "," doi tuong dang chon "," doi tuong da chon "," dang chon "," da chon "," mat bang nay "," hatch nay "," hatch dang chon "," selected entities "," selected objects "," selection "," this area "," these objects "})if(q.Contains(phrase))return true;
    return false;
   }
+ }
+ public sealed class LayerMeasureQuery {
+  public string Name {get;private set;}
+  public bool Area {get;private set;}
+  public bool HatchOnly {get;private set;}
+  public static LayerMeasureQuery Parse(string text){
+   if(String.IsNullOrWhiteSpace(text)||text.Length>512||text.IndexOfAny(new[]{'\r','\n',';'})>=0)return null;
+   // Explicit read-only requests; preserve the original exact layer name including accents.
+   var m=System.Text.RegularExpressions.Regex.Match(text.Trim(),@"^(?:(?:hãy|giúp tôi|cho tôi)\s+)?(?:tính|thống kê|đo|cho biết)\s+(?:tổng\s+)?(?<measure>diện tích|chiều dài)\s+(?:(?:của|các|toàn bộ|tất cả|đối tượng|hatch|thuộc|trong|trên|theo)\s+)*layer\s+(?:tên\s+)?(?<name>.+)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+   if(!m.Success)return null;
+   string name=m.Groups["name"].Value.Trim();
+   if(name.EndsWith("?"))name=name.Substring(0,name.Length-1).TrimEnd();
+   bool quoted=name.Length>=2&&((name[0]=='\''&&name[name.Length-1]=='\'')||(name[0]=='"'&&name[name.Length-1]=='"')||(name[0]=='“'&&name[name.Length-1]=='”'));
+   if(quoted)name=name.Substring(1,name.Length-2);
+   else if(System.Text.RegularExpressions.Regex.IsMatch(name,@"(?:^|\s)(?:rồi|sau đó|và|xóa|vẽ|sửa|đổi|không|chỉ|vùng chọn|đang chọn)(?:\s|$)",System.Text.RegularExpressions.RegexOptions.IgnoreCase))return null;
+   if(String.IsNullOrWhiteSpace(name)||name.Length>255||name.IndexOfAny(new[]{'"','\'','“','”','*','?','|','<','>'})>=0)return null;
+   bool area=String.Equals(m.Groups["measure"].Value,"diện tích",StringComparison.OrdinalIgnoreCase);
+   bool hatch=System.Text.RegularExpressions.Regex.IsMatch(text.Substring(0,m.Groups["name"].Index),@"\bhatch\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+   if(hatch&&!area)return null;
+   return new LayerMeasureQuery{Name=name,Area=area,HatchOnly=hatch};
+  }
+  public static bool Matches(string actual,string name){return String.Equals(actual,name,StringComparison.OrdinalIgnoreCase);}
  }
  public static class LocalBlockQuery {
   // Explicit read-only intents only; never silently drop a requested filter or edit.
