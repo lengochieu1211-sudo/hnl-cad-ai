@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R50",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R51",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -91,10 +91,10 @@ namespace Hnl.CadMcp {
    var desktopCheck=Button("Kiểm tra",false);var desktopOpen=Button("Mở kết nối",false);Add(desktopSection,Pair(desktopCheck,desktopOpen));
    desktopCheck.Click+=async (s,e)=>{if(busy||!desktopCheck.Enabled)return;desktopCheck.Enabled=false;desktopStatus.Text="Đang kiểm tra cục bộ…";
     try{var reply=await Task.Run(()=>Call(new Dictionary<string,object>{{"Action","desktop_status"}}));if(!desktopStatus.IsDisposed)desktopStatus.Text=Convert.ToString(reply["result"]).Replace("\r\n","\n").Replace("\n",Environment.NewLine);}
-    catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Cài đúng bộ R50 FULL.";}
+    catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Cài đúng bộ R51 FULL.";}
     finally{if(!desktopCheck.IsDisposed)desktopCheck.Enabled=true;}
    };
-   desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Cài lại R50 FULL.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Cài đúng R50 FULL hoặc mở thư mục Desktop trong thư mục HNL.");}};
+   desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Cài lại R51 FULL.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Cài đúng R51 FULL hoặc mở thư mục Desktop trong thư mục HNL.");}};
    var voiceSettings=Section(settingsRoot,"GIỌNG NÓI");
    autoReadVoice=DraftCheck("Tự đọc phản hồi sau lượt nói đã xác nhận",false);Add(voiceSettings,autoReadVoice);
    modeTip.SetToolTip(autoReadVoice,"Chỉ sau khi xác nhận đã dừng micro và gửi văn bản. Giọng tiếng Việt SAPI cục bộ; không tự bật micro. Tùy chọn chỉ giữ trong phiên.");
@@ -137,7 +137,7 @@ namespace Hnl.CadMcp {
    attachButton=Button("+",false);removeAttachment=Button("×",false);voiceButton=Button("Nói",false);voiceButton.AccessibleName="Nhập yêu cầu bằng giọng nói Windows";voiceButton.Click+=(x,e)=>ToggleVoiceDraft();readButton=Button("Đọc",false);readButton.Click+=(x,e)=>ReadLatestAnswer();
    attachButton.AccessibleName="Đính kèm tệp hoặc ảnh";removeAttachment.AccessibleName="Bỏ tệp đính kèm";
    attachButton.Click+=(x,e)=>ChooseAttachment();removeAttachment.Click+=(x,e)=>ClearAttachment();
-   attachmentLabel=Label("Ctrl+V / kéo thả ảnh");attachmentLabel.AutoEllipsis=true;attachmentLabel.AutoSize=false;attachmentLabel.ForeColor=muted;
+   attachmentLabel=Label("");attachmentLabel.AutoEllipsis=true;attachmentLabel.AutoSize=false;attachmentLabel.ForeColor=muted;
    var attachmentRow=new TableLayoutPanel{Height=30,Dock=DockStyle.Top,BackColor=card,Margin=new Padding(0)};
    AttachmentInput.Arrange(attachmentRow,attachButton,attachmentLabel,removeAttachment,voiceButton,readButton);Add(requestScroll,attachmentRow);
    modeTip.SetToolTip(attachButton,"Chọn một tệp hoặc ảnh");modeTip.SetToolTip(removeAttachment,"Bỏ tệp đính kèm");
@@ -192,7 +192,9 @@ namespace Hnl.CadMcp {
    if(attachButton==null)return;
    bool has=!String.IsNullOrEmpty(attachmentData);
    attachButton.Enabled=!busy&&CanAttach();removeAttachment.Enabled=!busy&&has;removeAttachment.Visible=has;
-   attachmentLabel.Text=has?attachmentName+" · chờ gửi":CanAttach()?(ImageProvider()?"Ctrl+V / kéo thả ảnh":"Kéo thả tệp TXT"):"Chọn AI để đính kèm";
+   attachmentLabel.Text=has?attachmentName+" · chờ gửi":"";
+   attachmentLabel.Visible=has;
+   modeTip.SetToolTip(attachButton,CanAttach()?(ImageProvider()?"Đính kèm ảnh hoặc tệp · Ctrl+V / kéo thả ảnh":"Đính kèm TXT · kéo thả tệp TXT"):"Chọn AI hỗ trợ để đính kèm");
    attachmentLabel.ForeColor=has?accent:muted;
    modeTip.SetToolTip(attachmentLabel,has?attachmentName+" — chỉ gửi khi xác nhận.":"Chọn + hoặc dán/kéo thả một ảnh/tệp hỗ trợ. Không tự gửi.");
    UpdateVoiceUi();
@@ -414,7 +416,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R50 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R51 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -684,7 +686,7 @@ namespace Hnl.CadMcp {
    var doc=AcApp.DocumentManager.MdiActiveDocument;if(doc==null)return;
    try{
     doc=Context();
-    var options=new Autodesk.AutoCAD.EditorInput.PromptKeywordOptions("\nHNL CAD TEST: Tạo hình chữ nhật 6000x8000 và đường tròn R500 tại gốc WCS trên layer hiện hành? [Yes/No] <No>: ");
+    var options=new Autodesk.AutoCAD.EditorInput.PromptKeywordOptions("\nHNL CAD TEST: Tạo hình chữ nhật 6000x8000 và đường tròn R510 tại gốc WCS trên layer hiện hành? [Yes/No] <No>: ");
     options.Keywords.Add("Yes");options.Keywords.Add("No");options.Keywords.Default="No";options.AllowNone=true;
     var answer=doc.Editor.GetKeywords(options);
     if(answer.Status!=Autodesk.AutoCAD.EditorInput.PromptStatus.OK||answer.StringResult!="Yes"){doc.Editor.WriteMessage("\nHNL CAD TEST: Đã hủy, không sửa DWG.");return;}
@@ -932,10 +934,13 @@ namespace Hnl.CadMcp {
 // BEGIN HNL_CONTRAST_BUTTON
  // Locally painted glass-like surfaces. No WS_EX_LAYERED, DWM or backdrop capture.
  public static class RoundedSurface {
+  public const float CardDiameter=12f,ButtonDiameter=10f;
+  // The native region is deliberately less rounded than the antialiased painted edge.
+  // This leaves room for blended edge pixels instead of clipping them at a binary mask.
   public static void Update(Control control,float diameter){
    if(control.Width<3||control.Height<3){control.Region=null;return;}
    float dpi=96f;if(control.IsHandleCreated)using(var g=control.CreateGraphics()){dpi=g.DpiX;}
-   float w=control.Width,h=control.Height,d=Math.Min(Math.Min(w,h),diameter*dpi/96f);
+   float w=control.Width,h=control.Height,d=Math.Min(Math.Min(w,h),Math.Max(4f,diameter-4f)*dpi/96f);
    using(var p=new System.Drawing.Drawing2D.GraphicsPath()){
     p.AddArc(0,0,d,d,180,90);p.AddArc(w-d,0,d,d,270,90);p.AddArc(w-d,h-d,d,d,0,90);p.AddArc(0,h-d,d,d,90,90);p.CloseFigure();
     control.Region=new System.Drawing.Region(p);
@@ -944,12 +949,12 @@ namespace Hnl.CadMcp {
  }
  public sealed class GlassCard : TableLayoutPanel {
   public GlassCard(){DoubleBuffered=true;ResizeRedraw=true;}
-  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);RoundedSurface.Update(this,24f);}
-  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);RoundedSurface.Update(this,24f);}
+  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);RoundedSurface.Update(this,RoundedSurface.CardDiameter);}
+  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);RoundedSurface.Update(this,RoundedSurface.CardDiameter);}
   protected override void OnPaintBackground(PaintEventArgs e){
    var g=e.Graphics;g.Clear(Parent==null?Color.FromArgb(22,27,34):Parent.BackColor);
    if(Width<3||Height<3)return;
-   float w=Width-1,h=Height-1,d=Math.Min(Math.Min(w,h),24f*g.DpiX/96f);
+   float w=Width-1,h=Height-1,d=Math.Min(Math.Min(w,h),RoundedSurface.CardDiameter*g.DpiX/96f);
    var old=g.SmoothingMode;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
    using(var p=new System.Drawing.Drawing2D.GraphicsPath())using(var b=new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle,Color.FromArgb(46,55,67),BackColor,90f))using(var edge=new Pen(Color.FromArgb(67,82,99))){
     p.AddArc(0,0,d,d,180,90);p.AddArc(w-d,0,d,d,270,90);p.AddArc(w-d,h-d,d,d,0,90);p.AddArc(0,h-d,d,d,90,90);p.CloseFigure();g.FillPath(b,p);g.DrawPath(edge,p);
@@ -1405,11 +1410,11 @@ try {
  public sealed class GlassStatus : Label {
   public bool Active {get;set;}
   public GlassStatus(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
-  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);RoundedSurface.Update(this,20f);}
-  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);RoundedSurface.Update(this,20f);}
+  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);RoundedSurface.Update(this,RoundedSurface.ButtonDiameter);}
+  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);RoundedSurface.Update(this,RoundedSurface.ButtonDiameter);}
   protected override void OnPaint(PaintEventArgs e){
    var g=e.Graphics;g.Clear(Parent==null?BackColor:Parent.BackColor);if(Width<8||Height<8)return;
-   float w=Width-1,h=Height-1,d=Math.Min(h,20f*g.DpiX/96f);var old=g.SmoothingMode;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+   float w=Width-1,h=Height-1,d=Math.Min(Math.Min(w,h),RoundedSurface.ButtonDiameter*g.DpiX/96f);var old=g.SmoothingMode;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
    using(var p=new System.Drawing.Drawing2D.GraphicsPath())using(var b=new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle,Active?Color.FromArgb(27,64,49):Color.FromArgb(49,59,73),Active?Color.FromArgb(17,42,31):Color.FromArgb(31,39,50),90f))using(var pen=new Pen(Active?Color.FromArgb(63,133,94):Color.FromArgb(72,88,105))){
     p.AddArc(0,0,d,d,180,90);p.AddArc(w-d,0,d,d,270,90);p.AddArc(w-d,h-d,d,d,0,90);p.AddArc(0,h-d,d,d,90,90);p.CloseFigure();g.FillPath(b,p);g.DrawPath(pen,p);
    }
@@ -1419,8 +1424,8 @@ try {
  public sealed class ContrastButton : Button {
   readonly bool primary; bool over,down;
   public ContrastButton(bool main){primary=main;FlatStyle=FlatStyle.Flat;UseVisualStyleBackColor=false;BackColor=Color.FromArgb(30,35,40);ForeColor=Color.FromArgb(241,245,249);SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
-  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);RoundedSurface.Update(this,20f);}
-  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);RoundedSurface.Update(this,20f);}
+  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);RoundedSurface.Update(this,RoundedSurface.ButtonDiameter);}
+  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);RoundedSurface.Update(this,RoundedSurface.ButtonDiameter);}
   protected override void OnMouseEnter(EventArgs e){over=true;base.OnMouseEnter(e);Invalidate();}
   protected override void OnMouseLeave(EventArgs e){over=false;down=false;base.OnMouseLeave(e);Invalidate();}
   protected override void OnMouseDown(MouseEventArgs e){down=e.Button==MouseButtons.Left;base.OnMouseDown(e);Invalidate();}
@@ -1432,7 +1437,7 @@ try {
   protected override void OnPaint(PaintEventArgs e){
    e.Graphics.Clear(Parent==null?Color.FromArgb(27,31,35):Parent.BackColor);
    if(Width<3||Height<3)return;
-   float w=Width-1,h=Height-1,d=Math.Min(Math.Min(w,h),20f*e.Graphics.DpiX/96f);
+   float w=Width-1,h=Height-1,d=Math.Min(Math.Min(w,h),RoundedSurface.ButtonDiameter*e.Graphics.DpiX/96f);
    var old=e.Graphics.SmoothingMode;e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
    using(var path=new System.Drawing.Drawing2D.GraphicsPath())using(var brush=new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0,0,Width,Height),Highlight,Surface,90f))using(var pen=new Pen(primary&&Enabled?Color.FromArgb(74,149,182):Color.FromArgb(82,99,117))){
     path.AddArc(0,0,d,d,180,90);path.AddArc(w-d,0,d,d,270,90);path.AddArc(w-d,h-d,d,d,0,90);path.AddArc(0,h-d,d,d,90,90);path.CloseFigure();

@@ -1,2 +1,2 @@
-# START HERE – HNL CAD MCP Pro 0.4.6 TEST R50
-Parent R49 6b7ffc8af53350f41759fa2a2599cb7beb2556cd, CI 49512856716 4/4, FULL delivery verified. R50 implements bounded read-only entity query. Read LATEST_CHECKPOINT.md and R50_AUDIT.md. Verify HEAD and CI. No MAIN/HCE/HCF or private CAD changes.
+# START HERE – HNL CAD MCP Pro 0.4.6 TEST R51
+Parent R50 771e4082b65607ce7f32e77c9ac0f69f5627bbd6, CI 49515342957 4/4. R51 compact UI: remove persistent attachment hint and reduce corner diameter. Independent Vietnamese voice engine remains a separate pending workstream. Verify exact HEAD CI and FULL packaging. No MAIN/HCF/HCE changes.

@@ -121,6 +121,7 @@ public static class ContrastRegression {
   using(var badge=new GlassStatus{Text="AI OK",Active=true,Size=new Size(180,30),ForeColor=Color.FromArgb(74,222,128),BackColor=Color.FromArgb(34,41,51)})using(var bmp=new Bitmap(180,30)){badge.DrawToBitmap(bmp,new Rectangle(0,0,180,30));int green=0;for(int y=0;y<30;y++)for(int x=0;x<180;x++){var px=bmp.GetPixel(x,y);if(px.G>150&&px.G>px.R+50&&px.G>px.B+30)green++;}if(green<8)throw new Exception("Verified status not visible");}
   using(var card=new GlassCard{Size=new Size(220,100)})using(var badge=new GlassStatus{Size=new Size(180,30)}){if(card.Region==null||card.Region.IsVisible(0,0)||badge.Region==null||badge.Region.IsVisible(0,0))throw new Exception("Card/badge region missing");}
   using(var stop2=new System.Threading.CancellationTokenSource()){stop2.Cancel();bool cancelled=false;try{ReadAloudText.OneCore("test",false,stop2.Token);}catch(OperationCanceledException){cancelled=true;}if(!cancelled)throw new Exception("Cancelled OneCore must not start process");}
+  if(RoundedSurface.CardDiameter!=12f||RoundedSurface.ButtonDiameter!=10f)throw new Exception("Compact corner diameter");
   foreach(bool primary in new[]{true,false})using(var b=new ContrastButton(primary)){
    b.Text="Test";b.Size=new Size(150,32);
    foreach(bool enabled in new[]{true,false}){

@@ -1,2 +1,2 @@
-# R50 candidate – 2026-12-15
-Parent R49 6b7ffc8af53350f41759fa2a2599cb7beb2556cd, CI 4/4, regression 240/240. New cad_query_entities supports exact layer/class/handle/effective block name and literal Text/Mtext search, AND filters and bounded pagination. Metadata only. No editing/selection, nested or Layout queries. Live scan not a revision snapshot. Exact R50 CI/FULL pending. Actual CAD and AI client runtime unverified. Not GOLDEN.
+# R51 source candidate – 2026-12-15
+Parent R50 771e4082b65607ce7f32e77c9ac0f69f5627bbd6; CI 49515342957 4/4, core build verified. R51 hides attachment hint when empty, keeps attachment routes and consent, moves help to tooltip; reduces painted corner diameters and gives antialiased edge room inside native region. Actual AutoCAD appearance pending. Independent offline Vietnamese STT/TTS not implemented yet. R49 remains latest verified FULL Drive delivery until new packaging. No Golden.
