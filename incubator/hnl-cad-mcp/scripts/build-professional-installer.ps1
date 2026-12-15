@@ -58,12 +58,12 @@ if (-not $IsccPath) {
     if (-not (Test-Path $IsccPath)) { $cmd=Get-Command ISCC.exe -ErrorAction SilentlyContinue; if ($cmd) { $IsccPath=$cmd.Source } }
 }
 if (-not (Test-Path $IsccPath)) { throw 'Install Inno Setup 6 first. No professional setup EXE was produced.' }
-$exe='dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R35_TEST.exe'
+$exe='dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R36_TEST.exe'
 if (Test-Path 'dist/SHA256.txt') { Remove-Item -LiteralPath 'dist/SHA256.txt' -Force }
 if (Test-Path $exe) { Remove-Item -LiteralPath $exe -Force }
 & $IsccPath 'installer/HNL.CadMcp.Setup.iss'
 RequireSuccess 'Inno Setup compiler'
-$exe='dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R35_TEST.exe'
+$exe='dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R36_TEST.exe'
 if (-not (Test-Path $exe)) { throw 'Missing professional installer' }
 python scripts/verify_setup_icon.py $exe
 RequireSuccess 'Compiled Inno EXE logo gate'

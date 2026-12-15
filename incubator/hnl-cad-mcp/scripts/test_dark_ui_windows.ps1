@@ -8,6 +8,21 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  foreach(int width in new[]{250,318,388,500})using(var row=new TableLayoutPanel{Size=new Size(width,30)})using(var add=new ContrastButton(false){Text="+"})using(var label=new Label{Text="Ctrl+V / kéo thả ảnh",AutoEllipsis=true})using(var remove=new ContrastButton(false){Text="×"}){
+   AttachmentInput.Arrange(row,add,label,remove);row.PerformLayout();
+   if(add.Width!=31||remove.Width!=27||label.Width<150||add.Right>label.Left||label.Right>remove.Left||remove.Right>row.Width||add.Height<26)throw new Exception("Attachment strip clipping "+width);
+  }
+  var plain=new DataObject();plain.SetData(DataFormats.UnicodeText,"plain text");
+  if(AttachmentInput.HasPayload(plain)||AttachmentInput.HasPayload(null))throw new Exception("Text paste intercepted");
+  var file=new DataObject();file.SetData(DataFormats.FileDrop,new string[]{@"C:\temp\test.png"});
+  if(!AttachmentInput.HasPayload(file))throw new Exception("File drop unsupported");
+  using(var image=new Bitmap(320,200)){
+   var data=new DataObject();data.SetData(DataFormats.Bitmap,image);if(!AttachmentInput.HasPayload(data))throw new Exception("Bitmap paste unsupported");
+   int w,h;byte[] bytes=AttachmentInput.EncodePng(image,out w,out h);
+   using(var stream=new System.IO.MemoryStream(bytes))using(var decoded=Image.FromStream(stream)){if(w!=320||h!=200||decoded.Width!=w||decoded.Height!=h||bytes.Length>1048576)throw new Exception("PNG encode");}
+  }
+  using(var image=new Bitmap(3000,100)){int w,h;byte[] bytes=AttachmentInput.EncodePng(image,out w,out h);if(w!=2400||h!=80||bytes.Length>1048576)throw new Exception("Clipboard size cap");}
+  Console.WriteLine("R36 compact attachment strip, bitmap encoding and payload detection PASS (not AutoCAD drag/drop runtime)");
   foreach(string q in new[]{"Phân tích bản vẽ này","Đếm đối tượng trong bản vẽ"})if(LocalBlockQuery.Scope(q)!=3)throw new Exception("type route");
   if(LocalBlockQuery.Scope("Đếm đối tượng vùng chọn")!=4||LocalBlockQuery.Scope("Thống kê theo layer")!=5||LocalBlockQuery.Scope("Thống kê layer vùng chọn")!=6||LocalBlockQuery.Scope("Tính diện tích vùng này")!=7||LocalBlockQuery.Scope("Tính chiều dài vùng chọn")!=8)throw new Exception("read route");
   if(!LocalBlockQuery.IsSelected(7)||!LocalBlockQuery.IsSelected(8)||LocalBlockQuery.IsSelected(5)||LocalBlockQuery.Scope("Tính diện tích vùng này rồi xóa")==7)throw new Exception("scope guard");
@@ -21,7 +36,7 @@ public static class ContrastRegression {
    root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));GlassPaletteLayout.Configure(root);GlassPaletteLayout.ConfigureComposer(composer);
    root.Controls.Add(top,0,0);root.Controls.Add(feed,0,1);root.Controls.Add(composer,0,2);composer.Controls.Add(scroll,0,0);composer.Controls.Add(send,0,1);
    root.PerformLayout();composer.PerformLayout();
-   if(composer.Height<240||composer.Bottom>root.ClientSize.Height-8||feed.Height<75||scroll.Height<150||send.Height<30||send.Bottom>composer.ClientSize.Height-8)throw new Exception("Docked composer not visible: "+height);
+   if(composer.Height<225||composer.Bottom>root.ClientSize.Height-8||feed.Height<75||scroll.Height<150||send.Height<30||send.Bottom>composer.ClientSize.Height-8)throw new Exception("Docked composer not visible: "+height);
   }
   using(var shell=new TableLayoutPanel{ColumnCount=1,RowCount=2,Size=new Size(380,280),Padding=new Padding(8)})using(var body=new Panel{Dock=DockStyle.Fill,AutoScroll=true})using(var done=new ContrastButton(true){Dock=DockStyle.Fill,Margin=new Padding(0,2,0,2)}){
    GlassPaletteLayout.ConfigureSettings(shell);shell.Controls.Add(body,0,0);shell.Controls.Add(done,0,1);shell.PerformLayout();

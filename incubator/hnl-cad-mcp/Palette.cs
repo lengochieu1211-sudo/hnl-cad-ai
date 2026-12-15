@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R35",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R36",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -113,14 +113,20 @@ namespace Hnl.CadMcp {
    draw=Button("Xác nhận vẽ",true);draw.Enabled=false;previewRoot.Controls.Add(Pair(openPreview,draw),0,0);previewRoot.Visible=false;
    var composer=new GlassCard{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,AutoSize=false,BackColor=card,ForeColor=ink,Padding=new Padding(8),Margin=new Padding(0,5,0,0)};GlassPaletteLayout.ConfigureComposer(composer);root.Controls.Add(composer,0,2);var requestScroll=new TableLayoutPanel{ColumnCount=1,Dock=DockStyle.Fill,AutoScroll=true,BackColor=card,Margin=new Padding(0)};requestScroll.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));composer.Controls.Add(requestScroll,0,0);
    var composerHeading=Label("YÊU CẦU  ·  HNL AI");composerHeading.ForeColor=accent;Add(requestScroll,composerHeading);
-   prompt=new TextBox{Multiline=true,Height=66,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Text=OfflineExample};StyleText(prompt);Add(requestScroll,prompt);
-   attachButton=Button("+ Tệp / ảnh",false);removeAttachment=Button("Bỏ tệp",false);attachButton.Click+=(x,e)=>ChooseAttachment();removeAttachment.Click+=(x,e)=>ClearAttachment();Add(requestScroll,Pair(attachButton,removeAttachment));
-   attachmentLabel=Label("Chưa đính kèm");attachmentLabel.AutoEllipsis=true;attachmentLabel.AutoSize=false;attachmentLabel.Height=20;attachmentLabel.ForeColor=muted;Add(requestScroll,attachmentLabel);
+   prompt=new TextBox{Multiline=true,Height=74,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Text=OfflineExample};StyleText(prompt);Add(requestScroll,prompt);
+   attachButton=Button("+",false);removeAttachment=Button("×",false);
+   attachButton.AccessibleName="Đính kèm tệp hoặc ảnh";removeAttachment.AccessibleName="Bỏ tệp đính kèm";
+   attachButton.Click+=(x,e)=>ChooseAttachment();removeAttachment.Click+=(x,e)=>ClearAttachment();
+   attachmentLabel=Label("Ctrl+V / kéo thả ảnh");attachmentLabel.AutoEllipsis=true;attachmentLabel.AutoSize=false;attachmentLabel.ForeColor=muted;
+   var attachmentRow=new TableLayoutPanel{Height=30,Dock=DockStyle.Top,BackColor=card,Margin=new Padding(0)};
+   AttachmentInput.Arrange(attachmentRow,attachButton,attachmentLabel,removeAttachment);Add(requestScroll,attachmentRow);
+   modeTip.SetToolTip(attachButton,"Chọn một tệp hoặc ảnh");modeTip.SetToolTip(removeAttachment,"Bỏ tệp đính kèm");
+   WireAttachmentInput(prompt);WireAttachmentInput(status);WireAttachmentInput(feedCard);WireAttachmentInput(requestScroll);
    readSelection=DraftCheck("Đọc vùng chọn (gửi hình học tới AI, chỉ đọc)",false);Add(requestScroll,readSelection);readSelection.Enabled=false;readSelection.CheckedChanged+=(x,e)=>InvalidatePlan();
    plan=Button("Lập kế hoạch",true);plan.Dock=DockStyle.Fill;composer.Controls.Add(plan,0,1);
    planTimer=new Timer{Interval=250};planTimer.Tick+=(x,e)=>UpdatePlanButton();
    prompt.KeyDown+=(x,e)=>{if(e.KeyCode==Keys.Enter&&!e.Shift&&!e.Control&&!e.Alt){e.SuppressKeyPress=true;if(!busy){debounce.Stop();Plan();}}};
-   var shortcuts=new ToolTip();shortcuts.SetToolTip(prompt,"Enter: gửi · Shift+Enter: xuống dòng");
+   var shortcuts=new ToolTip();shortcuts.SetToolTip(prompt,"Enter: gửi · Shift+Enter: xuống dòng · Ctrl+V: dán chữ hoặc ảnh · Kéo thả một tệp");
 
    debounce=new Timer{Interval=1600};debounce.Tick+=(s,e)=>{debounce.Stop();if(settingsDialog!=null&&settingsDialog.Visible&&!busy && !BuiltInMode() && !key.Focused) LoadModels();};
    queueTimer=new Timer{Interval=250};queueTimer.Tick+=(s,e)=>{if(queued!=null&&(DateTime.UtcNow>queuedUntil||!System.Object.ReferenceEquals(AcApp.DocumentManager.MdiActiveDocument,target)))CancelQueued("Đã hủy lệnh vẽ chờ do hết thời gian hoặc chuyển DWG. Tạo lại kế hoạch.");};
@@ -155,20 +161,75 @@ namespace Hnl.CadMcp {
   void SetConnection(string value){connectionState=value;UpdateMode();}
   bool CanAttach(){return provider!=null&&!BuiltInMode();}
   bool ImageProvider(){return provider.Text=="Gemini"||provider.Text=="OpenAI"||provider.Text=="Claude";}
-  void UpdateAttachments(){if(attachButton==null)return;attachButton.Enabled=!busy&&CanAttach();removeAttachment.Enabled=!busy&&!String.IsNullOrEmpty(attachmentData);attachmentLabel.Text=String.IsNullOrEmpty(attachmentData)?"Chưa đính kèm":attachmentName+" · sẽ gửi khi lập kế hoạch";attachmentLabel.ForeColor=String.IsNullOrEmpty(attachmentData)?muted:accent;}
+  void UpdateAttachments(){
+   if(attachButton==null)return;
+   bool has=!String.IsNullOrEmpty(attachmentData);
+   attachButton.Enabled=!busy&&CanAttach();removeAttachment.Enabled=!busy&&has;removeAttachment.Visible=has;
+   attachmentLabel.Text=has?attachmentName+" · chờ gửi":CanAttach()?(ImageProvider()?"Ctrl+V / kéo thả ảnh":"Kéo thả tệp TXT"):"Chọn AI để đính kèm";
+   attachmentLabel.ForeColor=has?accent:muted;
+   modeTip.SetToolTip(attachmentLabel,has?attachmentName+" — chỉ gửi khi xác nhận.":"Chọn + hoặc dán/kéo thả một ảnh/tệp hỗ trợ. Không tự gửi.");
+  }
   void ClearAttachment(){attachmentMime=null;attachmentData=null;attachmentName=null;UpdateAttachments();if(picture!=null)InvalidatePlan();}
+  void StageAttachment(byte[] bytes,string mime,string name){
+   if(busy||!CanAttach())throw new WinException("Chọn nhà cung cấp AI và chờ yêu cầu hiện tại kết thúc.");
+   if(mime!="text/plain"&&(!ImageProvider()||(mime!="image/png"&&mime!="image/jpeg")))throw new WinException("Nhà cung cấp chưa hỗ trợ ảnh.");
+   int max=mime=="text/plain"?16384:1048576;
+   if(bytes==null||bytes.Length<1||bytes.Length>max)throw new WinException("Ảnh tối đa 1 MB; TXT tối đa 16 KB.");
+   string encoded=Convert.ToBase64String(bytes);bool replacing=!String.IsNullOrEmpty(attachmentData);
+   attachmentData=encoded;attachmentMime=mime;attachmentName=name;InvalidatePlan();UpdateAttachments();
+   if(replacing)Say("Đã thay tệp đính kèm trước. Chưa gửi tới AI.");
+  }
+  void ReadAttachmentFile(string path){
+   if(busy||!CanAttach())throw new WinException("Chọn nhà cung cấp AI trước khi đính kèm.");
+   string ext=Path.GetExtension(path).ToLowerInvariant();string mime=ext==".png"?"image/png":ext==".jpg"||ext==".jpeg"?"image/jpeg":ext==".txt"?"text/plain":null;
+   if(mime==null||mime!="text/plain"&&!ImageProvider())throw new WinException("Chỉ hỗ trợ PNG, JPG, JPEG hoặc TXT theo nhà cung cấp. Chưa hỗ trợ PDF.");
+   int max=mime=="text/plain"?16384:1048576;byte[] bytes;
+   using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
+    if(stream.Length<1||stream.Length>max)throw new WinException("Ảnh tối đa 1 MB; TXT tối đa 16 KB. Có thể mở ảnh rồi Ctrl+C / Ctrl+V để giảm kích thước ảnh clipboard.");
+    bytes=new byte[(int)stream.Length];int read=0;while(read<bytes.Length){int n=stream.Read(bytes,read,bytes.Length-read);if(n==0)throw new WinException("Không đọc đủ tệp.");read+=n;}if(stream.ReadByte()!=-1)throw new WinException("Tệp đã thay đổi.");
+   }
+   StageAttachment(bytes,mime,Path.GetFileName(path));
+  }
   void ChooseAttachment(){
    if(busy||!CanAttach())return;
    using(var picker=new System.Windows.Forms.OpenFileDialog{Title="Chọn tệp gửi tới "+provider.Text,Filter=ImageProvider()?"Ảnh / văn bản (*.png;*.jpg;*.jpeg;*.txt)|*.png;*.jpg;*.jpeg;*.txt":"Văn bản UTF-8 (*.txt)|*.txt",Multiselect=false,CheckFileExists=true}){
     if(picker.ShowDialog()!=DialogResult.OK)return;
-    try{
-     string ext=Path.GetExtension(picker.FileName).ToLowerInvariant();string mime=ext==".png"?"image/png":ext==".jpg"||ext==".jpeg"?"image/jpeg":ext==".txt"?"text/plain":null;
-     if(mime==null||mime!="text/plain"&&!ImageProvider())throw new WinException("Model/provider chưa hỗ trợ loại tệp này.");
-     int max=mime=="text/plain"?16384:1048576;byte[] bytes;
-     using(var stream=new FileStream(picker.FileName,FileMode.Open,FileAccess.Read,FileShare.Read)){if(stream.Length<1||stream.Length>max)throw new WinException("Ảnh tối đa 1 MB; TXT tối đa 16 KB.");bytes=new byte[(int)stream.Length];int read=0;while(read<bytes.Length){int n=stream.Read(bytes,read,bytes.Length-read);if(n==0)throw new WinException("Không đọc đủ tệp.");read+=n;}if(stream.ReadByte()!=-1)throw new WinException("Tệp đã thay đổi.");}
-     attachmentData=Convert.ToBase64String(bytes);attachmentMime=mime;attachmentName=Path.GetFileName(picker.FileName);InvalidatePlan();UpdateAttachments();
-    }catch(WinException e){Say("Không đính kèm: "+e.Message);}
+    try{ReadAttachmentFile(picker.FileName);}catch(WinException e){Say("Không đính kèm: "+e.Message);}
    }
+  }
+  bool AcceptAttachmentData(System.Windows.Forms.IDataObject data){
+   if(!AttachmentInput.HasPayload(data))return false;
+   if(busy||!CanAttach())throw new WinException("Chọn AI và chờ yêu cầu hiện tại kết thúc trước khi đính kèm.");
+   if(data.GetDataPresent(DataFormats.FileDrop,false)){
+    var paths=data.GetData(DataFormats.FileDrop,false) as string[];
+    if(paths==null||paths.Length!=1)throw new WinException("Mỗi yêu cầu chỉ đính kèm một tệp.");
+    ReadAttachmentFile(paths[0]);return true;
+   }
+   if(!ImageProvider())throw new WinException("Nhà cung cấp hiện tại chưa hỗ trợ ảnh.");
+   var image=data.GetData(DataFormats.Bitmap,true) as Image;
+   if(image==null)throw new WinException("Clipboard không chứa bitmap đọc được.");
+   int w,h;byte[] bytes=AttachmentInput.EncodePng(image,out w,out h);
+   StageAttachment(bytes,"image/png","Ảnh "+w+"×"+h+" PNG");
+   if(w!=image.Width||h!=image.Height)Say("Đã thu ảnh clipboard/kéo thả từ "+image.Width+"×"+image.Height+" xuống "+w+"×"+h+" để vừa giới hạn 1 MB. Kiểm tra độ rõ trước khi gửi.");
+   return true;
+  }
+  bool TryPasteAttachment(){
+   if(busy)return false;
+   try{return AcceptAttachmentData(System.Windows.Forms.Clipboard.GetDataObject());}
+   catch(WinException e){Say("Không dán ảnh/tệp: "+e.Message);return true;}
+  }
+  void WireAttachmentInput(Control control){
+   control.KeyDown+=(s,e)=>{if(e.Control&&!e.Alt&&!e.Shift&&e.KeyCode==Keys.V&&TryPasteAttachment()){e.Handled=true;e.SuppressKeyPress=true;}};
+   // Normal text Ctrl+V/Ctrl+C are not intercepted. File/bitmap only.
+   try{
+    control.AllowDrop=true;
+    DragEventHandler hint=(s,e)=>{
+     e.Effect=DragDropEffects.None;
+     try{if(!busy&&CanAttach()&&(e.AllowedEffect&DragDropEffects.Copy)!=0&&AttachmentInput.HasPayload(e.Data))e.Effect=DragDropEffects.Copy;}catch(WinException){}
+    };
+    control.DragEnter+=hint;control.DragOver+=hint;
+    control.DragDrop+=(s,e)=>{try{if(AcceptAttachmentData(e.Data))prompt.Focus();}catch(WinException ex){Say("Không nhận tệp kéo thả: "+ex.Message);}};
+   }catch(WinException){/* Host may disallow OLE drop; Ctrl+V and + remain available. */}
   }
   void OpenSettings(){
    if(busy||settingsDialog!=null)return;
@@ -247,7 +308,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R35 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R36 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -742,7 +803,7 @@ namespace Hnl.CadMcp {
    root.RowStyles.Clear();
    root.RowStyles.Add(new RowStyle(SizeType.Absolute,52));
    root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-   root.RowStyles.Add(new RowStyle(SizeType.Absolute,252));
+   root.RowStyles.Add(new RowStyle(SizeType.Absolute,234));
   }
   public static void ConfigureComposer(TableLayoutPanel composer){
    composer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -755,6 +816,40 @@ namespace Hnl.CadMcp {
    shell.RowStyles.Clear();
    shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
    shell.RowStyles.Add(new RowStyle(SizeType.Absolute,40));
+  }
+ }
+ // R36 compact attachment strip and bounded clipboard bitmap encoder.
+ public static class AttachmentInput {
+  public static void Arrange(TableLayoutPanel row,Control add,Label label,Control remove){
+   row.ColumnCount=3;row.RowCount=1;
+   row.ColumnStyles.Clear();row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,34));row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,30));
+   row.RowStyles.Clear();row.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   add.Dock=DockStyle.Fill;remove.Dock=DockStyle.Fill;label.Dock=DockStyle.Fill;
+   add.Margin=new Padding(0,1,3,1);remove.Margin=new Padding(3,1,0,1);label.Margin=new Padding(4,0,4,0);label.TextAlign=ContentAlignment.MiddleLeft;
+   row.Controls.Add(add,0,0);row.Controls.Add(label,1,0);row.Controls.Add(remove,2,0);
+  }
+  public static bool HasPayload(System.Windows.Forms.IDataObject data){
+   return data!=null&&(data.GetDataPresent(DataFormats.FileDrop,false)||data.GetDataPresent(DataFormats.Bitmap,true));
+  }
+  public static byte[] EncodePng(System.Drawing.Image image,out int width,out int height){
+   if(image==null||image.Width<1||image.Height<1||image.Width>16000||image.Height>16000||(long)image.Width*image.Height>64000000L)throw new System.ArgumentException("Ảnh clipboard quá lớn hoặc không hợp lệ.");
+   double scale=Math.Min(1.0,2400.0/Math.Max(image.Width,image.Height));
+   width=height=0;
+   for(int i=0;i<7;i++){
+    width=Math.Max(1,(int)Math.Round(image.Width*scale));height=Math.Max(1,(int)Math.Round(image.Height*scale));
+    using(var bitmap=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+    using(var g=System.Drawing.Graphics.FromImage(bitmap)){
+     g.CompositingMode=System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+     g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+     g.DrawImage(image,new System.Drawing.Rectangle(0,0,width,height),0,0,image.Width,image.Height,System.Drawing.GraphicsUnit.Pixel);
+     using(var stream=new System.IO.MemoryStream()){
+      bitmap.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
+      if(stream.Length<=1048576)return stream.ToArray();
+     }
+    }
+    scale*=0.7;
+   }
+   throw new System.InvalidOperationException("Không thể đưa ảnh clipboard về giới hạn 1 MB.");
   }
  }
  public static class LocalBlockQuery {

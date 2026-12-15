@@ -108,7 +108,7 @@ namespace Hnl.CadMcp {
       if(ent==null||ent.OwnerId!=modelId){excluded++;continue;}
       name=byLayer?Clean(ent.Layer):ent.GetType().Name;
       if(area){
-       var hatch=ent as Hatch;var region=ent as Region;var curve=ent as Curve;
+       var hatch=ent as Hatch;var region=ent as Autodesk.AutoCAD.DatabaseServices.Region;var curve=ent as Curve;
        if(hatch!=null)value=hatch.Area;
        else if(region!=null)value=region.Area;
        else if(curve!=null&&(ent is Circle||ent is Polyline||ent is Polyline2d||ent is Ellipse||ent is Spline)&&curve.Closed)value=curve.Area;
