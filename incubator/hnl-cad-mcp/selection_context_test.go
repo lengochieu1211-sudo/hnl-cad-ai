@@ -41,5 +41,6 @@ func TestSelectionReadOnlyWireR22(t *testing.T) {
 
 func TestSelectionUIContractR22(t *testing.T) {
  s:=string(paletteSource)
- for _,v:=range []string{`readSelection=DraftCheck("Đọc vùng chọn (gửi hình học tới AI, chỉ đọc)",false)`,`bool inspectSelection=readSelection.Checked;readSelection.Checked=false`,`using(doc.LockDocument())`,`doc.Editor.SelectImplied()`,`picked.Value.Count>40`,`e.OwnerId!=modelId`,`input["Selection"]=CaptureSelection(target)`,`inspectSelection&&!data.ContainsKey("message")`,`if(inspectSelection||provider.Text=="HNL Offline")conversation.Clear()`} {if !strings.Contains(s,v){t.Fatal("missing ",v)}}
+ if strings.Contains(s,"readSelection") {t.Fatal("sticky checkbox remains")}
+ for _,v:=range []string{`bool inspectSelection=SelectionIntent.NeedsSelection(prompt.Text)`,`Xác nhận gửi hình học`,`MessageBoxDefaultButton.Button2`,`json.Serialize(selectedGeometry),json.Serialize(currentGeometry)`,`using(doc.LockDocument())`,`doc.Editor.SelectImplied()`,`picked.Value.Count>40`,`e.OwnerId!=modelId`,`input["Selection"]=selectedGeometry`,`inspectSelection&&!data.ContainsKey("message")`,`if(inspectSelection||provider.Text=="HNL Offline")conversation.Clear()`} {if !strings.Contains(s,v){t.Fatal("missing ",v)}}
 }

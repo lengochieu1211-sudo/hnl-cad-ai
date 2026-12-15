@@ -8,6 +8,10 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  foreach(string q in new[]{"Phân tích vùng chọn","Bố trí trần thạch cao trong vùng này","Chỉnh sửa các đối tượng này","Đếm các Hatch đang chọn","bo tri tran trong vung nay","Read selected objects","Đề xuất cho mặt bằng này"})if(!SelectionIntent.NeedsSelection(q))throw new Exception("Selection intent missed: "+q);
+  foreach(string q in new[]{"Vẽ nhà cấp 4 5x15m","Vẽ đường tròn","Phân tích bản vẽ hiện tại","Không gửi vùng chọn","Vẽ nhà không dùng vùng chọn","Draw without selection","",null})if(SelectionIntent.NeedsSelection(q))throw new Exception("Selection intent overreach: "+q);
+  if(LocalBlockQuery.Scope("Tính diện tích vùng chọn")!=7||LocalBlockQuery.Scope("Tính chiều dài vùng chọn")!=8||LocalBlockQuery.Scope("Phân tích bản vẽ này")!=3)throw new Exception("Local selection routes");
+  Console.WriteLine("R46 automatic selection intent and local routing PASS (synthetic, no DWG/cloud runtime)");
   foreach(string q in new[]{"Thống kê các block nắp thăm trần","Đếm block cửa thăm trần trong bản vẽ","Có bao nhiêu block nắp thăm trần?","Thống kê block nap tham tran"}){
    var f=BlockNameQuery.Parse(q);if(f==null||!f.Candidates||f.Selected)throw new Exception("Access panel intent "+q);
    foreach(string name in new[]{"HNL_NẮP_THĂM_TRẦN_600","CUA-THAM-TRAN","NAPTHAMTRAN_450","MEP_ACCESS_PANEL_600","HNL_MEP_ACCESS"})if(!f.Matches(name))throw new Exception("Access alias "+name);

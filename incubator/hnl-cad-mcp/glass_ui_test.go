@@ -12,7 +12,7 @@ func TestGlassHeaderR30(t *testing.T){
 
 func TestLocalBlockR33Dispatch(t *testing.T){
  s:=string(paletteSource)
- for _,v:=range []string{`if(TryLocalBlockInventory())return;try{target=Context();`,`DrawingAudit.CountModelBlocks(doc,selected)`,`case "thống kê block trong bản vẽ"`,`case "thống kê block vùng chọn"`,`conversation.Clear();readSelection.Checked=false;Say(report)`}{if !strings.Contains(s,v){t.Fatal("missing local block route",v)}}
+ for _,v:=range []string{`if(TryLocalBlockInventory())return;try{target=Context();`,`DrawingAudit.CountModelBlocks(doc,selected)`,`case "thống kê block trong bản vẽ"`,`case "thống kê block vùng chọn"`,`conversation.Clear();Say(report)`}{if !strings.Contains(s,v){t.Fatal("missing local block route",v)}}
 }
 
 func TestGlassDockR34(t *testing.T){s:=string(paletteSource);for _,v:=range []string{`GlassPaletteLayout.Configure(root)`,`SizeType.Absolute,234`,`GlassPaletteLayout.ConfigureComposer(composer)`,`Add(requestScroll,prompt)`,`composer.Controls.Add(plan,0,1)`,`GlassPaletteLayout.ConfigureSettings(shell)`,`shell.Controls.Remove(closeSettings)`}{if !strings.Contains(s,v){t.Fatal("missing layout guard",v)}}}
