@@ -45,6 +45,11 @@ foreach($f in Get-ChildItem 'stage/Desktop' -File -Recurse){
  $dest=Join-Path $desktop $relative
  if (-not (Test-Path $dest) -or (Get-FileHash $dest).Hash -ne (Get-FileHash $f.FullName).Hash){throw "Desktop resource mismatch: $relative"}
 }
+$market=Get-Content -LiteralPath (Join-Path $desktop 'marketplace/.agents/plugins/marketplace.json') -Raw | ConvertFrom-Json
+$entry=$market.plugins[0]
+if ($entry.policy.installation -ne 'AVAILABLE' -or $entry.policy.authentication -ne 'ON_INSTALL' -or $entry.category -ne 'Productivity'){throw 'Desktop marketplace metadata incomplete'}
+$register=Get-Content -LiteralPath (Join-Path $desktop 'Configure-ChatGPT.cmd') -Raw
+if ($register -notmatch 'codex plugin marketplace add' -or $register -notmatch 'choice /C YN'){throw 'Missing opt-in registration helper'}
 $launch=Join-Path $desktop 'marketplace/plugins/hnl-cad/server/HNL-CAD-MCP.exe'
 $local='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}','{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | & $launch --desktop-mcp
 if ($LASTEXITCODE -ne 0 -or $local.Count -ne 2){throw 'Desktop stdio forward failed'}

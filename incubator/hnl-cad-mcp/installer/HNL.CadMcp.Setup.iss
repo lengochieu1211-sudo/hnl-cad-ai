@@ -72,6 +72,7 @@ Source: "..\stage\Desktop\*"; DestDir: "{app}\Desktop"; Flags: ignoreversion rec
 
 [Icons]
 Name: "{userprograms}\HNL CAD MCP Pro\Ket noi AI Desktop"; Filename: "{app}\Desktop\START_HERE.html"
+Name: "{userprograms}\HNL CAD MCP Pro\Dang ky ChatGPT Desktop"; Filename: "{app}\Desktop\Configure-ChatGPT.cmd"
 Name: "{userprograms}\HNL CAD MCP Pro\Cau hinh Claude Desktop"; Filename: "{app}\Desktop\Configure-Claude.cmd"
 Name: "{userprograms}\HNL CAD MCP Pro\Kiem tra MCP"; Filename: "{app}\Desktop\Check-Desktop.cmd"
 
