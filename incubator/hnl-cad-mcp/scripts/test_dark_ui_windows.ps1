@@ -107,6 +107,10 @@ public static class ContrastRegression {
 }
 }
 '@
-Add-Type -TypeDefinition $code -ReferencedAssemblies 'System.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Speech.dll' -Language CSharp
+# Resolve the actual .NET Framework GAC assembly, not a relative DLL name.
+Add-Type -AssemblyName System.Speech
+$speechAssembly=[System.Speech.Synthesis.SpeechSynthesizer].Assembly.Location
+if (-not (Test-Path -LiteralPath $speechAssembly)) { throw 'System.Speech framework assembly unavailable' }
+Add-Type -TypeDefinition $code -ReferencedAssemblies @('System.dll','System.Drawing.dll','System.Windows.Forms.dll',$speechAssembly) -Language CSharp
 [Hnl.CadMcp.ContrastRegression]::Run()
 Write-Host 'Standalone glass header spacing / dark button contrast/render PASS (not AutoCAD runtime)'
