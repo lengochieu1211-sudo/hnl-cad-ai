@@ -1,2 +1,2 @@
-# R66 DEV — 2026-12-15
-Parent R65 c9f55444e8d53064ccc3bf6abaa01f2f6595a67e; previous isolated CI 49559504290 54/54 PASS. R66 bounded Engine replies and action-specific structural gate; synthetic tests pending. Full SDK/regression/runtime and EXE remain blocked. R58 incident unresolved, DPAPI integration pending. NOT GOLDEN.
+# R67 DEV — 2026-12-15
+Parent R66 b1b07868ae902e3b90129068a2da7a42636971ef; previous isolated CI 49564700996 79/79 PASS. R67 pure geometry preflight; tests pending. Full regression, native SDK, runtime, EXE and credential UI blocked. R58 incident unresolved. NOT GOLDEN.

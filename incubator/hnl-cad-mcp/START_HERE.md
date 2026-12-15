@@ -1,2 +1,2 @@
-# R66 DEV — SECURITY HOLD
-Parent R65 c9f55444e8d53064ccc3bf6abaa01f2f6595a67e. Bounded reply framing and structural validation. Read R66_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.
+# R67 DEV — SECURITY HOLD
+Parent R66 b1b07868ae902e3b90129068a2da7a42636971ef. Pure geometry preflight before preview and transaction. Read R67_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.

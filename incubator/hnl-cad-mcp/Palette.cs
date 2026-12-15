@@ -721,7 +721,7 @@ namespace Hnl.CadMcp {
     if(!RevisionMatches(beforeSend))throw new WinException("Ngữ cảnh bản vẽ đã đổi khi chuẩn bị gửi: "+RevisionReason(beforeSend)+". Chưa gửi tới AI.");
     if(provider.Text!="Demo")input["History"]=conversation.Snapshot();planCancellation=new System.Threading.CancellationTokenSource();var token=planCancellation.Token;planWatch.Restart();planTimer.Start();status.AppendEntry("Bạn",Redact(provider.Text=="Demo"?"Hình mẫu Demo":prompt.Text),true);Busy(true);Say("Đang lập kế hoạch… Có thể nhấn Dừng.");Dictionary<string,object> reply;
     if(provider.Text=="Demo")reply=new Dictionary<string,object>{{"result",DemoPlan()}};
-    else reply=await Task.Run(()=>Call(input,token));token.ThrowIfCancellationRequested();if(reply.ContainsKey("provider_verified")&&Convert.ToBoolean(reply["provider_verified"]))SetConnection("Đã phản hồi");if(!System.Object.ReferenceEquals(AcApp.DocumentManager.MdiActiveDocument,target)){RefreshDocument();Say("Đã chuyển bản vẽ trong lúc AI xử lý. Tạo lại kế hoạch trên bản vẽ hiện hành.");return;}var current=Context();if(targetUnits!=(int)current.Database.Insunits||targetLayer!=current.Database.Clayer){Say("Đơn vị hoặc layer đã đổi trong lúc lập kế hoạch. Tạo lại kế hoạch.");return;}if(!RevisionMatches(current)){conversation.Clear();Say("Ngữ cảnh bản vẽ đã đổi trong khi AI xử lý: "+RevisionReason(current)+". Bỏ kết quả cũ; lập lại kế hoạch.");return;}if(inspectSelection&&!String.Equals(selectionSnapshot,json.Serialize(CaptureSelection(current)),StringComparison.Ordinal)){conversation.Clear();Say("Vùng chọn đã thay đổi trong khi AI xử lý. Bỏ kết quả cũ; gửi lại yêu cầu.");return;}if(!RevisionMatches(current)){conversation.Clear();Say("Ngữ cảnh bản vẽ đã thay đổi. Bỏ kết quả cũ.");return;}var data=(Dictionary<string,object>)reply["result"];if(expectedOfficeStage!=""&&!data.ContainsKey("message")&&(!data.ContainsKey("office_stage")||Convert.ToString(data["office_stage"])!=expectedOfficeStage))throw new WinException("Engine không trả đúng giai đoạn R29. Cài lại bộ R29.");if(expectedOfficeStage==""&&data.ContainsKey("office_stage"))throw new WinException("Dùng lệnh Mẫu văn phòng 25x40m - triển khai để kiểm tra tiến độ DWG trước.");if(inspectSelection&&!data.ContainsKey("message"))throw new WinException("Kế hoạch đọc vùng chọn chỉ được trả lời phân tích, không tạo hình.");if(data.ContainsKey("message")){string message=Redact(Convert.ToString(data["message"]));if(hasAttachment)conversation.Clear();else if(inspectSelection||provider.Text=="HNL Offline")conversation.Clear();else if(provider.Text!="Demo")conversation.Add(requestText,message);Say(message);if(!hasAttachment&&!inspectSelection&&provider.Text!="Demo")RememberReadableAnswer(message);voiceReplyReady=readableAnswer.Length>0;prompt.SelectAll();return;}if(scaleText.Checked||makeLayout.Checked){if(targetUnits==4||targetUnits==6){double ht=(double)paperTextHeight.Value*Int32.Parse(sheetScale.Text)/PrintScale.ModelMillimetres(targetUnits);foreach(object obj in (System.Collections.IEnumerable)data["shapes"]){var s=(Dictionary<string,object>)obj;string k=Convert.ToString(s["kind"]);if(k=="text"||k=="mtext")s["height"]=PrintScale.PreviewLabelHeight(Convert.ToString(s["text"]),ht,N(s["height"]),makeLayout.Checked);}}else Say("Không chuẩn chữ theo tỷ lệ vì DWG không dùng mm/m.");}var shapes=(System.Collections.IEnumerable)data["shapes"];double reviewDimHeight=(scaleText.Checked||makeLayout.Checked)&&(targetUnits==4||targetUnits==6)?(double)paperTextHeight.Value*Int32.Parse(sheetScale.Text)/PrintScale.ModelMillimetres(targetUnits):0;int labelClashes=PrintScale.AnnotationClashes(shapes,reviewDimHeight,makeLayout.Checked);if(labelClashes>0)Say("Cảnh báo trình bày: "+labelClashes+" cặp chú thích/DIM có thể chồng lấn. Kiểm tra xem trước hoặc yêu cầu AI bố trí lại trước khi vẽ. Không tự đổi vị trí kích thước.");var sb=new StringBuilder();int n=0;foreach(object raw in shapes){var s=(Dictionary<string,object>)raw;sb.AppendLine((++n)+". "+Kind(Convert.ToString(s["kind"]))+"  "+json.Serialize(s));}string summary=data.ContainsKey("summary")?Redact(Convert.ToString(data["summary"])):"";foreach(object item in shapes){var check=(Dictionary<string,object>)item;if(Convert.ToString(check["kind"])=="library_block")CheckLibraryUnits(check,targetUnits);}picture.SetPlan(data);previewRoot.Visible=true;preview.Text=(summary.Length>0?summary+Environment.NewLine+Environment.NewLine:"")+"INSUNITS="+targetUnits+" | Layer: "+(data.ContainsKey("layer")?Convert.ToString(data["layer"]):"hiện hành")+Environment.NewLine+sb.ToString();pending=data;if(provider.Text!="Demo"){if(hasAttachment)conversation.Clear();else if(provider.Text!="HNL Offline"||!IsOfflineProceed(requestText)){if(provider.Text=="HNL Offline")conversation.Clear();conversation.Add(requestText,"Kế hoạch đề xuất chưa vẽ: "+n+" đối tượng. "+DraftSummary(data)+" "+summary);}}if(summary.Length>0)Say(summary);Say(n+" hình gốc • "+DraftSummary(data)+" Chờ xác nhận. ("+planWatch.Elapsed.TotalSeconds.ToString("0.0")+"s)");if(!hasAttachment&&!inspectSelection&&provider.Text!="Demo")RememberReadableAnswer("Kế hoạch đề xuất "+n+" đối tượng. Chưa vẽ, chờ xác nhận. "+summary);voiceReplyReady=readableAnswer.Length>0;prompt.SelectAll();}catch(OperationCanceledException){InvalidatePlan();if(provider.Text=="HNL Offline")conversation.Clear();Say("Đã dừng yêu cầu. Chưa vẽ.");}catch(WinException e){InvalidatePlan();if(provider.Text=="HNL Offline")conversation.Clear();else if(!BuiltInMode())SetConnection("Lỗi yêu cầu");Say(provider.Text+" | "+e.Message);}finally{if(pending==null)StopRevisionWatch();planTimer.Stop();planWatch.Stop();if(planCancellation!=null){planCancellation.Dispose();planCancellation=null;}Busy(false);if(voiceTurns.Take(voiceTicket,voiceReplyReady&&autoReadVoice.Checked&&readCancellation==null&&Visible&&!IsDisposed&&!voiceDraft))ReadLatestAnswer();}}
+    else reply=await Task.Run(()=>Call(input,token));token.ThrowIfCancellationRequested();if(reply.ContainsKey("provider_verified")&&Convert.ToBoolean(reply["provider_verified"]))SetConnection("Đã phản hồi");if(!System.Object.ReferenceEquals(AcApp.DocumentManager.MdiActiveDocument,target)){RefreshDocument();Say("Đã chuyển bản vẽ trong lúc AI xử lý. Tạo lại kế hoạch trên bản vẽ hiện hành.");return;}var current=Context();if(targetUnits!=(int)current.Database.Insunits||targetLayer!=current.Database.Clayer){Say("Đơn vị hoặc layer đã đổi trong lúc lập kế hoạch. Tạo lại kế hoạch.");return;}if(!RevisionMatches(current)){conversation.Clear();Say("Ngữ cảnh bản vẽ đã đổi trong khi AI xử lý: "+RevisionReason(current)+". Bỏ kết quả cũ; lập lại kế hoạch.");return;}if(inspectSelection&&!String.Equals(selectionSnapshot,json.Serialize(CaptureSelection(current)),StringComparison.Ordinal)){conversation.Clear();Say("Vùng chọn đã thay đổi trong khi AI xử lý. Bỏ kết quả cũ; gửi lại yêu cầu.");return;}if(!RevisionMatches(current)){conversation.Clear();Say("Ngữ cảnh bản vẽ đã thay đổi. Bỏ kết quả cũ.");return;}var data=(Dictionary<string,object>)reply["result"];if(expectedOfficeStage!=""&&!data.ContainsKey("message")&&(!data.ContainsKey("office_stage")||Convert.ToString(data["office_stage"])!=expectedOfficeStage))throw new WinException("Engine không trả đúng giai đoạn R29. Cài lại bộ R29.");if(expectedOfficeStage==""&&data.ContainsKey("office_stage"))throw new WinException("Dùng lệnh Mẫu văn phòng 25x40m - triển khai để kiểm tra tiến độ DWG trước.");if(inspectSelection&&!data.ContainsKey("message"))throw new WinException("Kế hoạch đọc vùng chọn chỉ được trả lời phân tích, không tạo hình.");if(data.ContainsKey("message")){string message=Redact(Convert.ToString(data["message"]));if(hasAttachment)conversation.Clear();else if(inspectSelection||provider.Text=="HNL Offline")conversation.Clear();else if(provider.Text!="Demo")conversation.Add(requestText,message);Say(message);if(!hasAttachment&&!inspectSelection&&provider.Text!="Demo")RememberReadableAnswer(message);voiceReplyReady=readableAnswer.Length>0;prompt.SelectAll();return;}NativePlanPreflight.Validate(data);if(scaleText.Checked||makeLayout.Checked){if(targetUnits==4||targetUnits==6){double ht=(double)paperTextHeight.Value*Int32.Parse(sheetScale.Text)/PrintScale.ModelMillimetres(targetUnits);foreach(object obj in (System.Collections.IEnumerable)data["shapes"]){var s=(Dictionary<string,object>)obj;string k=Convert.ToString(s["kind"]);if(k=="text"||k=="mtext")s["height"]=PrintScale.PreviewLabelHeight(Convert.ToString(s["text"]),ht,N(s["height"]),makeLayout.Checked);}}else Say("Không chuẩn chữ theo tỷ lệ vì DWG không dùng mm/m.");}var shapes=(System.Collections.IEnumerable)data["shapes"];double reviewDimHeight=(scaleText.Checked||makeLayout.Checked)&&(targetUnits==4||targetUnits==6)?(double)paperTextHeight.Value*Int32.Parse(sheetScale.Text)/PrintScale.ModelMillimetres(targetUnits):0;int labelClashes=PrintScale.AnnotationClashes(shapes,reviewDimHeight,makeLayout.Checked);if(labelClashes>0)Say("Cảnh báo trình bày: "+labelClashes+" cặp chú thích/DIM có thể chồng lấn. Kiểm tra xem trước hoặc yêu cầu AI bố trí lại trước khi vẽ. Không tự đổi vị trí kích thước.");var sb=new StringBuilder();int n=0;foreach(object raw in shapes){var s=(Dictionary<string,object>)raw;sb.AppendLine((++n)+". "+Kind(Convert.ToString(s["kind"]))+"  "+json.Serialize(s));}string summary=data.ContainsKey("summary")?Redact(Convert.ToString(data["summary"])):"";foreach(object item in shapes){var check=(Dictionary<string,object>)item;if(Convert.ToString(check["kind"])=="library_block")CheckLibraryUnits(check,targetUnits);}NativePlanPreflight.Validate(data);picture.SetPlan(data);previewRoot.Visible=true;preview.Text=(summary.Length>0?summary+Environment.NewLine+Environment.NewLine:"")+"INSUNITS="+targetUnits+" | Layer: "+(data.ContainsKey("layer")?Convert.ToString(data["layer"]):"hiện hành")+Environment.NewLine+sb.ToString();pending=data;if(provider.Text!="Demo"){if(hasAttachment)conversation.Clear();else if(provider.Text!="HNL Offline"||!IsOfflineProceed(requestText)){if(provider.Text=="HNL Offline")conversation.Clear();conversation.Add(requestText,"Kế hoạch đề xuất chưa vẽ: "+n+" đối tượng. "+DraftSummary(data)+" "+summary);}}if(summary.Length>0)Say(summary);Say(n+" hình gốc • "+DraftSummary(data)+" Chờ xác nhận. ("+planWatch.Elapsed.TotalSeconds.ToString("0.0")+"s)");if(!hasAttachment&&!inspectSelection&&provider.Text!="Demo")RememberReadableAnswer("Kế hoạch đề xuất "+n+" đối tượng. Chưa vẽ, chờ xác nhận. "+summary);voiceReplyReady=readableAnswer.Length>0;prompt.SelectAll();}catch(OperationCanceledException){InvalidatePlan();if(provider.Text=="HNL Offline")conversation.Clear();Say("Đã dừng yêu cầu. Chưa vẽ.");}catch(WinException e){InvalidatePlan();if(provider.Text=="HNL Offline")conversation.Clear();else if(!BuiltInMode())SetConnection("Lỗi yêu cầu");Say(provider.Text+" | "+e.Message);}finally{if(pending==null)StopRevisionWatch();planTimer.Stop();planWatch.Stop();if(planCancellation!=null){planCancellation.Dispose();planCancellation=null;}Busy(false);if(voiceTurns.Take(voiceTicket,voiceReplyReady&&autoReadVoice.Checked&&readCancellation==null&&Visible&&!IsDisposed&&!voiceDraft))ReadLatestAnswer();}}
   string DraftSummary(Dictionary<string,object> data){
    int rectangles=0,dims=0;foreach(object raw in (System.Collections.IEnumerable)data["shapes"]){string k=Convert.ToString(((Dictionary<string,object>)raw)["kind"]);if(k=="rectangle")rectangles++;else if(k=="dim")dims++;}
    int dimCount=dims+(autoDims.Checked&&dims==0?2*rectangles:0);
@@ -938,6 +938,7 @@ namespace Hnl.CadMcp {
    bool committed=false;int n=0;var ids=new List<ObjectId>();var handles=new List<string>();Extents3d? extents=null;string stage="kiểm tra layer";ObjectId modelId=ObjectId.Null;
    string note;
    try{
+    NativePlanPreflight.Validate(data);
     var shapes=data["shapes"] as System.Collections.IList;if(shapes==null||shapes.Count<1||shapes.Count>512)throw new WinException("Số đối tượng ngoài phạm vi.");
     using(var tr=doc.Database.TransactionManager.StartTransaction()){
      var db=doc.Database;string officeStage=data.ContainsKey("office_stage")?Convert.ToString(data["office_stage"]):"";double unit=normalize||layoutOn?PrintScale.ModelMillimetres((int)db.Insunits):1;double printHeight=paperText*scale/unit;var layers=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);ObjectId lid=defaultLayer;
@@ -1019,7 +1020,83 @@ namespace Hnl.CadMcp {
    doc.Editor.WriteMessage("\nHNL AI: "+note);
   }
  }
- // BEGIN HNL_WORKER_REPLY_GUARD
+ // BEGIN HNL_NATIVE_PLAN_PREFLIGHT
+ public static class NativePlanPreflight {
+  static Exception Bad(int index,string reason){return new ArgumentException("Đối tượng "+index+": "+reason+". Chưa ghi bản vẽ.");}
+  static double Number(object v,int i,double max=1e9){
+   if(!(v is double||v is float||v is decimal||v is int||v is long||v is uint||v is ulong||v is short||v is ushort||v is byte||v is sbyte))throw Bad(i,"Giá trị không phải số");
+   double n=Convert.ToDouble(v,System.Globalization.CultureInfo.InvariantCulture);
+   if(Double.IsNaN(n)||Double.IsInfinity(n)||Math.Abs(n)>max)throw Bad(i,"Số ngoài phạm vi");return n;
+  }
+  static object Get(Dictionary<string,object> s,string name,int i){object v;if(!s.TryGetValue(name,out v)||v==null)throw Bad(i,"Thiếu trường "+name);return v;}
+  static double[] Point(object v,int i,double max=1e9){
+   var a=v as System.Collections.IList;if(a==null||a.Count!=2)throw Bad(i,"Tọa độ cần hai số");
+   return new[]{Number(a[0],i,max),Number(a[1],i,max)};
+  }
+  static bool Same(double[] a,double[] b){return a[0]==b[0]&&a[1]==b[1];}
+  static double Positive(object v,int i){double n=Number(v,i);if(n<=0)throw Bad(i,"Kích thước phải lớn hơn 0");return n;}
+  static void TextValue(object v,int i,bool multiline){
+   string s=v as string;
+   if(String.IsNullOrWhiteSpace(s)||System.Text.Encoding.UTF8.GetByteCount(s)>1000||s.IndexOf('\0')>=0||(!multiline&&(s.IndexOf('\r')>=0||s.IndexOf('\n')>=0))||(multiline&&s.Contains("%<")))throw Bad(i,"Nội dung chữ không hợp lệ");
+  }
+  public static void Validate(Dictionary<string,object> plan){
+   object raw;
+   if(plan==null||!plan.TryGetValue("shapes",out raw)||plan.ContainsKey("message"))throw Bad(0,"Thiếu danh sách hình");
+   var items=raw as System.Collections.IList;if(items==null||items.Count<1||items.Count>512)throw Bad(0,"Số đối tượng ngoài phạm vi");
+   object meta;
+   if(plan.TryGetValue("layer",out meta)){string layer=meta as string;if(String.IsNullOrWhiteSpace(layer)||System.Text.Encoding.UTF8.GetByteCount(layer)>255||layer.IndexOfAny(new[]{'\0','\r','\n'})>=0)throw Bad(0,"Layer không hợp lệ");}
+   if(plan.TryGetValue("office_stage",out meta)&&(!(meta is string)||((string)meta!="A01"&&(string)meta!="C01")))throw Bad(0,"Giai đoạn không hợp lệ");
+   int total=0;
+   for(int j=0;j<items.Count;j++){
+    int i=j+1;var s=items[j] as Dictionary<string,object>;if(s==null)throw Bad(i,"Dữ liệu không phải đối tượng");
+    string kind=Get(s,"kind",i) as string;
+    if(s.TryGetValue("role",out meta)&&!(meta is string))throw Bad(i,"Vai trò không hợp lệ");
+    switch(kind){
+     case "line":case "rectangle":case "dim":{
+      var a=Point(Get(s,"start",i),i);var b=Point(Get(s,"end",i),i);
+      if(Same(a,b)||kind=="rectangle"&&(a[0]==b[0]||a[1]==b[1]))throw Bad(i,"Hình suy biến");
+      if(kind=="dim"){var d=Point(Get(s,"position",i),i);double dx=b[0]-a[0],dy=b[1]-a[1];double offset=Math.Abs((d[0]-a[0])*dy-(d[1]-a[1])*dx)/Math.Sqrt(dx*dx+dy*dy);if(offset<=1e-8)throw Bad(i,"DIM không có khoảng cách");}
+      total+=3;break;
+     }
+     case "circle":case "arc":{
+      var c=Point(Get(s,"center",i),i);double radius=Positive(Get(s,"radius",i),i);
+      if(kind=="arc"){double a=Number(Get(s,"start_angle",i),i),w=Number(Get(s,"sweep",i),i);if(a<0||a>=360||w<=0||w>=360||Math.Abs(c[0])+radius>1e9||Math.Abs(c[1])+radius>1e9)throw Bad(i,"Cung tròn không hợp lệ");}
+      total+=3;break;
+     }
+     case "text":case "mtext":{
+      var pos=Point(Get(s,"position",i),i);Positive(Get(s,"height",i),i);TextValue(Get(s,"text",i),i,kind=="mtext");
+      if(kind=="mtext"&&Math.Abs(pos[0])+Positive(Get(s,"width",i),i)>1e9)throw Bad(i,"Chiều rộng MTEXT ngoài phạm vi");
+      total+=3;break;
+     }
+     case "polyline":{
+      var pts=Get(s,"points",i) as System.Collections.IList;object closed=Get(s,"closed",i);
+      if(!(closed is bool)||pts==null||pts.Count<2||pts.Count>500||((bool)closed&&pts.Count<3))throw Bad(i,"Đa tuyến không hợp lệ");
+      double[] first=null,previous=null;
+      foreach(object v in pts){var pt=Point(v,i);if(previous!=null&&Same(previous,pt))throw Bad(i,"Đỉnh trùng liên tiếp");if(first==null)first=pt;previous=pt;}
+      if((bool)closed&&Same(first,previous))throw Bad(i,"Đỉnh đóng trùng");total+=pts.Count;break;
+     }
+     case "library_block":{
+      string id=Get(s,"id",i) as string;
+      if(id==null||!System.Text.RegularExpressions.Regex.IsMatch(id,@"\A(toilet[123]|lavabo[123]|breakline|frame_a1)\z"))throw Bad(i,"Mã block không hợp lệ");
+      var origin=Point(Get(s,"position",i),i);double scale=Number(Get(s,"scale",i),i),angle=Number(Get(s,"rotation",i),i);
+      if((scale!=1&&scale!=.001)||angle<0||angle>=360)throw Bad(i,"Biến đổi block không hợp lệ");
+      var paths=Get(s,"paths",i) as System.Collections.IList;if(paths==null||paths.Count<1||paths.Count>160)throw Bad(i,"Danh sách nét block không hợp lệ");
+      int vertices=0;double a=angle*Math.PI/180,co=Math.Cos(a),si=Math.Sin(a);
+      foreach(object path in paths){
+       var pts=path as System.Collections.IList;if(pts==null||pts.Count<2||pts.Count>500||(vertices+=pts.Count)>5000)throw Bad(i,"Block vượt ngân sách đỉnh");
+       double[] prev=null;foreach(object v in pts){var pt=Point(v,i,10000);if(prev!=null&&Same(prev,pt))throw Bad(i,"Đỉnh block trùng");prev=pt;
+        double x=origin[0]+scale*(pt[0]*co-pt[1]*si),y=origin[1]+scale*(pt[0]*si+pt[1]*co);if(Math.Abs(x)>1e9||Math.Abs(y)>1e9)throw Bad(i,"Block ngoài phạm vi");}
+      }
+      total+=vertices;break;
+     }
+     default:throw Bad(i,"Loại hình chưa hỗ trợ");
+    }
+    if(total>15000)throw Bad(i,"Vượt ngân sách đỉnh của kế hoạch");
+   }
+  }
+ }
+// END HNL_NATIVE_PLAN_PREFLIGHT
+// BEGIN HNL_WORKER_REPLY_GUARD
  public static class WorkerReplyGuard {
   // Same character budget as the existing JSON serializer, enforced during reading.
   public const int MaxChars=2097152;

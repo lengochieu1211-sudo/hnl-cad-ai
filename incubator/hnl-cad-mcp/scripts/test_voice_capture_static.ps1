@@ -151,3 +151,50 @@ Add-Type -TypeDefinition $replyCode -ReferencedAssemblies 'System.dll','System.C
 [Hnl.CadMcp.ReplyR66Test]::Run()
 if(!$ui.Contains('WorkerReplyGuard.ReadBoundedAsync(p.StandardOutput,WorkerReplyGuard.MaxChars)') -or !$ui.Contains('return WorkerReplyGuard.Parse(raw,action);')){throw 'Reply guard not connected'}
 Write-Host 'R66 reply boundary source contracts PASS (no Engine or AutoCAD executed)'
+
+# R67: pure geometry preflight (no CAD, no Engine).
+$geom=[regex]::Match($ui,'(?s)// BEGIN HNL_NATIVE_PLAN_PREFLIGHT\s*(.*?)\s*// END HNL_NATIVE_PLAN_PREFLIGHT')
+if(!$geom.Success){throw 'Geometry preflight missing'}
+$geomCode="using System; using System.Collections.Generic; using System.Web.Script.Serialization; namespace Hnl.CadMcp {"+$geom.Groups[1].Value+@'
+public static class NativePreflightR67Test {
+ static void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
+ static bool Valid(string shapes){try{var data=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>("{\"shapes\":"+shapes+"}");NativePlanPreflight.Validate(data);return true;}catch(ArgumentException){return false;}}
+ public static void Run(){
+  Check(Valid("[{\"kind\":\"line\",\"start\":[0,0],\"end\":[10,1]}]"),"preflight line");
+  Check(!Valid("[{\"kind\":\"line\",\"start\":[0,0],\"end\":[0,0]}]"),"preflight zero line");
+  Check(!Valid("[{\"kind\":\"line\",\"start\":[null,0],\"end\":[1,2]}]"),"preflight null coordinate");
+  Check(!Valid("[{\"kind\":\"line\",\"start\":[\"0\",0],\"end\":[1,2]}]"),"preflight numeric text");
+  Check(!Valid("[{\"kind\":\"line\",\"start\":[false,0],\"end\":[1,2]}]"),"preflight boolean coordinate");
+  Check(Valid("[{\"kind\":\"rectangle\",\"start\":[0,0],\"end\":[1,2]}]"),"preflight rectangle");
+  Check(!Valid("[{\"kind\":\"rectangle\",\"start\":[0,0],\"end\":[0,2]}]"),"preflight zero width");
+  Check(Valid("[{\"kind\":\"circle\",\"center\":[0,0],\"radius\":5}]"),"preflight circle");
+  Check(!Valid("[{\"kind\":\"circle\",\"center\":[0,0],\"radius\":0}]"),"preflight zero radius");
+  Check(Valid("[{\"kind\":\"arc\",\"center\":[0,0],\"radius\":10,\"start_angle\":350,\"sweep\":20}]"),"preflight wrapped arc");
+  Check(!Valid("[{\"kind\":\"arc\",\"center\":[0,0],\"radius\":10,\"start_angle\":360,\"sweep\":20}]"),"preflight invalid angle");
+  Check(Valid("[{\"kind\":\"dim\",\"start\":[0,0],\"end\":[10,0],\"position\":[5,2]}]"),"preflight dim");
+  Check(!Valid("[{\"kind\":\"dim\",\"start\":[0,0],\"end\":[10,0],\"position\":[5,0]}]"),"preflight zero dim offset");
+  Check(Valid("[{\"kind\":\"text\",\"position\":[0,0],\"height\":2,\"text\":\"abc\"}]"),"preflight text");
+  Check(!Valid("[{\"kind\":\"text\",\"position\":[0,0],\"height\":-2,\"text\":\"abc\"}]"),"preflight invalid text height");
+  Check(Valid("[{\"kind\":\"mtext\",\"position\":[0,0],\"height\":2,\"width\":12,\"text\":\"a\\nb\"}]"),"preflight multiline");
+  Check(!Valid("[{\"kind\":\"mtext\",\"position\":[0,0],\"height\":2,\"width\":0,\"text\":\"abc\"}]"),"preflight invalid mtext width");
+  Check(Valid("[{\"kind\":\"polyline\",\"points\":[[0,0],[1,0],[1,1]],\"closed\":true,\"role\":\"wall\"}]"),"preflight closed polyline");
+  Check(!Valid("[{\"kind\":\"polyline\",\"points\":[[0,0],[0,0]],\"closed\":false}]"),"preflight repeated point");
+  Check(!Valid("[{\"kind\":\"polyline\",\"points\":[[0,0],[1,0],[0,0]],\"closed\":true}]"),"preflight duplicated closure");
+  Check(Valid("[{\"kind\":\"library_block\",\"id\":\"toilet1\",\"position\":[0,0],\"scale\":0.001,\"rotation\":90,\"paths\":[[[0,0],[5,0]]]}]"),"preflight library block");
+  Check(!Valid("[{\"kind\":\"library_block\",\"id\":\"unknown\",\"position\":[0,0],\"scale\":1,\"rotation\":0,\"paths\":[[[0,0],[5,0]]]}]"),"preflight unknown block");
+  Check(!Valid("[{\"kind\":\"wall\"}]"),"preflight unexpanded recipe");
+  var pts=new string[500];for(int j=0;j<500;j++)pts[j]="["+j+",0]";
+  var shape="{\"kind\":\"polyline\",\"points\":["+String.Join(",",pts)+"],\"closed\":false}";
+  var many=new string[31];for(int j=0;j<many.Length;j++)many[j]=shape;
+  Check(!Valid("["+String.Join(",",many)+"]"),"preflight aggregate budget");
+ }
+}
+}
+'@
+Add-Type -TypeDefinition $geomCode -ReferencedAssemblies 'System.dll','System.Core.dll','System.Web.Extensions.dll'
+[Hnl.CadMcp.NativePreflightR67Test]::Run()
+if(!$ui.Contains('NativePlanPreflight.Validate(data);picture.SetPlan(data);')){throw 'Missing preview preflight'}
+$drawAt=$ui.IndexOf('static void DrawPlan(')
+$drawCode=$ui.Substring($drawAt)
+if($drawAt -lt 0 -or $drawCode.IndexOf('NativePlanPreflight.Validate(data);') -lt 0 -or $drawCode.IndexOf('NativePlanPreflight.Validate(data);') -gt $drawCode.IndexOf('TransactionManager.StartTransaction()')){throw 'Missing transaction preflight'}
+Write-Host 'R67 native preflight source contracts PASS'
