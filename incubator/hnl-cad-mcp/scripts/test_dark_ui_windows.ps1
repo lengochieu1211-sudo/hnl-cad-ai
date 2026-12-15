@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $src=[IO.File]::ReadAllText((Join-Path $PWD 'Palette.cs'),[Text.Encoding]::UTF8)
 $m=[regex]::Match($src,'(?s)// BEGIN HNL_CONTRAST_BUTTON\s*(.*?)\s*// END HNL_CONTRAST_BUTTON')
@@ -8,6 +8,16 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  foreach(int height in new[]{420,530,740})using(var root=new TableLayoutPanel{ColumnCount=1,RowCount=3,Size=new Size(350,height),Padding=new Padding(8)})using(var top=new GlassCard{Dock=DockStyle.Fill,Margin=new Padding(0,0,0,6)})using(var feed=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0)})using(var composer=new GlassCard{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,Padding=new Padding(8),Margin=new Padding(0,5,0,0)})using(var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true})using(var send=new ContrastButton(true){Dock=DockStyle.Fill,Text="Lập kế hoạch",Margin=new Padding(0,2,0,2)}){
+   root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));GlassPaletteLayout.Configure(root);GlassPaletteLayout.ConfigureComposer(composer);
+   root.Controls.Add(top,0,0);root.Controls.Add(feed,0,1);root.Controls.Add(composer,0,2);composer.Controls.Add(scroll,0,0);composer.Controls.Add(send,0,1);
+   root.PerformLayout();composer.PerformLayout();
+   if(composer.Height<240||composer.Bottom>root.ClientSize.Height-8||feed.Height<75||scroll.Height<150||send.Height<30||send.Bottom>composer.ClientSize.Height-8)throw new Exception("Docked composer not visible: "+height);
+  }
+  using(var shell=new TableLayoutPanel{ColumnCount=1,RowCount=2,Size=new Size(380,280),Padding=new Padding(8)})using(var body=new Panel{Dock=DockStyle.Fill,AutoScroll=true})using(var done=new ContrastButton(true){Dock=DockStyle.Fill,Margin=new Padding(0,2,0,2)}){
+   GlassPaletteLayout.ConfigureSettings(shell);shell.Controls.Add(body,0,0);shell.Controls.Add(done,0,1);shell.PerformLayout();
+   if(done.Height<30||done.Bottom>shell.ClientSize.Height-8||body.Bottom>done.Top)throw new Exception("Settings footer clipped");
+  }
   foreach(string q in new[]{"Thống kê block","  Hãy thống kê block trong bản vẽ? ","ĐẾM SỐ LƯỢNG BLOCK TRONG BẢN VẼ","Bản vẽ có bao nhiêu block?"})if(LocalBlockQuery.Scope(q)!=1)throw new Exception("Local query: "+q);
   foreach(string q in new[]{"Thống kê block vùng chọn","Đếm block trong vùng chọn"})if(LocalBlockQuery.Scope(q)!=2)throw new Exception("Selected query: "+q);
   foreach(string q in new[]{"Vẽ block","Thống kê block rồi xóa","Thống kê block cửa","Thống kê block; vẽ đường tròn","Thống kê diện tích"})if(LocalBlockQuery.Scope(q)!=0)throw new Exception("Mixed/unsupported query: "+q);

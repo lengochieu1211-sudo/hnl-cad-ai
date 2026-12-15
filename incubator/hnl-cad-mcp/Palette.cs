@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R33",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R34",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -66,8 +66,8 @@ namespace Hnl.CadMcp {
   static bool IsOfflineProceed(string text){string s=System.Text.RegularExpressions.Regex.Replace((text??"").Trim().ToLowerInvariant(),@"\s+"," ").Trim(' ','.','!');return s=="cứ vẽ đi"||s=="cứ vẽ"||s=="vẽ đi"||s=="tự bố trí giúp"||s=="tự đề xuất"||s=="thiết kế sơ bộ";}
   public PanelAI(){
    AutoScaleMode=AutoScaleMode.Dpi; Font=new Font("Segoe UI",9); BackColor=background; ForeColor=ink; Dock=DockStyle.Fill;
-   var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(8),BackColor=background,ForeColor=ink};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));Controls.Add(root);
-   var top=new GlassCard{Height=46,Dock=DockStyle.Top,BackColor=card,ForeColor=ink,Padding=new Padding(6),Margin=new Padding(0,0,0,6)};
+   var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(8),BackColor=background,ForeColor=ink};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));GlassPaletteLayout.Configure(root);Controls.Add(root);
+   var top=new GlassCard{Height=46,Dock=DockStyle.Fill,BackColor=card,ForeColor=ink,Padding=new Padding(6),Margin=new Padding(0,0,0,6)};
    modeLabel=new GlassStatus{Text="Offline",AutoEllipsis=true,AutoSize=false,Dock=DockStyle.Fill,Font=new Font("Segoe UI",9,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,ForeColor=muted,BackColor=card,Margin=new Padding(0,2,4,2)};
    settings=Button("Cài đặt",false);settings.Click+=(x,e)=>OpenSettings();modeLabel.Cursor=Cursors.Hand;modeLabel.Click+=(x,e)=>OpenSettings();clearFeed=Button("Chat mới",false);clearFeed.Click+=(x,e)=>{if(!busy){ClearAttachment();readSelection.Checked=false;conversation.Clear();InvalidatePlan();status.Clear();lastStatus="Sẵn sàng";}};GlassHeader.Arrange(top,modeLabel,clearFeed,settings);root.Controls.Add(top,0,0);
    docLabel=Label("Bản vẽ");docLabel.ForeColor=muted;docLabel.AutoEllipsis=true;docLabel.AutoSize=false;docLabel.Height=18;
@@ -99,10 +99,10 @@ namespace Hnl.CadMcp {
    Add(settingsRoot,docLabel);
    var auditButton=Button("Audit DWG (chỉ đọc)",false);auditButton.Click+=(x,e)=>{if(!busy&&settingsDialog!=null){auditRequested=true;settingsDialog.Close();}};Add(settingsRoot,auditButton);
    settingsStatus=new TextBox{ReadOnly=true,Multiline=true,Height=70,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top};StyleText(settingsStatus);Add(settingsRoot,settingsStatus);
-   closeSettings=Button("Xong",true);closeSettings.Click+=(x,e)=>{if(settingsDialog!=null&&!busy)settingsDialog.Close();};Add(settingsRoot,closeSettings);
+   closeSettings=Button("Xong",true);closeSettings.Click+=(x,e)=>{if(settingsDialog!=null&&!busy)settingsDialog.Close();};closeSettings.Dock=DockStyle.Fill;
    var work=new TableLayoutPanel{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,BackColor=background,ForeColor=ink,Margin=new Padding(0)};
    work.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));work.RowStyles.Add(new RowStyle(SizeType.Percent,100));work.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.Controls.Add(work,0,1);
-   status=new SessionFeed{Dock=DockStyle.Fill,Font=Font,Margin=new Padding(0,2,0,3)};work.Controls.Add(status,0,0);
+   var feedCard=new GlassCard{ColumnCount=1,RowCount=1,Dock=DockStyle.Fill,Padding=new Padding(8),BackColor=card,Margin=new Padding(0,0,0,3)};feedCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));feedCard.RowStyles.Add(new RowStyle(SizeType.Percent,100));status=new SessionFeed{Dock=DockStyle.Fill,Font=Font,Margin=new Padding(0),BorderStyle=BorderStyle.None};feedCard.Controls.Add(status,0,0);work.Controls.Add(feedCard,0,0);
    // Keep only one compact action row in the docked Palette; full graphics are on demand.
    previewRoot=new TableLayoutPanel{ColumnCount=1,RowCount=1,Dock=DockStyle.Top,AutoSize=false,Height=35,BackColor=background,ForeColor=ink,Margin=new Padding(0)};
    previewRoot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));work.Controls.Add(previewRoot,0,1);
@@ -111,13 +111,13 @@ namespace Hnl.CadMcp {
    zoomAfter=DraftCheck("Zoom sau vẽ",true);Add(drafting,zoomAfter);
    openPreview=Button("Xem trước",false);openPreview.Click+=(x,e)=>OpenPreview();
    draw=Button("Xác nhận vẽ",true);draw.Enabled=false;previewRoot.Controls.Add(Pair(openPreview,draw),0,0);previewRoot.Visible=false;
-   var composer=new GlassCard{ColumnCount=1,Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,BackColor=card,ForeColor=ink,Padding=new Padding(8),Margin=new Padding(0,5,0,0)};composer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));root.Controls.Add(composer,0,2);
-   var composerHeading=Label("YÊU CẦU  ·  HNL AI");composerHeading.ForeColor=accent;Add(composer,composerHeading);
-   prompt=new TextBox{Multiline=true,Height=66,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Text=OfflineExample};StyleText(prompt);Add(composer,prompt);
-   attachButton=Button("+ Tệp / ảnh",false);removeAttachment=Button("Bỏ tệp",false);attachButton.Click+=(x,e)=>ChooseAttachment();removeAttachment.Click+=(x,e)=>ClearAttachment();Add(composer,Pair(attachButton,removeAttachment));
-   attachmentLabel=Label("Chưa đính kèm");attachmentLabel.AutoEllipsis=true;attachmentLabel.AutoSize=false;attachmentLabel.Height=20;attachmentLabel.ForeColor=muted;Add(composer,attachmentLabel);
-   readSelection=DraftCheck("Đọc vùng chọn (gửi hình học tới AI, chỉ đọc)",false);Add(composer,readSelection);readSelection.Enabled=false;readSelection.CheckedChanged+=(x,e)=>InvalidatePlan();
-   plan=Button("Lập kế hoạch",true);Add(composer,plan);
+   var composer=new GlassCard{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,AutoSize=false,BackColor=card,ForeColor=ink,Padding=new Padding(8),Margin=new Padding(0,5,0,0)};GlassPaletteLayout.ConfigureComposer(composer);root.Controls.Add(composer,0,2);var requestScroll=new TableLayoutPanel{ColumnCount=1,Dock=DockStyle.Fill,AutoScroll=true,BackColor=card,Margin=new Padding(0)};requestScroll.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));composer.Controls.Add(requestScroll,0,0);
+   var composerHeading=Label("YÊU CẦU  ·  HNL AI");composerHeading.ForeColor=accent;Add(requestScroll,composerHeading);
+   prompt=new TextBox{Multiline=true,Height=66,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Text=OfflineExample};StyleText(prompt);Add(requestScroll,prompt);
+   attachButton=Button("+ Tệp / ảnh",false);removeAttachment=Button("Bỏ tệp",false);attachButton.Click+=(x,e)=>ChooseAttachment();removeAttachment.Click+=(x,e)=>ClearAttachment();Add(requestScroll,Pair(attachButton,removeAttachment));
+   attachmentLabel=Label("Chưa đính kèm");attachmentLabel.AutoEllipsis=true;attachmentLabel.AutoSize=false;attachmentLabel.Height=20;attachmentLabel.ForeColor=muted;Add(requestScroll,attachmentLabel);
+   readSelection=DraftCheck("Đọc vùng chọn (gửi hình học tới AI, chỉ đọc)",false);Add(requestScroll,readSelection);readSelection.Enabled=false;readSelection.CheckedChanged+=(x,e)=>InvalidatePlan();
+   plan=Button("Lập kế hoạch",true);plan.Dock=DockStyle.Fill;composer.Controls.Add(plan,0,1);
    planTimer=new Timer{Interval=250};planTimer.Tick+=(x,e)=>UpdatePlanButton();
    prompt.KeyDown+=(x,e)=>{if(e.KeyCode==Keys.Enter&&!e.Shift&&!e.Control&&!e.Alt){e.SuppressKeyPress=true;if(!busy){debounce.Stop();Plan();}}};
    var shortcuts=new ToolTip();shortcuts.SetToolTip(prompt,"Enter: gửi · Shift+Enter: xuống dòng");
@@ -141,7 +141,7 @@ namespace Hnl.CadMcp {
    }
   }
   CheckBox DraftCheck(string title,bool on){
-   return new CheckBox{Text=title,Checked=on,AutoSize=true,ForeColor=ink,BackColor=card,FlatStyle=FlatStyle.Flat,UseVisualStyleBackColor=false};
+   return new CheckBox{Text=title,Checked=on,AutoSize=true,Dock=DockStyle.Top,ForeColor=ink,BackColor=card,FlatStyle=FlatStyle.Flat,UseVisualStyleBackColor=false,Margin=new Padding(0,3,0,3)};
   }
   void UpdateMode(){
    if(modeLabel==null||provider==null)return;
@@ -173,11 +173,11 @@ namespace Hnl.CadMcp {
   void OpenSettings(){
    if(busy||settingsDialog!=null)return;
    auditRequested=false;
-   using(var dialog=new Form{Text="Cài đặt AI",Font=new Font("Segoe UI",9),BackColor=background,ForeColor=ink,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.Sizable,MinimizeBox=false,MaximizeBox=false,ShowInTaskbar=false,ClientSize=new Size(400,500),MinimumSize=new Size(340,280)}){
-    RefreshDocument();settingsDialog=dialog;settingsStatus.Text=lastStatus;dialog.Controls.Add(settingsRoot);
+   using(var dialog=new Form{Text="Cài đặt AI",Font=new Font("Segoe UI",9),BackColor=background,ForeColor=ink,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.Sizable,MinimizeBox=false,MaximizeBox=false,ShowInTaskbar=false,ClientSize=new Size(450,600),MinimumSize=new Size(380,300)}){
+    RefreshDocument();settingsDialog=dialog;settingsStatus.Text=lastStatus;var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(8),BackColor=background};GlassPaletteLayout.ConfigureSettings(shell);shell.Controls.Add(settingsRoot,0,0);shell.Controls.Add(closeSettings,0,1);dialog.Controls.Add(shell);
     dialog.FormClosing+=(x,e)=>{if(busy){e.Cancel=true;return;}debounce.Stop();};
     dialog.Shown+=(x,e)=>{cloud.Visible=!BuiltInMode();keyHelp.Visible=provider.Text=="Gemini";if(!BuiltInMode()&&model.Items.Count==0)Schedule();};
-    try{AcApp.ShowModalDialog(dialog);}finally{debounce.Stop();dialog.Controls.Remove(settingsRoot);settingsDialog=null;UpdateMode();}
+    try{AcApp.ShowModalDialog(dialog);}finally{debounce.Stop();shell.Controls.Remove(settingsRoot);shell.Controls.Remove(closeSettings);settingsDialog=null;UpdateMode();}
    }
    if(auditRequested){auditRequested=false;try{var doc=AcApp.DocumentManager.MdiActiveDocument;if(doc!=null)doc.SendStringToExecute("HNLCADAUDIT ",false,false,false);}catch(WinException e){Say("Audit DWG: "+e.Message);}}
   }
@@ -191,7 +191,7 @@ namespace Hnl.CadMcp {
    return body;
   }
   Label Label(string text){return new Label{Text=text,AutoSize=true,Dock=DockStyle.Top,ForeColor=ink,Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,3,0,1)};}
-  void StyleText(TextBox t){t.BackColor=input;t.ForeColor=ink;t.BorderStyle=BorderStyle.FixedSingle;t.Margin=new Padding(0,3,0,4);}
+  void StyleText(TextBox t){t.BackColor=input;t.ForeColor=ink;t.BorderStyle=BorderStyle.FixedSingle;t.Margin=new Padding(0,4,0,5);}
   ComboBox DarkCombo(ComboBoxStyle style){
    var c=new ComboBox{DropDownStyle=style,Dock=DockStyle.Top,BackColor=input,ForeColor=ink,FlatStyle=FlatStyle.Flat,DrawMode=DrawMode.OwnerDrawFixed,IntegralHeight=false,MaxDropDownItems=12,Margin=new Padding(0,1,0,2)};
    c.ItemHeight=Math.Max(c.Font.Height+4,20);c.DropDownHeight=240;
@@ -247,7 +247,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R33 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R34 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -736,6 +736,27 @@ namespace Hnl.CadMcp {
   }
  }
  // Dedicated header spacing; WinForms scales these logical dimensions with DPI.
+ // Explicit row sizing prevents AutoSize feedback between nested tables in AutoCAD docking.
+ public static class GlassPaletteLayout {
+  public static void Configure(TableLayoutPanel root){
+   root.RowStyles.Clear();
+   root.RowStyles.Add(new RowStyle(SizeType.Absolute,52));
+   root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   root.RowStyles.Add(new RowStyle(SizeType.Absolute,252));
+  }
+  public static void ConfigureComposer(TableLayoutPanel composer){
+   composer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+   composer.RowStyles.Clear();
+   composer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   composer.RowStyles.Add(new RowStyle(SizeType.Absolute,38));
+  }
+  public static void ConfigureSettings(TableLayoutPanel shell){
+   shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+   shell.RowStyles.Clear();
+   shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   shell.RowStyles.Add(new RowStyle(SizeType.Absolute,40));
+  }
+ }
  public static class LocalBlockQuery {
   // Explicit read-only intents only; never silently drop a requested filter or edit.
   public static int Scope(string text){
