@@ -33,6 +33,8 @@ python scripts/test_staging.py
 RequireSuccess 'Staging regression'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test_preview_windows.ps1
 RequireSuccess 'Standalone preview render regression'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test_dark_ui_windows.ps1
+RequireSuccess 'Dark UI contrast regression'
 go test ./...
 RequireSuccess 'Go regression'
 go vet ./...

@@ -292,7 +292,7 @@ func TestPaletteModelCatalogContract(t *testing.T) {
 // UI source contract only; actual standalone rendering is tested on Windows.
 func TestOfflineDefaultAndPreviewContract(t *testing.T) {
 	s := string(paletteSource)
-	for _, want := range []string{`provider.SelectedIndex=1`, `Text=OfflineExample`, `prompt.Enabled=!b&&provider.Text!="Demo"`, `picture.ClearPlan()`, `picture.SetPlan(data)`, `targetUnits!=(int)current.Database.Insunits`, `targetLayer!=current.Database.Clayer`, `HNL_STANDALONE_PREVIEW`} {
+	for _, want := range []string{`provider.SelectedIndex=1`, `Text=OfflineExample`, `prompt.ReadOnly=b||provider.Text=="Demo"`, `picture.ClearPlan()`, `picture.SetPlan(data)`, `targetUnits!=(int)current.Database.Insunits`, `targetLayer!=current.Database.Clayer`, `HNL_STANDALONE_PREVIEW`} {
 		if !strings.Contains(s, want) {
 			t.Fatal("missing UI contract: ", want)
 		}
@@ -300,4 +300,18 @@ func TestOfflineDefaultAndPreviewContract(t *testing.T) {
 	if strings.Index(s, "picture.SetPlan(data)") > strings.Index(s, "pending=data;Say") {
 		t.Fatal("invalid preview should not arm drawing")
 	}
+}
+
+func TestNormalizeCopiedKeyEdges(t *testing.T) {
+ for _, input := range []string{"\ufeffAQ.test\u200b", "  \"AQ.test\"  ", " \u200bAQ.test\ufeff "} {
+  if normalizeKey(input)!="AQ.test" {t.Fatal("key edge normalization failed")}
+ }
+ if normalizeKey("AQ.a b")!="AQ.a b" {t.Fatal("interior characters must not be changed")}
+}
+func TestExpandedReferenceCatalog(t *testing.T) {
+ for _, name:=range []string{"Gemini","OpenAI","Claude","Grok","DeepSeek","Ollama"} {
+  seen:=map[string]bool{}
+  for _, id:=range referenceModels[name] { if id==""||seen[id] {t.Fatalf("%s invalid catalog",name)};seen[id]=true }
+ }
+ if len(referenceModels["OpenAI"])<8||len(referenceModels["Gemini"])<6 {t.Fatal("catalog regression")}
 }
