@@ -43,6 +43,7 @@ func cadGenerate(ctx context.Context, in AIInput, units int) (M, error) {
 	}
 	if in.Attachment!=nil&&(!in.NativePalette||!cloud||in.Selection!=nil){return nil,errors.New("Tệp đính kèm cần AI trong Palette và không kèm vùng chọn")}
 	if in.NativePalette&&in.Selection==nil&&in.Attachment==nil&&(in.Provider=="HNL Offline"||cloud){
+        if plan,matched,err:=libraryOffline(in.Prompt,units);matched{return plan,err}
 		if complexCeilingPackage(in.Prompt){return M{"message":ceilingPackageNotice},nil}
 		if houseProceed(in.Prompt)&&len(in.History)==1&&complexCeilingPackage(in.History[0].User){return M{"message":ceilingPackageNotice},nil}
 	}

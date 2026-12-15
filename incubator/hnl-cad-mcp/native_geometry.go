@@ -19,6 +19,7 @@ func nativeShapesSchema() M {
 	n := schema("number")
 	positive := M{"type": "number", "exclusiveMinimum": 0}
 	variants = append(variants,
+        shape("library_block",M{"id":M{"type":"string","enum":libraryIDs()},"position":p,"rotation":n,"scale":positive},"id","position","rotation","scale"),
 		shape("arc", M{"center": p, "radius": positive, "start_angle": n, "sweep": positive}, "center", "radius", "start_angle", "sweep"),
 		shape("wall", M{"start": p, "end": p, "thickness": positive, "openings": M{"type":"array","maxItems":16,"items":object(M{"offset":positive,"width":positive,"hinge":M{"type":"string","enum":[]string{"start","end"}},"opening":n},"offset","width")}}, "start", "end", "thickness"),
 		shape("door", M{"hinge": p, "width": positive, "closed_angle": n, "opening": n}, "hinge", "width", "closed_angle", "opening"),
@@ -69,6 +70,10 @@ func expandNativePlan(plan M) (M, error) {
 		var produced []M
 		role := ""
 		switch s["kind"] {
+        case "library_block":
+            v,err:=libraryRecipe(s);if err!=nil{return nil,fmt.Errorf("Block %d: %w",i+1,err)}
+            paths:=v["paths"].([][][]float64);for _,path:=range paths{vertices+=len(path)}
+            if len(out)+1>budget||vertices>15000{return nil,errors.New("Vượt ngân sách hình học thư viện; chia thành nhiều lượt.")};out=append(out,v);continue
         case "ceiling_board_stagger":
             var err error
             produced,err=polygonGrid(s);if err!=nil{return nil,fmt.Errorf("Mạch tấm %d: %w",i+1,err)}
