@@ -1,7 +1,7 @@
 ﻿#define MyAppName "HNL Tool - CAD MCP Pro"
-#define MyAppVersion "0.4.6 TEST R53"
+#define MyAppVersion "0.4.6 TEST R54"
 #define MyPublisher "HNL Tool"
-#define MySetupBaseName "HNL_CAD_MCP_Pro_Setup_0.4.6_R53_TEST"
+#define MySetupBaseName "HNL_CAD_MCP_Pro_Setup_0.4.6_R54_TEST"
 
 [Setup]
 AppId={{C784A51B-D120-4E11-8CB9-672DD7ED0E3B}
@@ -16,6 +16,7 @@ VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion=0.4.6.0
 DefaultDirName={localappdata}\HNL\CAD MCP Pro
 UsePreviousAppDir=no
+UsePreviousTasks=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
@@ -48,10 +49,10 @@ WelcomeLabel1=Chào mừng đến với HNL CAD MCP Pro
 WelcomeLabel2=Bộ cài [name/ver] cho AutoCAD 2023 và 2024 (64-bit).%n%nPlugin Palette .NET và AI Engine được đóng gói sẵn. HNL Voice được tải tự động nếu giữ tùy chọn cài giọng nói (khoảng 240 MB). Không cần PowerShell hoặc gói tiếng Việt Windows.%n%nHãy đóng AutoCAD và các ứng dụng AI đang sử dụng HNL MCP trước khi tiếp tục.
 FinishedHeadingLabel=Hoàn tất cài đặt HNL CAD MCP Pro
 FinishedLabelNoIcons=Khởi động AutoCAD 2023 hoặc 2024, gõ HNLCADAI để mở bảng AI.%n%nNếu chọn HNL Voice, trình cài đã thử tải và kiểm tra engine/model. Xem Cài đặt > Giọng nói nếu cần thử lại.%n%nGõ HNLCADTEST để thử vẽ trực tiếp, HNLCADAUDIT để đọc bản vẽ. Mở Cài đặt để chọn nhà cung cấp AI và model. Xem mục Kết nối AI Desktop hoặc Start Menu > HNL CAD MCP Pro. ChatGPT cần kích hoạt plugin theo quyền tài khoản.%n%nPhiên bản TEST - chưa nghiệm thu Runtime Golden.
-BeveledLabel=HNL Tool | CAD MCP Pro | 0.4.6 TEST R53
+BeveledLabel=HNL Tool | CAD MCP Pro | 0.4.6 TEST R54
 
 [Tasks]
-Name: "voicepack"; Description: "Cài tự động Nói và Đọc tiếng Việt (tải khoảng 240 MB một lần; dùng offline sau khi cài)"; GroupDescription: "HNL Voice tiếng Việt"; Flags: checkedonce
+Name: "voicepack"; Description: "Cài tự động Nói và Đọc tiếng Việt (tải khoảng 240 MB một lần; dùng offline sau khi cài)"; GroupDescription: "HNL Voice tiếng Việt"
 Name: "claudemcp"; Description: "Kết nối Claude Desktop (MCP cục bộ)"; GroupDescription: "Kết nối AI bên ngoài (tùy chọn)"; Flags: unchecked
 Name: "geminimcp"; Description: "Cấu hình Gemini CLI"; GroupDescription: "Kết nối AI bên ngoài (tùy chọn)"; Flags: unchecked
 Name: "codexmcp"; Description: "Kết nối Codex Local (chế độ local)"; GroupDescription: "Kết nối AI bên ngoài (tùy chọn)"; Flags: unchecked

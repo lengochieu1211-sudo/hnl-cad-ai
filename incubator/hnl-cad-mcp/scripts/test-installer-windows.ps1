@@ -53,9 +53,14 @@ $mock.Count=25001
 $rejected=$false;try{QueryEntities $mock ([pscustomobject]@{})|Out-Null}catch{$rejected=$true}
 if(!$rejected){throw 'Oversize query accepted'}
 Write-Host 'R51 query AND filters, pagination, identity and text privacy synthetic PASS (not COM runtime)'
-$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R53_TEST.exe').Path
+$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R54_TEST.exe').Path
 $log=Join-Path $PWD 'dist/install-smoke.log'
-$p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=voicepack',('/LOG="'+$log+'"')) -Wait -PassThru
+# Simulate an older install that did not install any optional task (R52 state).
+$optOutLog=Join-Path $PWD 'dist/voice-optout-fixture.log'
+$p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=""',('/LOG="'+$optOutLog+'"')) -Wait -PassThru
+if($p.ExitCode -ne 0 -or (Test-Path (Join-Path $root 'Voice-R52/manifest.sha256'))){throw 'No-voice upgrade fixture failed'}
+# No /TASKS override: test actual default when upgrading an existing installation.
+$p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$log+'"')) -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Install exit $($p.ExitCode)" }
 $engine=Join-Path $root 'HNL-CAD-MCP.exe'
 $voiceManifest=Join-Path $root 'Voice-R52/manifest.sha256'
@@ -66,7 +71,7 @@ $voiceHash=(Get-FileHash $voiceManifest).Hash
 if($LASTEXITCODE -ne 0 -or (Get-FileHash $voiceManifest).Hash -ne $voiceHash){throw 'Voice reuse failed'}
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-local-voice-windows.ps1 -ActualInference
 if($LASTEXITCODE -ne 0){throw 'Installed Voice inference failed'}
-Write-Host 'R53 automatic installed native Voice setup/reuse/inference PASS (no mic/loa)'
+Write-Host 'R54 default upgrade from no-voice installation + native setup/reuse/inference PASS (no mic/loa)'
 if ((& $engine --version) -ne '0.4.6-test') { throw 'Engine version mismatch' }
 # Exercise installed executable's stdin/stdout contract without an API key or CAD.
 $demo = '{"Action":"plan","Provider":"Demo","Model":"offline-test","Units":4}' | & $engine --palette | ConvertFrom-Json
@@ -160,7 +165,7 @@ Set-Content $secret 'synthetic-secret-not-an-api-key'
 $write=Join-Path $root 'write.enabled'
 Set-Content $write 'synthetic-permission'
 $rlog=Join-Path $PWD 'dist/repair-smoke.log'
-$p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=voicepack',('/LOG="'+$rlog+'"')) -Wait -PassThru
+$p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$rlog+'"')) -Wait -PassThru
 if ($p.ExitCode -ne 0) {throw "Repair exit $($p.ExitCode)"}
 if((Get-FileHash $voiceManifest).Hash -ne $voiceHash -or (Get-Content $rlog -Raw) -notmatch "HNL Voice setup exit code: 0"){throw "Repair Voice reuse failed"}
 $backup=Get-ChildItem (Join-Path $root 'backups') -Directory -Filter 'pre-inno-*' | Sort-Object Name -Descending | Select-Object -First 1

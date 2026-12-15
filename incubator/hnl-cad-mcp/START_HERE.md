@@ -1,2 +1,2 @@
-# R53 source candidate — automatic Voice installation
-Parent R52 b48fd375b6285b0b0fbe9f64c57e212a6486ebd3 verified FULL. Read LATEST_CHECKPOINT.md and R53_AUDIT.md. Native EXE Voice provisioning, default task, no PowerShell policy change. Exact CI required. R52 remains previous verified delivery. No MAIN/HCE/HCF changes.
+# R54 candidate — one-installer Voice with upgrade default
+R53 parent 44e0e50d4b74576468d2e681ffc9d7ce0f2ae88a CI 49522697687 5/5, automatic Voice install with explicit task and reuse/inference PASS. R54 fixes default task on upgrades and tests actual no-argument upgrade; see R54_AUDIT.md. Exact CI and FULL pending; do not overwrite R53 or R52 history. No MAIN/HCE/HCF changes.

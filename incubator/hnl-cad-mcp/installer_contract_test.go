@@ -94,3 +94,12 @@ func TestInnoConfigOnlyContract(t *testing.T) {
 		t.Fatal("Inno must never invoke legacy compiler installer")
 	}
 }
+
+func TestVoiceDefaultUpgradeR54(t *testing.T) {
+ b,e:=os.ReadFile("installer/HNL.CadMcp.Setup.iss");if e!=nil{t.Fatal(e)}
+ s:=string(b);if !strings.Contains(s,"UsePreviousTasks=no"){t.Fatal("old task selection can suppress voice")}
+ found:=false
+ for _,line:=range strings.Split(s,"\n"){if strings.HasPrefix(line,`Name: "voicepack";`){found=true;if strings.Contains(line,"Flags:") {t.Fatal("voice must default on, including upgrade")}}}
+ if !found{t.Fatal("missing voice task")}
+ for _,name:=range []string{"claudemcp","geminimcp","codexmcp"}{found=false;for _,line:=range strings.Split(s,"\n"){if strings.HasPrefix(line,`Name: "`+name+`";`){found=true;if !strings.Contains(line,"Flags: unchecked"){t.Fatal("AI configuration must remain opt-in")}}};if !found{t.Fatal("missing AI task")}}
+}

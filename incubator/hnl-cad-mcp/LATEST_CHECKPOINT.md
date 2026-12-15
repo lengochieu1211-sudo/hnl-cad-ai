@@ -1,2 +1,2 @@
-# R53 candidate — 2026-12-15
-R52 parent b48fd375b6285b0b0fbe9f64c57e212a6486ebd3, CI 49520049672 5/5, Go 243/243, FULL verified. User hit Windows Execution Policy. R53 default installer Voice task uses native Go download/verification, reuses Voice-R52, no scripts/policy change, optional retry from settings. Exact CI and new FULL delivery pending. Internet needed once, real mic/loa/AutoCAD not verified. No Golden.
+# R54 candidate — 2026-12-15
+R53 native downloader parent 44e0e50d4b74576468d2e681ffc9d7ce0f2ae88a CI 49522697687 5/5, 243 Go tests, FULL built. Audit: checkedonce can uncheck Voice when an older installation exists. R54 removes checkedonce, uses UsePreviousTasks=no (AI tasks default opt-out), tests default upgrade from no-voice fixture, repair with default task. Native downloader, R52 pack and safety constraints unchanged. Exact CI and FULL pending. NOT GOLDEN.
