@@ -18,6 +18,9 @@ public static class ContrastRegression {
      b.DrawToBitmap(bmp,new Rectangle(0,0,150,32));
      int bright=0;for(int y=3;y<29;y++)for(int x=5;x<145;x++){var c=bmp.GetPixel(x,y);if(c.G>135&&c.B>150)bright++;}
      if(bright<10)throw new Exception("Text render missing");
+     int corner=Color.FromArgb(27,31,35).ToArgb();
+     if(bmp.GetPixel(0,0).ToArgb()!=corner||bmp.GetPixel(149,0).ToArgb()!=corner||bmp.GetPixel(0,31).ToArgb()!=corner||bmp.GetPixel(149,31).ToArgb()!=corner)throw new Exception("Rounded corner pixels missing");
+     if(bmp.GetPixel(75,2).ToArgb()==corner)throw new Exception("Rounded fill missing");
     }
    }
   }

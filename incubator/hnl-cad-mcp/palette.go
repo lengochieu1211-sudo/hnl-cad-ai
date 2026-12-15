@@ -33,12 +33,12 @@ var modelEndpoints = map[string]modelSpec{
 // https://docs.x.ai/developers/models
 // https://api-docs.deepseek.com/api/create-chat-completion/
 var referenceModels = map[string][]string{
-	"Gemini": {"gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.1-pro-preview"},
-	"OpenAI": {"gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.3-astra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"},
-	"Claude": {"claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-2"},
-	"Grok": {"grok-4.5"},
+	"Gemini":   {"gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.1-pro-preview"},
+	"OpenAI":   {"gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.3-astra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"},
+	"Claude":   {"claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-2"},
+	"Grok":     {"grok-4.5"},
 	"DeepSeek": {"deepseek-flash", "deepseek-v4-pro", "deepseek-v4-flash"},
-	"Ollama": {"qwen2.5:3b", "qwen2.5:7b", "llama3.2:3b", "qwen3:4b", "qwen3:8b", "gemma3:4b", "deepseek-r1:7b"},
+	"Ollama":   {"qwen2.5:3b", "qwen2.5:7b", "llama3.2:3b", "qwen3:4b", "qwen3:8b", "gemma3:4b", "deepseek-r1:7b"},
 }
 
 func discoverModels(ctx context.Context, c *http.Client, name string, p modelSpec, key string) (ids []string, source, notice string) {
@@ -66,7 +66,7 @@ func normalizeKey(key string) string {
 	key = strings.Trim(strings.TrimSpace(key), "\ufeff\u200b")
 	key = strings.TrimSpace(key)
 	if len(key) >= 2 && ((key[0] == '"' && key[len(key)-1] == '"') || (key[0] == 39 && key[len(key)-1] == 39)) {
-		key = strings.TrimSpace(strings.Trim(strings.TrimSpace(key[1 : len(key)-1]), "\ufeff\u200b"))
+		key = strings.TrimSpace(strings.Trim(strings.TrimSpace(key[1:len(key)-1]), "\ufeff\u200b"))
 	}
 	return key
 }
@@ -324,7 +324,11 @@ func paletteCLI(r io.Reader, w io.Writer) error {
 			result, modelSource, modelNotice = discoverModels(context.Background(), aiHTTP, in.Provider, p, k)
 			if p.Kind != "ollama" {
 				keySource := "Không có key"
-				if normalizeKey(in.Key) != "" { keySource = "Key nhập tay" } else if k != "" { keySource = "Key từ môi trường" }
+				if normalizeKey(in.Key) != "" {
+					keySource = "Key nhập tay"
+				} else if k != "" {
+					keySource = "Key từ môi trường"
+				}
 				modelNotice = keySource + " | " + modelNotice
 			}
 		} else {
@@ -344,7 +348,7 @@ func paletteCLI(r io.Reader, w io.Writer) error {
 		if in.Units < 0 || in.Units > 24 {
 			err = errors.New("Đơn vị bản vẽ không hỗ trợ")
 		} else {
-			result, err = cadGenerate(context.Background(), AIInput{Provider: in.Provider, Model: in.Model, Key: in.Key, Prompt: in.Prompt}, in.Units)
+			result, err = cadGenerate(context.Background(), AIInput{Provider: in.Provider, Model: in.Model, Key: in.Key, Prompt: in.Prompt, NativePalette: true}, in.Units)
 		}
 	default:
 		err = errors.New("Lệnh không hợp lệ")

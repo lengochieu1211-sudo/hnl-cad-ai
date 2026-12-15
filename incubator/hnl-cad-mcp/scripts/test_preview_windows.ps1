@@ -25,6 +25,8 @@ $code="using System; using System.Collections.Generic; using System.Drawing; usi
     canvas.Render(g,area);Assert(Count(bmp,false,out a)>100,"rectangle pixels absent");Assert(Math.Abs((double)a.Width/a.Height-.75)<.035,"rectangle aspect ratio distorted");
     Assert(Count(bmp,true,out b)>15,"circle pixels absent");Assert(a.Contains(b),"circle not inside rectangle");
     Assert(Math.Abs(b.Width-b.Height)<=2,"circle distorted");
+    canvas.SetPlan(Plan(new Dictionary<string,object>{{"kind","arc"},{"center",new double[]{0,0}},{"radius",500.0},{"start_angle",0.0},{"sweep",90.0}}));canvas.Render(g,area);
+    Assert(Count(bmp,true,out b)>20&&b.Left>=area.Width/2-3&&b.Bottom<=((area.Height-22)/2+3),"arc sweep or orientation invalid");
     canvas.ClearPlan();canvas.Render(g,area);Assert(Count(bmp,false,out a)==0&&Count(bmp,true,out b)==0,"old plan survived clear");
     canvas.SetPlan(Plan(Shape("line",new double[]{7,-10},new double[]{7,10})));canvas.Render(g,area);Assert(Count(bmp,false,out a)>30&&a.Height>100&&a.Width<5,"vertical line fit failed");
     canvas.SetPlan(Plan(new Dictionary<string,object>{{"kind","polyline"},{"points",new object[]{new double[]{0,0},new double[]{10,0},new double[]{0,10}}},{"closed",true}}));canvas.Render(g,area);Assert(Count(bmp,false,out a)>100,"polyline absent");

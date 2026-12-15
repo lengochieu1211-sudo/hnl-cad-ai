@@ -36,6 +36,9 @@ func readCADInput(r io.Reader, key string) (AIInput, int, error) {
 }
 func cadGenerate(ctx context.Context, in AIInput, units int) (M, error) {
 	if in.Provider == "HNL Offline" {
+		if in.NativePalette {
+			return nativeOfflinePlan(in.Prompt)
+		}
 		return offlinePlan(in.Prompt)
 	}
 	if in.Provider == "Demo" {

@@ -25,7 +25,10 @@ var providers = map[string]provider{
 }
 var aiHTTP = &http.Client{Timeout: 100 * time.Second, Transport: &http.Transport{Proxy: nil}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("Redirect blocked") }}
 
-type AIInput struct{ Provider, Model, Key, Prompt string }
+type AIInput struct {
+	Provider, Model, Key, Prompt string
+	NativePalette                bool
+}
 
 func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units any) (M, error) {
 	in.Key = normalizeKey(in.Key)
@@ -38,7 +41,7 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 	if p.Kind != "ollama" && strings.TrimSpace(in.Key) == "" {
 		return nil, errors.New("Nhập API key của nhà cung cấp")
 	}
-	system := plannerPrompt(units)
+	system := plannerPrompt(units, in.NativePalette)
 	msgs := []M{{"role": "system", "content": system}, {"role": "user", "content": in.Prompt}}
 	body := M{"model": in.Model, "messages": msgs, "stream": false}
 	if p.Kind == "ollama" {
@@ -111,17 +114,23 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 	if json.Unmarshal([]byte(s), &plan) != nil || plan == nil {
 		return nil, errors.New("AI chưa trả về kế hoạch JSON hợp lệ; hãy diễn đạt lại")
 	}
-	return normalizeAIPlan(plan, in.Key)
+	return normalizeAIPlan(plan, in.Key, in.NativePalette)
 }
 
 // Do not expose the MCP drawing selector in the AI response schema.
-func plannerPrompt(units any) string {
+func plannerPrompt(units any, native ...bool) string {
 	props := toolsList()[2]["inputSchema"].(M)["properties"].(M)
-	spec, _ := json.Marshal(M{"oneOf": []M{object(M{"shapes": props["shapes"], "layer": props["layer"]}, "shapes"), object(M{"message": M{"type": "string", "maxLength": 4000}}, "message")}})
-	return fmt.Sprintf("You are a Vietnamese CAD planner. Return one JSON object, either {\"shapes\":[...]} with optional existing layer, OR {\"message\":\"Vietnamese question or staged plan\"}. Never combine them. No drawing identity, code, commands, markdown, or external URLs. Use WCS 2D native units (INSUNITS=%v; 4=mm, 6=m, 0=unspecified). Ask for missing dimensions/location/units. Max 100 shapes; split larger requests into feasible stages by asking which stage to draw first. Do not invent engineering details or silently omit work. The app may add layers, rectangle DIM and schematic borders after confirmation. Schema: %s", units, spec)
+	shapes := props["shapes"]
+	extra := ""
+	if len(native) > 0 && native[0] {
+		shapes = nativeShapesSchema()
+		extra = " Native tools: wall start/end are centerline endpoints, thickness in drawing units; door hinge, width, closed_angle in degrees from +X CCW and signed opening angle (max 180); arc start_angle in [0,360), sweep positive CCW <360. Leave explicit gaps between wall segments for doors; door does not cut wall. Plan dimensions, circulation and openings consistently; do not assume room dimensions, wall thickness, or clearances if missing. Wall/door are schematic, no structural or code compliance claim. Prefer these tools over calculating vertices."
+	}
+	spec, _ := json.Marshal(M{"oneOf": []M{object(M{"shapes": shapes, "layer": props["layer"]}, "shapes"), object(M{"message": M{"type": "string", "maxLength": 4000}}, "message")}})
+	return fmt.Sprintf("You are a Vietnamese CAD planner. Return one JSON object, either {\"shapes\":[...]} with optional existing layer, OR {\"message\":\"Vietnamese question or staged plan\"}. Never combine them. No drawing identity, code, commands, markdown, or external URLs. Use WCS 2D native units (INSUNITS=%v; 4=mm, 6=m, 0=unspecified). Ask for missing dimensions/location/units. Max 100 shapes; split larger requests into feasible stages by asking which stage to draw first. Do not invent engineering details or silently omit work. The app may add layers, rectangle DIM and schematic borders after confirmation. Schema: %s", units, spec) + extra
 }
 
-func normalizeAIPlan(plan M, secret string) (M, error) {
+func normalizeAIPlan(plan M, secret string, native ...bool) (M, error) {
 	// Accept only bounded textual metadata, never instructions or geometry aliases.
 	// Strip metadata before passing the original geometry to the existing validator.
 	for _, name := range []string{"explanation", "summary", "description"} {
@@ -159,6 +168,9 @@ func normalizeAIPlan(plan M, secret string) (M, error) {
 			}
 		}
 		return nil, errors.New("AI trả trường không hỗ trợ. Chỉ nhận shapes/layer hoặc message; chưa vẽ.")
+	}
+	if len(native) > 0 && native[0] {
+		return expandNativePlan(plan)
 	}
 	checked := M{"drawing": "validation.dwg", "shapes": plan["shapes"]}
 	if layer, exists := plan["layer"]; exists {
