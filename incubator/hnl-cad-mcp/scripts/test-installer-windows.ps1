@@ -5,7 +5,7 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 $root=Join-Path $env:LOCALAPPDATA 'HNL\CAD MCP Pro'
 $bundle=Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\HNL.CadMcp.bundle'
 if ((Test-Path $root) -or (Test-Path $bundle)) { throw 'Not a clean runner; abort' }
-$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R43_TEST.exe').Path
+$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R44_TEST.exe').Path
 $log=Join-Path $PWD 'dist/install-smoke.log'
 $p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$log+'"')) -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Install exit $($p.ExitCode)" }
@@ -55,6 +55,21 @@ $local='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion
 if ($LASTEXITCODE -ne 0 -or $local.Count -ne 2){throw 'Desktop stdio forward failed'}
 $list=$local[1] | ConvertFrom-Json
 if (-not ($list.result.tools.name -contains 'cad_draw')){throw 'Desktop tools missing'}
+# Execute the shipped diagnostic itself, not just the underlying launcher.
+$probe=Join-Path $desktop 'Probe-Desktop.ps1'
+$tokens=$null; $errors=$null
+[void][System.Management.Automation.Language.Parser]::ParseFile($probe,[ref]$tokens,[ref]$errors)
+if ($errors.Count) {throw 'Desktop probe syntax invalid'}
+foreach ($mode in @('engine','launcher')) {
+  $probeArgs=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$probe)
+  if ($mode -eq 'launcher') { $probeArgs += '-DesktopLauncher' }
+  $probeOutput = & powershell.exe @probeArgs | Out-String
+  if ($LASTEXITCODE -ne 0 -or $probeOutput -notmatch 'MCP STDIO: PASS' -or $probeOutput -notmatch 'CAD HOST: NOT TESTED' -or $probeOutput -notmatch 'AI CLIENT / ACCOUNT / WRITE / UNDO / GOLDEN: NOT TESTED') {throw "Desktop probe failed: $mode"}
+}
+# Clean runner has no AutoCAD. The host test must fail closed.
+$negative = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $probe -DesktopLauncher -HostRead | Out-String
+if ($LASTEXITCODE -eq 0 -or $negative -match 'CAD HOST READ: PASS') {throw 'Desktop host probe incorrectly passed without AutoCAD'}
+Write-Host 'R44 Desktop probe direct / launcher PASS; missing CAD host correctly rejected (no real AI client)'
 $check='{"Action":"desktop_status"}' | & $engine --palette | ConvertFrom-Json
 if (-not $check.ok -or $check.result -notlike '*MCP*' -or $check.result -notlike '*ChatGPT*'){throw 'Desktop diagnostic failed'}
 Write-Host 'Desktop package hashes, local stdio initialize/tools/list forwarding, diagnostic PASS (not real ChatGPT/Claude client)'
