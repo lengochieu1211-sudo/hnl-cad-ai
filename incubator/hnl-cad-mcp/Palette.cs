@@ -105,7 +105,7 @@ namespace Hnl.CadMcp {
    var desktopCheck=Button("Kiểm tra",false);var desktopOpen=Button("Mở kết nối",false);Add(desktopSection,Pair(desktopCheck,desktopOpen));
    desktopCheck.Click+=async (s,e)=>{if(busy||!desktopCheck.Enabled)return;desktopCheck.Enabled=false;desktopStatus.Text="Đang kiểm tra cục bộ…";
     try{var reply=await Task.Run(()=>Call(new Dictionary<string,object>{{"Action","desktop_status"}}));if(!desktopStatus.IsDisposed)desktopStatus.Text=Convert.ToString(reply["result"]).Replace("\r\n","\n").Replace("\n",Environment.NewLine);}
-    catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Cài đúng bộ R58 FULL.";}
+    catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Kiểm tra nhật ký phần mềm bảo mật trước khi cài lại.";}
     finally{if(!desktopCheck.IsDisposed)desktopCheck.Enabled=true;}
    };
    desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Cài lại R58 FULL.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Cài đúng R58 FULL hoặc mở thư mục Desktop trong thư mục HNL.");}};
@@ -117,10 +117,10 @@ namespace Hnl.CadMcp {
     if(MessageBox.Show("Tải hoặc kiểm tra HNL Voice tiếng Việt (khoảng 240 MB nếu chưa cài). Không gửi âm thanh lên cloud. Tiếp tục?","HNL Voice",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
     installVoice.Enabled=false;installVoice.Text="Đang cài / kiểm tra...";
     try{string exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","HNL-CAD-MCP.exe");
-     if(!File.Exists(exe))throw new WinException("Thiếu HNL Engine.");
+     if(!File.Exists(exe))throw new WinException("Không tìm thấy HNL Engine. Kiểm tra nhật ký bảo mật trước khi cài lại.");
      int code=await Task.Run(()=>{using(var proc=Process.Start(new ProcessStartInfo(exe,"--setup-voice"){UseShellExecute=false,CreateNoWindow=true})){if(proc==null)return 1;proc.WaitForExit();return proc.ExitCode;}});
      if(!IsDisposed)Say(code==0?"HNL Voice đã kiểm tra xong. Thử Nói và Đọc.":"HNL Voice chưa sẵn sàng. Xem voice-setup.log trong thư mục cài HNL.");
-    }catch(System.Exception){if(!IsDisposed)Say("Không cài được HNL Voice. Kiểm tra mạng và bộ cài R58.");}
+    }catch(System.Exception){if(!IsDisposed)Say("Không cài được HNL Voice. Kiểm tra kết nối, nhật ký cài đặt và nhật ký bảo mật; không khôi phục file bị chặn.");}
     finally{if(!installVoice.IsDisposed){installVoice.Enabled=true;installVoice.Text="Cài / kiểm tra HNL Voice tiếng Việt";}}};
    autoReadVoice=DraftCheck("Tự đọc phản hồi sau lượt nói đã xác nhận",false);Add(voiceSettings,autoReadVoice);
    modeTip.SetToolTip(autoReadVoice,"Chỉ sau khi xác nhận đã dừng micro và gửi văn bản. Giọng HNL Voice cục bộ; không tự bật micro. Tùy chọn chỉ giữ trong phiên.");
@@ -498,7 +498,7 @@ namespace Hnl.CadMcp {
   void Busy(bool b){if(b)StopReadAloud(false);busy=b;scaleText.Enabled=!b;makeLayout.Enabled=!b;sheetScale.Enabled=!b;sheetSize.Enabled=!b;paperTextHeight.Enabled=!b;UpdateAttachments();clearFeed.Enabled=!b;modelFilter.ReadOnly=b;autoLayers.Enabled=!b;autoDims.Enabled=!b;autoFrame.Enabled=!b;settings.Enabled=!b;closeSettings.Enabled=!b;provider.Enabled=!b;key.ReadOnly=b||BuiltInMode()||provider.Text=="Ollama";model.Enabled=!b&&!BuiltInMode();prompt.ReadOnly=b||provider.Text=="Demo";fetch.Enabled=!b&&!BuiltInMode();probe.Enabled=!b&&!BuiltInMode();UpdatePlanButton();draw.Enabled=!b&&pending!=null;openPreview.Enabled=!b&&pending!=null;}
   Dictionary<string,object> Input(string action,int units){return new Dictionary<string,object>{{"Action",action},{"Provider",provider.Text},{"Model",model.Text.Trim()},{"Key",key.Text.Trim()},{"Prompt",action=="plan"?prompt.Text:""},{"Units",units}};}
   static Dictionary<string,object> Call(Dictionary<string,object> input,System.Threading.CancellationToken token=default(System.Threading.CancellationToken)){
-   string exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","HNL-CAD-MCP.exe");if(!File.Exists(exe))throw new WinException("Thiếu AI Engine. Chạy lại bộ cài.");
+   string exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","HNL-CAD-MCP.exe");if(!File.Exists(exe))throw new WinException("Không tìm thấy AI Engine. Kiểm tra nhật ký phần mềm bảo mật; không khôi phục hoặc cài lại file bị chặn khi chưa xác minh.");
    var serializer=new JavaScriptSerializer{MaxJsonLength=2097152};var psi=new ProcessStartInfo(exe,"--palette"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8};
    byte[] data=Encoding.UTF8.GetBytes(serializer.Serialize(input));
    string action=Convert.ToString(input["Action"]);int limit=action=="models"?80000:action=="plan"||action=="probe"?70000:120000;

@@ -70,3 +70,6 @@ if(!$plan.Contains('String.Equals(confirmedAttachmentData,attachmentData,StringC
 if(!$plan.Contains('String.Equals(Convert.ToString(input["Key"]),key.Text.Trim(),StringComparison.Ordinal)')){throw 'Credential change guard missing'}
 if(!$plan.Contains('try{Busy(true);target=Context();StartRevisionWatch(target)')){throw 'Preparation reentry guard missing'}
 Write-Host 'R62 revision diagnostics, consent and dispatch source contracts PASS'
+
+# R63 synthetic local vault only; never load any real credentials.
+& (Join-Path $PSScriptRoot 'test_credential_vault_windows.ps1')

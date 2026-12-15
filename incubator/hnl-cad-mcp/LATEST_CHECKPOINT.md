@@ -1,3 +1,2 @@
-# R62 DEV — 2026-12-15
-Parent R61 c71495888ea2c25013dcf4c22150c5edf9b23453. R61 source-only CI 49554419288 PASS. R62 first-reason diagnostic, request identity guard and delayed attachment consumption. Source-only tests pending. R60 voice synthetic 8/8 prior; real CAD/Voice and full CI unverified. R59 security hold active; API key persistence pending. NOT GOLDEN.
-R62.1: fix test literal encoding; initial CI 49555089636 failed at marker assertion, 8 PCM tests passed. No release.
+# R63 DEV — 2026-12-15
+Parent R62.1 11bd91477b62cf652b67c2c1599fab0805857870, isolated CI 49555271102 PASS (8 PCM + 5 revision checks). R63 credential vault component and security diagnostics; isolated tests pending. R58 expected final staged engine SHA256 c645bef854f1649a346feb7888b786716607c7b592b242adc9a956e1b2f5119a from CI 49548956277 log, not confirmed user MD5. Security hold remains. No actual API key persistence in Palette, no new EXE, no Golden.

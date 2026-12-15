@@ -1,2 +1,2 @@
-# R62 DEV — SECURITY HOLD
-Parent R61 c71495888ea2c25013dcf4c22150c5edf9b23453. Revision diagnostics and consent/attachment preparation safeguards. Read R62_AUDIT.md and SECURITY_RELEASE_HOLD.json. No new installer or security clearance.
+# R63 DEV — SECURITY HOLD
+Parent R62.1 11bd91477b62cf652b67c2c1599fab0805857870. Local DPAPI vault component (not integrated), safer missing-engine messages, historical CI hash evidence. Read R63_SECURITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer, no real keys.
