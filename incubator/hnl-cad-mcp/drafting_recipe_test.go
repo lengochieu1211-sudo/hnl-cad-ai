@@ -27,4 +27,12 @@ func TestOfficePackageGuardR26(t *testing.T){
  if e!=nil||p["message"]==nil||p["shapes"]!=nil{t.Fatal(p,e)}
  if complexCeilingPackage("Vẽ mặt bằng chia tấm trần nổi 600x600"){t.Fatal("single stage blocked")}
 }
-func TestDraftingUIR26(t *testing.T){for _,v:=range []string{`vp.CustomScale=unit/scale`,`vp.Locked=true`,`lm.CreateLayout(name)`,`if(dimsOn&&!explicitDims`,`dim.Dimtxsty=UnicodeStyle`,`PrintScale.LabelHeight`,`raw.Count>512`}{if !strings.Contains(string(paletteSource),v){t.Fatal(v)}}}
+func TestDraftingUIR26(t *testing.T){for _,v:=range []string{`vp.CustomScale=unit/scale`,`vp.Locked=true`,`lm.CreateLayout(name)`,`if(dimsOn&&!explicitDims`,`style.Dimtxsty=UnicodeStyle`,`PrintScale.LabelHeight`,`raw.Count>512`}{if !strings.Contains(string(paletteSource),v){t.Fatal(v)}}}
+
+func TestHouseNativeDimsR26(t *testing.T){
+ p,ok,e:=twoFloorProposal("Vẽ mặt bằng, mặt cắt nhà kích thước 7x15m, 2 tầng mái thái rõ từng nét, chi tiết",4,true)
+ if e!=nil||!ok{t.Fatal(ok,e)}
+ widths,lengths:=0,0
+ for _,v:=range p["shapes"].([]any){s:=v.(M);if s["kind"]!="dim"{continue};a,_:=point(s["start"]);b,_:=point(s["end"]);m:=math.Hypot(b[0]-a[0],b[1]-a[1]);if m==7000{widths++}else if m==15000{lengths++}else{t.Fatal(m)}}
+ if widths!=2||lengths!=2{t.Fatal(widths,lengths)}
+}

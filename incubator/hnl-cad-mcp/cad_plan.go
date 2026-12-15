@@ -42,7 +42,10 @@ func cadGenerate(ctx context.Context, in AIInput, units int) (M, error) {
 		return nil, errors.New("Đọc vùng chọn cần nhà cung cấp AI hoặc Ollama trong Palette")
 	}
 	if in.Attachment!=nil&&(!in.NativePalette||!cloud||in.Selection!=nil){return nil,errors.New("Tệp đính kèm cần AI trong Palette và không kèm vùng chọn")}
-	if in.NativePalette&&in.Selection==nil&&in.Attachment==nil&&(in.Provider=="HNL Offline"||cloud)&&complexCeilingPackage(in.Prompt){return M{"message":ceilingPackageNotice},nil}
+	if in.NativePalette&&in.Selection==nil&&in.Attachment==nil&&(in.Provider=="HNL Offline"||cloud){
+		if complexCeilingPackage(in.Prompt){return M{"message":ceilingPackageNotice},nil}
+		if houseProceed(in.Prompt)&&len(in.History)==1&&complexCeilingPackage(in.History[0].User){return M{"message":ceilingPackageNotice},nil}
+	}
 	if in.Selection == nil && in.Attachment==nil && in.NativePalette && (in.Provider == "HNL Offline" || cloud) {
 		if plan, matched, err := twoFloorProposal(in.Prompt, units, len(in.History) == 0 || in.Provider == "HNL Offline"); matched { return plan, err }
 		if plan, matched, err := houseProposal(in.Prompt, units, len(in.History) == 0 || in.Provider == "HNL Offline"); matched {

@@ -409,6 +409,15 @@ namespace Hnl.CadMcp {
    if(current.IsLocked||current.IsOff||current.IsFrozen)throw new WinException("Layer "+name+" bị khóa, tắt hoặc đóng băng.");
    return id;
   }
+  static ObjectId SheetViewportLayer(Database db,Transaction tr,LayerTable table){
+   for(int i=0;i<1000;i++){
+    string name="HNL-AI-VPORT"+(i==0?"":"-"+i);
+    if(table.Has(name)){var r=(LayerTableRecord)tr.GetObject(table[name],OpenMode.ForRead);if(!r.IsPlottable&&!r.IsLocked&&!r.IsOff&&!r.IsFrozen)return table[name];continue;}
+    if(!table.IsWriteEnabled)table.UpgradeOpen();
+    using(var r=new LayerTableRecord{Name=name,IsPlottable=false,Color=Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci,8),LinetypeObjectId=db.ContinuousLinetype}){var id=table.Add(r);tr.AddNewlyCreatedDBObject(r,true);return id;}
+   }
+   throw new WinException("Không tạo được layer viewport không in.");
+  }
   static string CreatePrintLayout(Document doc,Extents3d bounds,int scale,string paper){
    var db=doc.Database;double unit=PrintScale.ModelMillimetres((int)db.Insunits);
    var lo=bounds.MinPoint;var hi=bounds.MaxPoint;double pw,ph;PrintScale.Paper(paper,out pw,out ph);
@@ -440,12 +449,12 @@ namespace Hnl.CadMcp {
      frame.SetDatabaseDefaults(db);frame.LayerId=fl;ms.AppendEntity(frame);tr.AddNewlyCreatedDBObject(frame,true);
      var separator=new Line(new Point3d(10,30,0),new Point3d(pw-10,30,0));separator.SetDatabaseDefaults(db);separator.LayerId=fl;ms.AppendEntity(separator);tr.AddNewlyCreatedDBObject(separator,true);
      var title=new DBText();title.SetDatabaseDefaults(db);title.TextStyleId=UnicodeStyle(db,tr);title.Height=3.5;title.Position=new Point3d(15,18,0);title.TextString="HNL | BẢN VẼ SƠ BỘ | "+paper+" | 1:"+scale;title.LayerId=fl;ms.AppendEntity(title);tr.AddNewlyCreatedDBObject(title,true);
-     var vp=new Viewport();vp.SetDatabaseDefaults(db);vp.LayerId=fl;vp.CenterPoint=new Point3d(pw/2,35+vh/2,0);vp.Width=vw;vp.Height=vh;ms.AppendEntity(vp);tr.AddNewlyCreatedDBObject(vp,true);
+     var vp=new Viewport();vp.SetDatabaseDefaults(db);vp.LayerId=SheetViewportLayer(db,tr,layers);vp.CenterPoint=new Point3d(pw/2,35+vh/2,0);vp.Width=vw;vp.Height=vh;ms.AppendEntity(vp);tr.AddNewlyCreatedDBObject(vp,true);
      vp.ViewDirection=Vector3d.ZAxis;vp.ViewTarget=Point3d.Origin;vp.ViewCenter=new Point2d((lo.X+hi.X)/2,(lo.Y+hi.Y)/2);vp.TwistAngle=0;vp.CustomScale=unit/scale;vp.On=true;vp.Locked=true;
      tr.Commit();
     }
-    return "Đã tạo Layout "+name+" "+paper+" 1:"+scale+" (viewport khóa). Kiểm tra Plot Preview trước khi in.";
-   }catch{try{lm.DeleteLayout(name);}catch(WinException){}throw;}
+    return "Đã tạo Layout "+name+" "+paper+" 1:"+scale+" (viewport khóa; viền viewport không in). Viewport có thể nhìn thấy đối tượng Model hiện hữu trong cùng vùng; kiểm tra Plot Preview trước khi in.";
+   }catch(WinException original){try{lm.DeleteLayout(name);}catch(WinException cleanup){throw new WinException(original.Message+" | Không dọn được Layout mới "+name+": "+cleanup.Message);}throw;}
   }
   static AlignedDimension NewDim(Database db,Point3d a,Point3d b,Point3d pos){
    return new AlignedDimension(a,b,pos,"",db.Dimstyle);
@@ -457,7 +466,7 @@ namespace Hnl.CadMcp {
     ent.SetDatabaseDefaults(db);ent.LayerId=lid;ent.ColorIndex=256;ent.Linetype="ByLayer";ent.LineWeight=LineWeight.ByLayer;
     if(text!=null){text.TextStyleId=UnicodeStyle(db,tr);text.Height=h;text.Position=pos;}
     var dim=ent as AlignedDimension;
-    if(dim!=null){if(dimHeight<=0)throw new WinException("Chiều cao DIM không hợp lệ.");dim.DimensionStyle=db.Dimstyle;dim.Dimscale=1;dim.Dimlfac=1;dim.Dimtxt=dimHeight;dim.Dimasz=dimHeight*.8;dim.Dimexe=dimHeight*.6;dim.Dimexo=dimHeight*.4;dim.Dimgap=dimHeight*.3;dim.Dimtxsty=UnicodeStyle(db,tr);}
+    if(dim!=null){if(dimHeight<=0)throw new WinException("Chiều cao DIM không hợp lệ.");dim.DimensionStyle=db.Dimstyle;using(var style=dim.GetDimstyleData()){style.Dimtxsty=UnicodeStyle(db,tr);dim.SetDimstyleData(style);}dim.Dimscale=1;dim.Dimlfac=1;dim.Dimtxt=dimHeight;dim.Dimasz=dimHeight*.8;dim.Dimexe=dimHeight*.6;dim.Dimexo=dimHeight*.4;dim.Dimgap=dimHeight*.3;}
     ids.Add(ms.AppendEntity(ent));tr.AddNewlyCreatedDBObject(ent,true);registered=true;n++;
     if(dim!=null)dim.RecomputeDimensionBlock(true);
     try{var e=ent.GeometricExtents;if(bounds.HasValue){var acc=bounds.Value;acc.AddExtents(e);bounds=acc;}else bounds=e;}catch(WinException){if(dim!=null)throw;}

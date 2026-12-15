@@ -35,6 +35,7 @@ $code="using System; using System.Collections.Generic; using System.Drawing; usi
     canvas.ClearPlan();canvas.Render(g,area);Assert(Count(bmp,false,out a)==0&&Count(bmp,true,out b)==0,"old plan survived clear");
     canvas.SetPlan(Plan(Shape("line",new double[]{7,-10},new double[]{7,10})));canvas.Render(g,area);Assert(Count(bmp,false,out a)>30&&a.Height>100&&a.Width<5,"vertical line fit failed");
     canvas.SetPlan(Plan(new Dictionary<string,object>{{"kind","polyline"},{"points",new object[]{new double[]{0,0},new double[]{10,0},new double[]{0,10}}},{"closed",true}}));canvas.Render(g,area);Assert(Count(bmp,false,out a)>100,"polyline absent");
+    canvas.SetPlan(Plan(new Dictionary<string,object>{{"kind","dim"},{"start",new double[]{0,0}},{"end",new double[]{100,0}},{"position",new double[]{50,-20}}}));canvas.Render(g,area);Assert(Count(bmp,true,out b)>40,"aligned dimension preview absent");
     canvas.SetPlan(Plan(new Dictionary<string,object>{{"kind","text"},{"position",new double[]{0,0}}}));canvas.Render(g,area);Assert(Count(bmp,false,out a)>0,"text insertion marker absent");
     bool rejected=false;try{canvas.SetPlan(Plan(Shape("line",new double[]{double.NaN,0},new double[]{1,1})));}catch(ArgumentException){rejected=true;}Assert(rejected,"invalid geometry accepted");canvas.Render(g,area);Assert(Count(bmp,false,out a)==0,"invalid plan retained old geometry");
     canvas.Render(g,new Rectangle(0,0,40,40));
