@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R29",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R30",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -67,10 +67,9 @@ namespace Hnl.CadMcp {
   public PanelAI(){
    AutoScaleMode=AutoScaleMode.Dpi; Font=new Font("Segoe UI",9); BackColor=background; ForeColor=ink; Dock=DockStyle.Fill;
    var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(8),BackColor=background,ForeColor=ink};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));Controls.Add(root);
-   var top=new GlassCard{ColumnCount=3,RowCount=1,Height=44,Dock=DockStyle.Top,BackColor=card,ForeColor=ink,Padding=new Padding(5),Margin=new Padding(0,0,0,6)};
-   top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,66));top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,82));
+   var top=new GlassCard{Height=46,Dock=DockStyle.Top,BackColor=card,ForeColor=ink,Padding=new Padding(6),Margin=new Padding(0,0,0,6)};
    modeLabel=new GlassStatus{Text="Offline",AutoEllipsis=true,AutoSize=false,Dock=DockStyle.Fill,Font=new Font("Segoe UI",9,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,ForeColor=muted,BackColor=card,Margin=new Padding(0,2,4,2)};
-   settings=Button("Cài đặt",false);settings.Click+=(x,e)=>OpenSettings();modeLabel.Cursor=Cursors.Hand;modeLabel.Click+=(x,e)=>OpenSettings();clearFeed=Button("Chat mới",false);clearFeed.Click+=(x,e)=>{if(!busy){ClearAttachment();readSelection.Checked=false;conversation.Clear();InvalidatePlan();status.Clear();lastStatus="Sẵn sàng";}};top.Controls.Add(modeLabel,0,0);top.Controls.Add(clearFeed,1,0);top.Controls.Add(settings,2,0);root.Controls.Add(top,0,0);
+   settings=Button("Cài đặt",false);settings.Click+=(x,e)=>OpenSettings();modeLabel.Cursor=Cursors.Hand;modeLabel.Click+=(x,e)=>OpenSettings();clearFeed=Button("Chat mới",false);clearFeed.Click+=(x,e)=>{if(!busy){ClearAttachment();readSelection.Checked=false;conversation.Clear();InvalidatePlan();status.Clear();lastStatus="Sẵn sàng";}};GlassHeader.Arrange(top,modeLabel,clearFeed,settings);root.Controls.Add(top,0,0);
    docLabel=Label("Bản vẽ");docLabel.ForeColor=muted;docLabel.AutoEllipsis=true;docLabel.AutoSize=false;docLabel.Height=18;
    settingsRoot=new TableLayoutPanel{ColumnCount=1,Dock=DockStyle.Fill,AutoScroll=true,BackColor=background,ForeColor=ink,Padding=new Padding(8)};
    settingsRoot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -248,7 +247,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R29 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R30 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -718,6 +717,20 @@ namespace Hnl.CadMcp {
     p.AddArc(0,0,d,d,180,90);p.AddArc(w-d,0,d,d,270,90);p.AddArc(w-d,h-d,d,d,0,90);p.AddArc(0,h-d,d,d,90,90);p.CloseFigure();g.FillPath(b,p);g.DrawPath(edge,p);
    }
    g.SmoothingMode=old;
+  }
+ }
+ // Dedicated header spacing; WinForms scales these logical dimensions with DPI.
+ public static class GlassHeader {
+  public static void Arrange(GlassCard header,Control status,Control newChat,Control settings){
+   header.ColumnCount=4;header.RowCount=1;
+   header.ColumnStyles.Clear();
+   header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+   header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,80));
+   header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,10));
+   header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,80));
+   newChat.Margin=new Padding(0,1,0,1);settings.Margin=new Padding(0,1,0,1);
+   newChat.Dock=DockStyle.Fill;settings.Dock=DockStyle.Fill;
+   header.Controls.Add(status,0,0);header.Controls.Add(newChat,1,0);header.Controls.Add(settings,3,0);
   }
  }
  public sealed class GlassStatus : Label {

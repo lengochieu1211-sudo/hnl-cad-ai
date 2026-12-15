@@ -4,3 +4,8 @@ func TestGlassPaletteR27(t *testing.T){
  s:=string(paletteSource)
  for _,v:=range []string{`var top=new GlassCard`,`var composer=new GlassCard`,`var frame=new GlassCard`,`modeLabel=new GlassStatus`,`((GlassStatus)modeLabel).Active=active&&!BuiltInMode()`,`LinearGradientBrush`,`Color.FromArgb(74,222,128)`,`modeTip.SetToolTip`,`picture.SetPlan(data)`,`vp.Locked=true`}{if !strings.Contains(s,v){t.Fatal("missing",v)}}
 }
+
+func TestGlassHeaderR30(t *testing.T){
+ s:=string(paletteSource)
+ for _,v:=range []string{`GlassHeader.Arrange(top,modeLabel,clearFeed,settings)`,`SizeType.Absolute,10`,`header.Controls.Add(settings,3,0)`,`newChat.Dock=DockStyle.Fill`}{if !strings.Contains(s,v){t.Fatal("missing header spacing",v)}}
+}

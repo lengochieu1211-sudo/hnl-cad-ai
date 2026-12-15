@@ -8,6 +8,12 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  foreach(int width in new[]{318,388,500})using(var header=new GlassCard{Size=new Size(width,46),Padding=new Padding(6),BackColor=Color.FromArgb(34,41,51)})using(var status=new GlassStatus{Text="Offline",Dock=DockStyle.Fill,Margin=new Padding(0,2,4,2)})using(var chat=new ContrastButton(false){Text="Chat mới",Font=new Font("Segoe UI",9,FontStyle.Bold)})using(var settings=new ContrastButton(false){Text="Cài đặt",Font=new Font("Segoe UI",9,FontStyle.Bold)}){
+   GlassHeader.Arrange(header,status,chat,settings);header.PerformLayout();
+   if(settings.Left-chat.Right!=10||chat.Width!=80||settings.Width!=80||status.Width<70||settings.Right>header.ClientSize.Width-6||chat.Height<30||settings.Height!=chat.Height)throw new Exception("Header spacing or clipping at width "+width);
+   if(TextRenderer.MeasureText(chat.Text,chat.Font).Width>chat.Width||TextRenderer.MeasureText(settings.Text,settings.Font).Width>settings.Width)throw new Exception("Header button text clipped");
+   using(var bmp=new Bitmap(width,46))header.DrawToBitmap(bmp,new Rectangle(0,0,width,46));
+  }
   using(var card=new GlassCard{Size=new Size(220,100),BackColor=Color.FromArgb(34,41,51)})using(var bmp=new Bitmap(220,100)){card.DrawToBitmap(bmp,new Rectangle(0,0,220,100));if(bmp.GetPixel(110,5).ToArgb()==bmp.GetPixel(110,94).ToArgb())throw new Exception("Glass gradient absent");}
   using(var badge=new GlassStatus{Text="AI OK",Active=true,Size=new Size(180,30),ForeColor=Color.FromArgb(74,222,128),BackColor=Color.FromArgb(34,41,51)})using(var bmp=new Bitmap(180,30)){badge.DrawToBitmap(bmp,new Rectangle(0,0,180,30));int green=0;for(int y=0;y<30;y++)for(int x=0;x<180;x++){var px=bmp.GetPixel(x,y);if(px.G>150&&px.G>px.R+50&&px.G>px.B+30)green++;}if(green<8)throw new Exception("Verified status not visible");}
   foreach(bool primary in new[]{true,false})using(var b=new ContrastButton(primary)){
@@ -32,4 +38,4 @@ public static class ContrastRegression {
 '@
 Add-Type -TypeDefinition $code -ReferencedAssemblies 'System.dll','System.Drawing.dll','System.Windows.Forms.dll' -Language CSharp
 [Hnl.CadMcp.ContrastRegression]::Run()
-Write-Host 'Standalone dark button contrast/render PASS (not AutoCAD runtime)'
+Write-Host 'Standalone glass header spacing / dark button contrast/render PASS (not AutoCAD runtime)'
