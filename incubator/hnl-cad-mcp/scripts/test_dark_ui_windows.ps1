@@ -8,6 +8,16 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  foreach(string q in new[]{"Thống kê các block nắp thăm trần","Đếm block cửa thăm trần trong bản vẽ","Có bao nhiêu block nắp thăm trần?","Thống kê block nap tham tran"}){
+   var f=BlockNameQuery.Parse(q);if(f==null||!f.Candidates||f.Selected)throw new Exception("Access panel intent "+q);
+   foreach(string name in new[]{"HNL_NẮP_THĂM_TRẦN_600","CUA-THAM-TRAN","NAPTHAMTRAN_450","MEP_ACCESS_PANEL_600","HNL_MEP_ACCESS"})if(!f.Matches(name))throw new Exception("Access alias "+name);
+   foreach(string name in new[]{"PANEL_LED","DOOR_900","ACCESSORY","TAM_TRAN"})if(f.Matches(name))throw new Exception("False name match "+name);
+  }
+  var selected=BlockNameQuery.Parse("Đếm block cửa thăm trong vùng chọn");if(selected==null||!selected.Selected)throw new Exception("Filtered selection");
+  var exact=BlockNameQuery.Parse("Thống kê block tên \"A-01\"");if(exact==null||exact.Candidates||!exact.Matches("a-01")||exact.Matches("A-010"))throw new Exception("Exact name");
+  var contains=BlockNameQuery.Parse("Đếm block tên chứa \"THAM\" trong vùng chọn");if(contains==null||!contains.Selected||!contains.Matches("NAP_THAM_600")||contains.Matches("PANEL"))throw new Exception("Contains name");
+  foreach(string q in new[]{"Thống kê block nắp thăm trần rồi xóa","Đếm block cửa thăm; vẽ tròn","Thống kê block tên \"A\" rồi xóa","Thống kê block cửa","Thống kê block tên \"\"","Thống kê block nắp thăm trần\nVẽ hình"})if(BlockNameQuery.Parse(q)!=null)throw new Exception("Mixed or invalid name query");
+  Console.WriteLine("R41 named-block parser and access-panel candidate matching PASS (no DWG runtime)");
   var turns=new VoiceTurnGate();
   if(VoiceTurnGate.CanSubmit(true,true,false)||VoiceTurnGate.CanSubmit(false,true,true)||VoiceTurnGate.CanSubmit(true,false,true)||!VoiceTurnGate.CanSubmit(true,true,true))throw new Exception("Voice confirmation guard");
   if(turns.Arm(false)!=0||turns.Take(0,true))throw new Exception("Voice auto read default off");

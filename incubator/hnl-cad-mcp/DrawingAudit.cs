@@ -31,7 +31,7 @@ namespace Hnl.CadMcp {
   static void Increment(Dictionary<string,int> counts,string key){int n;counts.TryGetValue(key,out n);counts[key]=n+1;}
   static int Count(Dictionary<string,int> counts,string key){int n;return counts.TryGetValue(key,out n)?n:0;}
   // Direct internal ModelSpace INSERT records grouped by effective name.
-  internal static string CountModelBlocks(Document doc,bool selected){
+  internal static string CountModelBlocks(Document doc,bool selected,BlockNameQuery filter=null){
    const int scanLimit=250000,groupLimit=2000,displayLimit=10000;
    var counts=new SortedDictionary<string,int>(StringComparer.OrdinalIgnoreCase);
    int scanned=0,total=0,dynamicCount=0,xrefCount=0,arrays=0,skipped=0,failed=0;
@@ -55,7 +55,7 @@ namespace Hnl.CadMcp {
       var br=ent as BlockReference;if(br==null)continue;
       var def=(BlockTableRecord)tr.GetObject(br.IsDynamicBlock?br.DynamicBlockTableRecord:br.BlockTableRecord,OpenMode.ForRead);
       if(def.IsFromExternalReference||def.IsFromOverlayReference||def.IsDependent){xrefCount++;continue;}
-      string name=Clean(def.Name);int count;counts.TryGetValue(name,out count);counts[name]=count+1;total++;
+      string actual=def.Name;total++;if(filter!=null&&!filter.Matches(actual))continue;string name=Clean(actual);int count;counts.TryGetValue(name,out count);counts[name]=count+1;
       if(br.IsDynamicBlock)dynamicCount++;
       if(br is MInsertBlock)arrays++;
      }catch(System.Exception){failed++;}
@@ -65,8 +65,15 @@ namespace Hnl.CadMcp {
    var sb=new StringBuilder();
    sb.AppendLine("THỐNG KÊ BLOCK • CỤC BỘ, CHỈ ĐỌC");
    sb.AppendLine("Phạm vi: "+(selected?"vùng chọn Model":"toàn bộ Model")+" | đã duyệt: "+scanned);
-   sb.AppendLine("INSERT nội bộ trực tiếp: "+total+" | tên block: "+counts.Count+" | Dynamic: "+dynamicCount);
-   sb.AppendLine("Xref bỏ qua: "+xrefCount+" | ngoài phạm vi: "+skipped+" | lỗi đọc: "+failed+" | MINSERT: "+arrays);
+   int matched=0;foreach(var row in counts)matched+=row.Value;
+   sb.AppendLine("INSERT nội bộ trực tiếp đã đọc: "+total);
+   if(filter!=null){
+    sb.AppendLine("Bộ lọc: "+Clean(filter.Term)+(filter.Candidates?" (ứng viên theo tên, không nhận dạng hình học)":" (tên block)"));
+    sb.AppendLine("Tổng khớp tên: "+matched+" | tên khớp: "+counts.Count+" | Dynamic khớp: "+dynamicCount);
+    if(matched==0)sb.AppendLine("Không có tên block khớp bộ lọc. Không có nghĩa là không có nắp/cửa thăm trần. Thử thống kê tất cả block hoặc nhập tên chính xác.");
+    if(filter.Candidates)sb.AppendLine("Đối chiếu các tên bên dưới; block đặt tên khác, tên mã hóa hoặc hình vẽ rời có thể không được nhận diện.");
+   }else sb.AppendLine("Tên block: "+counts.Count+" | Dynamic: "+dynamicCount);
+   sb.AppendLine("Xref bỏ qua: "+xrefCount+" | ngoài phạm vi: "+skipped+" | lỗi đọc: "+failed+" | MINSERT"+(filter!=null?" khớp":"")+": "+arrays);
    if(failed>0)sb.AppendLine("CẢNH BÁO: kết quả không đầy đủ do lỗi đọc.");
    sb.AppendLine("Tên Dynamic Block dùng tên gốc. Không nhân block lồng hoặc số hàng/cột MINSERT; không đọc Layout, ATT hay Xref.");
    int shown=0;

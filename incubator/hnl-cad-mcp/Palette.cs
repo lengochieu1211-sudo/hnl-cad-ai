@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R40",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R41",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -392,7 +392,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R40 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R41 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -493,6 +493,8 @@ namespace Hnl.CadMcp {
   // Local read-only inventory is dispatched before any AI planning.
   bool TryLocalBlockInventory(){
    int scope=LocalBlockQuery.Scope(prompt.Text);
+   BlockNameQuery filter=scope==0?BlockNameQuery.Parse(prompt.Text):null;
+   if(filter!=null)scope=filter.Selected?2:1;
    if(scope==0)return false;
    status.AppendEntry("Bạn",Redact(prompt.Text),true);
    try{
@@ -500,7 +502,7 @@ namespace Hnl.CadMcp {
     var doc=AcApp.DocumentManager.MdiActiveDocument;
     if(doc==null)throw new WinException("Mở bản vẽ trước khi thống kê block.");
     bool selected=LocalBlockQuery.IsSelected(scope)||readSelection.Checked;
-    string report=scope<=2?DrawingAudit.CountModelBlocks(doc,selected):DrawingAudit.ReadModelSummary(doc,scope,selected);
+    string report=filter!=null?DrawingAudit.CountModelBlocks(doc,selected,filter):scope<=2?DrawingAudit.CountModelBlocks(doc,selected):DrawingAudit.ReadModelSummary(doc,scope,selected);
     conversation.Clear();readSelection.Checked=false;Say(report);
    }catch(WinException e){Say("Đọc bản vẽ cục bộ: "+e.Message);}
    prompt.SelectAll();return true;
@@ -1117,6 +1119,58 @@ namespace Hnl.CadMcp {
     scale*=0.7;
    }
    throw new System.InvalidOperationException("Không thể đưa ảnh clipboard về giới hạn 1 MB.");
+  }
+ }
+ // R41 typed name filter. Never interpret arbitrary design/edit requests as read operations.
+ public sealed class BlockNameQuery {
+  public readonly bool Selected;
+  public readonly string Term;
+  readonly int mode; // 1 exact; 2 contains; 3 access-panel name candidates
+  BlockNameQuery(int kind,string term,bool selected){mode=kind;Term=term;Selected=selected;}
+  public bool Candidates{get{return mode==3;}}
+  public static BlockNameQuery Parse(string text){
+   if(String.IsNullOrWhiteSpace(text)||text.Length>300||text.IndexOfAny(new[]{'\r','\n',';'})>=0)return null;
+   string q=System.Text.RegularExpressions.Regex.Replace(text.Trim(),@"[ \t]+"," ").TrimEnd(' ','.','?','!');
+   foreach(string prefix in new[]{"hãy ","giúp tôi "})if(q.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))q=q.Substring(prefix.Length);
+   var m=System.Text.RegularExpressions.Regex.Match(q,"^(?:thống kê|đếm|liệt kê) (?:số lượng )?block tên (chứa )?\"([^\"\\r\\n;]{1,128})\"( trong vùng chọn| vùng chọn| trong bản vẽ)?$",System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+   if(m.Success&&!String.IsNullOrWhiteSpace(m.Groups[2].Value)){
+    string term=m.Groups[2].Value;
+    foreach(char ch in term)if(Char.IsControl(ch))return null;
+    return new BlockNameQuery(m.Groups[1].Success?2:1,term,m.Groups[3].Value.IndexOf("vùng chọn",StringComparison.OrdinalIgnoreCase)>=0);
+   }
+   q=q.ToLowerInvariant();
+   bool selected=false;
+   foreach(string suffix in new[]{" trong vùng chọn"," vùng chọn"," trong bản vẽ"," trong bản vẽ này"," hiện có trong bản vẽ"}){
+    if(q.EndsWith(suffix,StringComparison.Ordinal)){selected=suffix.Contains("vùng chọn");q=q.Substring(0,q.Length-suffix.Length);break;}
+   }
+   foreach(string prefix in new[]{"thống kê số lượng các block ","thống kê số lượng block ","thống kê các block ","thống kê block ","đếm số lượng block ","đếm các block ","đếm block ","liệt kê các block ","liệt kê block ","có bao nhiêu block ","bản vẽ có bao nhiêu block "}){
+    if(q.StartsWith(prefix,StringComparison.Ordinal)){
+     string term=q.Substring(prefix.Length);
+     if(term=="nắp thăm trần"||term=="cửa thăm trần"||term=="nắp thăm"||term=="cửa thăm"||term=="access panel"||term=="nap tham tran"||term=="cua tham tran")return new BlockNameQuery(3,term,selected);
+     return null;
+    }
+   }
+   return null;
+  }
+  static string NormalizeName(string name){
+   var b=new System.Text.StringBuilder();bool space=true;
+   foreach(char raw in (name??"").Normalize(System.Text.NormalizationForm.FormD)){
+    if(System.Globalization.CharUnicodeInfo.GetUnicodeCategory(raw)==System.Globalization.UnicodeCategory.NonSpacingMark)continue;
+    char ch=Char.ToLowerInvariant(raw);if(ch=='đ')ch='d';
+    if(Char.IsLetterOrDigit(ch)){b.Append(ch);space=false;}
+    else if(!space){b.Append(' ');space=true;}
+   }
+   return b.ToString().Trim();
+  }
+  public bool Matches(string actual){
+   if(actual==null)return false;
+   if(mode==1)return String.Equals(actual,Term,StringComparison.OrdinalIgnoreCase);
+   if(mode==2)return actual.IndexOf(Term,StringComparison.OrdinalIgnoreCase)>=0;
+   string name=" "+NormalizeName(actual)+" ";
+   foreach(string alias in new[]{"nap tham tran","cua tham tran","nap tham","cua tham","napthamtran","cuathamtran","naptham","cuatham","access panel","access hatch","accesspanel","accesshatch","hnl mep access"}){
+    if(name.IndexOf(" "+alias+" ",StringComparison.Ordinal)>=0)return true;
+   }
+   return false;
   }
  }
  public static class LocalBlockQuery {
