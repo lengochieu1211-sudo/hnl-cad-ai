@@ -1,7 +1,7 @@
 ﻿#define MyAppName "HNL Tool - CAD MCP Pro"
-#define MyAppVersion "0.4.6 TEST R48"
+#define MyAppVersion "0.4.6 TEST R49"
 #define MyPublisher "HNL Tool"
-#define MySetupBaseName "HNL_CAD_MCP_Pro_Setup_0.4.6_R48_TEST"
+#define MySetupBaseName "HNL_CAD_MCP_Pro_Setup_0.4.6_R49_TEST"
 
 [Setup]
 AppId={{C784A51B-D120-4E11-8CB9-672DD7ED0E3B}
@@ -48,7 +48,7 @@ WelcomeLabel1=Chào mừng đến với HNL CAD MCP Pro
 WelcomeLabel2=Bộ cài [name/ver] cho AutoCAD 2023 và 2024 (64-bit).%n%nPlugin Palette .NET và AI Engine được đóng gói sẵn. Không biên dịch trên máy người dùng.%n%nHãy đóng AutoCAD và các ứng dụng AI đang sử dụng HNL MCP trước khi tiếp tục.
 FinishedHeadingLabel=Hoàn tất cài đặt HNL CAD MCP Pro
 FinishedLabelNoIcons=Khởi động AutoCAD 2023 hoặc 2024, gõ HNLCADAI để mở bảng AI.%n%nGõ HNLCADTEST để thử vẽ trực tiếp, HNLCADAUDIT để đọc bản vẽ. Mở Cài đặt để chọn nhà cung cấp AI và model. Xem mục Kết nối AI Desktop hoặc Start Menu > HNL CAD MCP Pro. ChatGPT cần kích hoạt plugin theo quyền tài khoản.%n%nPhiên bản TEST - chưa nghiệm thu Runtime Golden.
-BeveledLabel=HNL Tool | CAD MCP Pro | 0.4.6 TEST R48
+BeveledLabel=HNL Tool | CAD MCP Pro | 0.4.6 TEST R49
 
 [Tasks]
 Name: "claudemcp"; Description: "Kết nối Claude Desktop (MCP cục bộ)"; GroupDescription: "Kết nối AI bên ngoài (tùy chọn)"; Flags: unchecked

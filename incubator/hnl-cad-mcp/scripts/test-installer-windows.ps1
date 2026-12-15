@@ -5,7 +5,35 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 $root=Join-Path $env:LOCALAPPDATA 'HNL\CAD MCP Pro'
 $bundle=Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\HNL.CadMcp.bundle'
 if ((Test-Path $root) -or (Test-Path $bundle)) { throw 'Not a clean runner; abort' }
-$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R48_TEST.exe').Path
+# Exercise the actual aggregation function with synthetic entities, no COM host.
+$bridgeSource=[IO.File]::ReadAllText((Join-Path $PWD 'bridge.ps1'),[Text.Encoding]::UTF8)
+$tok=$null;$errs=$null
+$ast=[System.Management.Automation.Language.Parser]::ParseInput($bridgeSource,[ref]$tok,[ref]$errs)
+if($errs.Count){throw 'Bridge syntax invalid'}
+$fn=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'MeasureLayer'},$true)
+if($null -eq $fn){throw 'Measurement function missing'}
+. ([scriptblock]::Create($fn.Extent.Text))
+$mock=[pscustomobject]@{Count=5;Entities=@(
+  [pscustomobject]@{Layer='TRAN';ObjectName='AcDbHatch';Area=6000000},
+  [pscustomobject]@{Layer='tran';ObjectName='AcDbHatch';Area=4000000},
+  [pscustomobject]@{Layer='TRAN';ObjectName='AcDbPolyline';Closed=$true;Area=6000000;Length=10000},
+  [pscustomobject]@{Layer='TRAN';ObjectName='AcDbLine';Length=2000},
+  [pscustomobject]@{Layer='TRAN2';ObjectName='AcDbHatch';Area=99000000}
+)}
+$mock|Add-Member ScriptMethod Item {param($i) $this.Entities[$i]}
+$area=MeasureLayer $mock 'TRAN' 'area' $true 4
+if($area.total -ne 10000000 -or $area.metric_total -ne 10 -or $area.measured -ne 2 -or $area.filtered -ne 2 -or !$area.complete){throw 'Hatch measure synthetic mismatch'}
+$all=MeasureLayer $mock 'TRAN' 'area' $false 4
+if($all.total -ne 16000000 -or $all.unsupported -ne 1 -or $all.complete){throw 'All area synthetic mismatch'}
+$length=MeasureLayer $mock 'TRAN' 'length' $false 4
+if($length.metric_total -ne 12 -or $length.unsupported -ne 2 -or $length.complete){throw 'Length synthetic mismatch'}
+$count=MeasureLayer $mock 'TRAN' 'count' $false 4
+if($count.total -ne 4 -or $count.metric_total -ne $null -or !$count.complete){throw 'Count synthetic mismatch'}
+$mock.Count=25001
+$rejected=$false;try{MeasureLayer $mock 'TRAN' 'area' $true 4|Out-Null}catch{$rejected=$true}
+if(!$rejected){throw 'Oversize measurement accepted'}
+Write-Host 'R49 MCP layer aggregation synthetic PASS (no COM runtime)'
+$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R49_TEST.exe').Path
 $log=Join-Path $PWD 'dist/install-smoke.log'
 $p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$log+'"')) -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Install exit $($p.ExitCode)" }
@@ -37,7 +65,7 @@ if ($proc.ExitCode -ne 0 -or -not $pipe.ok -or $pipe.result.shapes.Count -ne 2) 
 $proc.Dispose()
 Write-Host 'Palette redirected UTF-8 process pipe PASS (no AutoCAD runtime)'
 $mcp = '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | & $engine --mcp | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not ($mcp.result.tools.name -contains 'cad_draw')) { throw 'Installed engine MCP protocol failed' }
+if ($LASTEXITCODE -ne 0 -or -not ($mcp.result.tools.name -contains 'cad_draw') -or -not ($mcp.result.tools.name -contains 'cad_measure_layer')) { throw 'Installed engine MCP protocol failed' }
 if ((Get-FileHash $engine).Hash -ne (Get-FileHash 'stage/HNL-CAD-MCP.exe').Hash) {throw 'Engine mismatch'}
 $desktop=Join-Path $root 'Desktop'
 foreach($f in Get-ChildItem 'stage/Desktop' -File -Recurse){
@@ -54,7 +82,7 @@ $launch=Join-Path $desktop 'marketplace/plugins/hnl-cad/server/HNL-CAD-MCP.exe'
 $local='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}','{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | & $launch --desktop-mcp
 if ($LASTEXITCODE -ne 0 -or $local.Count -ne 2){throw 'Desktop stdio forward failed'}
 $list=$local[1] | ConvertFrom-Json
-if (-not ($list.result.tools.name -contains 'cad_draw')){throw 'Desktop tools missing'}
+if (-not ($list.result.tools.name -contains 'cad_draw') -or -not ($list.result.tools.name -contains 'cad_measure_layer')){throw 'Desktop tools missing'}
 # Execute the shipped diagnostic itself, not just the underlying launcher.
 $probe=Join-Path $desktop 'Probe-Desktop.ps1'
 $tokens=$null; $errors=$null

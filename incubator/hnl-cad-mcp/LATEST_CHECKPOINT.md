@@ -1,4 +1,2 @@
-# R48 candidate – 2026-12-15
-Parent R47 3c3be04e4255b95e687e1ea5de5e752031aaa652, CI 49506433868 4/4. R48 measures exact named layers directly in Model, no selection, no AI call, supports area, Hatch-only area and length, total with mm/m conversion and explicit duplicate risk. R48 CI, FULL installer and real AutoCAD runtime pending. Not GOLDEN. Drive R43 checkpoint remains older verified baseline; keep history.
-
-CI 49507486865 failed native compilation due to misplaced exact layer check. Follow-up relocates it into ReadModelSummary; rerun required.
+# R49 source candidate – 2026-12-15
+Parent R48 exact 7c703c2fdaf98460f265b6e9863a2aa7a8202759; CI 4/4, regression 239/239, FULL EXE Drive 16fpDVIRSkqxUfpbkABEp6det8FITFvqJ. R49 adds cad_measure_layer to external MCP, exact active DWG and layer, count/area/length and Hatch-only filter. Bounded direct Model scan, no selection/write, per-type totals and error counts. COM runtime, real AI clients, voice and FULL wrapper runtime unverified. Exact R49 CI and packaging required. Not GOLDEN.
