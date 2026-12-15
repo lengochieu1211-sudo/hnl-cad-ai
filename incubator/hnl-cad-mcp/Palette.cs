@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R32",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R33",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -247,7 +247,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R32 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R33 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -345,7 +345,22 @@ namespace Hnl.CadMcp {
    }
    return result;
   }
-  async void Plan(){if(busy)return;InvalidatePlan();try{target=Context();targetUnits=(int)target.Database.Insunits;targetLayer=target.Database.Clayer;RefreshDocument();if(!BuiltInMode()&&String.IsNullOrWhiteSpace(model.Text))throw new WinException("Tải danh sách model và chọn model trước.");if(!System.Object.ReferenceEquals(conversationDoc,target)||conversationUnits!=targetUnits||conversationLayer!=targetLayer||conversationModel!=model.Text.Trim()){conversation.Clear();conversationDoc=target;conversationUnits=targetUnits;conversationLayer=targetLayer;conversationModel=model.Text.Trim();}
+  // Local read-only inventory is dispatched before any AI planning.
+  bool TryLocalBlockInventory(){
+   int scope=LocalBlockQuery.Scope(prompt.Text);
+   if(scope==0)return false;
+   status.AppendEntry("Bạn",Redact(prompt.Text),true);
+   try{
+    if(!String.IsNullOrEmpty(attachmentData))throw new WinException("Bỏ tệp đính kèm trước khi thống kê block cục bộ.");
+    var doc=AcApp.DocumentManager.MdiActiveDocument;
+    if(doc==null)throw new WinException("Mở bản vẽ trước khi thống kê block.");
+    bool selected=scope==2||readSelection.Checked;
+    string report=DrawingAudit.CountModelBlocks(doc,selected);
+    conversation.Clear();readSelection.Checked=false;Say(report);
+   }catch(WinException e){Say("Thống kê block cục bộ: "+e.Message);}
+   prompt.SelectAll();return true;
+  }
+  async void Plan(){if(busy)return;InvalidatePlan();if(TryLocalBlockInventory())return;try{target=Context();targetUnits=(int)target.Database.Insunits;targetLayer=target.Database.Clayer;RefreshDocument();if(!BuiltInMode()&&String.IsNullOrWhiteSpace(model.Text))throw new WinException("Tải danh sách model và chọn model trước.");if(!System.Object.ReferenceEquals(conversationDoc,target)||conversationUnits!=targetUnits||conversationLayer!=targetLayer||conversationModel!=model.Text.Trim()){conversation.Clear();conversationDoc=target;conversationUnits=targetUnits;conversationLayer=targetLayer;conversationModel=model.Text.Trim();}
     var input=Input("plan",targetUnits);string requestText=Redact(prompt.Text);bool inspectSelection=readSelection.Checked;readSelection.Checked=false;
     string expectedOfficeStage="";
     if(OfficeWorkflowPrompt(prompt.Text)){
@@ -721,6 +736,18 @@ namespace Hnl.CadMcp {
   }
  }
  // Dedicated header spacing; WinForms scales these logical dimensions with DPI.
+ public static class LocalBlockQuery {
+  // Explicit read-only intents only; never silently drop a requested filter or edit.
+  public static int Scope(string text){
+   string q=System.Text.RegularExpressions.Regex.Replace((text??"").Trim().ToLowerInvariant(),@"\s+"," ").TrimEnd(' ','.','?','!');
+   foreach(string prefix in new[]{"hãy ","giúp tôi "})if(q.StartsWith(prefix))q=q.Substring(prefix.Length);
+   switch(q){
+    case "đếm block":case "thống kê block":case "thống kê số lượng block":case "đếm số lượng block":case "liệt kê block":case "thống kê các block trong bản vẽ":case "thống kê block trong bản vẽ":case "thống kê block hiện có trong bản vẽ":case "thống kê tất cả block trong bản vẽ":case "đếm tất cả block trong bản vẽ":case "thống kê toàn bộ block trong bản vẽ":case "thống kê số lượng block trong bản vẽ":case "đếm số lượng block trong bản vẽ":case "bản vẽ có bao nhiêu block":case "trong bản vẽ có bao nhiêu block":case "thống kê block theo tên":case "thống kê block theo tên trong model":return 1;
+    case "đếm block vùng chọn":case "thống kê block vùng chọn":case "thống kê block trong vùng chọn":case "đếm block trong vùng chọn":case "thống kê số lượng block trong vùng chọn":case "đếm số lượng block trong vùng chọn":return 2;
+    default:return 0;
+   }
+  }
+ }
  public static class GlassHeader {
   public static void Arrange(GlassCard header,Control status,Control newChat,Control settings){
    header.ColumnCount=4;header.RowCount=1;

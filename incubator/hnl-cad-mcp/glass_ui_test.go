@@ -9,3 +9,8 @@ func TestGlassHeaderR30(t *testing.T){
  s:=string(paletteSource)
  for _,v:=range []string{`GlassHeader.Arrange(top,modeLabel,clearFeed,settings)`,`SizeType.Absolute,10`,`header.Controls.Add(settings,3,0)`,`newChat.Dock=DockStyle.Fill`}{if !strings.Contains(s,v){t.Fatal("missing header spacing",v)}}
 }
+
+func TestLocalBlockR33Dispatch(t *testing.T){
+ s:=string(paletteSource)
+ for _,v:=range []string{`if(TryLocalBlockInventory())return;try{target=Context();`,`DrawingAudit.CountModelBlocks(doc,selected)`,`case "thống kê block trong bản vẽ"`,`case "thống kê block vùng chọn"`,`conversation.Clear();readSelection.Checked=false;Say(report)`}{if !strings.Contains(s,v){t.Fatal("missing local block route",v)}}
+}

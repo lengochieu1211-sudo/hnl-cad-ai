@@ -30,6 +30,55 @@ namespace Hnl.CadMcp {
   static bool Unit(double x){return Math.Abs(x-1)<=1e-8;}
   static void Increment(Dictionary<string,int> counts,string key){int n;counts.TryGetValue(key,out n);counts[key]=n+1;}
   static int Count(Dictionary<string,int> counts,string key){int n;return counts.TryGetValue(key,out n)?n:0;}
+  // Direct internal ModelSpace INSERT records grouped by effective name.
+  internal static string CountModelBlocks(Document doc,bool selected){
+   const int scanLimit=250000,groupLimit=2000,displayLimit=10000;
+   var counts=new SortedDictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+   int scanned=0,total=0,dynamicCount=0,xrefCount=0,arrays=0,skipped=0,failed=0;
+   using(doc.LockDocument())
+   using(var tr=doc.Database.TransactionManager.StartOpenCloseTransaction()){
+    var bt=(BlockTable)tr.GetObject(doc.Database.BlockTableId,OpenMode.ForRead);
+    var modelId=bt[BlockTableRecord.ModelSpace];
+    var ms=(BlockTableRecord)tr.GetObject(modelId,OpenMode.ForRead);
+    System.Collections.IEnumerable ids=ms;
+    if(selected){
+     if(!doc.Database.TileMode)throw new System.Exception("Chuyển sang Model để thống kê vùng chọn.");
+     var picked=doc.Editor.SelectImplied();
+     if(picked.Status!=Autodesk.AutoCAD.EditorInput.PromptStatus.OK||picked.Value==null||picked.Value.Count==0)throw new System.Exception("Chọn đối tượng trước trong Model (PICKFIRST=1), rồi nhập lại lệnh.");
+     ids=picked.Value.GetObjectIds();
+    }
+    foreach(ObjectId id in ids){
+     if(++scanned>scanLimit)throw new System.Exception("Vượt giới hạn 250.000 đối tượng. Chọn vùng nhỏ hơn; chưa có kết quả đầy đủ.");
+     try{
+      var ent=tr.GetObject(id,OpenMode.ForRead) as Entity;
+      if(ent==null||ent.OwnerId!=modelId){skipped++;continue;}
+      var br=ent as BlockReference;if(br==null)continue;
+      var def=(BlockTableRecord)tr.GetObject(br.IsDynamicBlock?br.DynamicBlockTableRecord:br.BlockTableRecord,OpenMode.ForRead);
+      if(def.IsFromExternalReference||def.IsFromOverlayReference||def.IsDependent){xrefCount++;continue;}
+      string name=Clean(def.Name);int count;counts.TryGetValue(name,out count);counts[name]=count+1;total++;
+      if(br.IsDynamicBlock)dynamicCount++;
+      if(br is MInsertBlock)arrays++;
+     }catch(System.Exception){failed++;}
+     if(counts.Count>groupLimit)throw new System.Exception("Vượt 2.000 tên block. Chọn vùng nhỏ hơn; chưa có kết quả đầy đủ.");
+    }
+   }
+   var sb=new StringBuilder();
+   sb.AppendLine("THỐNG KÊ BLOCK • CỤC BỘ, CHỈ ĐỌC");
+   sb.AppendLine("Phạm vi: "+(selected?"vùng chọn Model":"toàn bộ Model")+" | đã duyệt: "+scanned);
+   sb.AppendLine("INSERT nội bộ trực tiếp: "+total+" | tên block: "+counts.Count+" | Dynamic: "+dynamicCount);
+   sb.AppendLine("Xref bỏ qua: "+xrefCount+" | ngoài phạm vi: "+skipped+" | lỗi đọc: "+failed+" | MINSERT: "+arrays);
+   if(failed>0)sb.AppendLine("CẢNH BÁO: kết quả không đầy đủ do lỗi đọc.");
+   sb.AppendLine("Tên Dynamic Block dùng tên gốc. Không nhân block lồng hoặc số hàng/cột MINSERT; không đọc Layout, ATT hay Xref.");
+   int shown=0;
+   foreach(var row in counts){
+    string line=row.Key+" : "+row.Value;
+    if(sb.Length+line.Length+2>displayLimit)break;
+    sb.AppendLine(line);shown++;
+   }
+   if(shown<counts.Count)sb.AppendLine("Chỉ hiển thị "+shown+"/"+counts.Count+" tên do giới hạn chat. Dùng Audit DWG để xem báo cáo rộng hơn.");
+   sb.AppendLine("Không sửa DWG; không gửi dữ liệu tới AI.");
+   return sb.ToString();
+  }
   internal static string Inspect(Document doc){
    var db=doc.Database;var report=new Report();var warnings=new Report();var hatches=new Report();var inserts=new Report();var views=new Report();
    var modelCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);var otherCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);var blockCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);

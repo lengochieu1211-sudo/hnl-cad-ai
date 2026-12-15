@@ -8,6 +8,9 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  foreach(string q in new[]{"Thống kê block","  Hãy thống kê block trong bản vẽ? ","ĐẾM SỐ LƯỢNG BLOCK TRONG BẢN VẼ","Bản vẽ có bao nhiêu block?"})if(LocalBlockQuery.Scope(q)!=1)throw new Exception("Local query: "+q);
+  foreach(string q in new[]{"Thống kê block vùng chọn","Đếm block trong vùng chọn"})if(LocalBlockQuery.Scope(q)!=2)throw new Exception("Selected query: "+q);
+  foreach(string q in new[]{"Vẽ block","Thống kê block rồi xóa","Thống kê block cửa","Thống kê block; vẽ đường tròn","Thống kê diện tích"})if(LocalBlockQuery.Scope(q)!=0)throw new Exception("Mixed/unsupported query: "+q);
   foreach(int width in new[]{318,388,500})using(var header=new GlassCard{Size=new Size(width,46),Padding=new Padding(6),BackColor=Color.FromArgb(34,41,51)})using(var status=new GlassStatus{Text="Offline",Dock=DockStyle.Fill,Margin=new Padding(0,2,4,2)})using(var chat=new ContrastButton(false){Text="Chat mới",Font=new Font("Segoe UI",9,FontStyle.Bold)})using(var settings=new ContrastButton(false){Text="Cài đặt",Font=new Font("Segoe UI",9,FontStyle.Bold)}){
    GlassHeader.Arrange(header,status,chat,settings);header.PerformLayout();
    if(settings.Left-chat.Right!=10||chat.Width!=80||settings.Width!=80||status.Width<70||settings.Right>header.ClientSize.Width-6||chat.Height<30||settings.Height!=chat.Height)throw new Exception("Header spacing or clipping at width "+width);
