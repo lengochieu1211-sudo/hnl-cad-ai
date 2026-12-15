@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R16",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R17",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -193,7 +193,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R16 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R17 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     if(!String.IsNullOrWhiteSpace(old)&&!allModels.Contains(old))notice+=" | Giữ model nhập tay.";

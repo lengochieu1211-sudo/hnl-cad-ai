@@ -89,3 +89,34 @@ func TestNativeGeometryUIContract(t *testing.T) {
 		}
 	}
 }
+
+func TestWallOpeningOffline(t *testing.T){
+ p,e:=nativeOfflinePlan("Vẽ tường từ (0,0) đến (6000,0) dày 200 cửa cách đầu 1000 rộng 900 bản lề đầu mở 90")
+ if e!=nil{t.Fatal(e)}
+ ss:=p["shapes"].([]any);if len(ss)!=4{t.Fatal(ss)}
+ left:=ss[0].(M);right:=ss[3].(M)
+ q,_:=point(left["points"].([]any)[1]);r,_:=point(right["points"].([]any)[0])
+ if q!=[2]float64{1000,100}||r!=[2]float64{1900,100}{t.Fatal(left,right)}
+ leaf:=ss[1].(M);end,_:=point(leaf["end"])
+ if math.Abs(end[0]-1000)>1e-8||math.Abs(end[1]-900)>1e-8||leaf["role"]!="door"||ss[2].(M)["role"]!="door"{t.Fatal(ss)}
+}
+func TestWallOpeningsRotatedAndSorted(t *testing.T){
+ p,e:=nativeOfflinePlan("Vẽ tường từ (0,0) đến (0,6000) dày 200 cửa cách đầu 1000 rộng 900 bản lề cuối mở -90")
+ if e!=nil{t.Fatal(e)}
+ s:=p["shapes"].([]any);leaf:=s[1].(M);end,_:=point(leaf["end"]);h,_:=point(leaf["start"])
+ if h!=[2]float64{0,1900}||math.Abs(end[0]+900)>1e-8||math.Abs(end[1]-1900)>1e-8{t.Fatal(leaf)}
+ var m M;json.Unmarshal([]byte(`{"shapes":[{"kind":"wall","start":[0,0],"end":[6000,0],"thickness":200,"openings":[{"offset":3000,"width":800},{"offset":1000,"width":900}]}]}`),&m)
+ p,e=expandNativePlan(m);if e!=nil||len(p["shapes"].([]any))!=3{t.Fatal(p,e)}
+ middle:=p["shapes"].([]any)[1].(M)["points"].([]any);a,_:=point(middle[0]);b,_:=point(middle[1]);if a[0]!=1900||b[0]!=3000{t.Fatal(middle)}
+}
+func TestWallOpeningRejects(t *testing.T){
+ for _,g:=range []string{
+  `[{"offset":0,"width":900}]`,
+  `[{"offset":5500,"width":900}]`,
+  `[{"offset":1000,"width":900},{"offset":1500,"width":900}]`,
+  `[{"offset":1000,"width":900,"hinge":"start"}]`,
+  `[{"offset":1000,"width":900,"hinge":"end","opening":0}]`,
+  `[{"offset":1000,"width":900,"code":"bad"}]`,
+  `null`,
+ }{t.Run(g,func(t *testing.T){var m M;json.Unmarshal([]byte(`{"shapes":[{"kind":"wall","start":[0,0],"end":[6000,0],"thickness":200,"openings":`+g+`}]}`),&m);if _,e:=expandNativePlan(m);e==nil{t.Fatal("invalid opening accepted")}})}
+}
