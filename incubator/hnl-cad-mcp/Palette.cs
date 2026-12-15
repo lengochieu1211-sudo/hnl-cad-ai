@@ -863,19 +863,19 @@ namespace Hnl.CadMcp {
   protected override void OnMouseMove(MouseEventArgs e){
    base.OnMouseMove(e);if(!dragging)return;
    int y=PointToScreen(e.Location).Y,delta=lastY-y;lastY=y;
-   if(delta!=0)ResizeRequested?.Invoke(delta);
+   if(delta!=0&&ResizeRequested!=null)ResizeRequested(delta);
   }
   protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);dragging=false;Capture=false;Invalidate();}
   protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture){dragging=false;Invalidate();}}
   protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover=true;Invalidate();}
   protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=false;Invalidate();}
-  protected override void OnMouseDoubleClick(MouseEventArgs e){base.OnMouseDoubleClick(e);if(e.Button==MouseButtons.Left){dragging=false;Capture=false;ResetRequested?.Invoke();}}
+  protected override void OnMouseDoubleClick(MouseEventArgs e){base.OnMouseDoubleClick(e);if(e.Button==MouseButtons.Left){dragging=false;Capture=false;if(ResetRequested!=null)ResetRequested();}}
   protected override bool IsInputKey(Keys keyData){var k=keyData&Keys.KeyCode;return k==Keys.Up||k==Keys.Down||k==Keys.Home||base.IsInputKey(keyData);}
   protected override void OnKeyDown(KeyEventArgs e){
    base.OnKeyDown(e);int step=Math.Max(1,(int)Math.Round(12*DeviceDpi/96.0));
-   if(e.KeyCode==Keys.Up){ResizeRequested?.Invoke(step);e.Handled=true;}
-   else if(e.KeyCode==Keys.Down){ResizeRequested?.Invoke(-step);e.Handled=true;}
-   else if(e.KeyCode==Keys.Home){ResetRequested?.Invoke();e.Handled=true;}
+   if(e.KeyCode==Keys.Up){if(ResizeRequested!=null)ResizeRequested(step);e.Handled=true;}
+   else if(e.KeyCode==Keys.Down){if(ResizeRequested!=null)ResizeRequested(-step);e.Handled=true;}
+   else if(e.KeyCode==Keys.Home){if(ResetRequested!=null)ResetRequested();e.Handled=true;}
   }
   protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
   protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
