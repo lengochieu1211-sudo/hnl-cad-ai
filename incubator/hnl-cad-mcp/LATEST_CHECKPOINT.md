@@ -1,2 +1,2 @@
-# R59 SECURITY HOLD — 2026-12-15
-R58 parent 7659c105bc2fdf08a275451ed0ab36fce7620ad7, prior CI 49548956277 5/5, 262/262 regression, failed real endpoint security acceptance. R59 adds release hold and static evidence workflow; exact forensic result and independent verdict pending. No release, no Golden, no rollback or MAIN merge.
+# R60 VOICE DEV — 2026-12-15
+Parent R59 0e608c269743b648df209fea6c18210438892c91; R58 last prior build CI 5/5 regression 262/262, real endpoint acceptance failed. R59 static evidence 4/4, exact setup checksum verified, static extraction blocked, release gate held. R60 voice incremental draft capture and final recognition candidate. Synthetic PCM and source tests pending; no full regression, runtime or packaging. API key persistence backlog remains. NOT GOLDEN.

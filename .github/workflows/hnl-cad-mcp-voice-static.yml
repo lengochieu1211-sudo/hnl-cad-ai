@@ -1,0 +1,23 @@
+name: HNL CAD MCP Voice source-only tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/hnl-cad-mcp-pro-dev]
+    paths:
+      - 'incubator/hnl-cad-mcp/LocalVoice.cs'
+      - 'incubator/hnl-cad-mcp/Palette.cs'
+      - 'incubator/hnl-cad-mcp/scripts/test_voice_capture_static.ps1'
+      - '.github/workflows/hnl-cad-mcp-voice-static.yml'
+permissions:
+  contents: read
+jobs:
+  voice-source-only:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile isolated Voice helper and test synthetic PCM only
+        shell: powershell
+        run: |
+          if (!(Test-Path 'incubator/hnl-cad-mcp/SECURITY_RELEASE_HOLD.json')) { throw 'Security hold required for this isolated test' }
+          ./incubator/hnl-cad-mcp/scripts/test_voice_capture_static.ps1

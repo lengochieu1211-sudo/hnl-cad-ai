@@ -121,7 +121,7 @@ namespace Hnl.CadMcp {
    autoReadVoice=DraftCheck("Tự đọc phản hồi sau lượt nói đã xác nhận",false);Add(voiceSettings,autoReadVoice);
    modeTip.SetToolTip(autoReadVoice,"Chỉ sau khi xác nhận đã dừng micro và gửi văn bản. Giọng HNL Voice cục bộ; không tự bật micro. Tùy chọn chỉ giữ trong phiên.");
    autoReadVoice.CheckedChanged+=(s,e)=>{if(!autoReadVoice.Checked){voiceTurns.Invalidate();StopReadAloud(false);}};
-   var voiceNote=Label("HNL Voice: Nói → Dừng → kiểm tra văn bản → Gửi yêu cầu. Whisper/Piper xử lý cục bộ, không cần gói ngôn ngữ Windows. Cài model một lần. Không tự gửi hoặc vẽ.");voiceNote.ForeColor=muted;Add(voiceSettings,voiceNote);
+   var voiceNote=Label("HNL Voice: Nói → chữ tạm cập nhật theo từng đoạn khi CPU xử lý kịp → Dừng → nhận dạng lại toàn câu → kiểm tra → Gửi. Không tự gửi hoặc vẽ.");voiceNote.ForeColor=muted;Add(voiceSettings,voiceNote);
    testReadVoice=Button("Thử giọng đọc",false);testReadVoice.Click+=(x,e)=>{if(readCancellation!=null)StopReadAloud(false);else if(!busy&&!voiceDraft)PlayReadAloud("Xin chào. Đây là giọng đọc tiếng Việt của HNL CAD.",true);};
    var micSettings=Button("Micro Windows",false);micSettings.Click+=(x,e)=>{try{Process.Start(new ProcessStartInfo("ms-settings:privacy-microphone"){UseShellExecute=true});}catch(WinException){Say("Mở Cài đặt Windows > Quyền riêng tư và bảo mật > Micrô.");}};Add(voiceSettings,Pair(testReadVoice,micSettings));
    var ttsSettings=Button("Cài giọng tiếng Việt",false);ttsSettings.Click+=(x,e)=>{try{Process.Start(new ProcessStartInfo("ms-settings:speech"){UseShellExecute=true});}catch(WinException){Say("Mở Cài đặt Windows > Thời gian và ngôn ngữ > Giọng nói.");}};Add(voiceSettings,ttsSettings);
@@ -298,6 +298,7 @@ namespace Hnl.CadMcp {
    if(voiceButton==null)return;
    retainPaletteFocus(voiceDraft&&voiceDraftDoc!=null&&Visible&&settingsDialog==null&&!busy);
    voiceButton.Enabled=!busy&&provider!=null&&(voiceDraft||provider.Text!="Demo")&&readCancellation==null;
+   if(prompt!=null)prompt.ReadOnly=busy||provider.Text=="Demo"||localVoiceCancel!=null;
    voiceButton.Text=localVoiceCancel!=null?(localVoiceFinish!=null&&!localVoiceFinish.IsSet?"Dừng":"Hủy"):voiceDraft?"Gõ":"Nói";
    voiceButton.AccessibleName=voiceDraft?"Dừng hoặc trở về nhập bàn phím":"Nhập yêu cầu bằng giọng nói tiếng Việt";
    modeTip.SetToolTip(voiceButton,"Nói / Dừng / Hủy. Kiểm tra văn bản trước khi gửi; HNL không tự vẽ.");UpdateReadUi();if(plan!=null)UpdatePlanButton();
@@ -328,19 +329,24 @@ namespace Hnl.CadMcp {
    if(voiceDraft){voiceDraft=false;voiceDraftDoc=null;localVoiceDraft=false;UpdateVoiceUi();prompt.Focus();return;}
    if(provider.Text=="Demo"||prompt.ReadOnly||AcApp.DocumentManager.MdiActiveDocument==null)return;
    if(!LocalVoice.HasPack()){Say("Chưa cài HNL Voice. Mở Cài đặt > Giọng nói > Cài HNL Voice tiếng Việt.");return;}
-   if(MessageBox.Show("Thu âm tối đa 30 giây bằng micro mặc định. Whisper xử lý cục bộ; HNL không gửi âm thanh lên AI. Bấm Dừng để nhận dạng hoặc Hủy. Chưa gửi yêu cầu hoặc vẽ. Tiếp tục?","HNL • Nói tiếng Việt",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-   var doc=AcApp.DocumentManager.MdiActiveDocument;var original=prompt.Text;
+   if(MessageBox.Show("Thu âm tối đa 30 giây bằng micro mặc định. Whisper xử lý cục bộ; HNL không gửi âm thanh lên AI. Chữ tạm sẽ hiện theo tiến độ nhận dạng, bấm Dừng để xử lý toàn câu hoặc Hủy. Chưa gửi yêu cầu hoặc vẽ. Tiếp tục?","HNL • Nói tiếng Việt",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+   var doc=AcApp.DocumentManager.MdiActiveDocument;var original=prompt.Text;string displayed=original;bool accepted=false;
    if(doc==null)return;
    var cancel=new System.Threading.CancellationTokenSource();var finish=new System.Threading.ManualResetEventSlim(false);localVoiceCancel=cancel;localVoiceFinish=finish;
    voiceDraftDoc=doc;voiceDraft=true;localVoiceDraft=true;InvalidatePlan();UpdateVoiceUi();Say("HNL Voice: đang xác minh engine/model; sau khi báo nghe, nói tối đa 30 giây.");
    try{
-    string result=await Task.Run(()=>LocalVoice.Listen(finish,cancel.Token,()=>{if(!IsDisposed&&IsHandleCreated)BeginInvoke(new Action(()=>{if(System.Object.ReferenceEquals(localVoiceCancel,cancel)&&!cancel.IsCancellationRequested)Say("Đang nghe… Bấm Dừng để nhận dạng.");}));},()=>{if(!IsDisposed&&IsHandleCreated)BeginInvoke(new Action(()=>{if(System.Object.ReferenceEquals(localVoiceCancel,cancel)&&!cancel.IsCancellationRequested){Say("Whisper đang nhận dạng tiếng Việt…");UpdateVoiceUi();}}));}));
-    if(!cancel.IsCancellationRequested&&Visible&&!IsDisposed&&settingsDialog==null&&System.Object.ReferenceEquals(doc,voiceDraftDoc)&&System.Object.ReferenceEquals(doc,AcApp.DocumentManager.MdiActiveDocument)&&String.Equals(original,prompt.Text,StringComparison.Ordinal)){
-     prompt.Text=result;Say("Đã nhận dạng cục bộ. Kiểm tra chữ rồi Gửi yêu cầu.");prompt.Focus();
+    Func<bool> current=()=>System.Object.ReferenceEquals(localVoiceCancel,cancel)&&!cancel.IsCancellationRequested&&Visible&&!IsDisposed&&settingsDialog==null&&System.Object.ReferenceEquals(doc,voiceDraftDoc)&&System.Object.ReferenceEquals(doc,AcApp.DocumentManager.MdiActiveDocument)&&String.Equals(displayed,prompt.Text,StringComparison.Ordinal);
+    Action<Action> post=action=>{if(!IsDisposed&&IsHandleCreated)try{BeginInvoke(action);}catch(InvalidOperationException){}};
+    string result=await Task.Run(()=>LocalVoice.Listen(finish,cancel.Token,
+     ()=>post(()=>{if(current())Say("Đang nghe… Chữ tạm xuất hiện theo tiến độ xử lý. Bấm Dừng khi nói xong.");}),
+     ()=>post(()=>{if(current()){Say("Đang nhận dạng lại toàn câu…");UpdateVoiceUi();}}),
+     text=>post(()=>{if(current()&&!finish.IsSet){displayed=text;prompt.Text=text;prompt.SelectionStart=prompt.TextLength;prompt.ScrollToCaret();}})));
+    if(current()){
+     displayed=result;prompt.Text=result;accepted=true;Say("Đã nhận dạng cục bộ. Kiểm tra chữ, đặc biệt số liệu và kích thước, rồi Gửi yêu cầu.");prompt.Focus();
     }else{voiceDraft=false;voiceDraftDoc=null;localVoiceDraft=false;}
    }catch(OperationCanceledException){voiceDraft=false;voiceDraftDoc=null;localVoiceDraft=false;}
    catch(WinException ex){voiceDraft=false;voiceDraftDoc=null;localVoiceDraft=false;if(!IsDisposed&&!cancel.IsCancellationRequested)Say("HNL Voice chưa nhận dạng được. "+ex.Message);}
-   finally{localVoiceCancel=null;localVoiceFinish=null;finish.Dispose();cancel.Dispose();if(!IsDisposed)UpdateVoiceUi();}
+   finally{if(!accepted&&!IsDisposed&&String.Equals(displayed,prompt.Text,StringComparison.Ordinal))prompt.Text=original;localVoiceCancel=null;localVoiceFinish=null;finish.Dispose();cancel.Dispose();if(!IsDisposed)UpdateVoiceUi();}
   }
   bool ConfirmVoiceTurn(){
    var doc=AcApp.DocumentManager.MdiActiveDocument;string draft=prompt.Text;

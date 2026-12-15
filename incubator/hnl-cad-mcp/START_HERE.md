@@ -1,2 +1,2 @@
-# R59 SECURITY HOLD
-Parent R58 7659c105bc2fdf08a275451ed0ab36fce7620ad7. Endpoint behavior detection unresolved. R58 is suspended for installation/use pending investigation. Do not reinstall or disable protection. Read R59_SECURITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. No new EXE.
+# R60 VOICE DEV — SECURITY HOLD
+Parent R59 0e608c269743b648df209fea6c18210438892c91. Voice progressive draft and final decode candidate. Read R60_VOICE_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.

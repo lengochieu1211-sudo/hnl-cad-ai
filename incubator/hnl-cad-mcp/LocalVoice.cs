@@ -82,32 +82,119 @@ namespace Hnl.CadMcp {
     double seconds=(double)data/bytes;if(seconds<0.15||seconds>(microphone?31:240))throw new InvalidDataException("Thời lượng âm thanh không phù hợp.");return seconds;
    }
   }
-  [DllImport("winmm.dll",CharSet=CharSet.Unicode,EntryPoint="mciSendStringW")]
-  static extern uint Mci(string command,StringBuilder response,uint capacity,IntPtr callback);
-  static void Audio(string cmd){uint code=Mci(cmd,null,0,IntPtr.Zero);if(code!=0)throw new InvalidOperationException("Thiết bị micro báo lỗi "+code+". Kiểm tra quyền micro và thiết bị mặc định.");}
-  static void Record(string path,ManualResetEventSlim finish,CancellationToken cancel,Action ready){
-   string alias="hnl"+Guid.NewGuid().ToString("N");bool opened=false;
-   cancel.ThrowIfCancellationRequested();
-   try{
-    Audio("open new type waveaudio alias "+alias);opened=true;
-    Audio("set "+alias+" time format ms bitspersample 16 channels 1 samplespersec 16000 alignment 2 bytespersec 32000");
-    cancel.ThrowIfCancellationRequested();Audio("record "+alias);ready();
-    var watch=Stopwatch.StartNew();while(watch.Elapsed.TotalSeconds<30&&!finish.Wait(80)){cancel.ThrowIfCancellationRequested();}
-    cancel.ThrowIfCancellationRequested();finish.Set();Audio("stop "+alias);Audio("save "+alias+" "+Quote(path));
-   }finally{if(opened){Mci("stop "+alias,null,0,IntPtr.Zero);Mci("close "+alias,null,0,IntPtr.Zero);}}
-   cancel.ThrowIfCancellationRequested();WavSeconds(path,true);
+  // R60: bounded PCM capture. Queue all 30 seconds up front so preview
+  // decoding cannot interrupt the microphone or create gaps at chunk boundaries.
+  const int CaptureRate=16000,CaptureBytes=32000,BufferBytes=16000,BufferCount=60;
+  [StructLayout(LayoutKind.Sequential,Pack=2)]
+  struct WaveFormat { public ushort Format,Channels; public uint Rate,Bytes; public ushort Align,Bits,Extra; }
+  [StructLayout(LayoutKind.Sequential)]
+  struct WaveHeader { public IntPtr Data; public uint Length,Recorded; public UIntPtr User; public uint Flags,Loops; public IntPtr Next; public UIntPtr Reserved; }
+  [DllImport("winmm.dll")] static extern uint waveInOpen(out IntPtr handle,uint device,ref WaveFormat format,IntPtr callback,IntPtr instance,uint flags);
+  [DllImport("winmm.dll")] static extern uint waveInPrepareHeader(IntPtr handle,IntPtr header,uint size);
+  [DllImport("winmm.dll")] static extern uint waveInAddBuffer(IntPtr handle,IntPtr header,uint size);
+  [DllImport("winmm.dll")] static extern uint waveInStart(IntPtr handle);
+  [DllImport("winmm.dll")] static extern uint waveInReset(IntPtr handle);
+  [DllImport("winmm.dll")] static extern uint waveInUnprepareHeader(IntPtr handle,IntPtr header,uint size);
+  [DllImport("winmm.dll")] static extern uint waveInClose(IntPtr handle);
+  static void CheckAudio(uint code){if(code!=0)throw new InvalidOperationException("Thiết bị micro báo lỗi "+code+". Kiểm tra quyền micro và thiết bị mặc định.");}
+  // The recorder owns fixed buffers until the driver confirms they are unprepared.
+  sealed class CaptureBuffer {
+   internal IntPtr Header,Data; internal bool Prepared;
+   internal void Allocate(){
+    Data=Marshal.AllocHGlobal(BufferBytes);Header=Marshal.AllocHGlobal(Marshal.SizeOf(typeof(WaveHeader)));
+    Marshal.StructureToPtr(new WaveHeader{Data=Data,Length=BufferBytes},Header,false);
+   }
+   internal void Free(){if(Header!=IntPtr.Zero)Marshal.FreeHGlobal(Header);if(Data!=IntPtr.Zero)Marshal.FreeHGlobal(Data);Header=Data=IntPtr.Zero;}
+  }
+  internal static void WritePcm(string path,byte[] pcm){
+   if(pcm==null||pcm.Length<4800||pcm.Length>CaptureBytes*30||pcm.Length%2!=0)throw new InvalidDataException("Dữ liệu micro không đủ hoặc vượt giới hạn.");
+   using(var w=new BinaryWriter(File.Open(path,FileMode.CreateNew))){
+    w.Write(Encoding.ASCII.GetBytes("RIFF"));w.Write(pcm.Length+36);w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));w.Write(16);
+    w.Write((short)1);w.Write((short)1);w.Write(CaptureRate);w.Write(CaptureBytes);w.Write((short)2);w.Write((short)16);
+    w.Write(Encoding.ASCII.GetBytes("data"));w.Write(pcm.Length);w.Write(pcm);
+   }
+  }
+  internal static bool HasSignal(byte[] pcm){
+   if(pcm==null||pcm.Length<4800||pcm.Length%2!=0)return false;
+   // Very low level guard, not speech activity detection: reject near-digital silence.
+   // Per-window AC energy avoids treating DC offset as speech.
+   for(int offset=0;offset+3200<=pcm.Length;offset+=3200){
+    double sum=0,squares=0;
+    for(int j=offset;j<offset+3200;j+=2){short v=unchecked((short)(pcm[j]|(pcm[j+1]<<8)));sum+=v;squares+=(double)v*v;}
+    double mean=sum/1600.0;if(squares/1600.0-mean*mean>=32.0*32.0)return true;
+   }
+   return false;
+  }
+  static byte[] Capture(ManualResetEventSlim finish,CancellationToken cancel,Action ready,Action<byte[]> snapshot){
+   var format=new WaveFormat{Format=1,Channels=1,Rate=CaptureRate,Bytes=CaptureBytes,Align=2,Bits=16};
+   var buffers=new List<CaptureBuffer>();IntPtr handle=IntPtr.Zero;uint size=(uint)Marshal.SizeOf(typeof(WaveHeader));int next=0,lastPreview=0;
+   using(var pcm=new MemoryStream(CaptureBytes*30)){
+    Action drain=()=>{
+     while(next<buffers.Count){
+      var h=(WaveHeader)Marshal.PtrToStructure(buffers[next].Header,typeof(WaveHeader));
+      if((h.Flags&1)==0)break;
+      if(h.Recorded>BufferBytes||h.Recorded%2!=0)throw new InvalidDataException("Bộ đệm micro không hợp lệ.");
+      int length=(int)h.Recorded;if(length>0){byte[] data=new byte[length];Marshal.Copy(buffers[next].Data,data,0,length);pcm.Write(data,0,length);}
+      next++;
+     }
+    };
+    try{
+     cancel.ThrowIfCancellationRequested();
+     CheckAudio(waveInOpen(out handle,0xffffffff,ref format,IntPtr.Zero,IntPtr.Zero,0));
+     for(int i=0;i<BufferCount;i++){
+      cancel.ThrowIfCancellationRequested();var b=new CaptureBuffer();buffers.Add(b);b.Allocate();
+      CheckAudio(waveInPrepareHeader(handle,b.Header,size));b.Prepared=true;CheckAudio(waveInAddBuffer(handle,b.Header,size));
+     }
+     cancel.ThrowIfCancellationRequested();if(finish.IsSet)throw new OperationCanceledException();
+     CheckAudio(waveInStart(handle));ready();var watch=Stopwatch.StartNew();
+     while(!finish.IsSet&&watch.Elapsed.TotalSeconds<30&&next<BufferCount){
+      cancel.ThrowIfCancellationRequested();drain();
+      if(pcm.Length-lastPreview>=4*CaptureBytes){lastPreview=(int)pcm.Length;snapshot(pcm.ToArray());}
+      finish.Wait(60);
+     }
+     cancel.ThrowIfCancellationRequested();finish.Set();CheckAudio(waveInReset(handle));drain();cancel.ThrowIfCancellationRequested();return pcm.ToArray();
+    }finally{
+     if(handle!=IntPtr.Zero)waveInReset(handle);
+     foreach(var b in buffers){
+      // If a driver refuses to release a queued buffer, do not free memory it might still access.
+      if(!b.Prepared||handle!=IntPtr.Zero&&waveInUnprepareHeader(handle,b.Header,size)==0)b.Free();
+     }
+     if(handle!=IntPtr.Zero)waveInClose(handle);
+    }
+   }
   }
   static string Temp(){string p=Path.Combine(Path.GetTempPath(),"HNL-Voice-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(p);return p;}
   static void Clean(string path){try{Directory.Delete(path,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
-  internal static string Transcribe(string root,string wav,string output,CancellationToken cancel){
+  internal static string Transcribe(string root,string wav,string output,CancellationToken cancel,bool preview=false){
    WavSeconds(wav,false);string exe=SafePath(root,"whisper\\whisper-cli.exe");
-   Run(exe,"-m "+Quote(SafePath(root,"models\\"+WhisperModel))+" -f "+Quote(wav)+" -l vi -ng -t "+Math.Max(1,Math.Min(4,Environment.ProcessorCount))+" -otxt -of "+Quote(output),Path.GetDirectoryName(exe),new byte[0],120000,cancel);
+   Run(exe,"-m "+Quote(SafePath(root,"models\\"+WhisperModel))+" -f "+Quote(wav)+" -l vi -ng -nt -sns --beam-size "+(preview?1:5)+" -t "+Math.Max(1,Math.Min(4,Environment.ProcessorCount))+" --prompt "+Quote("AutoCAD, layer, Hatch, Polyline, Block, Attribute, MText, DIM, Xref, MEP.")+" -otxt -of "+Quote(output),Path.GetDirectoryName(exe),new byte[0],preview?20000:120000,cancel);
    var txt=new FileInfo(output+".txt");if(!txt.Exists||txt.Length<1||txt.Length>48000)throw new InvalidDataException("Whisper chưa trả văn bản hợp lệ.");
    string result=File.ReadAllText(txt.FullName,new UTF8Encoding(false,true)).Trim();if(result.Length>4000||String.IsNullOrWhiteSpace(result))throw new InvalidDataException("Không nhận được nội dung rõ ràng.");return result;
   }
-  internal static string Listen(ManualResetEventSlim finish,CancellationToken cancel,Action ready,Action processing){
+  internal static string Listen(ManualResetEventSlim finish,CancellationToken cancel,Action ready,Action processing,Action<string> preview){
    Verify(Root,cancel);cancel.ThrowIfCancellationRequested();if(finish.IsSet)throw new OperationCanceledException();
-   string temp=Temp();try{string wav=Path.Combine(temp,"speech.wav");Record(wav,finish,cancel,ready);processing();return Transcribe(Root,wav,Path.Combine(temp,"text"),cancel);}finally{Clean(temp);}
+   string temp=Temp();
+   using(var previewCancel=CancellationTokenSource.CreateLinkedTokenSource(cancel)){
+    Task worker=null;int sequence=0;
+    try{
+     var pcm=Capture(finish,cancel,ready,bytes=>{
+      if(preview==null||!HasSignal(bytes)||worker!=null&&!worker.IsCompleted)return;
+      int id=++sequence;
+      worker=Task.Run(()=>{
+       string part=Path.Combine(temp,"preview-"+id),wav=part+".wav";
+       try{WritePcm(wav,bytes);string text=Transcribe(Root,wav,part,previewCancel.Token,true);
+        if(!previewCancel.IsCancellationRequested&&!finish.IsSet)preview(text);
+       }catch(OperationCanceledException){}catch(InvalidDataException){}catch(TimeoutException){}catch(InvalidOperationException){}catch(IOException){}
+       finally{try{File.Delete(wav);File.Delete(part+".txt");}catch(IOException){}catch(UnauthorizedAccessException){}}
+      });
+     });
+     previewCancel.Cancel();if(worker!=null)worker.GetAwaiter().GetResult();worker=null;
+     cancel.ThrowIfCancellationRequested();processing();
+     if(!HasSignal(pcm))throw new InvalidDataException("Micro không thu được tín hiệu rõ. Kiểm tra thiết bị hoặc mức âm lượng đầu vào.");
+     string finalWav=Path.Combine(temp,"speech.wav");WritePcm(finalWav,pcm);
+     return Transcribe(Root,finalWav,Path.Combine(temp,"text"),cancel);
+    }finally{previewCancel.Cancel();try{if(worker!=null)worker.GetAwaiter().GetResult();}finally{Clean(temp);}}
+   }
   }
   internal static void Synthesize(string root,string text,string wav,CancellationToken cancel){
    if(String.IsNullOrWhiteSpace(text)||text.Length>1650)throw new InvalidDataException("Nội dung đọc vượt giới hạn.");

@@ -1,0 +1,32 @@
+$ErrorActionPreference='Stop'
+Set-Location (Split-Path $PSScriptRoot -Parent)
+$src=[IO.File]::ReadAllText((Join-Path $PWD 'LocalVoice.cs'),[Text.Encoding]::UTF8)
+$test=@'
+namespace Hnl.CadMcp {
+ public static class VoiceCaptureR60Test {
+  static void Require(bool yes,string name){if(!yes)throw new System.Exception(name);System.Console.WriteLine("PASS "+name);}
+  public static void Run(){
+   string dir=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"HnlVoiceStatic-"+System.Guid.NewGuid().ToString("N"));System.IO.Directory.CreateDirectory(dir);
+   try{
+    byte[] quiet=new byte[32000];Require(!LocalVoice.HasSignal(quiet),"silence rejected");
+    byte[] dc=new byte[32000];for(int i=0;i<dc.Length;i+=2){dc[i]=0;dc[i+1]=10;}Require(!LocalVoice.HasSignal(dc),"DC offset rejected");
+    byte[] voice=new byte[32000];for(int i=0;i<voice.Length;i+=2){short v=(short)(1000*System.Math.Sin(i*.1));voice[i]=(byte)v;voice[i+1]=(byte)(v>>8);}
+    Require(LocalVoice.HasSignal(voice),"nonzero AC signal accepted");
+    Require(!LocalVoice.HasSignal(new byte[10]),"short audio rejected");
+    string path=System.IO.Path.Combine(dir,"fixture.wav");LocalVoice.WritePcm(path,voice);
+    Require(LocalVoice.WavSeconds(path,true)==1,"PCM snapshot WAV");
+    byte[] saved=System.IO.File.ReadAllBytes(path);bool same=saved.Length==voice.Length+44;for(int i=0;i<voice.Length&&same;i++)same=saved[i+44]==voice[i];Require(same,"PCM sample identity");
+    bool rejected=false;try{LocalVoice.WritePcm(path,quiet);}catch(System.IO.IOException){rejected=true;}Require(rejected,"no overwrite");
+    rejected=false;try{LocalVoice.WritePcm(System.IO.Path.Combine(dir,"bad.wav"),new byte[4801]);}catch(System.IO.InvalidDataException){rejected=true;}Require(rejected,"odd PCM rejected");
+   }finally{System.IO.Directory.Delete(dir,true);}
+  }
+ }
+}
+'@
+Add-Type -TypeDefinition ($src+$test) -ReferencedAssemblies 'System.dll','System.Core.dll' -Language CSharp
+[Hnl.CadMcp.VoiceCaptureR60Test]::Run()
+$ui=[IO.File]::ReadAllText((Join-Path $PWD 'Palette.cs'),[Text.Encoding]::UTF8)
+foreach($marker in @('localVoiceCancel!=null','!finish.IsSet','displayed=text;prompt.Text=text','!accepted&&!IsDisposed&&String.Equals(displayed,prompt.Text','if(localVoiceCancel!=null)return false;')){
+ if(!$ui.Contains($marker)){throw ('Missing UI guard: '+$marker)}
+}
+Write-Host 'R60 static Voice capture and UI guard tests PASS; no microphone, AutoCAD or external engine executed'
