@@ -1,2 +1,2 @@
-# R67 DEV — 2026-12-15
-Parent R66 b1b07868ae902e3b90129068a2da7a42636971ef; previous isolated CI 49564700996 79/79 PASS. R67 pure geometry preflight; tests pending. Full regression, native SDK, runtime, EXE and credential UI blocked. R58 incident unresolved. NOT GOLDEN.
+# R68 DEV — 2026-12-15
+Parent R67 5db4610bcbba2724abf10254e7949a23f0b9ca23; isolated CI 49570347340 103/103 PASS. R68 auto-DIM preview/transaction shared formula, tests pending. User requests build EXE; security release hold still active. No actual AutoCAD, full SDK/regression or new EXE. NOT GOLDEN.

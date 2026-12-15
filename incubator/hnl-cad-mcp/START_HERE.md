@@ -1,2 +1,2 @@
-# R67 DEV — SECURITY HOLD
-Parent R66 b1b07868ae902e3b90129068a2da7a42636971ef. Pure geometry preflight before preview and transaction. Read R67_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.
+# R68 DEV — SECURITY HOLD
+Parent R67 5db4610bcbba2724abf10254e7949a23f0b9ca23. Shared auto-DIM preview and draw derivation. Read R68_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.

@@ -193,8 +193,47 @@ public static class NativePreflightR67Test {
 '@
 Add-Type -TypeDefinition $geomCode -ReferencedAssemblies 'System.dll','System.Core.dll','System.Web.Extensions.dll'
 [Hnl.CadMcp.NativePreflightR67Test]::Run()
-if(!$ui.Contains('NativePlanPreflight.Validate(data);picture.SetPlan(data);')){throw 'Missing preview preflight'}
+if(!$ui.Contains('NativePlanPreflight.Validate(data);var autoDimPreview=AutoDimensionRecipe.Build(')){throw 'Missing preview preflight'}
 $drawAt=$ui.IndexOf('static void DrawPlan(')
 $drawCode=$ui.Substring($drawAt)
 if($drawAt -lt 0 -or $drawCode.IndexOf('NativePlanPreflight.Validate(data);') -lt 0 -or $drawCode.IndexOf('NativePlanPreflight.Validate(data);') -gt $drawCode.IndexOf('TransactionManager.StartTransaction()')){throw 'Missing transaction preflight'}
 Write-Host 'R67 native preflight source contracts PASS'
+
+# R68 pure shared DIM derivation. Extract actual production PrintScale and recipe.
+$print=$ui.IndexOf('public static class PrintScale{')
+$recipe=$ui.IndexOf('// BEGIN HNL_AUTO_DIM_RECIPE')
+$endRecipe=$ui.IndexOf('// END HNL_AUTO_DIM_RECIPE')
+if($print -lt 0 -or $recipe -le $print -or $endRecipe -le $recipe){throw 'Missing shared DIM recipe'}
+$dimCode="using System; using System.Collections.Generic; namespace Hnl.CadMcp {"+$ui.Substring($print,$endRecipe-$print)+@'
+public static class AutoDimR68Test {
+ static void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
+ static bool Near(double a,double b){return Math.Abs(a-b)<1e-9;}
+ static Dictionary<string,object> Rect(double x,double y,double xx,double yy){return new Dictionary<string,object>{{"kind","rectangle"},{"start",new[]{x,y}},{"end",new[]{xx,yy}}};}
+ public static void Run(){
+  var rect=new object[]{Rect(0,0,6000,8000)};
+  Check(AutoDimensionRecipe.Build(rect,false,0,false).Count==0,"disabled auto DIM");
+  var natural=AutoDimensionRecipe.Build(rect,true,0,false);
+  Check(natural.Count==2,"two derived DIMs");
+  Check(Near(natural[0].Height,150)&&Near(natural[0].Position[1],-720),"natural offset preserved");
+  Check(Near(natural[1].Position[0],-720)&&Near(natural[1].End[1],8000),"vertical DIM");
+  var mm=AutoDimensionRecipe.Build(rect,true,250,false);
+  Check(Near(mm[0].Height,150)&&Near(mm[0].Position[1],-450),"normalized mm");
+  var layout=AutoDimensionRecipe.Build(rect,true,250,true);
+  Check(Near(layout[0].Height,250)&&Near(layout[0].Position[1],-750),"layout height and offset");
+  var metres=AutoDimensionRecipe.Build(new object[]{Rect(0,0,6,8)},true,.25,true);
+  Check(Near(metres[0].Height,.25)&&Near(metres[0].Position[1],-.75),"layout metres");
+  var reverse=AutoDimensionRecipe.Build(new object[]{Rect(6000,8000,0,0)},true,0,false);
+  Check(Near(reverse[0].Position[1],natural[0].Position[1])&&Near(reverse[1].Position[0],natural[1].Position[0]),"reverse corners");
+  Check(AutoDimensionRecipe.Build(new object[]{rect[0],new Dictionary<string,object>{{"kind","dim"}}},true,0,false).Count==0,"explicit DIM precedence");
+  Check(AutoDimensionRecipe.Build(new object[]{rect[0],Rect(10,20,30,40)},true,0,false).Count==4,"multiple rectangles");
+  var shape=natural[0].PreviewShape();
+  Check((string)shape["kind"]=="dim"&&Object.ReferenceEquals(shape["position"],natural[0].Position),"preview uses shared position");
+  Check(((Dictionary<string,object>)rect[0]).Count==3,"base geometry unchanged");
+ }
+}
+}
+'@
+Add-Type -TypeDefinition $dimCode -ReferencedAssemblies 'System.dll','System.Core.dll'
+[Hnl.CadMcp.AutoDimR68Test]::Run()
+if(!$ui.Contains('picture.SetPlan(data,autoDimPreview)') -or !$ui.Contains('AutoDimensionRecipe.Build(shapes,dimsOn,normalize||layoutOn?printHeight:0,layoutOn)')){throw 'Shared recipe not wired'}
+Write-Host 'R68 shared DIM source contracts PASS'
