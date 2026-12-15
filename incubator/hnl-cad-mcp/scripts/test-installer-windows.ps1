@@ -5,7 +5,7 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 $root=Join-Path $env:LOCALAPPDATA 'HNL\CAD MCP Pro'
 $bundle=Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\HNL.CadMcp.bundle'
 if ((Test-Path $root) -or (Test-Path $bundle)) { throw 'Not a clean runner; abort' }
-$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R46_TEST.exe').Path
+$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R47_TEST.exe').Path
 $log=Join-Path $PWD 'dist/install-smoke.log'
 $p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$log+'"')) -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Install exit $($p.ExitCode)" }
