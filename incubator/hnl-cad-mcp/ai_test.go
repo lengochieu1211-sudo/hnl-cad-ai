@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const planJSON = `{"shapes":[{"kind":"rectangle","start":[0,0],"end":[6000,8000]},{"kind":"circle","center":[3000,4000],"radius":500}]}`
@@ -233,4 +234,12 @@ func TestNormalizeAIPlanMetadata(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAIRequestDeadline(t *testing.T) {
+ s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){select{case <-r.Context().Done():case <-time.After(200*time.Millisecond):}}))
+ defer s.Close()
+ ctx,cancel:=context.WithTimeout(context.Background(),20*time.Millisecond);defer cancel()
+ _,e:=aiPlan(ctx,s.Client(),provider{s.URL,"ollama"},AIInput{Model:"test",Prompt:"Vẽ",NativePalette:true},4)
+ if e==nil||!strings.Contains(e.Error(),"quá thời gian"){t.Fatal(e)}
 }

@@ -361,3 +361,10 @@ func TestHiddenTechnicalDocumentLabel(t *testing.T) {
  s:=string(paletteSource)
  if strings.Contains(s,"root.Controls.Add(docLabel") || !strings.Contains(s,"Add(settingsRoot,docLabel)") || !strings.Contains(s,"targetUnits!=(int)current.Database.Insunits") {t.Fatal("DWG label must be settings only, with context checks intact")}
 }
+
+func TestPlanCancelAndElapsedContract(t *testing.T){
+ s:=string(paletteSource)
+ for _,want:=range []string{"planCancellation.Cancel()", "planWatch.Elapsed.TotalSeconds", "token.ThrowIfCancellationRequested()", "WorkerPipe.Run(psi,data,limit,token)", "linked.Token.Register(()=>Stop(p))", "timeout.CancelAfter(limitMs)", "planCancellation.Dispose()", "Đã dừng yêu cầu. Chưa vẽ."}{
+ if !strings.Contains(s,want){t.Fatal("missing cancel contract: ",want)}
+ }
+}

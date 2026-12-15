@@ -33,7 +33,9 @@ type AIInput struct {
 func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units any) (M, error) {
 	in.Key = normalizeKey(in.Key)
 	in.Model = strings.TrimSpace(in.Model)
-	ctx, cancel := context.WithTimeout(ctx, 100*time.Second)
+	limit := 100 * time.Second
+	if in.NativePalette { limit = 60 * time.Second }
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	if !str(in.Model, 200) || (len(strings.TrimSpace(in.Prompt)) == 0 || len(in.Prompt) > 12000 || strings.ContainsRune(in.Prompt, 0)) || len(in.Key) > 4096 || strings.ContainsAny(in.Key, "\r\n") {
 		return nil, errors.New("Model, câu lệnh hoặc API key không hợp lệ")
@@ -195,7 +197,9 @@ func sendPlanRequest(ctx context.Context, c *http.Client, p provider, endpoint, 
 	apiAuth(req, p.Kind, key)
 	resp, e := c.Do(req)
 	if e != nil {
-		return nil, errors.New("Không kết nối được AI. Kiểm tra mạng, Ollama hoặc thời gian chờ.")
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) { return nil, errors.New("AI quá thời gian chờ. Thử model nhanh hơn hoặc chia yêu cầu nhỏ.") }
+		if errors.Is(ctx.Err(), context.Canceled) { return nil, errors.New("Yêu cầu AI đã hủy.") }
+		return nil, errors.New("Không kết nối được AI. Kiểm tra mạng hoặc Ollama.")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {

@@ -37,6 +37,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test_dark_ui_win
 RequireSuccess 'Dark UI contrast regression'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test_session_ui_windows.ps1
 RequireSuccess 'Session UI regression'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test_worker_pipe_windows.ps1
+RequireSuccess 'Worker cancellation and deadline regression'
 go test ./...
 RequireSuccess 'Go regression'
 go vet ./...
