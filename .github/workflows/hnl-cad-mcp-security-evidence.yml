@@ -38,7 +38,7 @@ jobs:
           innoextract --extract --output-dir "$RUNNER_TEMP/hnl-analysis/extracted" "$RUNNER_TEMP/hnl-analysis/setup.exe"
           mapfile -d '' files < <(find "$RUNNER_TEMP/hnl-analysis/extracted" -type f -iname 'HNL-CAD-MCP.exe' -print0)
           test "${#files[@]}" -ge 1
-          python incubator/hnl-cad-mcp/scripts/security_evidence.py hash "${files[@]}" > "$RUNNER_TEMP/hnl-evidence/engine.json"
+          python incubator/hnl-cad-mcp/scripts/security_evidence.py correlate-r58-engine "${files[@]}" > "$RUNNER_TEMP/hnl-evidence/engine.json"
           cat "$RUNNER_TEMP/hnl-evidence/engine.json"
       - name: Retain hashes only, never binaries
         if: always()

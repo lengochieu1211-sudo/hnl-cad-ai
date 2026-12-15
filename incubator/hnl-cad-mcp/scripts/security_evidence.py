@@ -32,20 +32,59 @@ def inspect_file(path):
     return {"name": path.name, "size": total, "sha256": sha.hexdigest(),
             "md5": md5.hexdigest(), "executed": False}
 
-def extract_exact_setup(archive, dest, expected_archive, expected_setup):
-    import zipfile
-    if inspect_file(archive)["sha256"] != expected_archive:
+def read_exact_setup(archive, expected_archive, expected_setup):
+    """Check both identities before any extracted Setup is written."""
+    archive_info = inspect_file(archive)
+    if archive_info["sha256"] != expected_archive:
         raise ValueError("Archive SHA256 mismatch")
-    member = "dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R58_TEST.exe"
     with zipfile.ZipFile(archive) as z:
-        entries = [i for i in z.infolist() if i.filename == member]
-        if len(entries) != 1 or entries[0].file_size > 100 * 1024 * 1024:
+        entries = [i for i in z.infolist() if i.filename == R58_MEMBER]
+        if len(entries) != 1 or not 0 < entries[0].file_size <= MAX_SETUP_BYTES:
             raise ValueError("Missing, duplicate or oversize installer member")
-        with z.open(entries[0]) as source, Path(dest).open("xb") as output:
-            import shutil
-            shutil.copyfileobj(source, output)
-    if inspect_file(dest)["sha256"] != expected_setup:
+        with z.open(entries[0]) as stream:
+            data = stream.read(MAX_SETUP_BYTES + 1)
+        if len(data) != entries[0].file_size:
+            raise ValueError("Installer member size mismatch")
+    if hashlib.sha256(data).hexdigest() != expected_setup:
         raise ValueError("Installer SHA256 mismatch")
+    return archive_info, data
+
+def extract_exact_setup(archive, dest, expected_archive, expected_setup):
+    _, data = read_exact_setup(archive, expected_archive, expected_setup)
+    dest = Path(dest)
+    # Never overwrite any existing file. Only remove a partial output we created.
+    owned = False
+    try:
+        with dest.open("xb") as output:
+            owned = True
+            output.write(data)
+        if inspect_file(dest)["sha256"] != expected_setup:
+            raise ValueError("Written installer SHA256 mismatch")
+    except BaseException:
+        if owned:
+            dest.unlink(missing_ok=True)
+        raise
+
+def correlate_engine(path, expected_sha256=R58_EXPECTED_ENGINE_SHA256,
+                     reported_md5=R58_REPORTED_ENGINE_MD5):
+    """Compare two legacy incident indicators against one existing file.
+    Identity correlation is never a malware verdict or permission to run it.
+    """
+    info = inspect_file(path)
+    ci_match = info["sha256"] == expected_sha256
+    incident_match = info["md5"] == reported_md5
+    if ci_match and incident_match:
+        status = "both_indicators_match"
+    elif ci_match:
+        status = "ci_only"
+    elif incident_match:
+        status = "incident_only"
+    else:
+        status = "neither"
+    return {"file": info, "expected_ci_sha256": expected_sha256,
+            "reported_incident_md5": reported_md5, "ci_sha256_match": ci_match,
+            "reported_md5_match": incident_match, "identity_correlated": ci_match and incident_match,
+            "status": status, "vendor_verdict": "pending", "release_hold": "HOLD"}
 
 def pe_certificate_directory(data):
     """Inspect PE headers only; never claim that a present certificate is trusted."""
@@ -84,20 +123,8 @@ def pe_certificate_directory(data):
 def inspect_archive(archive, expected_archive=R58_ARCHIVE_SHA256,
                     expected_setup=R58_SETUP_SHA256):
     """Read the pinned Setup member in memory, no extraction or execution."""
-    archive_info = inspect_file(archive)
-    if archive_info["sha256"] != expected_archive:
-        raise ValueError("Archive SHA256 mismatch")
-    with zipfile.ZipFile(archive) as z:
-        entries = [i for i in z.infolist() if i.filename == R58_MEMBER]
-        if len(entries) != 1 or not 0 < entries[0].file_size <= MAX_SETUP_BYTES:
-            raise ValueError("Missing, duplicate or oversize installer member")
-        with z.open(entries[0]) as stream:
-            data = stream.read(MAX_SETUP_BYTES + 1)
-        if len(data) != entries[0].file_size:
-            raise ValueError("Installer member size mismatch")
+    archive_info, data = read_exact_setup(archive, expected_archive, expected_setup)
     digest = hashlib.sha256(data).hexdigest()
-    if digest != expected_setup:
-        raise ValueError("Installer SHA256 mismatch")
     return {
         "scope": "Pinned historical Setup identity and PE metadata only; NOT malware clearance",
         "archive": archive_info,
@@ -118,6 +145,8 @@ def main():
     digest.add_argument("files", nargs="+", type=Path)
     audit = sub.add_parser("inspect-r58-archive")
     audit.add_argument("archive", type=Path)
+    correlation = sub.add_parser("correlate-r58-engine")
+    correlation.add_argument("files", nargs="+", type=Path)
     setup = sub.add_parser("extract-r58")
     setup.add_argument("archive", type=Path)
     setup.add_argument("dest", type=Path)
@@ -127,10 +156,11 @@ def main():
                           "scope": "Static file identity, NOT a malware verdict"}, indent=2))
     elif args.mode == "inspect-r58-archive":
         print(json.dumps(inspect_archive(args.archive), indent=2))
+    elif args.mode == "correlate-r58-engine":
+        print(json.dumps({"scope": "Existing file identity only, NOT malware clearance",
+                          "candidates": [correlate_engine(p) for p in args.files]}, indent=2))
     else:
-        extract_exact_setup(args.archive, args.dest,
-            "cfe73375a38b9fc23c4cb18286f272f6f6a5644f85c340d42b72aba416bb99fa",
-            "943f5a5e1bffec95e5821b3591c7b0fc1e477a0dabaada29beec5e466805d0a5")
+        extract_exact_setup(args.archive, args.dest, R58_ARCHIVE_SHA256, R58_SETUP_SHA256)
         print(json.dumps(inspect_file(args.dest), indent=2))
 
 if __name__ == "__main__":

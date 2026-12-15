@@ -1,2 +1,2 @@
-# R69 DEV — SECURITY HOLD
-Parent R68 f3d8859376161cb96861bc87800021551039c5e7. Read R69_SECURITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. Static identity/PE evidence only, no installer or clearance.
+# R70 DEV — SECURITY HOLD
+Parent R69 3ff83ffcc0b15283c740d781edea233f27c3180e. Static evidence verification before write and dual-hash correlation. Read R70_SECURITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.

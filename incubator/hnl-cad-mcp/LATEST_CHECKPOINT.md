@@ -1,2 +1,2 @@
-# R69 DEV — 2026-12-16
-Parent R68 f3d8859376161cb96861bc87800021551039c5e7. Previous isolated CI 49574673349 115/115 PASS. R69 static pinned Setup evidence and PE header tests. Engine identity and vendor verdict unresolved. No real CAD, full regression, or EXE. NOT GOLDEN.
+# R70 DEV — 2026-12-16
+Parent R69 3ff83ffcc0b15283c740d781edea233f27c3180e; R69 10/10 evidence tests PASS but extraction FAIL. R70 adds pre-write identity checks and same-file dual-hash correlation, tests pending. Historical Inno Setup 6.7.1 confirmed. Vendor verdict and exact Engine correlation unresolved; no EXE. NOT GOLDEN.

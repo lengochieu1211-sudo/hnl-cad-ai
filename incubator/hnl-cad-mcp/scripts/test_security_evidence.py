@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from security_evidence import (inspect_file, extract_exact_setup, inspect_archive,
-                               pe_certificate_directory, R58_MEMBER)
+                               pe_certificate_directory, R58_MEMBER, correlate_engine)
 
 class SecurityEvidenceTests(unittest.TestCase):
     def test_hash(self):
@@ -99,6 +99,66 @@ class ArchiveEvidenceTests(unittest.TestCase):
                 inspect_archive(p, archive_hash, "0"*64)
             with self.assertRaises(ValueError):
                 inspect_archive(p, "0"*64, setup_hash)
+
+class CorrelationTests(unittest.TestCase):
+    def test_correlates_both_only_on_same_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "fixture.bin"
+            p.write_bytes(b"not an executable; synthetic evidence")
+            info = inspect_file(p)
+            result = correlate_engine(p, info["sha256"], info["md5"])
+            self.assertEqual(result["status"], "both_indicators_match")
+            self.assertTrue(result["identity_correlated"])
+            self.assertFalse(result["file"]["executed"])
+            self.assertEqual(result["release_hold"], "HOLD")
+            self.assertEqual(result["vendor_verdict"], "pending")
+
+    def test_partial_or_no_match_is_not_correlation(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "fixture.bin"
+            p.write_bytes(b"synthetic")
+            info = inspect_file(p)
+            for sha, md5, expected in [
+                (info["sha256"], "0"*32, "ci_only"),
+                ("0"*64, info["md5"], "incident_only"),
+                ("0"*64, "0"*32, "neither"),
+            ]:
+                result = correlate_engine(p, sha, md5)
+                self.assertEqual(result["status"], expected)
+                self.assertFalse(result["identity_correlated"])
+                self.assertEqual(result["release_hold"], "HOLD")
+
+    def test_wrong_inner_hash_never_writes_destination(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "fixture.zip"
+            out = Path(d) / "setup.exe"
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr(R58_MEMBER, b"fixture only")
+            with self.assertRaises(ValueError):
+                extract_exact_setup(p, out, inspect_file(p)["sha256"], "0"*64)
+            self.assertFalse(out.exists())
+
+    def test_existing_destination_preserved(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "fixture.zip"
+            out = Path(d) / "setup.exe"
+            data = b"fixture only"
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr(R58_MEMBER, data)
+            out.write_bytes(b"existing data")
+            with self.assertRaises(FileExistsError):
+                extract_exact_setup(p, out, inspect_file(p)["sha256"], hashlib.sha256(data).hexdigest())
+            self.assertEqual(out.read_bytes(), b"existing data")
+
+    def test_empty_setup_rejected_without_write(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "fixture.zip"
+            out = Path(d) / "setup.exe"
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr(R58_MEMBER, b"")
+            with self.assertRaises(ValueError):
+                extract_exact_setup(p, out, inspect_file(p)["sha256"], hashlib.sha256(b"").hexdigest())
+            self.assertFalse(out.exists())
 
 if __name__ == "__main__":
     unittest.main()
