@@ -1,2 +1,2 @@
-# R56 source candidate — 2026-12-15
-Parent R55 5ef9d6ad86d6d097394a73b204362e698968bcd8; CI 49529173581 5/5; regression 246/246; verified R55 FULL Drive 1ngqbhZtBckaAO7DBkxps1DvHQkec_Kk7. R56 optional handles, aggregate, common COM measurement reader, unit guard and consistent common INSUNITS conversion. Exact CI / installer / FULL pending. No revision-bound selection or existing-entity mutation. NOT GOLDEN.
+# R57 source candidate — 2026-12-15
+Parent R56 c2c98fdc134b0f57ff2c5f31723cf9f507241e79; CI 49538182077 4/5, regression 255/255 per local R56 checkpoint. R56 synthetic query/quantity and Inno compile PASS; automatic Voice upgrade FAIL. R57 retry, diagnostic, handle coverage patch. Exact CI and FULL packaging pending. Last verified FULL R55 Drive 1ngqbhZtBckaAO7DBkxps1DvHQkec_Kk7. No rollback or MAIN merge. NOT GOLDEN.

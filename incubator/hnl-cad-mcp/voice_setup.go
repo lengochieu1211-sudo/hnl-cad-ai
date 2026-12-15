@@ -60,12 +60,33 @@ func verifyVoicePack(root string)error{
  for _,n:=range []string{"whisper/whisper-cli.exe","piper/piper.exe","VOICE_PACK.md"}{p,_:=voicePath(root,n);i,e:=voicePlain(p);if e!=nil||!i.Mode().IsRegular(){return fmt.Errorf("thiếu thành phần Voice: %s",n)}}
  return nil
 }
-func fetchVoice(ctx context.Context,c *http.Client,a voiceAsset,out string)error{
- req,e:=http.NewRequestWithContext(ctx,http.MethodGet,a.url,nil);if e!=nil{return e};r,e:=c.Do(req);if e!=nil{return e};defer r.Body.Close()
- if r.StatusCode!=200||r.ContentLength>a.max{return fmt.Errorf("tải %s: HTTP %d hoặc quá giới hạn",a.name,r.StatusCode)}
- if e=os.MkdirAll(filepath.Dir(out),0700);e!=nil{return e};f,e:=os.OpenFile(out,os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600);if e!=nil{return e}
- h:=sha256.New();n,e:=io.Copy(io.MultiWriter(f,h),io.LimitReader(r.Body,a.max+1));ce:=f.Close();if e!=nil{return e};if ce!=nil{return ce}
- if n>a.max||hex.EncodeToString(h.Sum(nil))!=a.sha{return fmt.Errorf("SHA256 hoặc kích thước không khớp: %s",a.name)};return nil
+// Retry only transient transport/HTTP errors. Do not log signed redirect URLs.
+func fetchVoiceAttempt(ctx context.Context,c *http.Client,a voiceAsset,out string)(retry bool,err error){
+ req,e:=http.NewRequestWithContext(ctx,http.MethodGet,a.url,nil);if e!=nil{return false,fmt.Errorf("yêu cầu Voice không hợp lệ: %s",a.name)}
+ r,e:=c.Do(req);if e!=nil{return ctx.Err()==nil,fmt.Errorf("lỗi kết nối Voice: %s (%T)",a.name,e)};defer r.Body.Close()
+ if r.StatusCode!=200{return r.StatusCode==408||r.StatusCode==429||r.StatusCode>=500&&r.StatusCode<=599,fmt.Errorf("tải %s: HTTP %d",a.name,r.StatusCode)}
+ if r.ContentLength>a.max{return false,fmt.Errorf("tệp Voice quá lớn: %s",a.name)}
+ if e=os.MkdirAll(filepath.Dir(out),0700);e!=nil{return false,e}
+ f,e:=os.OpenFile(out,os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600);if e!=nil{return false,e}
+ // We own this new partial file; never remove a pre-existing file.
+ defer func(){if err!=nil{if removeErr:=os.Remove(out);removeErr!=nil{retry=false;err=fmt.Errorf("không dọn được tệp Voice tạm: %w",removeErr)}}}()
+ h:=sha256.New()
+ n,e:=io.Copy(io.MultiWriter(f,h),io.LimitReader(r.Body,a.max+1));ce:=f.Close()
+ if ce!=nil{return false,ce}
+ if e!=nil{return ctx.Err()==nil,fmt.Errorf("gián đoạn tải Voice: %s (%T)",a.name,e)}
+ if n>a.max||hex.EncodeToString(h.Sum(nil))!=a.sha{return false,fmt.Errorf("SHA256 hoặc kích thước không khớp: %s",a.name)}
+ return false,nil
+}
+func fetchVoiceWithRetry(ctx context.Context,c *http.Client,a voiceAsset,out string,log io.Writer,delay time.Duration)error{
+ for attempt:=1;attempt<=3;attempt++{
+  if e:=ctx.Err();e!=nil{return e}
+  retry,e:=fetchVoiceAttempt(ctx,c,a,out);if e==nil{return nil}
+  fmt.Fprintf(log,"Voice %s — lần %d/3: %v\n",a.name,attempt,e)
+  if !retry||attempt==3{return e}
+  timer:=time.NewTimer(delay*time.Duration(attempt))
+  select{case <-ctx.Done():timer.Stop();return ctx.Err();case <-timer.C:}
+ }
+ return fmt.Errorf("Voice retry exhausted")
 }
 func extractVoiceEngine(zipPath,dest,exe string)error{
  z,e:=zip.OpenReader(zipPath);if e!=nil{return e};defer z.Close()
@@ -103,7 +124,7 @@ func provisionVoice(app string,log io.Writer)error{
  pack:=filepath.Join(stage,"pack");if e=os.Mkdir(pack,0700);e!=nil{return e}
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
  client:=&http.Client{Timeout:8*time.Minute,CheckRedirect:func(r *http.Request,via []*http.Request)error{if r.URL.Scheme!="https"||len(via)>10{return fmt.Errorf("redirect Voice không an toàn")};return nil}}
- for j,a:=range voiceAssets{fmt.Fprintf(log,"[%d/%d] %s\n",j+1,len(voiceAssets),a.name);out:=filepath.Join(pack,filepath.FromSlash(a.name));if j<2{out=filepath.Join(stage,a.name)};if e=fetchVoice(ctx,client,a,out);e!=nil{return e};if j<2{names:=[]string{"whisper","piper"};exes:=[]string{"whisper-cli.exe","piper.exe"};if e=extractVoiceEngine(out,filepath.Join(pack,names[j]),exes[j]);e!=nil{return e}}}
+ for j,a:=range voiceAssets{fmt.Fprintf(log,"[%d/%d] %s\n",j+1,len(voiceAssets),a.name);out:=filepath.Join(pack,filepath.FromSlash(a.name));if j<2{out=filepath.Join(stage,a.name)};if e=fetchVoiceWithRetry(ctx,client,a,out,log,2*time.Second);e!=nil{return e};if j<2{names:=[]string{"whisper","piper"};exes:=[]string{"whisper-cli.exe","piper.exe"};if e=extractVoiceEngine(out,filepath.Join(pack,names[j]),exes[j]);e!=nil{return e}}}
  notice,e:=os.ReadFile(filepath.Join(app,"Desktop","VOICE_PACK.md"));if e!=nil{return e};if e=os.WriteFile(filepath.Join(pack,"VOICE_PACK.md"),notice,0600);e!=nil{return e}
  if e=writeVoiceManifest(pack);e!=nil{return e};if e=verifyVoicePack(pack);e!=nil{return e}
  if _,e=os.Lstat(dest);!os.IsNotExist(e){return fmt.Errorf("thư mục Voice đã thay đổi; không ghi đè")}

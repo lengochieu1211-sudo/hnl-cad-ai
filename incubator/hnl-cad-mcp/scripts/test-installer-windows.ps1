@@ -80,7 +80,11 @@ if($q.matched -ne 2 -or $q.rows.Count -ne 1 -or $q.aggregate.measured -ne 2 -or 
 $q=QueryEntities $mock ([pscustomobject]@{handles=@('B1','B4');aggregate='area'}) 4
 if($q.aggregate.measured -ne 1 -or $q.aggregate.unsupported -ne 1 -or $q.aggregate.complete){throw 'R56 incomplete aggregate'}
 $q=QueryEntities $mock ([pscustomobject]@{handles=@('FFFF');aggregate='count'})
-if($q.matched -ne 0 -or $q.aggregate.total -ne 0 -or $null -ne $q.aggregate.average){throw 'R56 empty aggregate'}
+if($q.matched -ne 0 -or $q.aggregate.total -ne 0 -or $null -ne $q.aggregate.average -or $q.complete -or $q.aggregate.complete -or $q.unobserved_handles.Count -ne 1 -or $q.unobserved_handles[0] -ne 'FFFF'){throw 'R57 unobserved handle coverage'}
+$q=QueryEntities $mock ([pscustomobject]@{handles=@('B1','B4');kind='AcDbHatch';aggregate='count'})
+if($q.requested_handles -ne 2 -or $q.observed_handles -ne 2 -or $q.unobserved_handles.Count -ne 0 -or $q.matched -ne 1 -or !$q.complete -or !$q.aggregate.complete){throw 'R57 observed handles excluded by filters must not be missing'}
+$q=QueryEntities $mock ([pscustomobject]@{handles=@('B1','FFFF');aggregate='area'}) 4
+if($q.matched -ne 1 -or $q.aggregate.total -ne 6000000 -or $q.complete -or $q.aggregate.complete -or $q.observed_handles -ne 1){throw 'R57 partial handle coverage'}
 $mock.Entities[0].Area=$null
 $q=QueryEntities $mock ([pscustomobject]@{handles=@('B1');aggregate='area'}) 4
 if($q.aggregate.failed -ne 1 -or $q.aggregate.measured -ne 0 -or $q.aggregate.complete){throw 'R56 null property treated as zero'}
@@ -89,7 +93,7 @@ $mock.Count=25001
 $rejected=$false;try{QueryEntities $mock ([pscustomobject]@{})|Out-Null}catch{$rejected=$true}
 if(!$rejected){throw 'Oversize query accepted'}
 Write-Host 'R51 query AND filters, pagination, identity and text privacy synthetic PASS (not COM runtime)'
-$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R56_TEST.exe').Path
+$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R57_TEST.exe').Path
 $log=Join-Path $PWD 'dist/install-smoke.log'
 # Simulate an older install that did not install any optional task (R52 state).
 $optOutLog=Join-Path $PWD 'dist/voice-optout-fixture.log'
@@ -100,7 +104,14 @@ $p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOX
 if ($p.ExitCode -ne 0) { throw "Install exit $($p.ExitCode)" }
 $engine=Join-Path $root 'HNL-CAD-MCP.exe'
 $voiceManifest=Join-Path $root 'Voice-R52/manifest.sha256'
-if(!(Test-Path $voiceManifest)){throw 'Automatic Voice installation missing'}
+if(!(Test-Path $voiceManifest)){
+  # Emit limited diagnostics without signed download URLs or full install logs.
+  if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log | Where-Object {$_ -match 'HNL Voice task selected:|HNL Voice setup exit code:|HNL Voice not ready'} | Select-Object -Last 10 | Write-Host}
+  $voiceLog=Join-Path $root 'voice-setup.log'
+  if(Test-Path -LiteralPath $voiceLog){Get-Content -LiteralPath $voiceLog -Encoding UTF8 | Select-Object -Last 16 | ForEach-Object {($_ -replace 'https?://\S+','[URL REDACTED]') | Write-Host}}
+  else{Write-Host 'Voice diagnostic log missing'}
+  throw 'Automatic Voice installation missing'
+}
 if((Get-Content $log -Raw) -notmatch 'HNL Voice setup exit code: 0'){throw 'Voice installer did not report success'}
 $voiceHash=(Get-FileHash $voiceManifest).Hash
 & $engine --setup-voice

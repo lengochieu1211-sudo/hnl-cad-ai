@@ -101,7 +101,7 @@ try {
     $matched=0;$failed=0;$unavailable=0;$limit=50
     $aggregate=[string]$query.aggregate
     $sum=0.0;$min=$null;$max=$null;$measured=0;$unsupported=0;$aggregateFailed=0
-    $handleSet=@{}
+    $handleSet=@{};$seenHandles=@{}
     if($query.handles){foreach($h in $query.handles){$handleSet[[string]$h]=$true}}
     if($null -ne $query.limit){$limit=[int]$query.limit}
     $offset=0;if($null -ne $query.offset){$offset=[int]$query.offset}
@@ -113,6 +113,7 @@ try {
         $layer=[string]$e.Layer
         $handle=[string]$e.Handle
         if([string]::IsNullOrWhiteSpace($handle) -or [string]::IsNullOrWhiteSpace($kind) -or [string]::IsNullOrWhiteSpace($layer)){throw 'Missing entity identity'}
+        if($handleSet.ContainsKey($handle)){$seenHandles[$handle]=$true}
         if($query.layer -and ![string]::Equals($layer,[string]$query.layer,[StringComparison]::OrdinalIgnoreCase)){continue}
         if($query.kind -and ![string]::Equals($kind,[string]$query.kind,[StringComparison]::OrdinalIgnoreCase)){continue}
         if($query.handle -and ![string]::Equals($handle,[string]$query.handle,[StringComparison]::OrdinalIgnoreCase)){continue}
@@ -215,6 +216,13 @@ try {
     if([int]$ms.Count -ne $count){throw 'Model changed during query; no result returned.'}
     $next=$null;if($offset+$rows.Count -lt $matched){$next=$offset+$rows.Count}
     $answer=@{model_entities=$count;matched=$matched;failed=$failed;unavailable=$unavailable;complete=($failed -eq 0 -and $unavailable -eq 0);offset=$offset;limit=$limit;next_offset=$next;rows=$rows.ToArray();scope='direct ModelSpace';warning='Live scan, not a revision snapshot. Re-query before editing. Text search matches raw TextString, case insensitive, accent sensitive. No nested entities, attributes, layout or Xref contents. Text content is not returned. Numeric predicates use native drawing units, rotation radians; unavailable means unresolved property. No regex, nested or layer-effective visibility.'}
+    if($handleSet.Count -gt 0){
+      $answer.requested_handles=$handleSet.Count
+      $answer.observed_handles=$seenHandles.Count
+      $answer.unobserved_handles=@($query.handles | Where-Object {!$seenHandles.ContainsKey([string]$_)})
+      # Unobserved is not proof of deletion, and must not be used to authorize writes.
+      if($seenHandles.Count -ne $handleSet.Count){$answer.complete=$false}
+    }
     if($aggregate){
       $mean=$null;if($measured -gt 0){$mean=$sum/$measured}
       $metric=$null;$metricUnit=$null;$factor=MetricLengthScale $units
@@ -223,7 +231,7 @@ try {
         $metric=$sum*$factor
         if([double]::IsInfinity($metric)){throw 'Metric aggregate overflow'}
       }
-      $answer.aggregate=@{measure=$aggregate;scope='all resolved matches, not page';measured=$measured;unsupported=$unsupported;failed=$aggregateFailed;total=$sum;min=$min;max=$max;average=$mean;insunits=$units;metric_total=$metric;metric_unit=$metricUnit;complete=($failed -eq 0 -and $unavailable -eq 0 -and $unsupported -eq 0 -and $aggregateFailed -eq 0);warning='Individual entity sum, not geometric union. INSUNITS is a declaration, not physical calibration.'}
+      $answer.aggregate=@{measure=$aggregate;scope='all resolved matches, not page';measured=$measured;unsupported=$unsupported;failed=$aggregateFailed;total=$sum;min=$min;max=$max;average=$mean;insunits=$units;metric_total=$metric;metric_unit=$metricUnit;complete=($answer.complete -and $unsupported -eq 0 -and $aggregateFailed -eq 0);warning='Individual entity sum, not geometric union. INSUNITS is a declaration, not physical calibration.'}
     }
     return $answer
   }

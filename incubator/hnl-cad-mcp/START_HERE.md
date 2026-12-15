@@ -1,2 +1,2 @@
-# R56 source candidate — read-only quantity and reusable filters
-Parent verified R55 5ef9d6ad86d6d097394a73b204362e698968bcd8, CI 49529173581 5/5, regression 246/246. See LATEST_CHECKPOINT.md and R56_AUDIT.md. Exact R56 CI, core installer, FULL private bundle and real CAD runtime pending. NOT GOLDEN.
+# R57 source candidate
+Parent R56 c2c98fdc134b0f57ff2c5f31723cf9f507241e79; CI 49538182077 4/5; installer compiled but Voice auto-install test failed. See R57_AUDIT.md and LATEST_CHECKPOINT.md. R57 bounded Voice retry and diagnostics, conservative handle coverage. NOT GOLDEN.
