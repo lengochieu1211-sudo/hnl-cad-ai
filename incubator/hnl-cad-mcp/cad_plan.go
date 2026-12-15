@@ -42,6 +42,7 @@ func cadGenerate(ctx context.Context, in AIInput, units int) (M, error) {
 		return nil, errors.New("Đọc vùng chọn cần nhà cung cấp AI hoặc Ollama trong Palette")
 	}
 	if in.Selection == nil && in.NativePalette && (in.Provider == "HNL Offline" || cloud) {
+		if plan, matched, err := twoFloorProposal(in.Prompt, units, len(in.History) == 0 || in.Provider == "HNL Offline"); matched { return plan, err }
 		if plan, matched, err := houseProposal(in.Prompt, units, len(in.History) == 0 || in.Provider == "HNL Offline"); matched {
 			return plan, err
 		}
@@ -52,6 +53,7 @@ func cadGenerate(ctx context.Context, in AIInput, units int) (M, error) {
 				return nil, err
 			}
 			if in.Provider != "HNL Offline" || strings.HasPrefix(in.History[0].Assistant, "Kế hoạch đề xuất chưa vẽ:") {
+				if plan, matched, err := twoFloorProposal(in.History[0].User, units, true); matched { return plan, err }
 				if plan, matched, err := houseProposal(in.History[0].User, units, true); matched {
 					return plan, err
 				}

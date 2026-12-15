@@ -144,7 +144,9 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 	if in.Selection != nil && (!only(plan, "message") || !str(plan["message"], 4000)) {
 		return nil, errors.New("AI đọc vùng chọn phải trả về phân tích, không tạo hình")
 	}
-	return normalizeAIPlan(plan, in.Key, in.NativePalette)
+	result, err := normalizeAIPlan(plan, in.Key, in.NativePalette)
+	if err == nil && in.NativePalette && in.Selection == nil { return checkTwoFloorScope(in.Prompt, result) }
+	return result, err
 }
 
 // Do not expose the MCP drawing selector in the AI response schema.
@@ -166,7 +168,7 @@ func plannerPrompt(units any, native ...bool) string {
 	if len(native) == 0 || !native[0] {
 		return fmt.Sprintf("You are a Vietnamese CAD planner. Return one JSON object, either {\"shapes\":[...]} with optional existing layer, OR {\"message\":\"Vietnamese question or staged plan\"}. Never combine them. No drawing identity, code, commands, markdown, or external URLs. Use WCS 2D native units (INSUNITS=%v; 4=mm, 6=m, 0=unspecified). Ask for missing dimensions/location/units. Max 100 shapes; split larger requests into feasible stages by asking which stage to draw first. Do not invent engineering details or silently omit work. The app may add layers, rectangle DIM and schematic borders after confirmation. Schema: %s", units, spec)
 	}
-	return fmt.Sprintf("You are a Vietnamese CAD planner. Return one JSON object, either {\"shapes\":[...]} with optional existing layer and (native Palette only) summary of assumptions, OR {\"message\":\"Vietnamese question or staged plan\"}. Never combine them. No drawing identity, code, commands, markdown, or external URLs. Use WCS 2D native units (INSUNITS=%v; 4=mm, 6=m, 0=unspecified). %s Max 100 shapes; for a large delegated request produce a coherent first-stage schematic within the limit and state remaining work in summary (native Palette); otherwise ask which stage is required. Do not invent engineering details or silently omit work. The app may add layers, rectangle DIM and schematic borders after confirmation. Schema: %s", units, questionPolicy, spec) + extra
+	return fmt.Sprintf("You are a Vietnamese CAD planner. Return one JSON object, either {\"shapes\":[...]} with optional existing layer and (native Palette only) summary of assumptions, OR {\"message\":\"Vietnamese question or staged plan\"}. Never combine them. No drawing identity, code, commands, markdown, or external URLs. Use WCS 2D native units (INSUNITS=%v; 4=mm, 6=m, 0=unspecified). %s Max 100 shapes including expanded geometry. Prioritize complete requested drawing scope over detail: when floor plans and a section are requested, show every requested floor and section in one non-overlapping layout, with Vietnamese text titles, consistent dimensions, stairs and roof geometry when relevant. Never silently replace a multi-view request with only the first floor. If genuinely impossible within the limit, return a message explicitly describing the missing scope and how to split; do not return a partial drawable plan without the user's explicit request for a partial stage. Do not invent engineering details or silently omit work. The app may add layers, rectangle DIM and schematic borders after confirmation. Schema: %s", units, questionPolicy, spec) + extra
 }
 
 func normalizeAIPlan(plan M, secret string, native ...bool) (M, error) {
