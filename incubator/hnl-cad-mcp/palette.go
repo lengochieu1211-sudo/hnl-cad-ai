@@ -298,8 +298,8 @@ func listModels(ctx context.Context, c *http.Client, p modelSpec, key string) ([
 	return ids, nil
 }
 func paletteCLI(r io.Reader, w io.Writer) error {
-	raw, e := io.ReadAll(io.LimitReader(r, 65537))
-	if e != nil || len(raw) > 65536 {
+	raw, e := io.ReadAll(io.LimitReader(r, 1500001))
+	if e != nil || len(raw) > 1500000 {
 		return errors.New("Invalid request")
 	}
 	var in struct {
@@ -307,12 +307,16 @@ func paletteCLI(r io.Reader, w io.Writer) error {
 		Units                                int
 		History                              []ChatTurn
 		Selection                            []SelectionEntity
+		Attachment                           *RequestAttachment
 	}
 	// .NET Framework stdin may emit an optional UTF-8 preamble.
 	raw = []byte(strings.TrimPrefix(string(raw), "\ufeff"))
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid JSON")
 	}
+	if in.Attachment==nil&&len(raw)>65536{return errors.New("Invalid request")}
+	if in.Attachment!=nil&&in.Action!="plan"{return errors.New("Tệp chỉ hỗ trợ lập kế hoạch")}
+	verified:=false
 	if in.Selection != nil && in.Action != "plan" { return errors.New("Vùng chọn chỉ hỗ trợ lập kế hoạch") }
 	var result any
 	var err error
@@ -351,12 +355,13 @@ func paletteCLI(r io.Reader, w io.Writer) error {
 		if in.Units < 0 || in.Units > 24 {
 			err = errors.New("Đơn vị bản vẽ không hỗ trợ")
 		} else {
-			result, err = cadGenerate(context.Background(), AIInput{Provider: in.Provider, Model: in.Model, Key: in.Key, Prompt: in.Prompt, NativePalette: true, History: in.History, Selection: in.Selection}, in.Units)
+			result, err = cadGenerate(context.Background(), AIInput{Provider: in.Provider, Model: in.Model, Key: in.Key, Prompt: in.Prompt, NativePalette: true, History: in.History, Selection: in.Selection, Attachment: in.Attachment, ProviderVerified: &verified}, in.Units)
 		}
 	default:
 		err = errors.New("Lệnh không hợp lệ")
 	}
 	out := M{"ok": err == nil, "result": result, "version": version}
+	if verified&&err==nil{out["provider_verified"]=true}
 	if err != nil {
 		out["error"] = err.Error()
 	}
