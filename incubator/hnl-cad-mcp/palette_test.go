@@ -368,3 +368,11 @@ func TestPlanCancelAndElapsedContract(t *testing.T){
  if !strings.Contains(s,want){t.Fatal("missing cancel contract: ",want)}
  }
 }
+
+func TestCompactPreviewContract(t *testing.T){
+ s:=string(paletteSource)
+ for _,want:=range []string{`AutoSize=false,Height=35`,`previewRoot.Controls.Add(Pair(openPreview,draw),0,0)`,`openPreview.Click+=(x,e)=>OpenPreview()`,`AcApp.ShowModalDialog(dialog)`,`layout.Controls.Remove(picture);layout.Controls.Remove(preview)`,`queued=pending;pending=null;previewRoot.Visible=false`} {
+  if !strings.Contains(s,want){t.Fatal("missing compact preview contract: ",want)}
+ }
+ if strings.Contains(s,"work.ClientSize.Height-160")||strings.Contains(s,`Section(previewRoot,"XEM TRƯỚC")`){t.Fatal("old expanding preview layout")}
+}
