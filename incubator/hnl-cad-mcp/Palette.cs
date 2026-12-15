@@ -82,7 +82,7 @@ namespace Hnl.CadMcp {
    var drafting=Section(settingsRoot,"TRÌNH BÀY BẢN VẼ");
    autoLayers=DraftCheck("Layer, màu và nét ByLayer",true);Add(drafting,autoLayers);
    autoDims=DraftCheck("DIM hai cạnh hình chữ nhật",true);Add(drafting,autoDims);
-   autoFrame=DraftCheck("Khung bao và nhãn bản vẽ",false);Add(drafting,autoFrame);
+   autoFrame=DraftCheck("Khung bao (không phải khổ giấy)",false);Add(drafting,autoFrame);
    foreach(var check in new[]{autoLayers,autoDims,autoFrame})check.CheckedChanged+=(x,e)=>InvalidatePlan();
    settingsStatus=new TextBox{ReadOnly=true,Multiline=true,Height=70,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top};StyleText(settingsStatus);Add(settingsRoot,settingsStatus);
    closeSettings=Button("Xong",true);closeSettings.Click+=(x,e)=>{if(settingsDialog!=null&&!busy)settingsDialog.Close();};Add(settingsRoot,closeSettings);
@@ -259,7 +259,7 @@ namespace Hnl.CadMcp {
    ObjectId id;
    if(table.Has(name))id=table[name];
    else{
-    table.UpgradeOpen();
+    if(!table.IsWriteEnabled)table.UpgradeOpen();
     using(var rec=new LayerTableRecord{Name=name,Color=Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci,color),LineWeight=weight,LinetypeObjectId=db.ContinuousLinetype}){
      id=table.Add(rec);tr.AddNewlyCreatedDBObject(rec,true);
     }
@@ -268,17 +268,17 @@ namespace Hnl.CadMcp {
    if(current.IsLocked||current.IsOff||current.IsFrozen)throw new WinException("Layer "+name+" bị khóa, tắt hoặc đóng băng.");
    return id;
   }
-  static AlignedDimension NewDim(Database db,Point3d a,Point3d b,Point3d pos,double h){
+  static AlignedDimension NewDim(Database db,Point3d a,Point3d b,Point3d pos){
    return new AlignedDimension(a,b,pos,"",db.Dimstyle);
   }
-  static void AddDraftEntity(Database db,Transaction tr,BlockTableRecord ms,Entity ent,ObjectId lid,List<ObjectId> ids,ref int n,ref Extents3d? bounds){
+  static void AddDraftEntity(Database db,Transaction tr,BlockTableRecord ms,Entity ent,ObjectId lid,List<ObjectId> ids,ref int n,ref Extents3d? bounds,double dimHeight=0){
    bool registered=false;
    try{
     var text=ent as DBText;double h=text==null?0:text.Height;Point3d pos=text==null?Point3d.Origin:text.Position;
     ent.SetDatabaseDefaults(db);ent.LayerId=lid;ent.ColorIndex=256;ent.Linetype="ByLayer";ent.LineWeight=LineWeight.ByLayer;
     if(text!=null){text.Height=h;text.Position=pos;}
     var dim=ent as AlignedDimension;
-    if(dim!=null){double size=(dim.XLine2Point-dim.XLine1Point).Length;dim.DimensionStyle=db.Dimstyle;dim.Dimscale=1;dim.Dimlfac=1;dim.Dimtxt=size*.025;dim.Dimasz=size*.018;}
+    if(dim!=null){if(dimHeight<=0)throw new WinException("Chiều cao DIM không hợp lệ.");dim.DimensionStyle=db.Dimstyle;dim.Dimscale=1;dim.Dimlfac=1;dim.Dimtxt=dimHeight;dim.Dimasz=dimHeight*.72;}
     ids.Add(ms.AppendEntity(ent));tr.AddNewlyCreatedDBObject(ent,true);registered=true;n++;
     if(dim!=null)dim.RecomputeDimensionBlock(true);
     try{var e=ent.GeometricExtents;if(bounds.HasValue){var acc=bounds.Value;acc.AddExtents(e);bounds=acc;}else bounds=e;}catch(WinException){if(dim!=null)throw;}
@@ -314,8 +314,8 @@ namespace Hnl.CadMcp {
        double size=Math.Min(r-l,top-bottom),h=size*.025,offset=size*.12;
        if(h<=0||offset<=0)throw new WinException("Kích thước DIM không hợp lệ.");
        var p1=new Point3d(l,bottom,0);var p2=new Point3d(r,bottom,0);var p3=new Point3d(l,top,0);
-       AddDraftEntity(db,tr,ms,NewDim(db,p1,p2,new Point3d((l+r)/2,bottom-offset,0),h),dl,ids,ref n,ref extents);
-       AddDraftEntity(db,tr,ms,NewDim(db,p1,p3,new Point3d(l-offset,(bottom+top)/2,0),h),dl,ids,ref n,ref extents);
+       AddDraftEntity(db,tr,ms,NewDim(db,p1,p2,new Point3d((l+r)/2,bottom-offset,0)),dl,ids,ref n,ref extents,h);
+       AddDraftEntity(db,tr,ms,NewDim(db,p1,p3,new Point3d(l-offset,(bottom+top)/2,0)),dl,ids,ref n,ref extents,h);
       }
      }
      if(frameOn){
@@ -323,12 +323,12 @@ namespace Hnl.CadMcp {
       if(!extents.HasValue)throw new WinException("Không xác định được vùng bao hình học.");
       var lo=extents.Value.MinPoint;var hi=extents.Value.MaxPoint;double span=Math.Max(hi.X-lo.X,hi.Y-lo.Y);
       if(span<=1e-8||span>2e9)throw new WinException("Vùng bao không hợp lệ.");
-      double pad=span*.06,h=span*.018;var fl=DraftLayer(db,tr,layers,"HNL-AI-FRAME",7,LineWeight.LineWeight035);
+      double pad=span*.06,h=Math.Min(span*.018,(hi.X-lo.X+2*pad)/36);var fl=DraftLayer(db,tr,layers,"HNL-AI-FRAME",7,LineWeight.LineWeight035);
       double l=lo.X-pad,r=hi.X+pad,b=lo.Y-pad-4*h,t=hi.Y+pad;
       var frame=new Polyline(4);frame.AddVertexAt(0,new Point2d(l,b),0,0,0);frame.AddVertexAt(1,new Point2d(r,b),0,0,0);frame.AddVertexAt(2,new Point2d(r,t),0,0,0);frame.AddVertexAt(3,new Point2d(l,t),0,0,0);frame.Closed=true;
       AddDraftEntity(db,tr,ms,frame,fl,ids,ref n,ref extents);
       AddDraftEntity(db,tr,ms,new Line(new Point3d(l,b+4*h,0),new Point3d(r,b+4*h,0)),fl,ids,ref n,ref extents);
-      var title=new DBText{TextString="HNL - BAN VE HINH HOC",Position=new Point3d(l+h,b+h,0),Height=h};
+      var title=new DBText{TextString="BẢN VẼ HÌNH HỌC",Position=new Point3d(l+h,b+h,0),Height=h};
       AddDraftEntity(db,tr,ms,title,fl,ids,ref n,ref extents);
      }
      stage="commit giao dịch";tr.Commit();committed=true;
