@@ -8,3 +8,10 @@ func TestLibraryPlacementR42(t *testing.T){
  if _,match,_:=libraryOffline("vẽ bồn cầu tại (10,20) rồi xóa",4);match{t.Fatal("mixed intent")}
  if _,match,e:=libraryOffline("vẽ bồn cầu tại (10,20)",0);!match||e==nil{t.Fatal("unknown units")}
 }
+
+func TestLibraryPresetFixturesR42(t *testing.T){
+ h:=houseWCFixtures(3300,4800,14800);o:=officeWCFixtures(24800,33060)
+ if len(h)!=2||len(o)!=2{t.Fatal("fixture count")}
+ for _,s:=range append(h,o...){m:=s.(M);if m["kind"]!="library_block"||!libraryID(m["id"].(string)){t.Fatal(m)};if m["scale"]!=1.0{t.Fatal("wrong scale")}}
+ if h[0].(M)["rotation"]!=90.0||o[1].(M)["rotation"]!=270.0{t.Fatal("fixture rear-wall orientation")}
+}

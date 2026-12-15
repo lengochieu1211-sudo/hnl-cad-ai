@@ -59,6 +59,7 @@ func officeProposal(prompt string,units int,fresh bool)(M,bool,error){
  door:=func(offset,width,angle float64)M{return M{"offset":offset,"width":width,"hinge":"start","opening":angle}}
  dim:=func(x,y,X,Y,px,py float64){shapes=append(shapes,M{"kind":"dim","start":xy(x,y),"end":xy(X,Y),"position":xy(px,py)})}
  rooms:=officeRooms()
+ libraryUsed:=stage!="trần"&&libraryAvailable()
  if stage!="trần" {
   wall(0,100,25000,100,200,door(11750,1500,90))
   wall(0,39900,25000,39900,200)
@@ -76,6 +77,7 @@ func officeProposal(prompt string,units int,fresh bool)(M,bool,error){
     }
     l,b,h,t:=officeBounds(r)
     label(fmt.Sprintf("%s - %s\n%.1f m²",r.id,r.name,(h-l)*(t-b)/1e6),l+450,(b+t)/2+750,h-l-900)
+    if libraryUsed&&(r.id=="P09"||r.id=="P10"){shapes=append(shapes,officeWCFixtures(h,b)...)}
    }
    wall(x,200,x,39800,120,gaps...)
   }
@@ -104,5 +106,6 @@ func officeProposal(prompt string,units int,fresh bool)(M,bool,error){
  plan,e:=expandNativePlan(M{"shapes":shapes})
  if e!=nil{return nil,true,e}
  plan["summary"]="R28 mẫu cục bộ sơ bộ (không gọi AI), văn phòng 25 x 40 m, diện tích bao 1000 m²; 10 phòng + P11 hành lang, tường bao 200, vách 120 mm giả định. Hai mặt bằng dùng chung mã phòng; khi chọn hai mặt bằng, bản trần dịch +35000 mm theo X. Trần nổi cân biên, trần chìm chỉ phân vùng. Chưa thiết kế khung xương, MEP, ty treo, mặt cắt, chi tiết, thống kê vật tư hoặc lối thoát nạn; không phải hồ sơ thi công. Dùng DWG trống, kiểm tra phương án trước khi xác nhận."
+ if libraryUsed{plan["summary"]=plan["summary"].(string)+" A01 có 4 block thiết bị vệ sinh mẫu (2 mỗi WC), chưa phải bố trí đầy đủ, chưa thiết kế vách ngăn hoặc cấp thoát nước."}
  return plan,true,nil
 }

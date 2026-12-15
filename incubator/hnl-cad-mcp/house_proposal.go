@@ -96,10 +96,13 @@ func houseProposal(prompt string, units int, fresh bool) (M, bool, error) {
 	text("PHÒNG NGỦ 2", t+350, y2+t/2+bed/2)
 	text("BẾP + ĂN", t+350, y3+t/2+1000)
 	text("WC", xwc+t/2+250, ywc+t/2+800)
+    libraryUsed:=libraryAvailable()
+    if libraryUsed{shapes=append(shapes,houseWCFixtures(xwc+t/2,w-t,l-t)...)}
 	result, err := expandNativePlan(M{"shapes": shapes})
 	if err != nil {
 		return nil, true, err
 	}
 	result["summary"] = fmt.Sprintf("Mẫu sơ bộ HNL cục bộ (không gọi AI): %.0f × %.0f mm, tường %.0f mm; khách phía trước, 2 phòng ngủ giữa nhà, hành lang bên phải rộng 1000 mm, bếp và WC phía sau. Cửa chính giả định phía cạnh y=0; gốc WCS (0,0). Chưa bố trí cửa sổ, nội thất, DIM tổng thể, thông gió hay kết cấu; cần kiểm tra điều kiện thực tế trước khi triển khai. Xem trước rồi xác nhận.", w, l, t)
-	return result, true, nil
+	if libraryUsed{result["summary"]=result["summary"].(string)+" Bố trí sơ bộ WC bằng 2 block mẫu bồn cầu/lavabo từ thư viện riêng; chưa kiểm tra tiêu chuẩn tiếp cận, cấp thoát nước hoặc sử dụng thực tế."}
+ return result, true, nil
 }

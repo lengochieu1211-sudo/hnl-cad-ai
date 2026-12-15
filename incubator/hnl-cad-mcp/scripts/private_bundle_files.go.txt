@@ -1,0 +1,31 @@
+package main
+import("archive/zip";"bytes";"crypto/sha256";"errors";"fmt";"io";"os";"path/filepath")
+var libraryNames=[]string{"catalog.json","extraction.json","blm.dxf","blm2.dxf"}
+const coreName="core.exe"
+// Read exactly the fixed payload, reject extra paths, duplicates and oversized entries.
+func unpackPayload(raw []byte)(map[string][]byte,error){
+ r,e:=zip.NewReader(bytes.NewReader(raw),int64(len(raw)));if e!=nil{return nil,e}
+ limits:=map[string]uint64{coreName:20000000,"catalog.json":262144,"extraction.json":100000,"blm.dxf":20000000,"blm2.dxf":20000000}
+ out:=map[string][]byte{}
+ for _,f:=range r.File{max,ok:=limits[f.Name];if !ok||f.FileInfo().IsDir()||!f.Mode().IsRegular()||f.UncompressedSize64<1||f.UncompressedSize64>max||out[f.Name]!=nil{return nil,errors.New("Invalid private payload entry")}
+  rc,e:=f.Open();if e!=nil{return nil,e};data,e:=io.ReadAll(io.LimitReader(rc,int64(max)+1));rc.Close();if e!=nil||uint64(len(data))!=f.UncompressedSize64{return nil,errors.New("Invalid payload length or CRC")};out[f.Name]=data
+ }
+ if len(out)!=len(limits){return nil,errors.New("Incomplete private payload")};return out,nil
+}
+func verifyLibrary(dir string,data map[string][]byte)error{
+ st,e:=os.Lstat(dir);if e!=nil{return e};if !st.IsDir()||st.Mode()&os.ModeSymlink!=0{return errors.New("Library path is not a regular directory")}
+ for _,name:=range libraryNames{p:=filepath.Join(dir,name);st,e:=os.Lstat(p);if e!=nil{return e};if !st.Mode().IsRegular()||st.Size()!=int64(len(data[name])){return errors.New("Existing library differs: "+name)};b,e:=os.ReadFile(p);if e!=nil||sha256.Sum256(b)!=sha256.Sum256(data[name]){return errors.New("Existing library differs: "+name)}}
+ return nil
+}
+// Preserve a user's changed library rather than overwrite it. Publish only a complete directory.
+func installLibrary(app string,data map[string][]byte)error{
+ if !filepath.IsAbs(app){return errors.New("Invalid application directory")}
+ if e:=os.MkdirAll(app,0700);e!=nil{return e}
+ dest:=filepath.Join(app,"library-r42")
+ if _,e:=os.Lstat(dest);e==nil{return verifyLibrary(dest,data)}else if !os.IsNotExist(e){return e}
+ tmp,e:=os.MkdirTemp(app,"library-r42-new-");if e!=nil{return e};defer os.RemoveAll(tmp)
+ for _,name:=range libraryNames{if len(data[name])==0{return errors.New("Missing "+name)};if e:=os.WriteFile(filepath.Join(tmp,name),data[name],0600);e!=nil{return e}}
+ if e:=verifyLibrary(tmp,data);e!=nil{return e}
+ if e:=os.Rename(tmp,dest);e!=nil{return fmt.Errorf("Cannot publish library: %w",e)}
+ return verifyLibrary(dest,data)
+}

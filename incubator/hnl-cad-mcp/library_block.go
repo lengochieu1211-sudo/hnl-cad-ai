@@ -3,7 +3,7 @@ import("encoding/json";"errors";"fmt";"math";"os";"path/filepath";"regexp";"strc
 func libraryIDs()[]string{return []string{"toilet1","toilet2","toilet3","lavabo1","lavabo2","lavabo3","breakline","frame_a1"}}
 func libraryID(id string)bool{for _,v:=range libraryIDs(){if v==id{return true}};return false}
 func libraryFile()string{exe,e:=os.Executable();if e!=nil{return ""};return filepath.Join(filepath.Dir(exe),"library-r42","catalog.json")}
-func libraryAvailable()bool{_,e:=os.Stat(libraryFile());return e==nil}
+func libraryAvailable()bool{_,e:=loadLibrary(libraryFile());return e==nil}
 func loadLibrary(file string)(map[string][][][]float64,error){
  f,e:=os.Open(file);if e!=nil{return nil,errors.New("Chưa cài thư viện mẫu HNL R42; dùng bộ cài đầy đủ riêng.")}
  defer f.Close();b,e:=io.ReadAll(io.LimitReader(f,262145));if e!=nil||len(b)>262144{return nil,errors.New("Thư viện mẫu vượt giới hạn.")}
@@ -28,3 +28,8 @@ func libraryOffline(prompt string,units int)(M,bool,error){
  x,_:=strconv.ParseFloat(m[3],64);y,_:=strconv.ParseFloat(m[4],64);r:=0.;if m[5]!=""{r,_=strconv.ParseFloat(m[5],64)};k:=1.;if units==6{k=.001}
  p,e:=expandNativePlan(M{"shapes":[]any{M{"kind":"library_block","id":id,"position":xy(x,y),"rotation":r,"scale":k}}});if e==nil{p["summary"]=fmt.Sprintf("Dùng block mẫu %s từ thư viện HNL; hình học tĩnh, kiểm tra vị trí trước khi vẽ.",id)};return p,true,e
 }
+
+// Deterministic schematic fixture locations, only in existing known-size presets.
+func sampleAt(id string,x,y,angle float64)M{return M{"kind":"library_block","id":id,"position":xy(x,y),"rotation":angle,"scale":1.0}}
+func houseWCFixtures(left,right,top float64)[]any{return []any{sampleAt("toilet1",right-450,top-80,90),sampleAt("lavabo2",left+350,top-80,0)}}
+func officeWCFixtures(right,bottom float64)[]any{return []any{sampleAt("toilet1",right-100,bottom+600,0),sampleAt("lavabo2",right-100,bottom+1500,270)}}
