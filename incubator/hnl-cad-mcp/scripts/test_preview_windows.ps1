@@ -19,6 +19,11 @@ $code="using System; using System.Collections.Generic; using System.Drawing; usi
    bounds=n>0?Rectangle.FromLTRB(l,t,r+1,b+1):Rectangle.Empty;return n;
   }
   public static void Run(){
+   Assert(PrintScale.ModelMillimetres(4)==1&&PrintScale.ModelMillimetres(6)==1000,"model units");
+   Assert(PrintScale.LabelHeight("MẶT BẰNG TẦNG 1",250)==350&&PrintScale.LabelHeight("PHÒNG KHÁCH",250)==250,"print text height");
+   double pw,ph;PrintScale.Paper("A3",out pw,out ph);Assert(pw==420&&ph==297,"A3 landscape");
+   Assert(PrintScale.Fits(25000,40000,1,200,390,242)&&!PrintScale.Fits(25000,40000,1,100,390,242),"sheet fit");
+   Assert(PrintScale.Fits(25,40,1000,200,390,242),"metre sheet fit");
    using(var canvas=new PlanPreviewCanvas())using(var bmp=new Bitmap(360,240))using(var g=Graphics.FromImage(bmp)){
     var area=new Rectangle(0,0,bmp.Width,bmp.Height);Rectangle a,b;
     canvas.SetPlan(Plan(Shape("rectangle",new double[]{-6000,-8000},new double[]{0,0}),new Dictionary<string,object>{{"kind","circle"},{"center",new double[]{-3000,-4000}},{"radius",500.0}}));

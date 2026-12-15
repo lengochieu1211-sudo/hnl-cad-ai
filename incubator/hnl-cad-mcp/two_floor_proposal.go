@@ -77,11 +77,7 @@ func twoFloorProposal(prompt string, units int, fresh bool)(M,bool,error){
    poly(false,coords...)
   }
   label(fmt.Sprintf("MẶT BẰNG TẦNG %d",floor),X(0),-1300,270)
-  // Schematic dimension marks, not associative AutoCAD DIM entities.
-  poly(false,X(0),-450,X(0),-700,X(0),-575,X(w),-575,X(w),-700,X(w),-450)
-  label(fmt.Sprintf("%.0f",w),X(w/2-350),-510,180)
-  poly(false,X(-450),0,X(-700),0,X(-575),0,X(-575),l,X(-700),l,X(-450),l)
-  label(fmt.Sprintf("%.0f",l),X(-1800),l/2,180)
+  shapes=append(shapes,M{"kind":"dim","start":xy(X(0),0),"end":xy(X(w),0),"position":xy(X(w/2),-575)},M{"kind":"dim","start":xy(X(0),0),"end":xy(X(0),l),"position":xy(X(-575),l/2)})
   if floor==1{line(X(-180),2400,X(w+180),2400);label("A-A",X(-520),2600,180)}
   if floor==1{label("PHÒNG KHÁCH",X(400),1800,210);label("PHÒNG NGỦ",X(400),front+1600,210);label("BẾP + ĂN",X(400),rear+1500,210)}else{label("PHÒNG NGỦ 2",X(400),1800,210);label("PHÒNG NGỦ 3",X(400),front+1600,210);label("SINH HOẠT CHUNG",X(400),rear+1500,210)}
   label("WC",X(wcX+200),wcY+800,180);label("THANG",X(stairX+100),sy+3150,180)
@@ -101,6 +97,6 @@ func twoFloorProposal(prompt string, units int, fresh bool)(M,bool,error){
  label("MÁI THÁI - TIẾT DIỆN DỐC",ox+500,2*h+roof+250,200)
  label("SƠ ĐỒ CAO ĐỘ - CHƯA THỂ HIỆN THANG CẮT",ox, -650,170)
  result,err:=expandNativePlan(M{"shapes":shapes});if err!=nil{return nil,true,err}
- result["summary"]=fmt.Sprintf("Mẫu sơ bộ HNL cục bộ (không gọi AI): %.0f x %.0f mm, đủ mặt bằng tầng 1, tầng 2 và mặt cắt ngang sơ đồ cao độ mái dốc. Tường bao 200, ngăn 100, cao tầng giả định 3300 mm, thang chữ U sơ đồ; cửa sổ ký hiệu đơn giản phía trước/sau. Đã ghi kích thước bao bằng nét/chữ; chưa có mặt cắt qua thang chi tiết, DIM thật, nội thất, kết cấu, cấu tạo mái hay hồ sơ thi công. Kiểm tra hiện trạng và công năng trước khi xác nhận.",w,l)
+ result["summary"]=fmt.Sprintf("Mẫu sơ bộ HNL cục bộ (không gọi AI): %.0f x %.0f mm, đủ mặt bằng tầng 1, tầng 2 và mặt cắt ngang sơ đồ cao độ mái dốc. Tường bao 200, ngăn 100, cao tầng giả định 3300 mm, thang chữ U sơ đồ; cửa sổ ký hiệu đơn giản phía trước/sau. Đã tạo DIM kích thước bao; chưa có mặt cắt qua thang chi tiết, DIM phòng đầy đủ, nội thất, kết cấu, cấu tạo mái hay hồ sơ thi công. Kiểm tra hiện trạng và công năng trước khi xác nhận.",w,l)
  return result,true,nil
 }

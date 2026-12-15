@@ -22,7 +22,9 @@ func nativeShapesSchema() M {
 		shape("arc", M{"center": p, "radius": positive, "start_angle": n, "sweep": positive}, "center", "radius", "start_angle", "sweep"),
 		shape("wall", M{"start": p, "end": p, "thickness": positive, "openings": M{"type":"array","maxItems":16,"items":object(M{"offset":positive,"width":positive,"hinge":M{"type":"string","enum":[]string{"start","end"}},"opening":n},"offset","width")}}, "start", "end", "thickness"),
 		shape("door", M{"hinge": p, "width": positive, "closed_angle": n, "opening": n}, "hinge", "width", "closed_angle", "opening"),
-		shape("mtext",M{"position":p,"height":positive,"width":positive,"text":M{"type":"string","maxLength":1000}},"position","height","width","text"))
+		shape("mtext",M{"position":p,"height":positive,"width":positive,"text":M{"type":"string","maxLength":1000}},"position","height","width","text"),
+		shape("dim",M{"start":p,"end":p,"position":p},"start","end","position"),
+		shape("ceiling_grid",M{"start":p,"end":p,"module_x":positive,"module_y":positive},"start","end","module_x","module_y"))
 	return M{"type": "array", "minItems": 1, "maxItems": 100, "items": M{"oneOf": variants}}
 }
 func xy(x, y float64) []any { return []any{x, y} }
@@ -53,6 +55,9 @@ func expandNativePlan(plan M) (M, error) {
 		return nil, errors.New("Invalid layer")
 	}
 	out := make([]any, 0, len(raw))
+	budget:=100
+	for _,item:=range raw{if v,ok:=item.(M);ok&&v["kind"]=="ceiling_grid"{budget=512;break}}
+	vertices:=0
 	for i, item := range raw {
 		s, ok := item.(M)
 		if !ok {
@@ -61,6 +66,10 @@ func expandNativePlan(plan M) (M, error) {
 		var produced []M
 		role := ""
 		switch s["kind"] {
+		case "ceiling_grid":
+			var err error
+			produced,err=balancedGrid(s);if err!=nil{return nil,fmt.Errorf("Lưới trần %d: %w",i+1,err)}
+			role="ceiling_grid"
 		case "wall":
 			a, b := point(s["start"])
 			z, c := point(s["end"])
@@ -92,7 +101,9 @@ func expandNativePlan(plan M) (M, error) {
 		for _, v := range produced {
 			shapeRole:=role
 			if role=="wall" && v["kind"]!="polyline" { shapeRole="door" }
-			if v["kind"] == "mtext" {
+			if v["kind"] == "dim" {
+				if !validNativeDim(v){return nil,fmt.Errorf("DIM %d không hợp lệ",i+1)}
+			} else if v["kind"] == "mtext" {
 				p,b:=point(v["position"]);h,d:=num(v["height"]);w,e:=num(v["width"]);s,f:=v["text"].(string)
 				if !b||!d||!e||!f||h<=0||w<=0||math.Abs(p[0])+w>1e9||strings.TrimSpace(s)==""||len(s)>1000||strings.ContainsRune(s,0)||strings.Contains(s,"%<")||!only(v,"kind","position","height","width","text"){return nil,fmt.Errorf("MTEXT %d không hợp lệ",i+1)}
 			} else if v["kind"] == "arc" {
@@ -105,9 +116,10 @@ func expandNativePlan(plan M) (M, error) {
 			if shapeRole != "" {
 				v["role"] = shapeRole
 			}
+			if pts,ok:=v["points"].([]any);ok{vertices+=len(pts)}else{vertices+=3}
 			out = append(out, v)
-			if len(out) > 100 {
-				return nil, errors.New("Sau khai triển vượt 100 đối tượng; hãy chia thành nhiều phần.")
+			if len(out) > budget||vertices>15000 {
+				return nil, fmt.Errorf("Sau khai triển vượt %d đối tượng hoặc ngân sách đỉnh; hãy chia thành nhiều phần.",budget)
 			}
 		}
 	}
@@ -170,6 +182,7 @@ func wallSegments(a,z [2]float64,t float64,s M)([]M,error){
  return out,nil
 }
 
+var gridRule = regexp.MustCompile(`^(?:vẽ\s+)?lưới trần nổi\s+từ\s*` + offlinePoint + `\s+đến\s*` + offlinePoint + `\s+ô\s*` + offlineNum + `\s*[x×]\s*` + offlineNum + `$`)
 var wallDoorRule = regexp.MustCompile(`^(?:vẽ\s+)?tường\s+từ\s*` + offlinePoint + `\s+đến\s*` + offlinePoint + `\s+dày\s*` + offlineNum + `\s+cửa cách đầu\s*` + offlineNum + `\s+rộng\s*` + offlineNum + `\s+bản lề (đầu|cuối)\s+mở\s*` + offlineNum + `$`)
 var wallRule = regexp.MustCompile(`^(?:vẽ\s+)?tường\s+từ\s*` + offlinePoint + `\s+đến\s*` + offlinePoint + `\s+dày\s*` + offlineNum + `$`)
 var doorRule = regexp.MustCompile(`^(?:vẽ\s+)?cửa\s+bản lề\s*` + offlinePoint + `\s+rộng\s*` + offlineNum + `\s+góc\s*` + offlineNum + `\s+mở\s*` + offlineNum + `$`)
@@ -197,7 +210,7 @@ func nativeOfflinePlan(prompt string) (M, error) {
 		for _, rule := range []struct {
 			re *regexp.Regexp
 			k  string
-		}{{wallRule, "wall"}, {doorRule, "door"}, {arcRule, "arc"}} {
+		}{{wallRule, "wall"}, {doorRule, "door"}, {arcRule, "arc"}, {gridRule, "ceiling_grid"}} {
 			if match := rule.re.FindStringSubmatch(line); match != nil {
 				m = match
 				kind = rule.k
@@ -224,6 +237,8 @@ func nativeOfflinePlan(prompt string) (M, error) {
 			a[i] = n
 		}
 		switch kind {
+		case "ceiling_grid":
+			shapes=append(shapes,M{"kind":kind,"start":xy(a[0],a[1]),"end":xy(a[2],a[3]),"module_x":a[4],"module_y":a[5]})
 		case "wall":
 			shapes = append(shapes, M{"kind": kind, "start": xy(a[0], a[1]), "end": xy(a[2], a[3]), "thickness": a[4]})
 		case "door":

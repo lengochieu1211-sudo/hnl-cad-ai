@@ -28,7 +28,7 @@ func TestTwoFloorScopeR23(t *testing.T){
 func TestTwoFloorScopeBoundsR23(t *testing.T){
  for _,q:=range []string{"Vẽ mặt bằng, mặt cắt nhà 6.5x14m, 2 tầng mái thái","Vẽ mặt bằng và mặt cắt nhà 8x18m 2 tầng mái thái"}{
   p,ok,e:=twoFloorProposal(q,4,true)
-  if e!=nil||!ok||len(p["shapes"].([]any))!=100{t.Fatal(q,ok,e)}
+  if e!=nil||!ok||len(p["shapes"].([]any))!=96{t.Fatal(q,ok,e)}
  }
  p:=M{"shapes":[]any{M{"kind":"text","position":xy(0,0),"text":"MẶT BẰNG TẦNG 1"},M{"kind":"text","position":xy(10,0),"text":"MẶT BẰNG TẦNG 2"},M{"kind":"text","position":xy(20,0),"text":"MẶT CẮT A-A"}}}
  got,e:=checkTwoFloorScope("Vẽ mặt bằng và mặt cắt nhà 2 tầng",p)
