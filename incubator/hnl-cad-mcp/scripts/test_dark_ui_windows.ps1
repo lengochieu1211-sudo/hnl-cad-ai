@@ -8,6 +8,15 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  var turns=new VoiceTurnGate();
+  if(VoiceTurnGate.CanSubmit(true,true,false)||VoiceTurnGate.CanSubmit(false,true,true)||VoiceTurnGate.CanSubmit(true,false,true)||!VoiceTurnGate.CanSubmit(true,true,true))throw new Exception("Voice confirmation guard");
+  if(turns.Arm(false)!=0||turns.Take(0,true))throw new Exception("Voice auto read default off");
+  long first=turns.Arm(true);if(!turns.Take(first,true)||turns.Take(first,true))throw new Exception("Voice playback one shot");
+  long second=turns.Arm(true);if(turns.Take(second,false)||turns.Take(second,true))throw new Exception("Ineligible answer consumed");
+  long stale=turns.Arm(true);turns.Invalidate();long fresh=turns.Arm(true);
+  if(turns.Take(stale,true)||!turns.Take(fresh,true))throw new Exception("Voice context invalidation");
+  for(int i=0;i<20;i++){long turn=turns.Arm(true);if(!turns.Take(turn,true)||turns.Take(turn,true))throw new Exception("Multi-turn ticket");}
+  Console.WriteLine("R40 voice consent and 20 sequential one-shot turns, stale and ineligible response guards PASS (synthetic; not microphone, AI or CAD runtime)");
   if(!ReadAloudText.Vietnamese("vi-VN")||!ReadAloudText.Vietnamese("VI")||ReadAloudText.Vietnamese("en-US")||ReadAloudText.Vietnamese("viv")||ReadAloudText.Vietnamese(null))throw new Exception("Voice locale");
   if(ReadAloudText.Prepare(null)!=""||ReadAloudText.Prepare("  ")!=""||ReadAloudText.Prepare("a\0b\nc")!="ab c")throw new Exception("Read text normalization");
   var longText=ReadAloudText.Prepare(new string('x',1599)+"\U0001F600 more");
