@@ -9,7 +9,7 @@ import (
 
 // An intentionally narrow, parametric schematic: not a general architectural solver.
 // Exact full-match grammar avoids silently ignoring additional design constraints.
-var houseShort = regexp.MustCompile(`^(?:(vẽ|mẫu) )?mặt bằng nhà cấp 4(?: kích thước)? ([0-9]+(?:\.[0-9]+)?)\s*[x×]\s*([0-9]+(?:\.[0-9]+)?)\s*m(?:, 2 phòng ngủ, 1 phòng khách, 1 bếp, 1 vệ sinh, tường ([0-9]+)\s*mm)?$`)
+var houseShort = regexp.MustCompile(`^(?:(vẽ|hãy vẽ|mẫu) )?mặt bằng nhà cấp 4(?: kích thước)? ([0-9]+(?:\.[0-9]+)?)\s*[x×]\s*([0-9]+(?:\.[0-9]+)?)\s*m(?:, 2 phòng ngủ, 1 phòng khách, 1 bếp, 1 vệ sinh, tường ([0-9]+)\s*mm)?$`)
 var houseFull = regexp.MustCompile(`^(?:vẽ )?mặt bằng nhà cấp 4 kích thước ([0-9]+(?:\.[0-9]+)?)\s*[x×]\s*([0-9]+(?:\.[0-9]+)?)\s*m \(tính theo đơn vị mm là ([0-9]+)\s*[x×]\s*([0-9]+)\), gồm 2 phòng ngủ, phòng khách,\s*1 bếp, 1 vệ sinh\? 3\. chiều dày tường, tường ([0-9]+)\s*mm, không yêu cầu vị trí cửa chính, cửa sổ hoặc kích thước cụ thể cho từng phòng\s*, thiết kế sơ bộ sơ đồ công năng(?:,\s*\.\s*đơn vị bản vẽ sử dụng là milimét \(mm\))?$`)
 
 // A limited explicit go-ahead, not a general natural-language parser.
@@ -25,7 +25,7 @@ func houseProposal(prompt string, units int, fresh bool) (M, bool, error) {
 	if len(prompt) > 12000 || strings.ContainsRune(prompt, 0) {
 		return nil, false, nil
 	}
-	s := strings.Join(strings.Fields(strings.ToLower(prompt)), " ")
+	s := strings.TrimRight(strings.Join(strings.Fields(strings.ToLower(prompt)), " "), " .!")
 	var w, l, t float64
 	t = 100
 	parse := func(v string) float64 { n, _ := strconv.ParseFloat(v, 64); return n }

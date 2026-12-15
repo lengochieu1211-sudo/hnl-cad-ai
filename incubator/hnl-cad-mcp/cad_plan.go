@@ -39,19 +39,36 @@ func cadGenerate(ctx context.Context, in AIInput, units int) (M, error) {
 	// Never reuse this shortcut across unrelated conversation turns.
 	_, cloud := providers[in.Provider]
 	if in.NativePalette && (in.Provider == "HNL Offline" || cloud) {
-		if plan, matched, err := houseProposal(in.Prompt, units, len(in.History) == 0); matched {
+		if plan, matched, err := houseProposal(in.Prompt, units, len(in.History) == 0 || in.Provider == "HNL Offline"); matched {
 			return plan, err
 		}
 		// A single prior self-contained request followed by explicit delegation
 		// can use the same preset; do not discard richer multi-turn constraints.
 		if len(in.History) == 1 && houseProceed(in.Prompt) {
-			if plan, matched, err := houseProposal(in.History[0].User, units, true); matched {
-				return plan, err
+			if _, err := validatedHistory(in.History, ""); err != nil {
+				return nil, err
+			}
+			if in.Provider != "HNL Offline" || strings.HasPrefix(in.History[0].Assistant, "Kế hoạch đề xuất chưa vẽ:") {
+				if plan, matched, err := houseProposal(in.History[0].User, units, true); matched {
+					return plan, err
+				}
 			}
 		}
 	}
 	if in.Provider == "HNL Offline" {
 		if in.NativePalette {
+			if houseProceed(in.Prompt) {
+				// Offline only reuses one complete, previously proposed request.
+				// Never execute it here or reinterpret an arbitrary conversation.
+				history, err := validatedHistory(in.History, "")
+				if err != nil {
+					return nil, err
+				}
+				if len(history) == 1 && strings.HasPrefix(history[0].Assistant, "Kế hoạch đề xuất chưa vẽ:") && !houseProceed(history[0].User) {
+					return nativeOfflinePlan(history[0].User)
+				}
+				return M{"message": "Chưa có kế hoạch Offline phù hợp để vẽ tiếp. Nhập lại yêu cầu đầy đủ; HNL chỉ tạo xem trước và không tự ghi DWG."}, nil
+			}
 			return nativeOfflinePlan(in.Prompt)
 		}
 		return offlinePlan(in.Prompt)

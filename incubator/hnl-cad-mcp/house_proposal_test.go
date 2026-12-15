@@ -154,3 +154,23 @@ func TestProposalSummaryUIContract(t *testing.T) {
 		}
 	}
 }
+
+func TestOfflineDelegationR21(t *testing.T) {
+	for _, q := range []string{"vẽ mặt bằng nhà cấp 4 5x15m", "Hãy vẽ mặt bằng nhà cấp 4 5 x 15 m!", "Vẽ hình chữ nhật từ (0,0) đến (5000,15000)"} {
+		in := AIInput{Provider: "HNL Offline", NativePalette: true, Prompt: q}
+		p, e := cadGenerate(context.Background(), in, 4)
+		if e != nil || p["shapes"] == nil { t.Fatal(q, p, e) }
+		in.Prompt = "cứ vẽ đi"
+		in.History = []ChatTurn{{q, "Kế hoạch đề xuất chưa vẽ: xem trước"}}
+		p2, e := cadGenerate(context.Background(), in, 4)
+		a, _ := json.Marshal(p)
+		b, _ := json.Marshal(p2)
+		if e != nil || !bytes.Equal(a,b) { t.Fatal(q, string(a), string(b), e) }
+	}
+	for _, history := range [][]ChatTurn{nil, {{"vẽ mặt bằng nhà cấp 4 5x15m", "Chưa có kế hoạch"}}, {{"cứ vẽ đi", "Kế hoạch đề xuất chưa vẽ: xem trước"}}} {
+		p, e := cadGenerate(context.Background(), AIInput{Provider:"HNL Offline", NativePalette:true, Prompt:"cứ vẽ đi", History:history}, 4)
+		if e != nil || p["message"] == nil || p["shapes"] != nil { t.Fatal(p,e) }
+	}
+	if _, e := cadGenerate(context.Background(), AIInput{Provider:"HNL Offline", NativePalette:true, Prompt:"cứ vẽ đi", History:[]ChatTurn{{"vẽ mặt bằng nhà cấp 4 5x15m", ""}}}, 4); e == nil { t.Fatal("invalid history accepted") }
+	if _, ok, _ := houseProposal("Hãy vẽ mặt bằng nhà cấp 4 5 x 15 m, 3 phòng ngủ!", 4, true); ok { t.Fatal("constraint discarded") }
+}
