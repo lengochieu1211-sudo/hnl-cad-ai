@@ -8,12 +8,14 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  using(var card=new GlassCard{Size=new Size(220,100),BackColor=Color.FromArgb(34,41,51)})using(var bmp=new Bitmap(220,100)){card.DrawToBitmap(bmp,new Rectangle(0,0,220,100));if(bmp.GetPixel(110,5).ToArgb()==bmp.GetPixel(110,94).ToArgb())throw new Exception("Glass gradient absent");}
+  using(var badge=new GlassStatus{Text="AI OK",Active=true,Size=new Size(180,30),ForeColor=Color.FromArgb(74,222,128),BackColor=Color.FromArgb(34,41,51)})using(var bmp=new Bitmap(180,30)){badge.DrawToBitmap(bmp,new Rectangle(0,0,180,30));int green=0;for(int y=0;y<30;y++)for(int x=0;x<180;x++){var px=bmp.GetPixel(x,y);if(px.G>150&&px.G>px.R+50&&px.G>px.B+30)green++;}if(green<8)throw new Exception("Verified status not visible");}
   foreach(bool primary in new[]{true,false})using(var b=new ContrastButton(primary)){
    b.Text="Test";b.Size=new Size(150,32);
    foreach(bool enabled in new[]{true,false}){
     b.Enabled=enabled;
     double ratio=(L(b.TextColor)+.05)/(L(b.Surface)+.05);
-    if(ratio<4.5)throw new Exception("Insufficient contrast");
+    if(ratio<4.5||(L(b.TextColor)+.05)/(L(b.Highlight)+.05)<4.5)throw new Exception("Insufficient glass contrast");
     using(var bmp=new Bitmap(150,32)){
      b.DrawToBitmap(bmp,new Rectangle(0,0,150,32));
      int bright=0;for(int y=3;y<29;y++)for(int x=5;x<145;x++){var c=bmp.GetPixel(x,y);if(c.G>135&&c.B>150)bright++;}
