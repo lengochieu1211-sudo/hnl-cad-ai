@@ -266,6 +266,15 @@ func coreMain() {
 		case "--mcp":
 			serve(os.Stdin, os.Stdout, backend)
 			return
+		case "--desktop-mcp":
+			if len(os.Args)!=2 {os.Exit(1)}
+			if err:=forwardDesktopMCP();err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)}
+			return
+		case "--desktop-status":
+			if len(os.Args)!=2 {os.Exit(1)}
+			consoleUTF8()
+			fmt.Println(desktopStatus())
+			return
 		case "--setup-preflight", "--setup-uninstall-check":
 			os.Exit(setupPreflight(os.Args[1] == "--setup-preflight"))
 		case "--version":

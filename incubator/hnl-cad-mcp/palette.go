@@ -322,6 +322,8 @@ func paletteCLI(r io.Reader, w io.Writer) error {
 	var err error
 	modelSource, modelNotice := "", ""
 	switch in.Action {
+	case "desktop_status":
+		result = desktopStatus()
 	case "models":
 		if in.Provider == "Demo" {
 			result = []string{"offline-test"}

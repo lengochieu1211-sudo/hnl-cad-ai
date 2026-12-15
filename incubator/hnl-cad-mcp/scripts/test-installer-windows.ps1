@@ -5,7 +5,7 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 $root=Join-Path $env:LOCALAPPDATA 'HNL\CAD MCP Pro'
 $bundle=Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\HNL.CadMcp.bundle'
 if ((Test-Path $root) -or (Test-Path $bundle)) { throw 'Not a clean runner; abort' }
-$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R42_TEST.exe').Path
+$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R43_TEST.exe').Path
 $log=Join-Path $PWD 'dist/install-smoke.log'
 $p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$log+'"')) -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Install exit $($p.ExitCode)" }
@@ -39,6 +39,20 @@ Write-Host 'Palette redirected UTF-8 process pipe PASS (no AutoCAD runtime)'
 $mcp = '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | & $engine --mcp | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not ($mcp.result.tools.name -contains 'cad_draw')) { throw 'Installed engine MCP protocol failed' }
 if ((Get-FileHash $engine).Hash -ne (Get-FileHash 'stage/HNL-CAD-MCP.exe').Hash) {throw 'Engine mismatch'}
+$desktop=Join-Path $root 'Desktop'
+foreach($f in Get-ChildItem 'stage/Desktop' -File -Recurse){
+ $relative=$f.FullName.Substring((Resolve-Path 'stage/Desktop').Path.Length+1)
+ $dest=Join-Path $desktop $relative
+ if (-not (Test-Path $dest) -or (Get-FileHash $dest).Hash -ne (Get-FileHash $f.FullName).Hash){throw "Desktop resource mismatch: $relative"}
+}
+$launch=Join-Path $desktop 'marketplace/plugins/hnl-cad/server/HNL-CAD-MCP.exe'
+$local='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}','{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | & $launch --desktop-mcp
+if ($LASTEXITCODE -ne 0 -or $local.Count -ne 2){throw 'Desktop stdio forward failed'}
+$list=$local[1] | ConvertFrom-Json
+if (-not ($list.result.tools.name -contains 'cad_draw')){throw 'Desktop tools missing'}
+$check='{"Action":"desktop_status"}' | & $engine --palette | ConvertFrom-Json
+if (-not $check.ok -or $check.result -notlike '*MCP*' -or $check.result -notlike '*ChatGPT*'){throw 'Desktop diagnostic failed'}
+Write-Host 'Desktop package hashes, local stdio initialize/tools/list forwarding, diagnostic PASS (not real ChatGPT/Claude client)'
 foreach ($f in Get-ChildItem 'stage/Contents' -File -Recurse) {
     $relative=$f.FullName.Substring((Resolve-Path stage).Path.Length+1)
     $dest=Join-Path $bundle $relative
