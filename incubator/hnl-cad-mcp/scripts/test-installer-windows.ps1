@@ -104,6 +104,7 @@ if ($LASTEXITCODE -ne 0 -or $local.Count -ne 2){throw 'Desktop stdio forward fai
 $list=$local[1] | ConvertFrom-Json
 if (-not ($list.result.tools.name -contains 'cad_draw') -or -not ($list.result.tools.name -contains 'cad_measure_layer') -or -not ($list.result.tools.name -contains 'cad_query_entities')){throw 'Desktop tools missing'}
 # Execute the shipped diagnostic itself, not just the underlying launcher.
+foreach($voiceFile in @('Setup-Voice.cmd','Setup-Voice.ps1','VOICE_PACK.md')){if(!(Test-Path -LiteralPath (Join-Path $desktop $voiceFile))){throw 'Missing optional voice provisioning kit'}}
 $probe=Join-Path $desktop 'Probe-Desktop.ps1'
 $tokens=$null; $errors=$null
 [void][System.Management.Automation.Language.Parser]::ParseFile($probe,[ref]$tokens,[ref]$errors)

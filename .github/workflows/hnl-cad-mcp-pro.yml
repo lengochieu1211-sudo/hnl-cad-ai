@@ -110,3 +110,14 @@ jobs:
             incubator/hnl-cad-mcp/native-out/2023/build-info.json
             incubator/hnl-cad-mcp/native-out/2024/build-info.json
           if-no-files-found: error
+  voice-inference:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Provision pinned public voice assets on disposable runner
+        shell: powershell
+        run: ./scripts/Setup-Voice.ps1 -Confirmed
+      - name: Test actual local Vietnamese synthesis and transcription
+        shell: powershell
+        run: ./scripts/test-local-voice-windows.ps1 -ActualInference

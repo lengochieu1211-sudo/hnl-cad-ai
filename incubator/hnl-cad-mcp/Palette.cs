@@ -138,7 +138,7 @@ namespace Hnl.CadMcp {
    var composer=new GlassCard{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,AutoSize=false,BackColor=card,ForeColor=ink,Padding=new Padding(8),Margin=new Padding(0,5,0,0)};GlassPaletteLayout.ConfigureComposer(composer);root.Controls.Add(composer,0,3);var requestScroll=new TableLayoutPanel{ColumnCount=1,Dock=DockStyle.Fill,AutoScroll=true,BackColor=card,Margin=new Padding(0)};requestScroll.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));composer.Controls.Add(requestScroll,0,0);
    var composerHeading=Label("YÊU CẦU  ·  HNL AI");composerHeading.ForeColor=accent;Add(requestScroll,composerHeading);
    prompt=new TextBox{Multiline=true,Height=74,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Top,Text=OfflineExample};StyleText(prompt);Add(requestScroll,prompt);
-   attachButton=Button("+",false);removeAttachment=Button("×",false);voiceButton=Button("Nói",false);voiceButton.AccessibleName="Nhập yêu cầu bằng giọng nói Windows";voiceButton.Click+=(x,e)=>ToggleVoiceDraft();readButton=Button("Đọc",false);readButton.Click+=(x,e)=>ReadLatestAnswer();
+   attachButton=Button("+",false);removeAttachment=Button("×",false);voiceButton=Button("Nói",false);voiceButton.AccessibleName="Nhập yêu cầu bằng giọng nói tiếng Việt";voiceButton.Click+=(x,e)=>ToggleVoiceDraft();readButton=Button("Đọc",false);readButton.Click+=(x,e)=>ReadLatestAnswer();
    attachButton.AccessibleName="Đính kèm tệp hoặc ảnh";removeAttachment.AccessibleName="Bỏ tệp đính kèm";
    attachButton.Click+=(x,e)=>ChooseAttachment();removeAttachment.Click+=(x,e)=>ClearAttachment();
    attachmentLabel=Label("");attachmentLabel.AutoEllipsis=true;attachmentLabel.AutoSize=false;attachmentLabel.ForeColor=muted;
@@ -235,6 +235,7 @@ namespace Hnl.CadMcp {
   }
   async void PlayReadAloud(string text,bool diagnostic){
    if(readCancellation!=null||busy||voiceDraft||IsDisposed||String.IsNullOrWhiteSpace(text))return;
+   if(!useWindowsVoice.Checked&&!LocalVoice.HasPack()){Say("Chưa cài HNL Voice. Mở Cài đặt > Giọng nói > Cài HNL Voice tiếng Việt.");return;}
    var cancel=new System.Threading.CancellationTokenSource();readCancellation=cancel;UpdateReadUi();
    try{
     bool legacy=useWindowsVoice.Checked;
@@ -283,7 +284,7 @@ namespace Hnl.CadMcp {
    var cancel=new System.Threading.CancellationTokenSource();var finish=new System.Threading.ManualResetEventSlim(false);localVoiceCancel=cancel;localVoiceFinish=finish;
    voiceDraftDoc=doc;voiceDraft=true;localVoiceDraft=true;InvalidatePlan();UpdateVoiceUi();Say("HNL Voice: đang xác minh engine/model; sau khi báo nghe, nói tối đa 30 giây.");
    try{
-    string result=await Task.Run(()=>LocalVoice.Listen(finish,cancel.Token,()=>{if(!IsDisposed&&IsHandleCreated)BeginInvoke(new Action(()=>{if(System.Object.ReferenceEquals(localVoiceCancel,cancel)&&!cancel.IsCancellationRequested)Say("Đang nghe… Bấm Dừng để nhận dạng.");}));}));
+    string result=await Task.Run(()=>LocalVoice.Listen(finish,cancel.Token,()=>{if(!IsDisposed&&IsHandleCreated)BeginInvoke(new Action(()=>{if(System.Object.ReferenceEquals(localVoiceCancel,cancel)&&!cancel.IsCancellationRequested)Say("Đang nghe… Bấm Dừng để nhận dạng.");}));},()=>{if(!IsDisposed&&IsHandleCreated)BeginInvoke(new Action(()=>{if(System.Object.ReferenceEquals(localVoiceCancel,cancel)&&!cancel.IsCancellationRequested){Say("Whisper đang nhận dạng tiếng Việt…");UpdateVoiceUi();}}));}));
     if(!cancel.IsCancellationRequested&&Visible&&!IsDisposed&&settingsDialog==null&&System.Object.ReferenceEquals(doc,voiceDraftDoc)&&System.Object.ReferenceEquals(doc,AcApp.DocumentManager.MdiActiveDocument)&&String.Equals(original,prompt.Text,StringComparison.Ordinal)){
      prompt.Text=result;Say("Đã nhận dạng cục bộ. Kiểm tra chữ rồi Gửi yêu cầu.");prompt.Focus();
     }else{voiceDraft=false;voiceDraftDoc=null;localVoiceDraft=false;}
@@ -293,6 +294,7 @@ namespace Hnl.CadMcp {
   }
   bool ConfirmVoiceTurn(){
    var doc=AcApp.DocumentManager.MdiActiveDocument;string draft=prompt.Text;
+   if(localVoiceCancel!=null)return false;
    if(!VoiceTurnGate.CanSubmit(doc!=null&&System.Object.ReferenceEquals(voiceDraftDoc,doc),!String.IsNullOrWhiteSpace(draft),true)){
     Say("Lượt nói trống hoặc ngữ cảnh đã thay đổi. Dừng micro; nếu đã đổi bản vẽ/cấu hình, bấm Gõ rồi Nói lại.");return false;
    }

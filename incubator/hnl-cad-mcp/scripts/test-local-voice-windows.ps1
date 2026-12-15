@@ -1,9 +1,23 @@
+param([switch]$ActualInference)
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $src=[IO.File]::ReadAllText((Join-Path $PWD 'LocalVoice.cs'),[Text.Encoding]::UTF8)
 $test=@'
 namespace Hnl.CadMcp {
  public static class LocalVoiceRegression {
+  public static void Actual(){
+   string root=LocalVoice.Root;var token=System.Threading.CancellationToken.None;LocalVoice.Verify(root,token);
+   string tmp=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"HnlVoiceActual-"+System.Guid.NewGuid().ToString("N"));System.IO.Directory.CreateDirectory(tmp);
+   try{
+    string wav=System.IO.Path.Combine(tmp,"sample.wav");
+    LocalVoice.Synthesize(root,"Xin chào. Hôm nay chúng ta kiểm tra giọng nói tiếng Việt.",wav,token);
+    double duration=LocalVoice.WavSeconds(wav,false);if(duration<1||duration>25)throw new System.Exception("Unexpected TTS duration");
+    string result=LocalVoice.Transcribe(root,wav,System.IO.Path.Combine(tmp,"transcript"),token);
+    string lower=result.ToLowerInvariant();
+    if(!lower.Contains("xin chào")&&!lower.Contains("tiếng việt")&&!lower.Contains("giọng nói"))throw new System.Exception("Vietnamese recognition did not match fixed sample");
+    System.Console.WriteLine("R52 ACTUAL local Piper WAV + Whisper Vietnamese transcript PASS (fixed sample; no microphone or playback). Duration="+duration.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture));
+   }finally{System.IO.Directory.Delete(tmp,true);}
+  }
   public static void Run(){
    string root=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"HnlVoiceTest-"+System.Guid.NewGuid().ToString("N"));
    System.IO.Directory.CreateDirectory(root);
@@ -32,3 +46,5 @@ Add-Type -TypeDefinition ($src+$test) -ReferencedAssemblies 'System.dll','System
 $tok=$null;$err=$null;[void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/Setup-Voice.ps1'),[ref]$tok,[ref]$err)
 if($err.Count){throw 'Voice setup PowerShell syntax'}
 Write-Host 'R52 local voice adapter path, WAV, worker deadline, cancellation, provisioning syntax PASS (not actual inference/audio)'
+
+if($ActualInference){[Hnl.CadMcp.LocalVoiceRegression]::Actual()}

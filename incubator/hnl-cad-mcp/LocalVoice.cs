@@ -85,15 +85,15 @@ namespace Hnl.CadMcp {
   [DllImport("winmm.dll",CharSet=CharSet.Unicode,EntryPoint="mciSendStringW")]
   static extern uint Mci(string command,StringBuilder response,uint capacity,IntPtr callback);
   static void Audio(string cmd){uint code=Mci(cmd,null,0,IntPtr.Zero);if(code!=0)throw new InvalidOperationException("Thiết bị micro báo lỗi "+code+". Kiểm tra quyền micro và thiết bị mặc định.");}
-  static void Record(string path,ManualResetEventSlim finish,CancellationToken cancel){
+  static void Record(string path,ManualResetEventSlim finish,CancellationToken cancel,Action ready){
    string alias="hnl"+Guid.NewGuid().ToString("N");bool opened=false;
    cancel.ThrowIfCancellationRequested();
    try{
     Audio("open new type waveaudio alias "+alias);opened=true;
     Audio("set "+alias+" time format ms bitspersample 16 channels 1 samplespersec 16000 alignment 2 bytespersec 32000");
-    cancel.ThrowIfCancellationRequested();Audio("record "+alias);
+    cancel.ThrowIfCancellationRequested();Audio("record "+alias);ready();
     var watch=Stopwatch.StartNew();while(watch.Elapsed.TotalSeconds<30&&!finish.Wait(80)){cancel.ThrowIfCancellationRequested();}
-    cancel.ThrowIfCancellationRequested();Audio("stop "+alias);Audio("save "+alias+" "+Quote(path));
+    cancel.ThrowIfCancellationRequested();finish.Set();Audio("stop "+alias);Audio("save "+alias+" "+Quote(path));
    }finally{if(opened){Mci("stop "+alias,null,0,IntPtr.Zero);Mci("close "+alias,null,0,IntPtr.Zero);}}
    cancel.ThrowIfCancellationRequested();WavSeconds(path,true);
   }
@@ -105,9 +105,9 @@ namespace Hnl.CadMcp {
    var txt=new FileInfo(output+".txt");if(!txt.Exists||txt.Length<1||txt.Length>48000)throw new InvalidDataException("Whisper chưa trả văn bản hợp lệ.");
    string result=File.ReadAllText(txt.FullName,new UTF8Encoding(false,true)).Trim();if(result.Length>4000||String.IsNullOrWhiteSpace(result))throw new InvalidDataException("Không nhận được nội dung rõ ràng.");return result;
   }
-  internal static string Listen(ManualResetEventSlim finish,CancellationToken cancel,Action ready){
+  internal static string Listen(ManualResetEventSlim finish,CancellationToken cancel,Action ready,Action processing){
    Verify(Root,cancel);cancel.ThrowIfCancellationRequested();if(finish.IsSet)throw new OperationCanceledException();
-   string temp=Temp();try{string wav=Path.Combine(temp,"speech.wav");ready();Record(wav,finish,cancel);return Transcribe(Root,wav,Path.Combine(temp,"text"),cancel);}finally{Clean(temp);}
+   string temp=Temp();try{string wav=Path.Combine(temp,"speech.wav");Record(wav,finish,cancel,ready);processing();return Transcribe(Root,wav,Path.Combine(temp,"text"),cancel);}finally{Clean(temp);}
   }
   internal static void Synthesize(string root,string text,string wav,CancellationToken cancel){
    if(String.IsNullOrWhiteSpace(text)||text.Length>1650)throw new InvalidDataException("Nội dung đọc vượt giới hạn.");

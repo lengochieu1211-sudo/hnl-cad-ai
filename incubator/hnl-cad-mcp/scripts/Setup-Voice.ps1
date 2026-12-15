@@ -1,5 +1,6 @@
 param([switch]$Confirmed)
 $ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
 if(!$Confirmed){throw 'Explicit user consent required. Run Setup-Voice.cmd.'}
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
 $base=Join-Path $env:LOCALAPPDATA 'HNL\CAD MCP Pro'
@@ -11,7 +12,9 @@ New-Item -ItemType Directory -Path $pack -Force|Out-Null
 function Fetch([string]$url,[string]$path,[string]$sha){
  Write-Host ('Downloading '+[IO.Path]::GetFileName($path))
  Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path -TimeoutSec 600
- if($sha -and (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $sha){throw ('SHA256 mismatch: '+[IO.Path]::GetFileName($path))}
+ $actual=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+ if($sha -and $actual -cne $sha){throw ('SHA256 mismatch: '+[IO.Path]::GetFileName($path)+' observed '+$actual)}
+ Write-Host ('SHA256 '+[IO.Path]::GetFileName($path)+' '+$actual)
 }
 function UnzipSafe([string]$zip,[string]$output){
  Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -51,7 +54,7 @@ try{
  Fetch ($url+'MODEL_CARD') (Join-Path $models 'MODEL_CARD') ''
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'VOICE_PACK.md') -Destination (Join-Path $pack 'VOICE_PACK.md')
  $lines=New-Object 'System.Collections.Generic.List[string]';$lines.Add('HNL-VOICE-R52')
- foreach($f in Get-ChildItem -LiteralPath $pack -Recurse -File){if($f.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Unexpected link'};$rel=$f.FullName.Substring($pack.Length+1);$lines.Add(((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()+[char]9+$rel))}
+ foreach($f in Get-ChildItem -LiteralPath $pack -Recurse -File -Force){if($f.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Unexpected link'};$rel=$f.FullName.Substring($pack.Length+1);$lines.Add(((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()+[char]9+$rel))}
  [IO.File]::WriteAllLines((Join-Path $pack 'manifest.sha256'),$lines,(New-Object Text.UTF8Encoding($false)))
  if(Test-Path -LiteralPath $dest){throw 'Voice pack destination changed'}
  Move-Item -LiteralPath $pack -Destination $dest
