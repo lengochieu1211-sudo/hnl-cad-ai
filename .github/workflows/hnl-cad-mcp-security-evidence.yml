@@ -1,0 +1,47 @@
+name: HNL CAD MCP static incident evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/hnl-cad-mcp-pro-dev]
+    paths:
+      - 'incubator/hnl-cad-mcp/SECURITY_RELEASE_HOLD.json'
+      - 'incubator/hnl-cad-mcp/scripts/security_evidence.py'
+      - 'incubator/hnl-cad-mcp/scripts/test_security_evidence.py'
+      - '.github/workflows/hnl-cad-mcp-security-evidence.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  static-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test read-only evidence tool
+        run: python -m unittest discover -s incubator/hnl-cad-mcp/scripts -p test_security_evidence.py -v
+      - name: Download exact historical CI archive and validate identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/hnl-evidence" "$RUNNER_TEMP/hnl-analysis"
+          gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/16884695118/zip" > "$RUNNER_TEMP/hnl-analysis/r58.zip"
+          python incubator/hnl-cad-mcp/scripts/security_evidence.py extract-r58 "$RUNNER_TEMP/hnl-analysis/r58.zip" "$RUNNER_TEMP/hnl-analysis/setup.exe" > "$RUNNER_TEMP/hnl-evidence/setup.json"
+          cat "$RUNNER_TEMP/hnl-evidence/setup.json"
+      - name: Static extraction (no execution of suspect payload)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends innoextract
+          innoextract --version
+          mkdir -p "$RUNNER_TEMP/hnl-analysis/extracted"
+          innoextract --extract --output-dir "$RUNNER_TEMP/hnl-analysis/extracted" "$RUNNER_TEMP/hnl-analysis/setup.exe"
+          mapfile -d '' files < <(find "$RUNNER_TEMP/hnl-analysis/extracted" -type f -iname 'HNL-CAD-MCP.exe' -print0)
+          test "${#files[@]}" -ge 1
+          python incubator/hnl-cad-mcp/scripts/security_evidence.py hash "${files[@]}" > "$RUNNER_TEMP/hnl-evidence/engine.json"
+          cat "$RUNNER_TEMP/hnl-evidence/engine.json"
+      - name: Retain hashes only, never binaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HNL-R58-static-incident-hashes
+          path: ${{ runner.temp }}/hnl-evidence/*.json
+          if-no-files-found: warn

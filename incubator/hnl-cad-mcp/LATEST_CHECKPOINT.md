@@ -1,2 +1,2 @@
-# R58 source candidate — 2026-12-15
-Parent R57 7c4c6cca0e0c027ca19b1d72d2d807e7ca5aef46, CI 49539623018 5/5, regression 261/261. R57 FULL Drive 1utGxhBAXaNx1sq2brp5vMz4lesdFsFqt. R58 process-local Palette revision event guard and stale selection response check; no existing-entity edit, no cross-client revision. Exact CI/FULL pending. NOT GOLDEN.
+# R59 SECURITY HOLD — 2026-12-15
+R58 parent 7659c105bc2fdf08a275451ed0ab36fce7620ad7, prior CI 49548956277 5/5, 262/262 regression, failed real endpoint security acceptance. R59 adds release hold and static evidence workflow; exact forensic result and independent verdict pending. No release, no Golden, no rollback or MAIN merge.

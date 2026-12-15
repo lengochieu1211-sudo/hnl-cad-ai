@@ -1,6 +1,7 @@
 param([switch]$UsePrebuilt, [string]$IsccPath)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
+if (Test-Path -LiteralPath 'SECURITY_RELEASE_HOLD.json') { throw 'P0 security release hold: do not package or run this engine pending independent investigation.' }
 if ($env:OS -ne 'Windows_NT') { throw 'Windows build host required' }
 $env:GOOS='windows'; $env:GOARCH='amd64'
 function RequireSuccess([string]$Label) { if ($LASTEXITCODE -ne 0) { throw "$Label failed: $LASTEXITCODE" } }

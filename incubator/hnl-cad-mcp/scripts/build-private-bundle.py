@@ -4,6 +4,8 @@ Run from any directory: python scripts/build-private-bundle.py CORE_EXE PRIVATE_
 PRIVATE_DIR contains catalog.json, extraction.json, blm.dxf, blm2.dxf.
 """
 from pathlib import Path
+if (Path(__file__).resolve().parent.parent / "SECURITY_RELEASE_HOLD.json").exists():
+    raise SystemExit("P0 security release hold: private FULL packaging prohibited pending independent investigation.")
 import argparse, hashlib, os, shutil, subprocess, tempfile, zipfile
 ap=argparse.ArgumentParser()
 ap.add_argument("core",type=Path);ap.add_argument("private",type=Path);ap.add_argument("out",type=Path)

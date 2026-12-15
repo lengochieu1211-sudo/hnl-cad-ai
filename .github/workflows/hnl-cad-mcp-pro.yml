@@ -15,6 +15,17 @@ defaults:
   run:
     working-directory: incubator/hnl-cad-mcp
 jobs:
+  security-release-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enforce incident release hold
+        run: |
+          if [ -e SECURITY_RELEASE_HOLD.json ] || [ -L SECURITY_RELEASE_HOLD.json ]; then
+            echo "::error::P0 security incident: packaging and executable smoke tests blocked pending vendor and runtime review"
+            exit 1
+          fi
   source-snapshot:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -29,6 +40,7 @@ jobs:
             .github/workflows/hnl-cad-mcp-pro.yml
           if-no-files-found: error
   native-compile:
+    needs: security-release-gate
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
@@ -62,7 +74,7 @@ jobs:
             incubator/hnl-cad-mcp/native-out/build-info.json
           if-no-files-found: error
   installer:
-    needs: native-compile
+    needs: [security-release-gate, native-compile]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -111,6 +123,7 @@ jobs:
             incubator/hnl-cad-mcp/native-out/2024/build-info.json
           if-no-files-found: error
   voice-inference:
+    needs: security-release-gate
     runs-on: windows-latest
     timeout-minutes: 25
     steps:

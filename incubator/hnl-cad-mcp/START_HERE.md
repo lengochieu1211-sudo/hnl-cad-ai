@@ -1,2 +1,2 @@
-# R58 source candidate
-Parent verified R57 7c4c6cca0e0c027ca19b1d72d2d807e7ca5aef46, CI 49539623018 5/5, regression 261/261. R58 native preview revision safety; see R58_AUDIT.md. Exact CI and FULL installer pending. NOT GOLDEN.
+# R59 SECURITY HOLD
+Parent R58 7659c105bc2fdf08a275451ed0ab36fce7620ad7. Endpoint behavior detection unresolved. R58 is suspended for installation/use pending investigation. Do not reinstall or disable protection. Read R59_SECURITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. No new EXE.
