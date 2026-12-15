@@ -20,7 +20,7 @@ $code="using System; using System.Collections.Generic; using System.Drawing; usi
   }
   public static void Run(){
    Assert(PrintScale.ModelMillimetres(4)==1&&PrintScale.ModelMillimetres(6)==1000,"model units");
-   Assert(PrintScale.LabelHeight("MẶT BẰNG TẦNG 1",250)==350&&PrintScale.LabelHeight("PHÒNG KHÁCH",250)==250,"print text height");
+   Assert(Math.Abs(PrintScale.LabelHeight("M\u1EB6T B\u1EB0NG T\u1EA6NG 1",250)-350)<1e-6&&Math.Abs(PrintScale.LabelHeight("PH\u00D2NG KH\u00C1CH",250)-250)<1e-6,"print text height");
    double pw,ph;PrintScale.Paper("A3",out pw,out ph);Assert(pw==420&&ph==297,"A3 landscape");
    Assert(PrintScale.Fits(25000,40000,1,200,390,242)&&!PrintScale.Fits(25000,40000,1,100,390,242),"sheet fit");
    Assert(PrintScale.Fits(25,40,1000,200,390,242),"metre sheet fit");
