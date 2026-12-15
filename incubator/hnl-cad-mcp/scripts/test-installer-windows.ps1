@@ -14,6 +14,12 @@ if ((& $engine --version) -ne '0.4.6-test') { throw 'Engine version mismatch' }
 # Exercise installed executable's stdin/stdout contract without an API key or CAD.
 $demo = '{"Action":"plan","Provider":"Demo","Model":"offline-test","Units":4}' | & $engine --palette | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $demo.ok -or $demo.version -ne '0.4.6-test' -or $demo.result.shapes.Count -ne 2 -or $demo.result.shapes[0].kind -ne 'rectangle' -or $demo.result.shapes[1].kind -ne 'circle') { throw 'Installed engine Demo protocol failed' }
+# No-key catalog must work on a clean runner without any network request.
+Remove-Item Env:GEMINI_API_KEY -ErrorAction SilentlyContinue
+Remove-Item Env:GOOGLE_API_KEY -ErrorAction SilentlyContinue
+$catalog='{"Action":"models","Provider":"Gemini"}' | & $engine --palette | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $catalog.ok -or $catalog.model_source -ne 'reference' -or $catalog.result.Count -lt 1) {throw 'Offline model catalog failed'}
+Write-Host 'Installed offline model catalog PASS'
 # Exercise the same redirected UTF-8 process pipe used by the .NET Palette.
 $psi=[System.Diagnostics.ProcessStartInfo]::new($engine,'--palette')
 $psi.UseShellExecute=$false; $psi.CreateNoWindow=$true; $psi.RedirectStandardInput=$true; $psi.RedirectStandardOutput=$true

@@ -239,3 +239,33 @@ func TestGeminiListDiagnostics(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestModelCatalogWithoutKey(t *testing.T) {
+	for _, name := range []string{"Gemini","OpenAI","Claude","Grok","DeepSeek"} {
+		t.Run(name,func(t *testing.T){
+			ids, source, notice := discoverModels(context.Background(), nil, name, modelEndpoints[name], "")
+			if len(ids)==0 || source!="reference" || !strings.Contains(notice,"chưa xác thực") {t.Fatalf("%v %s %s",ids,source,notice)}
+		})
+	}
+}
+func TestModelCatalogFailedAuthAndLive(t *testing.T) {
+	for _, status := range []int{401,200} {
+		t.Run(http.StatusText(status),func(t *testing.T){
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+				if r.Header.Get("Authorization")!="Bearer test-key" {t.Error("wrong authorization")}
+				w.WriteHeader(status)
+				if status==200 {w.Write([]byte(`{"data":[{"id":"account-model"}]}`))} else {w.Write([]byte(`{"error":{"message":"private-data"}}`))}
+			}))
+			defer s.Close()
+			ids, source, notice := discoverModels(context.Background(),s.Client(),"OpenAI",modelSpec{s.URL,"compatible"},"test-key")
+			if status==200 {if source!="api" || strings.Join(ids,",")!="account-model" {t.Fatal(ids,source)}} else if source!="reference" || len(ids)==0 || !strings.Contains(notice,"401") || strings.Contains(notice,"private-data") {t.Fatal(ids,source,notice)}
+		})
+	}
+}
+func TestPaletteModelCatalogContract(t *testing.T) {
+	t.Setenv("GEMINI_API_KEY","");t.Setenv("GOOGLE_API_KEY","")
+	var b bytes.Buffer
+	if e:=paletteCLI(strings.NewReader(`{"Action":"models","Provider":"Gemini"}`),&b);e!=nil{t.Fatal(e)}
+	var x M
+	if e:=json.Unmarshal(b.Bytes(),&x);e!=nil||x["ok"]!=true||x["model_source"]!="reference"||len(x["result"].([]any))==0{t.Fatal(b.String())}
+}

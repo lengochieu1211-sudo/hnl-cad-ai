@@ -25,6 +25,43 @@ var modelEndpoints = map[string]modelSpec{
 	"Ollama":   {"http://127.0.0.1:11434/api/tags", "ollama"},
 }
 
+// Offline reference catalog, not proof of account access or model installation.
+// Public docs checked 2026-12-15; refresh from provider after authentication.
+// https://ai.google.dev/gemini-api/docs/models
+// https://developers.openai.com/api/docs/models
+// https://platform.claude.com/docs/en/models/overview
+// https://docs.x.ai/developers/models
+// https://api-docs.deepseek.com/api/create-chat-completion/
+var referenceModels = map[string][]string{
+	"Gemini": {"gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-3.1-pro-preview"},
+	"OpenAI": {"gpt-5-mini", "gpt-4o-mini", "gpt-5", "gpt-5.6-luna"},
+	"Claude": {"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"},
+	"Grok": {"grok-4.5"},
+	"DeepSeek": {"deepseek-flash", "deepseek-v4-flash", "deepseek-v4-pro"},
+	"Ollama": {"qwen2.5:3b", "qwen2.5:7b", "llama3.2:3b"},
+}
+
+func discoverModels(ctx context.Context, c *http.Client, name string, p modelSpec, key string) (ids []string, source, notice string) {
+	ref := append([]string(nil), referenceModels[name]...)
+	if p.Kind != "ollama" && normalizeKey(key) == "" {
+		return ref, "reference", "Danh sách tham khảo offline; chưa xác thực API. Nhập key để tải danh sách theo tài khoản."
+	}
+	ids, err := listModels(ctx, c, p, key)
+	if err != nil {
+		return ref, "reference", "Chưa xác thực danh sách: " + err.Error() + " | Đang hiển thị model tham khảo."
+	}
+	if len(ids) == 0 {
+		if p.Kind == "ollama" {
+			return ref, "reference", "Ollama chưa có model cài đặt; đây là tên tham khảo, cần ollama pull trước khi dùng."
+		}
+		return ref, "reference", "API không trả model phù hợp; danh sách tham khảo chưa xác thực."
+	}
+	if p.Kind == "ollama" {
+		return ids, "local", "Danh sách model đã cài trong Ollama. Kiểm tra model trước khi vẽ."
+	}
+	return ids, "api", "Danh sách từ API theo tài khoản. Chưa kiểm tra khả năng tạo nội dung."
+}
+
 func normalizeKey(key string) string {
 	key = strings.TrimSpace(key)
 	if len(key) >= 2 && ((key[0] == '"' && key[len(key)-1] == '"') || (key[0] == 39 && key[len(key)-1] == 39)) {
@@ -275,12 +312,14 @@ func paletteCLI(r io.Reader, w io.Writer) error {
 	}
 	var result any
 	var err error
+	modelSource, modelNotice := "", ""
 	switch in.Action {
 	case "models":
 		if in.Provider == "Demo" {
 			result = []string{"offline-test"}
+			modelSource, modelNotice = "demo", "Demo offline."
 		} else if p, ok := modelEndpoints[in.Provider]; ok {
-			result, err = listModels(context.Background(), aiHTTP, p, providerKey(in.Provider, in.Key))
+			result, modelSource, modelNotice = discoverModels(context.Background(), aiHTTP, in.Provider, p, providerKey(in.Provider, in.Key))
 		} else {
 			err = errors.New("Nhà cung cấp không hỗ trợ")
 		}
@@ -306,6 +345,10 @@ func paletteCLI(r io.Reader, w io.Writer) error {
 	out := M{"ok": err == nil, "result": result, "version": version}
 	if err != nil {
 		out["error"] = err.Error()
+	}
+	if modelSource != "" {
+		out["model_source"] = modelSource
+		out["model_notice"] = modelNotice
 	}
 	return json.NewEncoder(w).Encode(out)
 }
