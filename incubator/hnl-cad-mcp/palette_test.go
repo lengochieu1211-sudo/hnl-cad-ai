@@ -315,3 +315,11 @@ func TestExpandedReferenceCatalog(t *testing.T) {
  }
  if len(referenceModels["OpenAI"])<8||len(referenceModels["Gemini"])<6 {t.Fatal("catalog regression")}
 }
+
+func TestSeparateSettingsContract(t *testing.T) {
+ s:=string(paletteSource)
+ for _, want:=range []string{`settings=Button("Cài đặt",false)`,`Section(settingsRoot,"KẾT NỐI AI")`,`AcApp.ShowModalDialog(dialog)`,`dialog.Controls.Remove(settingsRoot)`,`if(busy){e.Cancel=true;return;}`,`settings.Enabled=!b`,`closeSettings.Enabled=!b`} {
+  if !strings.Contains(s,want) {t.Fatal("missing settings contract: ",want)}
+ }
+ if strings.Contains(s,"new PictureBox") || strings.Contains(s,`Section(root,"AI")`) {t.Fatal("branding or AI settings in main work area")}
+}
