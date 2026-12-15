@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R34",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R35",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -124,7 +124,7 @@ namespace Hnl.CadMcp {
 
    debounce=new Timer{Interval=1600};debounce.Tick+=(s,e)=>{debounce.Stop();if(settingsDialog!=null&&settingsDialog.Visible&&!busy && !BuiltInMode() && !key.Focused) LoadModels();};
    queueTimer=new Timer{Interval=250};queueTimer.Tick+=(s,e)=>{if(queued!=null&&(DateTime.UtcNow>queuedUntil||!System.Object.ReferenceEquals(AcApp.DocumentManager.MdiActiveDocument,target)))CancelQueued("Đã hủy lệnh vẽ chờ do hết thời gian hoặc chuyển DWG. Tạo lại kế hoạch.");};
-   provider.SelectedIndexChanged+=(s,e)=>{SetConnection("Chưa thử");ClearAttachment();readSelection.Checked=false;readSelection.Enabled=!BuiltInMode();conversation.Clear();InvalidatePlan();UpdateMode();prompt.ReadOnly=provider.Text=="Demo";cloud.Visible=!BuiltInMode();keyHelp.Visible=provider.Text=="Gemini";plan.Text=provider.Text=="Demo"?"Hình mẫu Demo":"Lập kế hoạch";key.Clear();allModels.Clear();catalogSource="Chưa tải";bindingModels=true;try{modelFilter.Clear();model.Items.Clear();model.Text="";}finally{bindingModels=false;}key.ReadOnly=BuiltInMode()||provider.Text=="Ollama";model.Enabled=!BuiltInMode();fetch.Enabled=!BuiltInMode();probe.Enabled=!BuiltInMode();if(provider.Text=="HNL Offline"){model.Text="hnl-rules";modelSourceLabel.Text="Nguồn: bộ phân tích lệnh cục bộ, không phải AI cloud";Say("Offline • Lệnh độc lập, không gọi AI. Tách lệnh bằng dấu ; hoặc xuống dòng; có mẫu mặt bằng nhà cấp 4.");if(prompt.Text==DefaultDemoPrompt)prompt.Text=OfflineExample;}else if(provider.Text=="Demo"){model.Text="offline-test";modelSourceLabel.Text="Nguồn model: Demo offline";Say("Demo: 2 hình mẫu cố định.");}else{modelSourceLabel.Text="Nguồn model: đang chuẩn bị";Say("Chọn model trước, nhập key sau.");Schedule();}};
+   provider.SelectedIndexChanged+=(s,e)=>{SetConnection("Chưa thử");ClearAttachment();readSelection.Checked=false;readSelection.Enabled=!BuiltInMode();conversation.Clear();InvalidatePlan();UpdateMode();prompt.ReadOnly=provider.Text=="Demo";cloud.Visible=!BuiltInMode();keyHelp.Visible=provider.Text=="Gemini";plan.Text=provider.Text=="Demo"?"Hình mẫu Demo":"Lập kế hoạch";key.Clear();allModels.Clear();catalogSource="Chưa tải";bindingModels=true;try{modelFilter.Clear();model.Items.Clear();model.Text="";}finally{bindingModels=false;}key.ReadOnly=BuiltInMode()||provider.Text=="Ollama";model.Enabled=!BuiltInMode();fetch.Enabled=!BuiltInMode();probe.Enabled=!BuiltInMode();if(provider.Text=="HNL Offline"){model.Text="hnl-rules";modelSourceLabel.Text="Nguồn: bộ phân tích lệnh cục bộ, không phải AI cloud";Say("Offline • Lệnh độc lập, không gọi AI. Thử: Phân tích bản vẽ này; Thống kê block; Thống kê theo layer. Lệnh vẽ có mẫu nhà cấp 4.");if(prompt.Text==DefaultDemoPrompt)prompt.Text=OfflineExample;}else if(provider.Text=="Demo"){model.Text="offline-test";modelSourceLabel.Text="Nguồn model: Demo offline";Say("Demo: 2 hình mẫu cố định.");}else{modelSourceLabel.Text="Nguồn model: đang chuẩn bị";Say("Chọn model trước, nhập key sau.");Schedule();}};
    key.TextChanged+=(s,e)=>{SetConnection("Chưa thử");conversation.Clear();InvalidatePlan();debounce.Stop();if(!BuiltInMode())modelSourceLabel.Text="Cần xác thực key";};key.Leave+=(s,e)=>{if(!busy&&!BuiltInMode()&&provider.Text!="Ollama"&&modelSourceLabel.Text.StartsWith("Cần xác thực"))Schedule();};model.TextChanged+=(s,e)=>{SetConnection("Chưa thử");if(!bindingModels)conversation.Clear();InvalidatePlan();UpdateMode();};prompt.TextChanged+=(s,e)=>InvalidatePlan();fetch.Click+=(s,e)=>{debounce.Stop();LoadModels();};probe.Click+=(s,e)=>{debounce.Stop();Probe();};plan.Click+=(s,e)=>{debounce.Stop();if(planCancellation!=null){planCancellation.Cancel();UpdatePlanButton();}else if(!busy)Plan();};draw.Click+=(s,e)=>QueueApply();provider.SelectedIndex=1;
    RefreshDocument();VisibleChanged+=(s,e)=>{if(Visible)RefreshDocument();};
   }
@@ -247,7 +247,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R34 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R35 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -354,10 +354,10 @@ namespace Hnl.CadMcp {
     if(!String.IsNullOrEmpty(attachmentData))throw new WinException("Bỏ tệp đính kèm trước khi thống kê block cục bộ.");
     var doc=AcApp.DocumentManager.MdiActiveDocument;
     if(doc==null)throw new WinException("Mở bản vẽ trước khi thống kê block.");
-    bool selected=scope==2||readSelection.Checked;
-    string report=DrawingAudit.CountModelBlocks(doc,selected);
+    bool selected=LocalBlockQuery.IsSelected(scope)||readSelection.Checked;
+    string report=scope<=2?DrawingAudit.CountModelBlocks(doc,selected):DrawingAudit.ReadModelSummary(doc,scope,selected);
     conversation.Clear();readSelection.Checked=false;Say(report);
-   }catch(WinException e){Say("Thống kê block cục bộ: "+e.Message);}
+   }catch(WinException e){Say("Đọc bản vẽ cục bộ: "+e.Message);}
    prompt.SelectAll();return true;
   }
   async void Plan(){if(busy)return;InvalidatePlan();if(TryLocalBlockInventory())return;try{target=Context();targetUnits=(int)target.Database.Insunits;targetLayer=target.Database.Clayer;RefreshDocument();if(!BuiltInMode()&&String.IsNullOrWhiteSpace(model.Text))throw new WinException("Tải danh sách model và chọn model trước.");if(!System.Object.ReferenceEquals(conversationDoc,target)||conversationUnits!=targetUnits||conversationLayer!=targetLayer||conversationModel!=model.Text.Trim()){conversation.Clear();conversationDoc=target;conversationUnits=targetUnits;conversationLayer=targetLayer;conversationModel=model.Text.Trim();}
@@ -765,8 +765,32 @@ namespace Hnl.CadMcp {
    switch(q){
     case "đếm block":case "thống kê block":case "thống kê số lượng block":case "đếm số lượng block":case "liệt kê block":case "thống kê các block trong bản vẽ":case "thống kê block trong bản vẽ":case "thống kê block hiện có trong bản vẽ":case "thống kê tất cả block trong bản vẽ":case "đếm tất cả block trong bản vẽ":case "thống kê toàn bộ block trong bản vẽ":case "thống kê số lượng block trong bản vẽ":case "đếm số lượng block trong bản vẽ":case "bản vẽ có bao nhiêu block":case "trong bản vẽ có bao nhiêu block":case "thống kê block theo tên":case "thống kê block theo tên trong model":return 1;
     case "đếm block vùng chọn":case "thống kê block vùng chọn":case "thống kê block trong vùng chọn":case "đếm block trong vùng chọn":case "thống kê số lượng block trong vùng chọn":case "đếm số lượng block trong vùng chọn":return 2;
+    case "phân tích bản vẽ":case "phân tích bản vẽ này":case "thống kê đối tượng":case "thống kê đối tượng trong bản vẽ":case "đếm đối tượng":case "đếm đối tượng trong bản vẽ":case "bản vẽ có bao nhiêu đối tượng":return 3;
+    case "thống kê đối tượng vùng chọn":case "thống kê đối tượng trong vùng chọn":case "đếm đối tượng vùng chọn":case "đếm đối tượng trong vùng chọn":return 4;
+    case "thống kê theo layer":case "thống kê layer":case "thống kê đối tượng theo layer":case "phân tích layer":case "phân tích các layer":return 5;
+    case "thống kê layer vùng chọn":case "thống kê layer trong vùng chọn":case "thống kê theo layer vùng chọn":return 6;
+    case "tính diện tích vùng chọn":case "tính diện tích vùng này":case "thống kê diện tích vùng chọn":return 7;
+    case "tính tổng chiều dài vùng chọn":case "tính chiều dài vùng chọn":case "thống kê chiều dài vùng chọn":return 8;
     default:return 0;
    }
+  }
+  public static bool IsSelected(int scope){return scope==2||scope==4||scope==6||scope==7||scope==8;}
+ }
+ // Bounded deterministic aggregation, independent of AutoCAD or AI.
+ public sealed class LocalReadStats {
+  public sealed class Row {public int Count;public double Sum;}
+  readonly System.Collections.Generic.SortedDictionary<string,Row> rows=new System.Collections.Generic.SortedDictionary<string,Row>(StringComparer.OrdinalIgnoreCase);
+  public int Count {get;private set;}
+  public System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string,Row>> Rows {get{return rows;}}
+  public int Groups {get{return rows.Count;}}
+  public bool Add(string name,double value){
+   if(Double.IsNaN(value)||Double.IsInfinity(value)||value<0)return false;
+   Row row;if(!rows.TryGetValue(name,out row)){
+    if(rows.Count>=2000)throw new System.InvalidOperationException("Vượt 2.000 nhóm; chọn vùng nhỏ hơn.");
+    row=new Row();rows.Add(name,row);
+   }
+   double next=row.Sum+value;if(Double.IsNaN(next)||Double.IsInfinity(next))return false;
+   row.Count++;row.Sum=next;Count++;return true;
   }
  }
  public static class GlassHeader {

@@ -8,6 +8,15 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  foreach(string q in new[]{"Phân tích bản vẽ này","Đếm đối tượng trong bản vẽ"})if(LocalBlockQuery.Scope(q)!=3)throw new Exception("type route");
+  if(LocalBlockQuery.Scope("Đếm đối tượng vùng chọn")!=4||LocalBlockQuery.Scope("Thống kê theo layer")!=5||LocalBlockQuery.Scope("Thống kê layer vùng chọn")!=6||LocalBlockQuery.Scope("Tính diện tích vùng này")!=7||LocalBlockQuery.Scope("Tính chiều dài vùng chọn")!=8)throw new Exception("read route");
+  if(!LocalBlockQuery.IsSelected(7)||!LocalBlockQuery.IsSelected(8)||LocalBlockQuery.IsSelected(5)||LocalBlockQuery.Scope("Tính diện tích vùng này rồi xóa")==7)throw new Exception("scope guard");
+  var stats=new LocalReadStats();var clock=System.Diagnostics.Stopwatch.StartNew();
+  for(int i=0;i<50000;i++)if(!stats.Add(i%2==0?"Hatch":"Polyline",2.5))throw new Exception("aggregate failed");
+  if(stats.Count!=50000||stats.Groups!=2||stats.Add("Hatch",Double.NaN)||stats.Add("Hatch",-1))throw new Exception("aggregate count");
+  foreach(var kv in stats.Rows)if(kv.Value.Count!=25000||kv.Value.Sum!=62500)throw new Exception("aggregate sum");
+  var bounded=new LocalReadStats();for(int i=0;i<2000;i++)bounded.Add("L"+i,0);bool rejected=false;try{bounded.Add("overflow",0);}catch(InvalidOperationException){rejected=true;}if(!rejected||bounded.Count!=2000)throw new Exception("group limit");
+  Console.WriteLine("R35 local aggregation synthetic 50000 rows PASS; "+clock.ElapsedMilliseconds+" ms including group guard; not DWG runtime");
   foreach(int height in new[]{420,530,740})using(var root=new TableLayoutPanel{ColumnCount=1,RowCount=3,Size=new Size(350,height),Padding=new Padding(8)})using(var top=new GlassCard{Dock=DockStyle.Fill,Margin=new Padding(0,0,0,6)})using(var feed=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0)})using(var composer=new GlassCard{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,Padding=new Padding(8),Margin=new Padding(0,5,0,0)})using(var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true})using(var send=new ContrastButton(true){Dock=DockStyle.Fill,Text="Lập kế hoạch",Margin=new Padding(0,2,0,2)}){
    root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));GlassPaletteLayout.Configure(root);GlassPaletteLayout.ConfigureComposer(composer);
    root.Controls.Add(top,0,0);root.Controls.Add(feed,0,1);root.Controls.Add(composer,0,2);composer.Controls.Add(scroll,0,0);composer.Controls.Add(send,0,1);

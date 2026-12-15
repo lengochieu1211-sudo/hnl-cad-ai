@@ -79,6 +79,74 @@ namespace Hnl.CadMcp {
    sb.AppendLine("Không sửa DWG; không gửi dữ liệu tới AI.");
    return sb.ToString();
   }
+  // R35 read tools operate on direct ModelSpace only. Scope 3/4=type,
+  // 5/6=layer, 7=closed area, 8=finite curve length. No cloud or DWG write.
+  internal static string ReadModelSummary(Document doc,int scope,bool selected){
+   if(scope<3||scope>8)throw new System.ArgumentOutOfRangeException("scope");
+   bool area=scope==7,length=scope==8,byLayer=scope==5||scope==6;
+   selected=selected||LocalBlockQuery.IsSelected(scope);
+   var watch=System.Diagnostics.Stopwatch.StartNew();
+   var stats=new LocalReadStats();int scanned=0,failed=0,unsupported=0,excluded=0;
+   var db=doc.Database;
+   using(doc.LockDocument())
+   using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
+    var bt=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForRead);
+    var modelId=bt[BlockTableRecord.ModelSpace];
+    var ms=(BlockTableRecord)tr.GetObject(modelId,OpenMode.ForRead);
+    System.Collections.IEnumerable ids=ms;
+    if(selected){
+     if(!db.TileMode)throw new System.Exception("Chuyển sang Model để đọc vùng chọn.");
+     var picked=doc.Editor.SelectImplied();
+     if(picked.Status!=Autodesk.AutoCAD.EditorInput.PromptStatus.OK||picked.Value==null||picked.Value.Count==0)throw new System.Exception("Chọn đối tượng trong Model trước (PICKFIRST=1).");
+     ids=picked.Value.GetObjectIds();
+    }
+    foreach(ObjectId id in ids){
+     if(++scanned>250000)throw new System.Exception("Vượt 250.000 đối tượng; chọn vùng nhỏ hơn. Chưa có kết quả đầy đủ.");
+     string name;double value=0;
+     try{
+      var ent=tr.GetObject(id,OpenMode.ForRead) as Entity;
+      if(ent==null||ent.OwnerId!=modelId){excluded++;continue;}
+      name=byLayer?Clean(ent.Layer):ent.GetType().Name;
+      if(area){
+       var hatch=ent as Hatch;var region=ent as Region;var curve=ent as Curve;
+       if(hatch!=null)value=hatch.Area;
+       else if(region!=null)value=region.Area;
+       else if(curve!=null&&(ent is Circle||ent is Polyline||ent is Polyline2d||ent is Ellipse||ent is Spline)&&curve.Closed)value=curve.Area;
+       else{unsupported++;continue;}
+      }else if(length){
+       var curve=ent as Curve;
+       if(curve==null||!(ent is Line||ent is Arc||ent is Circle||ent is Polyline||ent is Polyline2d||ent is Polyline3d||ent is Ellipse||ent is Spline)){unsupported++;continue;}
+       value=Math.Abs(curve.GetDistanceAtParameter(curve.EndParam)-curve.GetDistanceAtParameter(curve.StartParam));
+      }
+     }catch(System.Exception){failed++;continue;}
+     // A group-budget failure is not swallowed as a read error.
+     if(!stats.Add(name,value))failed++;
+    }
+   }
+   watch.Stop();
+   var sb=new StringBuilder();sb.AppendLine("HNL • "+(area?"DIỆN TÍCH VÙNG CHỌN":length?"CHIỀU DÀI VÙNG CHỌN":byLayer?"THỐNG KÊ THEO LAYER":"THỐNG KÊ LOẠI ĐỐI TƯỢNG")+" • CỤC BỘ");
+   sb.AppendLine("Phạm vi: "+(selected?"vùng chọn Model":"toàn bộ Model")+" | INSUNITS: "+db.Insunits);
+   sb.AppendLine("Đã duyệt: "+scanned+" | tính được: "+stats.Count+" | không hỗ trợ: "+unsupported+" | ngoài phạm vi: "+excluded+" | lỗi đọc: "+failed);
+   sb.AppendLine("Thời gian đọc: "+watch.ElapsedMilliseconds+" ms | không gọi AI (0 token).");
+   if(failed>0||unsupported>0||excluded>0)sb.AppendLine("CẢNH BÁO: kết quả chỉ bao gồm đối tượng đọc/tính được.");
+   if(area)sb.AppendLine("Cộng diện tích CAD báo theo từng loại; không phải diện tích hợp nhất/net. Hatch và biên, hoặc các hình chồng nhau, có thể đếm trùng. Không kiểm định biên tự cắt.");
+   else if(length)sb.AppendLine("Chiều dài thực của đường cong hữu hạn; cộng từng đối tượng, không loại đường trùng. Không đo qua block.");
+   else sb.AppendLine("Đếm entity trực tiếp, gồm cả INSERT/Xref reference nếu có; không mở block lồng, Layout hoặc file Xref. Layer được thống kê theo entity thực có.");
+   double scale=db.Insunits==UnitsValue.Millimeters?(area?0.000001:0.001):db.Insunits==UnitsValue.Meters?1:0;
+   int shown=0;
+   foreach(var kv in stats.Rows){
+    string line=kv.Key+" : "+kv.Value.Count;
+    if(area||length){
+     line+=" | "+F(kv.Value.Sum)+(area?" đv²":" đv");
+     if(scale>0)line+=" ("+F(kv.Value.Sum*scale)+(area?" m²)":" m)");
+    }
+    if(sb.Length+line.Length+2>10000)break;
+    sb.AppendLine(line);shown++;
+   }
+   if(shown<stats.Groups)sb.AppendLine("Chỉ hiển thị "+shown+"/"+stats.Groups+" nhóm; chọn phạm vi nhỏ hơn.");
+   sb.AppendLine("Không sửa DWG; không gửi dữ liệu tới AI.");
+   return sb.ToString();
+  }
   internal static string Inspect(Document doc){
    var db=doc.Database;var report=new Report();var warnings=new Report();var hatches=new Report();var inserts=new Report();var views=new Report();
    var modelCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);var otherCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);var blockCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);

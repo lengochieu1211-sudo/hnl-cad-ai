@@ -16,3 +16,5 @@ func TestLocalBlockR33Dispatch(t *testing.T){
 }
 
 func TestGlassDockR34(t *testing.T){s:=string(paletteSource);for _,v:=range []string{`GlassPaletteLayout.Configure(root)`,`SizeType.Absolute,252`,`GlassPaletteLayout.ConfigureComposer(composer)`,`Add(requestScroll,prompt)`,`composer.Controls.Add(plan,0,1)`,`GlassPaletteLayout.ConfigureSettings(shell)`,`shell.Controls.Remove(closeSettings)`}{if !strings.Contains(s,v){t.Fatal("missing layout guard",v)}}}
+
+func TestLocalReadR35(t *testing.T){s:=string(paletteSource);for _,v:=range []string{`DrawingAudit.ReadModelSummary(doc,scope,selected)`,`case "phân tích bản vẽ này"`,`case "tính diện tích vùng này"`,`case "tính chiều dài vùng chọn"`,`LocalBlockQuery.IsSelected(scope)`,`class LocalReadStats`}{if !strings.Contains(s,v){t.Fatal("missing local read",v)}}}
