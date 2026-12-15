@@ -22,7 +22,7 @@ func checkTwoFloorScope(prompt string, result M) (M,error) {
  geometry:=0
  titles:=map[[2]float64]bool{}
  for _,v:=range raw {
-  s,ok:=v.(M);if !ok {continue};if s["kind"]!="text" {geometry++;continue}
+  s,ok:=v.(M);if !ok {continue};if s["kind"]!="text"&&s["kind"]!="mtext" {geometry++;continue}
   title,_:=s["text"].(string);title=strings.ToLower(strings.Join(strings.Fields(title)," "))
   pos,ok:=point(s["position"]);if !ok||titles[pos]{continue}
   if strings.Contains(title,"mặt bằng")&&strings.Contains(title,"tầng 1")&&!strings.Contains(title,"tầng 2")&&!strings.Contains(title,"mặt cắt") {f1=true;titles[pos]=true}

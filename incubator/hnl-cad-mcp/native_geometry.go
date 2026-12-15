@@ -21,7 +21,8 @@ func nativeShapesSchema() M {
 	variants = append(variants,
 		shape("arc", M{"center": p, "radius": positive, "start_angle": n, "sweep": positive}, "center", "radius", "start_angle", "sweep"),
 		shape("wall", M{"start": p, "end": p, "thickness": positive, "openings": M{"type":"array","maxItems":16,"items":object(M{"offset":positive,"width":positive,"hinge":M{"type":"string","enum":[]string{"start","end"}},"opening":n},"offset","width")}}, "start", "end", "thickness"),
-		shape("door", M{"hinge": p, "width": positive, "closed_angle": n, "opening": n}, "hinge", "width", "closed_angle", "opening"))
+		shape("door", M{"hinge": p, "width": positive, "closed_angle": n, "opening": n}, "hinge", "width", "closed_angle", "opening"),
+		shape("mtext",M{"position":p,"height":positive,"width":positive,"text":M{"type":"string","maxLength":1000}},"position","height","width","text"))
 	return M{"type": "array", "minItems": 1, "maxItems": 100, "items": M{"oneOf": variants}}
 }
 func xy(x, y float64) []any { return []any{x, y} }
@@ -91,7 +92,10 @@ func expandNativePlan(plan M) (M, error) {
 		for _, v := range produced {
 			shapeRole:=role
 			if role=="wall" && v["kind"]!="polyline" { shapeRole="door" }
-			if v["kind"] == "arc" {
+			if v["kind"] == "mtext" {
+				p,b:=point(v["position"]);h,d:=num(v["height"]);w,e:=num(v["width"]);s,f:=v["text"].(string)
+				if !b||!d||!e||!f||h<=0||w<=0||math.Abs(p[0])+w>1e9||strings.TrimSpace(s)==""||len(s)>1000||strings.ContainsRune(s,0)||strings.Contains(s,"%<")||!only(v,"kind","position","height","width","text"){return nil,fmt.Errorf("MTEXT %d không hợp lệ",i+1)}
+			} else if v["kind"] == "arc" {
 				if !arcOK(v) {
 					return nil, fmt.Errorf("Cung %d không hợp lệ", i+1)
 				}

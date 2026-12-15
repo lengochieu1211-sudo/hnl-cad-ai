@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R24",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R25",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -152,7 +152,7 @@ namespace Hnl.CadMcp {
   void ClearAttachment(){attachmentMime=null;attachmentData=null;attachmentName=null;UpdateAttachments();if(picture!=null)InvalidatePlan();}
   void ChooseAttachment(){
    if(busy||!CanAttach())return;
-   using(var picker=new OpenFileDialog{Title="Chọn tệp gửi tới "+provider.Text,Filter=ImageProvider()?"Ảnh / văn bản (*.png;*.jpg;*.jpeg;*.txt)|*.png;*.jpg;*.jpeg;*.txt":"Văn bản UTF-8 (*.txt)|*.txt",Multiselect=false,CheckFileExists=true}){
+   using(var picker=new System.Windows.Forms.OpenFileDialog{Title="Chọn tệp gửi tới "+provider.Text,Filter=ImageProvider()?"Ảnh / văn bản (*.png;*.jpg;*.jpeg;*.txt)|*.png;*.jpg;*.jpeg;*.txt":"Văn bản UTF-8 (*.txt)|*.txt",Multiselect=false,CheckFileExists=true}){
     if(picker.ShowDialog()!=DialogResult.OK)return;
     try{
      string ext=Path.GetExtension(picker.FileName).ToLowerInvariant();string mime=ext==".png"?"image/png":ext==".jpg"||ext==".jpeg"?"image/jpeg":ext==".txt"?"text/plain":null;
@@ -240,7 +240,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R24 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R25 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -287,11 +287,50 @@ namespace Hnl.CadMcp {
    int rectangles=0;foreach(object raw in (System.Collections.IEnumerable)data["shapes"])if(Convert.ToString(((Dictionary<string,object>)raw)["kind"])=="rectangle")rectangles++;
    return (autoLayers.Checked?"Layer/nét • ":"")+(autoDims.Checked&&rectangles>0?2*rectangles+" DIM • ":"")+(autoFrame.Checked?"Khung bao • ":"");
   }
-  string Kind(string k){switch(k){case "rectangle":return "Hình chữ nhật";case "circle":return "Đường tròn";case "arc":return "Cung tròn";case "line":return "Đường thẳng";case "polyline":return "Đa tuyến";case "text":return "Văn bản";default:return k;}}
+  string Kind(string k){switch(k){case "rectangle":return "Hình chữ nhật";case "circle":return "Đường tròn";case "arc":return "Cung tròn";case "line":return "Đường thẳng";case "polyline":return "Đa tuyến";case "text":return "TEXT";case "mtext":return "MTEXT";default:return k;}}
   static double N(object o){double n=Convert.ToDouble(o,System.Globalization.CultureInfo.InvariantCulture);if(Double.IsNaN(n)||Double.IsInfinity(n)||Math.Abs(n)>1e9)throw new WinException("Tọa độ ngoài phạm vi.");return n;}
   static Point2d P(object o){var a=(System.Collections.IList)o;if(a.Count!=2)throw new WinException("Tọa độ không hợp lệ.");return new Point2d(N(a[0]),N(a[1]));}
   static Point3d P3(object o){var p=P(o);return new Point3d(p.X,p.Y,0);}
-  static Entity Make(Dictionary<string,object> s){string k=(string)s["kind"];switch(k){case "line":return new Line(P3(s["start"]),P3(s["end"]));case "circle":return new Circle(P3(s["center"]),Vector3d.ZAxis,N(s["radius"]));case "arc":{double a=N(s["start_angle"]),w=N(s["sweep"]),r=N(s["radius"]);if(a<0||a>=360||w<=0||w>=360||r<=0)throw new WinException("Cung tròn không hợp lệ.");return new Arc(P3(s["center"]),r,a*Math.PI/180,((a+w)%360)*Math.PI/180);}case "text":return new DBText{Position=P3(s["position"]),Height=N(s["height"]),TextString=(string)s["text"]};case "rectangle":{var a=P(s["start"]);var b=P(s["end"]);var pl=new Polyline(4);var pts=new[]{a,new Point2d(b.X,a.Y),b,new Point2d(a.X,b.Y)};for(int i=0;i<4;i++)pl.AddVertexAt(i,pts[i],0,0,0);pl.Closed=true;return pl;}case "polyline":{var a=(System.Collections.IList)s["points"];var pl=new Polyline(a.Count);for(int i=0;i<a.Count;i++)pl.AddVertexAt(i,P(a[i]),0,0,0);pl.Closed=(bool)s["closed"];return pl;}default:throw new WinException("Loại đối tượng không hỗ trợ.");}}
+  static string PlainMText(string text){return text.Replace("\\","\\\\").Replace("{","\\{").Replace("}","\\}").Replace("\r\n","\n").Replace("\n","\\P");}
+  // Reserve a Unicode TrueType style; never change existing project styles.
+  static ObjectId UnicodeStyle(Database db,Transaction tr){
+   var table=(TextStyleTable)tr.GetObject(db.TextStyleTableId,OpenMode.ForRead);
+   for(int i=0;i<1000;i++){
+    string name="HNL-AI-UNICODE"+(i==0?"":"-"+i);
+    if(table.Has(name)){
+     var existing=(TextStyleTableRecord)tr.GetObject(table[name],OpenMode.ForRead);
+     if(String.Equals(Path.GetFileName(existing.FileName),"arial.ttf",StringComparison.OrdinalIgnoreCase)&&String.IsNullOrEmpty(existing.BigFontFileName)&&existing.TextSize==0&&existing.XScale==1&&!existing.IsVertical&&!existing.IsShapeFile)return table[name];
+     continue;
+    }
+    if(!File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts),"arial.ttf")))throw new WinException("Thiếu font Arial Unicode của Windows.");
+    if(!table.IsWriteEnabled)table.UpgradeOpen();
+    using(var style=new TextStyleTableRecord{Name=name,FileName="arial.ttf",TextSize=0,XScale=1}){var id=table.Add(style);tr.AddNewlyCreatedDBObject(style,true);return id;}
+   }
+   throw new WinException("Không tạo được Text Style Unicode riêng.");
+  }
+  // Reuse a fresh block definition per exact size, sweep and handedness within this plan.
+  // Never redefine an existing block or infer arbitrary geometry from nearby entities.
+  static BlockReference DoorBlock(Database db,Transaction tr,BlockTable table,Dictionary<string,ObjectId> definitions,Dictionary<string,object> leaf,Dictionary<string,object> arc){
+   if(!leaf.ContainsKey("role")||!arc.ContainsKey("role")||Convert.ToString(leaf["role"])!="door"||Convert.ToString(arc["role"])!="door"||Convert.ToString(leaf["kind"])!="line"||Convert.ToString(arc["kind"])!="arc")return null;
+   var origin=P3(leaf["start"]);var center=P3(arc["center"]);var end=P3(leaf["end"]);double r=N(arc["radius"]),a=N(arc["start_angle"])*Math.PI/180,s=N(arc["sweep"])*Math.PI/180;
+   if(r<=0||s<=0||s>Math.PI||origin.DistanceTo(center)>1e-7)return null;
+   var first=center+new Vector3d(r*Math.Cos(a),r*Math.Sin(a),0);var last=center+new Vector3d(r*Math.Cos(a+s),r*Math.Sin(a+s),0);
+   double tol=Math.Max(1e-7,r*1e-10);bool atEnd=end.DistanceTo(last)<=tol;if(!atEnd&&end.DistanceTo(first)>tol)return null;
+   string key=r.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+"|"+s.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+"|"+atEnd;
+   ObjectId bid;
+   if(!definitions.TryGetValue(key,out bid)){
+    string name;int index=1;do{name="HNL-AI-DOOR-"+index++;if(index>100000)throw new WinException("Quá nhiều block HNL.");}while(table.Has(name));
+    if(!table.IsWriteEnabled)table.UpgradeOpen();
+    var block=new BlockTableRecord{Name=name,Origin=Point3d.Origin};bid=table.Add(block);tr.AddNewlyCreatedDBObject(block,true);
+    double angle=atEnd?s:0;
+    foreach(var e in new Entity[]{new Line(Point3d.Origin,new Point3d(r*Math.Cos(angle),r*Math.Sin(angle),0)),new Arc(Point3d.Origin,r,0,s)}){
+     e.SetDatabaseDefaults(db);e.Layer="0";e.ColorIndex=0;e.Linetype="ByBlock";e.LineWeight=LineWeight.ByBlock;block.AppendEntity(e);tr.AddNewlyCreatedDBObject(e,true);
+    }
+    definitions.Add(key,bid);
+   }
+   return new BlockReference(center,bid){Rotation=a};
+  }
+  static Entity Make(Dictionary<string,object> s){string k=(string)s["kind"];switch(k){case "line":return new Line(P3(s["start"]),P3(s["end"]));case "circle":return new Circle(P3(s["center"]),Vector3d.ZAxis,N(s["radius"]));case "arc":{double a=N(s["start_angle"]),w=N(s["sweep"]),r=N(s["radius"]);if(a<0||a>=360||w<=0||w>=360||r<=0)throw new WinException("Cung tròn không hợp lệ.");return new Arc(P3(s["center"]),r,a*Math.PI/180,((a+w)%360)*Math.PI/180);}case "mtext":return new MText{Location=P3(s["position"]),TextHeight=N(s["height"]),Width=N(s["width"]),Contents=PlainMText((string)s["text"])};case "text":return new DBText{Position=P3(s["position"]),Height=N(s["height"]),TextString=(string)s["text"]};case "rectangle":{var a=P(s["start"]);var b=P(s["end"]);var pl=new Polyline(4);var pts=new[]{a,new Point2d(b.X,a.Y),b,new Point2d(a.X,b.Y)};for(int i=0;i<4;i++)pl.AddVertexAt(i,pts[i],0,0,0);pl.Closed=true;return pl;}case "polyline":{var a=(System.Collections.IList)s["points"];var pl=new Polyline(a.Count);for(int i=0;i<a.Count;i++)pl.AddVertexAt(i,P(a[i]),0,0,0);pl.Closed=(bool)s["closed"];return pl;}default:throw new WinException("Loại đối tượng không hỗ trợ.");}}
   static void FitNewObjects(Document doc, Extents3d bounds){
    using(var view=doc.Editor.GetCurrentView()){
     if(view.PerspectiveEnabled)throw new WinException("Không tự zoom trong chế độ phối cảnh.");
@@ -369,7 +408,7 @@ namespace Hnl.CadMcp {
    try{
     var text=ent as DBText;double h=text==null?0:text.Height;Point3d pos=text==null?Point3d.Origin:text.Position;
     ent.SetDatabaseDefaults(db);ent.LayerId=lid;ent.ColorIndex=256;ent.Linetype="ByLayer";ent.LineWeight=LineWeight.ByLayer;
-    if(text!=null){text.Height=h;text.Position=pos;}
+    if(text!=null){text.TextStyleId=UnicodeStyle(db,tr);text.Height=h;text.Position=pos;}
     var dim=ent as AlignedDimension;
     if(dim!=null){if(dimHeight<=0)throw new WinException("Chiều cao DIM không hợp lệ.");dim.DimensionStyle=db.Dimstyle;dim.Dimscale=1;dim.Dimlfac=1;dim.Dimtxt=dimHeight;dim.Dimasz=dimHeight*.72;}
     ids.Add(ms.AppendEntity(ent));tr.AddNewlyCreatedDBObject(ent,true);registered=true;n++;
@@ -387,21 +426,21 @@ namespace Hnl.CadMcp {
      if(data.ContainsKey("layer")&&!String.IsNullOrEmpty(Convert.ToString(data["layer"]))){string name=Convert.ToString(data["layer"]);if(!layers.Has(name))throw new WinException("Layer không tồn tại: "+name);lid=layers[name];}
      var layer=(LayerTableRecord)tr.GetObject(lid,OpenMode.ForRead);if(layer.IsLocked||layer.IsOff||layer.IsFrozen)throw new WinException("Layer bị khóa, tắt hoặc đóng băng.");
      stage="mở ModelSpace";var bt=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForRead);modelId=bt[BlockTableRecord.ModelSpace];var ms=(BlockTableRecord)tr.GetObject(modelId,OpenMode.ForWrite);
-     var rectangles=new List<Dictionary<string,object>>();
+     var rectangles=new List<Dictionary<string,object>>();var doorDefinitions=new Dictionary<string,ObjectId>();int doorInserts=0;
      bool explicitLayer=data.ContainsKey("layer")&&!String.IsNullOrEmpty(Convert.ToString(data["layer"]));
-     foreach(object raw in shapes){
-      var shapeData=(Dictionary<string,object>)raw;
+     for(int i=0;i<shapes.Count;i++){
+      var raw=shapes[i];var shapeData=(Dictionary<string,object>)raw;
       if(Convert.ToString(shapeData["kind"])=="rectangle")rectangles.Add(shapeData);
       ObjectId entityLayer=lid;
       if(layersOn&&!explicitLayer){
        string role=shapeData.ContainsKey("role")?Convert.ToString(shapeData["role"]):"";
        if(role=="wall")entityLayer=DraftLayer(db,tr,layers,"HNL-AI-WALL",7,LineWeight.LineWeight035);
        else if(role=="door")entityLayer=DraftLayer(db,tr,layers,"HNL-AI-DOOR",2,LineWeight.LineWeight018);
-       else entityLayer=DraftLayer(db,tr,layers,Convert.ToString(shapeData["kind"])=="text"?"HNL-AI-TEXT":"HNL-AI-GEOM",Convert.ToString(shapeData["kind"])=="text"?(short)7:(short)4,Convert.ToString(shapeData["kind"])=="text"?LineWeight.LineWeight018:LineWeight.LineWeight025);
+       else{bool isText=Convert.ToString(shapeData["kind"])=="text"||Convert.ToString(shapeData["kind"])=="mtext";entityLayer=DraftLayer(db,tr,layers,isText?"HNL-AI-TEXT":"HNL-AI-GEOM",isText?(short)7:(short)4,isText?LineWeight.LineWeight018:LineWeight.LineWeight025);}
       }
-      stage="tạo đối tượng "+(n+1);Entity ent=Make(shapeData);bool registered=false;
+      stage="tạo đối tượng "+(n+1);Entity ent=i+1<shapes.Count?DoorBlock(db,tr,bt,doorDefinitions,shapeData,(Dictionary<string,object>)shapes[i+1]):null;if(ent!=null){i++;doorInserts++;}else ent=Make(shapeData);bool registered=false;
       try{
-       ent.SetDatabaseDefaults(db);var textEnt=ent as DBText;if(textEnt!=null){var shape=(Dictionary<string,object>)raw;textEnt.Height=N(shape["height"]);textEnt.Position=P3(shape["position"]);}ent.LayerId=entityLayer;if(layersOn){ent.ColorIndex=256;ent.Linetype="ByLayer";ent.LineWeight=LineWeight.ByLayer;}var id=ms.AppendEntity(ent);tr.AddNewlyCreatedDBObject(ent,true);registered=true;ids.Add(id);n++;
+       ent.SetDatabaseDefaults(db);var textEnt=ent as DBText;if(textEnt!=null){var shape=(Dictionary<string,object>)raw;textEnt.TextStyleId=UnicodeStyle(db,tr);textEnt.Height=N(shape["height"]);textEnt.Position=P3(shape["position"]);}var mt=ent as MText;if(mt!=null){mt.TextStyleId=UnicodeStyle(db,tr);mt.TextHeight=N(shapeData["height"]);mt.Width=N(shapeData["width"]);mt.Location=P3(shapeData["position"]);mt.Contents=PlainMText((string)shapeData["text"]);}ent.LayerId=entityLayer;if(layersOn){ent.ColorIndex=256;ent.Linetype="ByLayer";ent.LineWeight=LineWeight.ByLayer;}var id=ms.AppendEntity(ent);tr.AddNewlyCreatedDBObject(ent,true);registered=true;ids.Add(id);n++;
        try{var e=ent.GeometricExtents;if(extents.HasValue){var acc=extents.Value;acc.AddExtents(e);extents=acc;}else extents=e;}catch(WinException){}
       }finally{if(!registered)ent.Dispose();}
      }
@@ -429,7 +468,7 @@ namespace Hnl.CadMcp {
       var title=new DBText{TextString="BẢN VẼ HÌNH HỌC",Position=new Point3d(l+h,b+h,0),Height=h};
       AddDraftEntity(db,tr,ms,title,fl,ids,ref n,ref extents);
      }
-     stage="commit giao dịch";tr.Commit();committed=true;
+     stage="commit giao dịch";tr.Commit();committed=true;if(doorInserts>0&&report!=null)report("Block cửa: "+doorInserts+" INSERT, "+doorDefinitions.Count+" định nghĩa mới dùng chung trong kế hoạch.");
     }
     stage="đọc lại đối tượng";
     using(var verify=doc.Database.TransactionManager.StartTransaction()){
@@ -558,7 +597,8 @@ namespace Hnl.CadMcp {
  // Pure UI renderer; no document, editor or database access.
  internal sealed class PlanPreviewCanvas : System.Windows.Forms.Panel {
   sealed class Shape {
-   public string Kind;
+   public string Kind,Text;
+   public double TextHeight;
    public double[][] Points;
    public double Radius,StartAngle,Sweep;
    public bool Closed;
@@ -580,7 +620,7 @@ namespace Hnl.CadMcp {
      case "line":case "rectangle":shape.Points=new[]{PointOf(d["start"]),PointOf(d["end"])};break;
      case "circle":shape.Points=new[]{PointOf(d["center"])};shape.Radius=Number(d["radius"]);if(shape.Radius<=0)throw new ArgumentException("Bán kính không hợp lệ.");break;
      case "arc":shape.Points=new[]{PointOf(d["center"])};shape.Radius=Number(d["radius"]);shape.StartAngle=Number(d["start_angle"]);shape.Sweep=Number(d["sweep"]);if(shape.Radius<=0||shape.StartAngle<0||shape.StartAngle>=360||shape.Sweep<=0||shape.Sweep>=360)throw new ArgumentException("Cung tròn không hợp lệ.");break;
-     case "text":shape.Points=new[]{PointOf(d["position"])};break;
+     case "text":case "mtext":shape.Points=new[]{PointOf(d["position"])};shape.Text=d.ContainsKey("text")?Convert.ToString(d["text"]):"";shape.TextHeight=d.ContainsKey("height")?Number(d["height"]):0;break;
      case "polyline":var pts=d["points"] as System.Collections.IList;if(pts==null||pts.Count<2||pts.Count>500)throw new ArgumentException("Đa tuyến không hợp lệ.");shape.Closed=(bool)d["closed"];if(shape.Closed&&pts.Count<3)throw new ArgumentException("Đa tuyến kín thiếu đỉnh.");shape.Points=new double[pts.Count][];for(int i=0;i<pts.Count;i++)shape.Points[i]=PointOf(pts[i]);break;
      default:throw new ArgumentException("Loại hình xem trước chưa hỗ trợ.");
     }
@@ -608,13 +648,13 @@ namespace Hnl.CadMcp {
       case "circle":float r=(float)(s.Radius*scale);if(r>=0.5f)g.DrawEllipse(circlePen,a.X-r,a.Y-r,2*r,2*r);else g.DrawLine(circlePen,a.X-2,a.Y,a.X+2,a.Y);break;
       case "arc":float ar=(float)(s.Radius*scale);if(ar>=.5f)g.DrawArc(circlePen,a.X-ar,a.Y-ar,2*ar,2*ar,(float)-s.StartAngle,(float)-s.Sweep);else g.DrawLine(circlePen,a.X-2,a.Y,a.X+2,a.Y);break;
       case "polyline":var pts=new PointF[s.Points.Length];for(int i=0;i<pts.Length;i++)pts[i]=project(s.Points[i]);if(s.Closed)g.DrawPolygon(pen,pts);else g.DrawLines(pen,pts);break;
-      case "text":g.DrawLine(pen,a.X-3,a.Y,a.X+3,a.Y);g.DrawLine(pen,a.X,a.Y-3,a.X,a.Y+3);TextRenderer.DrawText(g,"T",Font,new System.Drawing.Point((int)a.X+4,(int)a.Y-14),Color.FromArgb(241,245,249));break;
+      case "text":case "mtext":g.DrawLine(pen,a.X-2,a.Y,a.X+2,a.Y);if(!String.IsNullOrEmpty(s.Text)){using(var f=new System.Drawing.Font("Segoe UI",(float)Math.Max(7,Math.Min(22,s.TextHeight*scale)),FontStyle.Regular,GraphicsUnit.Pixel))using(var brush=new SolidBrush(Color.FromArgb(241,245,249))){g.DrawString(s.Text,f,brush,a.X+2,a.Y-f.Height);}}break;
      }
     }
    }
    g.SmoothingMode=old;
    var label=new Rectangle(area.Left+4,area.Bottom-21,area.Width-8,20);
-   TextRenderer.DrawText(g,shapes.Count+" đối tượng | Fit theo tỷ lệ | T: điểm chèn chữ",Font,label,Color.FromArgb(174,184,196),TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
+   TextRenderer.DrawText(g,shapes.Count+" đối tượng | Fit theo tỷ lệ | Chữ: hiển thị gần đúng",Font,label,Color.FromArgb(174,184,196),TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
   }
  }
  // END HNL_STANDALONE_PREVIEW
