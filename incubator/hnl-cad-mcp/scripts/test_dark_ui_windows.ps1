@@ -119,7 +119,18 @@ public static class ContrastRegression {
   }
   using(var card=new GlassCard{Size=new Size(220,100),BackColor=Color.FromArgb(34,41,51)})using(var bmp=new Bitmap(220,100)){card.DrawToBitmap(bmp,new Rectangle(0,0,220,100));if(bmp.GetPixel(110,5).ToArgb()==bmp.GetPixel(110,94).ToArgb())throw new Exception("Glass gradient absent");}
   using(var badge=new GlassStatus{Text="AI OK",Active=true,Size=new Size(180,30),ForeColor=Color.FromArgb(74,222,128),BackColor=Color.FromArgb(34,41,51)})using(var bmp=new Bitmap(180,30)){badge.DrawToBitmap(bmp,new Rectangle(0,0,180,30));int green=0;for(int y=0;y<30;y++)for(int x=0;x<180;x++){var px=bmp.GetPixel(x,y);if(px.G>150&&px.G>px.R+50&&px.G>px.B+30)green++;}if(green<8)throw new Exception("Verified status not visible");}
-  using(var card=new GlassCard{Size=new Size(220,100)})using(var badge=new GlassStatus{Size=new Size(180,30)}){if(card.Region==null||card.Region.IsVisible(0,0)||badge.Region==null||badge.Region.IsVisible(0,0))throw new Exception("Card/badge region missing");}
+  // Check real parent pixels, not a binary clipping mask. A gradient parent
+  // deliberately differs from its BackColor; this catches opaque square corners.
+  using(var card=new GlassCard{Size=new Size(220,100),BackColor=Color.FromArgb(23,29,37)})
+  using(var badge=new GlassStatus{Size=new Size(180,30),Location=new Point(20,30)})
+  using(var parentImage=new Bitmap(220,100))using(var childImage=new Bitmap(180,30)){
+   card.DrawToBitmap(parentImage,new Rectangle(0,0,220,100));card.Controls.Add(badge);
+   badge.Location=new Point(20,30);badge.DrawToBitmap(childImage,new Rectangle(0,0,180,30));
+   if(badge.Region!=null||card.Region!=null)throw new Exception("Binary clip still applied");
+   var expected=parentImage.GetPixel(badge.Left,badge.Top);
+   var actual=childImage.GetPixel(0,0);
+   if(Math.Abs(expected.R-actual.R)+Math.Abs(expected.G-actual.G)+Math.Abs(expected.B-actual.B)>12)throw new Exception("Gradient parent corner mismatch");
+  }
   using(var stop2=new System.Threading.CancellationTokenSource()){stop2.Cancel();bool cancelled=false;try{ReadAloudText.OneCore("test",false,stop2.Token);}catch(OperationCanceledException){cancelled=true;}if(!cancelled)throw new Exception("Cancelled OneCore must not start process");}
   if(RoundedSurface.CardDiameter!=12f||RoundedSurface.ButtonDiameter!=10f)throw new Exception("Compact corner diameter");
   foreach(bool primary in new[]{true,false})using(var b=new ContrastButton(primary)){
@@ -132,7 +143,13 @@ public static class ContrastRegression {
      b.DrawToBitmap(bmp,new Rectangle(0,0,150,32));
      int bright=0;for(int y=3;y<29;y++)for(int x=5;x<145;x++){var c=bmp.GetPixel(x,y);if(c.G>135&&c.B>150)bright++;}
      if(bright<10)throw new Exception("Text render missing");
-     if(b.Region==null||b.Region.IsVisible(0,0)||b.Region.IsVisible(149,0)||b.Region.IsVisible(0,31)||b.Region.IsVisible(149,31)||!b.Region.IsVisible(75,16))throw new Exception("Native rounded window region missing");
+     if(b.Region!=null)throw new Exception("Binary rounded clip remains");
+     var background=Color.FromArgb(27,31,35);
+     foreach(var pt in new[]{new Point(0,0),new Point(149,0),new Point(0,31),new Point(149,31)}){
+      var px=bmp.GetPixel(pt.X,pt.Y);if(Math.Abs(px.R-background.R)+Math.Abs(px.G-background.G)+Math.Abs(px.B-background.B)>30)throw new Exception("Opaque square corner");
+     }
+     int blended=0;for(int y=0;y<6;y++)for(int x=0;x<6;x++){var px=bmp.GetPixel(x,y);if(px.ToArgb()!=background.ToArgb()&&px.ToArgb()!=b.Highlight.ToArgb())blended++;}
+     if(blended<3)throw new Exception("Missing antialiased edge");
      if(bmp.GetPixel(75,2).ToArgb()==Color.FromArgb(27,31,35).ToArgb())throw new Exception("Rounded fill missing");
     }
    }
@@ -151,5 +168,5 @@ $script=[regex]::Match($src,'(?s)internal const string OneCoreScript=@"(.*?)";')
 if([string]::IsNullOrWhiteSpace($script)){throw 'OneCore script missing'}
 $tokens=$null;$parseErrors=$null;[void][System.Management.Automation.Language.Parser]::ParseInput($script,[ref]$tokens,[ref]$parseErrors)
 if($parseErrors.Count){throw 'OneCore PowerShell parser failed'}
-Write-Host 'R45 native rounded regions and OneCore script syntax/cancellation PASS (not actual audio)'
+Write-Host 'R51 composited rounded edges and OneCore script syntax/cancellation PASS (not actual audio)'
 Write-Host 'Standalone glass header spacing / dark button contrast/render PASS (not AutoCAD runtime)'

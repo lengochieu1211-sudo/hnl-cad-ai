@@ -935,24 +935,23 @@ namespace Hnl.CadMcp {
  // Locally painted glass-like surfaces. No WS_EX_LAYERED, DWM or backdrop capture.
  public static class RoundedSurface {
   public const float CardDiameter=12f,ButtonDiameter=10f;
-  // The native region is deliberately less rounded than the antialiased painted edge.
-  // This leaves room for blended edge pixels instead of clipping them at a binary mask.
-  public static void Update(Control control,float diameter){
-   if(control.Width<3||control.Height<3){control.Region=null;return;}
-   float dpi=96f;if(control.IsHandleCreated)using(var g=control.CreateGraphics()){dpi=g.DpiX;}
-   float w=control.Width,h=control.Height,d=Math.Min(Math.Min(w,h),Math.Max(4f,diameter-4f)*dpi/96f);
-   using(var p=new System.Drawing.Drawing2D.GraphicsPath()){
-    p.AddArc(0,0,d,d,180,90);p.AddArc(w-d,0,d,d,270,90);p.AddArc(w-d,h-d,d,d,0,90);p.AddArc(0,h-d,d,d,90,90);p.CloseFigure();
-    control.Region=new System.Drawing.Region(p);
-   }
+  // Compose the real parent background under antialiased curves. Do not use
+  // a binary HWND region: it removes partially covered edge pixels.
+  public static void PaintParent(Control child,PaintEventArgs e,Color fallback,Action<Control,PaintEventArgs> paint){
+   Control parent=child.Parent;
+   if(parent==null){e.Graphics.Clear(fallback);return;}
+   var state=e.Graphics.Save();
+   try{
+    e.Graphics.Clear(parent.BackColor);
+    e.Graphics.TranslateTransform(-child.Left,-child.Top);
+    using(var pe=new PaintEventArgs(e.Graphics,new Rectangle(child.Left,child.Top,child.Width,child.Height)))paint(parent,pe);
+   }finally{e.Graphics.Restore(state);}
   }
  }
  public sealed class GlassCard : TableLayoutPanel {
   public GlassCard(){DoubleBuffered=true;ResizeRedraw=true;}
-  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);RoundedSurface.Update(this,RoundedSurface.CardDiameter);}
-  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);RoundedSurface.Update(this,RoundedSurface.CardDiameter);}
   protected override void OnPaintBackground(PaintEventArgs e){
-   var g=e.Graphics;g.Clear(Parent==null?Color.FromArgb(22,27,34):Parent.BackColor);
+   var g=e.Graphics;RoundedSurface.PaintParent(this,e,Color.FromArgb(22,27,34),InvokePaintBackground);
    if(Width<3||Height<3)return;
    float w=Width-1,h=Height-1,d=Math.Min(Math.Min(w,h),RoundedSurface.CardDiameter*g.DpiX/96f);
    var old=g.SmoothingMode;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
@@ -1410,10 +1409,8 @@ try {
  public sealed class GlassStatus : Label {
   public bool Active {get;set;}
   public GlassStatus(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
-  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);RoundedSurface.Update(this,RoundedSurface.ButtonDiameter);}
-  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);RoundedSurface.Update(this,RoundedSurface.ButtonDiameter);}
   protected override void OnPaint(PaintEventArgs e){
-   var g=e.Graphics;g.Clear(Parent==null?BackColor:Parent.BackColor);if(Width<8||Height<8)return;
+   var g=e.Graphics;RoundedSurface.PaintParent(this,e,BackColor,InvokePaintBackground);if(Width<8||Height<8)return;
    float w=Width-1,h=Height-1,d=Math.Min(Math.Min(w,h),RoundedSurface.ButtonDiameter*g.DpiX/96f);var old=g.SmoothingMode;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
    using(var p=new System.Drawing.Drawing2D.GraphicsPath())using(var b=new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle,Active?Color.FromArgb(27,64,49):Color.FromArgb(49,59,73),Active?Color.FromArgb(17,42,31):Color.FromArgb(31,39,50),90f))using(var pen=new Pen(Active?Color.FromArgb(63,133,94):Color.FromArgb(72,88,105))){
     p.AddArc(0,0,d,d,180,90);p.AddArc(w-d,0,d,d,270,90);p.AddArc(w-d,h-d,d,d,0,90);p.AddArc(0,h-d,d,d,90,90);p.CloseFigure();g.FillPath(b,p);g.DrawPath(pen,p);
@@ -1424,8 +1421,6 @@ try {
  public sealed class ContrastButton : Button {
   readonly bool primary; bool over,down;
   public ContrastButton(bool main){primary=main;FlatStyle=FlatStyle.Flat;UseVisualStyleBackColor=false;BackColor=Color.FromArgb(30,35,40);ForeColor=Color.FromArgb(241,245,249);SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
-  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);RoundedSurface.Update(this,RoundedSurface.ButtonDiameter);}
-  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);RoundedSurface.Update(this,RoundedSurface.ButtonDiameter);}
   protected override void OnMouseEnter(EventArgs e){over=true;base.OnMouseEnter(e);Invalidate();}
   protected override void OnMouseLeave(EventArgs e){over=false;down=false;base.OnMouseLeave(e);Invalidate();}
   protected override void OnMouseDown(MouseEventArgs e){down=e.Button==MouseButtons.Left;base.OnMouseDown(e);Invalidate();}
@@ -1435,7 +1430,7 @@ try {
   public Color Surface {get{return !Enabled?Color.FromArgb(34,41,51):down?Color.FromArgb(18,38,52):over?Color.FromArgb(43,56,70):primary?Color.FromArgb(19,45,63):Color.FromArgb(34,43,55);}}
   public Color Highlight {get{return !Enabled?Color.FromArgb(46,54,64):primary?Color.FromArgb(30,72,94):Color.FromArgb(55,67,82);}}
   protected override void OnPaint(PaintEventArgs e){
-   e.Graphics.Clear(Parent==null?Color.FromArgb(27,31,35):Parent.BackColor);
+   RoundedSurface.PaintParent(this,e,Color.FromArgb(27,31,35),InvokePaintBackground);
    if(Width<3||Height<3)return;
    float w=Width-1,h=Height-1,d=Math.Min(Math.Min(w,h),RoundedSurface.ButtonDiameter*e.Graphics.DpiX/96f);
    var old=e.Graphics.SmoothingMode;e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
