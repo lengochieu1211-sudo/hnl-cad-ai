@@ -35,4 +35,5 @@ func TestVoiceAndCornersR45(t *testing.T){s:=string(paletteSource);for _,v:=rang
 
 func TestLayerMeasureR48(t *testing.T){s:=string(paletteSource);for _,v:=range []string{`LayerMeasureQuery.Parse(prompt.Text)`,`layerQuery==null&&LocalBlockQuery.IsSelected(scope)`,`DrawingAudit.ReadModelSummary(doc,scope,false,layerQuery.Name,layerQuery.HatchOnly)`,`class LayerMeasureQuery`}{if !strings.Contains(s,v){t.Fatal("missing layer route",v)}}}
 
-func TestCompactUiR51(t *testing.T){s:=string(paletteSource);for _,v:=range []string{`attachmentLabel.Text=has?attachmentName+" · chờ gửi":""`,`attachmentLabel.Visible=has`,`Ctrl+V / kéo thả ảnh`,`CardDiameter=12f,ButtonDiameter=10f`,`e.Graphics.TranslateTransform(-child.Left,-child.Top)`}{if !strings.Contains(s,v){t.Fatal("missing UI contract",v)}}if strings.Contains(s,`attachmentLabel=Label("Ctrl+V / kéo thả ảnh")`){t.Fatal("persistent help text")}}
+func TestCompactUiR51(t *testing.T){s:=string(paletteSource);for _,v:=range []string{`attachmentLabel.Text=has?attachmentName+" · chờ gửi":""`,`attachmentLabel.Visible=has`,`Ctrl+V / kéo thả ảnh`,`CardDiameter=12f,ButtonDiameter=10f`,`e.Graphics.TranslateTransform(-child.Left,-child.Top)`}{if !strings.Contains(s,v){t.Fatal("missing UI contract",v)}}
+ if strings.Contains(s,`attachmentLabel=Label("Ctrl+V / kéo thả ảnh")`){t.Fatal("persistent help text")}}
