@@ -329,7 +329,7 @@ func TestExpandedReferenceCatalog(t *testing.T) {
 
 func TestSeparateSettingsContract(t *testing.T) {
 	s := string(paletteSource)
-	for _, want := range []string{`settings=Button("Cài đặt",false)`, `Section(settingsRoot,"KẾT NỐI AI")`, `AcApp.ShowModalDialog(dialog)`, `dialog.Controls.Remove(settingsRoot)`, `if(busy){e.Cancel=true;return;}`, `settings.Enabled=!b`, `closeSettings.Enabled=!b`} {
+	for _, want := range []string{`settings=Button("Cài đặt",false)`, `Section(settingsRoot,"KẾT NỐI AI")`, `AcApp.ShowModalDialog(dialog)`, `shell.Controls.Remove(settingsRoot)`, `shell.Controls.Remove(closeSettings)`, `if(busy){e.Cancel=true;return;}`, `settings.Enabled=!b`, `closeSettings.Enabled=!b`} {
 		if !strings.Contains(s, want) {
 			t.Fatal("missing settings contract: ", want)
 		}
