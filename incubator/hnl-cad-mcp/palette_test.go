@@ -350,7 +350,7 @@ func TestDraftingPresentationContract(t *testing.T) {
 
 func TestSessionFeedAndModelSearchContract(t *testing.T) {
 	s := string(paletteSource)
-	for _, want := range []string{`root.Controls.Add(composer,0,2)`, `root.Controls.Add(work,0,1)`, `status.AppendEntry("Bạn",`, `ModelFilter.Match(allModels,term)`, `model.Text=selected`, `totalCost>FeedBudget||entries.Count>EntryLimit`, `entries.Dequeue().Cost`, `public new void Clear()`, `previewRoot.Visible=true`, `previewRoot.Visible=false`, `e.SuppressKeyPress=true`, `ReadOnly=true;DetectUrls=false`} {
+	for _, want := range []string{`root.Controls.Add(composer,0,3)`, `root.Controls.Add(work,0,1)`, `status.AppendEntry("Bạn",`, `ModelFilter.Match(allModels,term)`, `model.Text=selected`, `totalCost>FeedBudget||entries.Count>EntryLimit`, `entries.Dequeue().Cost`, `public new void Clear()`, `previewRoot.Visible=true`, `previewRoot.Visible=false`, `e.SuppressKeyPress=true`, `ReadOnly=true;DetectUrls=false`} {
 		if !strings.Contains(s, want) {
 			t.Fatal("missing session UI contract: ", want)
 		}
