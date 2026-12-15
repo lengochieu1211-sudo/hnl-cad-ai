@@ -78,7 +78,7 @@ try {
     if($count -gt 25000){throw 'Model exceeds 25000 entities; query not executed.'}
     $watch=[Diagnostics.Stopwatch]::StartNew()
     $rows=New-Object 'System.Collections.Generic.List[object]'
-    $matched=0;$failed=0;$limit=50
+    $matched=0;$failed=0;$unavailable=0;$limit=50
     if($null -ne $query.limit){$limit=[int]$query.limit}
     $offset=0;if($null -ne $query.offset){$offset=[int]$query.offset}
     for($i=0;$i -lt $count;$i++){
@@ -105,6 +105,75 @@ try {
           if([string]::IsNullOrWhiteSpace($blockName)){throw 'Effective name unavailable'}
           if(![string]::Equals($blockName,[string]$query.block_name,[StringComparison]::OrdinalIgnoreCase)){continue}
         }
+        if($query.where){
+          $yes=0;$no=0;$unknown=0
+          foreach($p in $query.where){
+            $value=$null
+            try{
+              switch([string]$p.field){
+                'layer' {$value=$layer}
+                'kind' {$value=$kind}
+                'handle' {$value=$handle}
+                'block_name' {if($kind -in @('AcDbBlockReference','AcDbMInsertBlock')){$value=$e.EffectiveName}}
+                'text' {if($kind -in @('AcDbText','AcDbMText')){$value=$e.TextString}}
+                'linetype' {$value=$e.Linetype}
+                'text_style' {if($kind -in @('AcDbText','AcDbMText')){$value=$e.StyleName}}
+                'color' {$value=$e.Color}
+                'lineweight' {$value=$e.Lineweight}
+                'visible' {$value=$e.Visible}
+                'closed' {if($kind -in @('AcDbPolyline','AcDb2dPolyline','AcDb3dPolyline','AcDbSpline','AcDbEllipse')){$value=$e.Closed}}
+                'area' {
+                  if($kind -in @('AcDbHatch','AcDbRegion','AcDbCircle')){$value=$e.Area}
+                  elseif($kind -in @('AcDbPolyline','AcDb2dPolyline','AcDbEllipse','AcDbSpline') -and $e.Closed -eq $true){$value=$e.Area}
+                }
+                'length' {
+                  if($kind -in @('AcDbLine','AcDbPolyline','AcDb2dPolyline','AcDb3dPolyline')){$value=$e.Length}
+                  elseif($kind -eq 'AcDbArc'){$value=$e.ArcLength}
+                  elseif($kind -eq 'AcDbCircle'){$value=$e.Circumference}
+                }
+                'radius' {if($kind -in @('AcDbCircle','AcDbArc')){$value=$e.Radius}}
+                'text_height' {if($kind -in @('AcDbText','AcDbMText')){$value=$e.Height}}
+                'rotation' {if($kind -in @('AcDbText','AcDbMText','AcDbBlockReference','AcDbMInsertBlock')){$value=$e.Rotation}}
+              }
+              if($null -eq $value){$unknown++;continue}
+              $op=[string]$p.op;$pass=$false
+              if($p.field -in @('layer','kind','handle','block_name','text','linetype','text_style')){
+                $v=[string]$value;$needle=[string]$p.value;$cmp=[StringComparison]::OrdinalIgnoreCase
+                switch($op){
+                  'eq' {$pass=[string]::Equals($v,$needle,$cmp)}
+                  'ne' {$pass=![string]::Equals($v,$needle,$cmp)}
+                  'contains' {$pass=$v.IndexOf($needle,$cmp) -ge 0}
+                  'starts_with' {$pass=$v.StartsWith($needle,$cmp)}
+                  'ends_with' {$pass=$v.EndsWith($needle,$cmp)}
+                }
+              }elseif($p.field -in @('visible','closed')){
+                if($value -isnot [bool]){$unknown++;continue}
+                $pass=($value -eq [bool]$p.value);if($op -eq 'ne'){$pass=!$pass}
+              }else{
+                $n=[double]$value;$v=[double]$p.value
+                if([double]::IsNaN($n) -or [double]::IsInfinity($n)){$unknown++;continue}
+                switch($op){
+                  'eq' {$pass=$n -eq $v}
+                  'ne' {$pass=$n -ne $v}
+                  'gt' {$pass=$n -gt $v}
+                  'gte' {$pass=$n -ge $v}
+                  'lt' {$pass=$n -lt $v}
+                  'lte' {$pass=$n -le $v}
+                  'between' {$pass=($n -ge $v -and $n -le [double]$p.upper)}
+                }
+              }
+              if($pass){$yes++}else{$no++}
+            }catch{$unknown++}
+          }
+          # Three-valued logic: unsupported properties cannot create matches.
+          # Only unresolved entities count as unavailable, not resolved OR/AND.
+          if($query.match -eq 'any'){
+            if($yes -eq 0){if($unknown -gt 0){$unavailable++};continue}
+          }else{
+            if($no -gt 0){continue}
+            if($unknown -gt 0){$unavailable++;continue}
+          }
+        }
         $matched++
         if($matched -le $offset -or $rows.Count -ge $limit){continue}
         $row=@{handle=$handle;kind=$kind;layer=$layer}
@@ -114,7 +183,7 @@ try {
     }
     if([int]$ms.Count -ne $count){throw 'Model changed during query; no result returned.'}
     $next=$null;if($offset+$rows.Count -lt $matched){$next=$offset+$rows.Count}
-    return @{model_entities=$count;matched=$matched;failed=$failed;complete=($failed -eq 0);offset=$offset;limit=$limit;next_offset=$next;rows=$rows.ToArray();scope='direct ModelSpace';warning='Live scan, not a revision snapshot. Re-query before editing. Text search matches raw TextString, case insensitive, accent sensitive. No nested entities, attributes, layout or Xref contents. Text content is not returned.'}
+    return @{model_entities=$count;matched=$matched;failed=$failed;unavailable=$unavailable;complete=($failed -eq 0 -and $unavailable -eq 0);offset=$offset;limit=$limit;next_offset=$next;rows=$rows.ToArray();scope='direct ModelSpace';warning='Live scan, not a revision snapshot. Re-query before editing. Text search matches raw TextString, case insensitive, accent sensitive. No nested entities, attributes, layout or Xref contents. Text content is not returned. Numeric predicates use native drawing units, rotation radians; unavailable means unresolved property. No regex, nested or layer-effective visibility.'}
   }
   switch ($r.name) {
     'cad_info' {
@@ -142,6 +211,7 @@ try {
       if([string]$a.drawing -cne $key){throw 'Active drawing changed. Call cad_info again.'}
       if(!$acad.GetAcadState().IsQuiescent){throw 'AutoCAD is busy.'}
       $units=[int]$doc.GetVariable('INSUNITS')
+      if($null -ne $a.expected_units -and [int]$a.expected_units -ne $units){throw 'Drawing units changed; call cad_info again.'}
       $result=QueryEntities $doc.ModelSpace $a
       $active=$acad.ActiveDocument
       $activeKey=[string]$active.FullName

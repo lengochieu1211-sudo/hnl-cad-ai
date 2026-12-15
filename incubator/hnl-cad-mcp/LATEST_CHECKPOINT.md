@@ -1,2 +1,2 @@
-# R54 candidate — 2026-12-15
-R53 native downloader parent 44e0e50d4b74576468d2e681ffc9d7ce0f2ae88a CI 49522697687 5/5, 243 Go tests, FULL built. Audit: checkedonce can uncheck Voice when an older installation exists. R54 removes checkedonce, uses UsePreviousTasks=no (AI tasks default opt-out), tests default upgrade from no-voice fixture, repair with default task. Native downloader, R52 pack and safety constraints unchanged. Exact CI and FULL pending. NOT GOLDEN.
+# R55 source candidate — 2026-12-15
+Parent R54 1d5e54927e4534e14b5fb876cdd22fe4a9a8487b, CI 49523615971 5/5, regression 244/244, FULL Drive 1ITNE4VjyEgvjG_FK8RYjpOjt3u6qmb-o. R55 typed property predicates, all/any, native units guard, conservative unknown values, compression of embedded bridge only. Existing 5 MCP tools, no editing or selection changes. Native Palette and full Universal Query parity not yet implemented. Exact CI/installer/FULL and real CAD host pending. NOT GOLDEN.

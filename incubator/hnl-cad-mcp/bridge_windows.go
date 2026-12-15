@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -14,7 +12,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode/utf16"
 	"unsafe"
 )
 
@@ -40,11 +37,8 @@ func callWindows(name string, a M) (any, error) {
 	}
 	defer k.NewProc("ReleaseMutex").Call(h)
 	b, _ := json.Marshal(M{"name": name, "arguments": a})
-	u := utf16.Encode([]rune(string(bridge)))
-	raw := make([]byte, len(u)*2)
-	for i, v := range u {
-		binary.LittleEndian.PutUint16(raw[i*2:], v)
-	}
+	encoded, err := encodedBridgeCommand(bridge)
+	if err != nil {return nil,err}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	root := os.Getenv("SystemRoot")
@@ -52,7 +46,7 @@ func callWindows(name string, a M) (any, error) {
 		root = `C:\Windows`
 	}
 	ps := filepath.Join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-	cmd := exec.CommandContext(ctx, ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", base64.StdEncoding.EncodeToString(raw))
+	cmd := exec.CommandContext(ctx, ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", encoded)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	cmd.Stdin = bytes.NewReader(b)
 	var errbuf bytes.Buffer

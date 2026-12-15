@@ -49,11 +49,28 @@ $q=QueryEntities $mock ([pscustomobject]@{layer='TRAN';text_contains='tc01';limi
 if($q.rows[0].handle -ne 'A2' -or $null -ne $q.next_offset){throw 'Query second page failed'}
 $q=QueryEntities $mock ([pscustomobject]@{block_name='cua';handle='a4'})
 if($q.matched -ne 1 -or $q.rows[0].effective_name -ne 'CUA'){throw 'Block/handle filter failed'}
+$mock.Count=5
+$mock.Entities=@(
+ [pscustomobject]@{Layer='TRAN';ObjectName='AcDbHatch';Handle='B1';Area=6000000;Color=3;Visible=$true},
+ [pscustomobject]@{Layer='TRAN';ObjectName='AcDbHatch';Handle='B2';Area=1000000;Color=1;Visible=$true},
+ [pscustomobject]@{Layer='TRAN2';ObjectName='AcDbHatch';Handle='B3';Area=4000000;Color=3;Visible=$false},
+ [pscustomobject]@{Layer='TRAN';ObjectName='AcDbLine';Handle='B4';Length=2000;Color=3;Visible=$true},
+ [pscustomobject]@{Layer='TRAN';ObjectName='AcDbPolyline';Handle='B5';Area=8000000;Closed=$false;Color=3;Visible=$true}
+)
+$q=QueryEntities $mock ([pscustomobject]@{layer='TRAN';kind='AcDbHatch';where=@(@{field='area';op='between';value=2000000;upper=8000000},@{field='color';op='eq';value=3})})
+if($q.matched -ne 1 -or $q.rows[0].handle -ne 'B1' -or !$q.complete){throw 'R55 typed area and color AND failed'}
+$q=QueryEntities $mock ([pscustomobject]@{where=@(@{field='area';op='gt';value=2000000},@{field='length';op='gte';value=2000});match='any'})
+if($q.matched -ne 3 -or $q.unavailable -ne 2 -or $q.complete){throw 'R55 OR/unknown failed'}
+$q=QueryEntities $mock ([pscustomobject]@{where=@(@{field='closed';op='ne';value=$true})})
+if($q.matched -ne 1 -or $q.rows[0].handle -ne 'B5' -or $q.unavailable -ne 4 -or $q.complete){throw 'R55 false vs unsupported failed'}
+$q=QueryEntities $mock ([pscustomobject]@{where=@(@{field='layer';op='starts_with';value='tran'},@{field='visible';op='eq';value=$false})})
+if($q.matched -ne 1 -or $q.rows[0].handle -ne 'B3' -or !$q.complete){throw 'R55 string/boolean query failed'}
+Write-Host 'R55 typed predicates AND/OR, area, color, unknown and raw units synthetic PASS (not COM runtime)'
 $mock.Count=25001
 $rejected=$false;try{QueryEntities $mock ([pscustomobject]@{})|Out-Null}catch{$rejected=$true}
 if(!$rejected){throw 'Oversize query accepted'}
 Write-Host 'R51 query AND filters, pagination, identity and text privacy synthetic PASS (not COM runtime)'
-$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R54_TEST.exe').Path
+$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R55_TEST.exe').Path
 $log=Join-Path $PWD 'dist/install-smoke.log'
 # Simulate an older install that did not install any optional task (R52 state).
 $optOutLog=Join-Path $PWD 'dist/voice-optout-fixture.log'
