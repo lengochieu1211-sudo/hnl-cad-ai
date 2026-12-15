@@ -83,8 +83,7 @@ func twoFloorProposal(prompt string, units int, fresh bool)(M,bool,error){
   poly(false,X(-450),0,X(-700),0,X(-575),0,X(-575),l,X(-700),l,X(-450),l)
   label(fmt.Sprintf("%.0f",l),X(-1800),l/2,180)
   if floor==1{line(X(-180),2400,X(w+180),2400);label("A-A",X(-520),2600,180)}
-  if floor==1{label("PHÒNG KHÁCH",X(400),1800,210);label("PHÒNG NGỦ",X(400),front+1600,210);label("BẾP + ĂN",X(400),rear+1500,210)}
-  else{label("PHÒNG NGỦ 2",X(400),1800,210);label("PHÒNG NGỦ 3",X(400),front+1600,210);label("SINH HOẠT CHUNG",X(400),rear+1500,210)}
+  if floor==1{label("PHÒNG KHÁCH",X(400),1800,210);label("PHÒNG NGỦ",X(400),front+1600,210);label("BẾP + ĂN",X(400),rear+1500,210)}else{label("PHÒNG NGỦ 2",X(400),1800,210);label("PHÒNG NGỦ 3",X(400),front+1600,210);label("SINH HOẠT CHUNG",X(400),rear+1500,210)}
   label("WC",X(wcX+200),wcY+800,180);label("THANG",X(stairX+100),sy+3150,180)
  }
  // Transverse schematic section A-A through front room. Floor levels and roof pitch
