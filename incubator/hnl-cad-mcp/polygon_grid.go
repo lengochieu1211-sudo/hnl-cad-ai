@@ -119,6 +119,7 @@ func polygonGrid(s M)([]M,error){
  world:=func(p gridPoint)[]any{return xy(p[0]+origin[0],p[1]+origin[1])}
  out:=make([]M,0)
  for _,r:=range rings{pts:=make([]any,len(r));for i,p:=range r{pts[i]=world(p)};out=append(out,M{"kind":"polyline","points":pts,"closed":true})}
+ if s["kind"]=="ceiling_board_stagger"{return staggeredSeams(rings,origin,lo,hi,xs,ys,mx,eps,out)}
  for axis,values:=range [][]float64{xs,ys}{
   for _,v:=range values{
    intervals,e:=gridIntervals(rings,axis,v,eps);if e!=nil{return nil,e}
@@ -135,11 +136,12 @@ func polygonGrid(s M)([]M,error){
 var polygonPointRule=regexp.MustCompile("^"+offlinePoint)
 var polygonModuleRule=regexp.MustCompile("^"+offlineNum+"\\s*[x×]\\s*"+offlineNum+"$")
 func parsePolygonGrid(line string)(M,bool,error){
- const prefix="lưới trần nổi đa giác "
+ prefix,delimiter,kind:="lưới trần nổi đa giác "," ô ","ceiling_polygon_grid"
  line=strings.TrimPrefix(line,"vẽ ")
+ if strings.HasPrefix(line,"chia tấm trần chìm đa giác "){prefix,delimiter,kind="chia tấm trần chìm đa giác "," tấm ","ceiling_board_stagger"}
  if !strings.HasPrefix(line,prefix){return nil,false,nil}
  body:=strings.TrimPrefix(line,prefix)
- parts:=strings.Split(body," ô ")
+ parts:=strings.Split(body,delimiter)
  if len(parts)!=2{return nil,true,errors.New("Cú pháp: Vẽ lưới trần nổi đa giác (x,y) ... lỗ (x,y) ... ô 600x600")}
  modules:=polygonModuleRule.FindStringSubmatch(parts[1]);if modules==nil{return nil,true,errors.New("Kích thước ô không hợp lệ")}
  mx,e:=strconv.ParseFloat(modules[1],64);if e!=nil{return nil,true,e};my,e:=strconv.ParseFloat(modules[2],64);if e!=nil{return nil,true,e}
@@ -155,5 +157,5 @@ func parsePolygonGrid(line string)(M,bool,error){
   }
   rings=append(rings,pts);if len(rings)>9{return nil,true,errors.New("Tối đa 8 lỗ")}
  }
- return M{"kind":"ceiling_polygon_grid","boundary":rings[0],"holes":rings[1:],"module_x":mx,"module_y":my},true,nil
+ return M{"kind":kind,"boundary":rings[0],"holes":rings[1:],"module_x":mx,"module_y":my},true,nil
 }

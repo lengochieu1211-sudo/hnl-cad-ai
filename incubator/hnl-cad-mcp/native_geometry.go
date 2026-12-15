@@ -25,7 +25,8 @@ func nativeShapesSchema() M {
 		shape("mtext",M{"position":p,"height":positive,"width":positive,"text":M{"type":"string","maxLength":1000}},"position","height","width","text"),
 		shape("dim",M{"start":p,"end":p,"position":p},"start","end","position"),
 		shape("ceiling_grid",M{"start":p,"end":p,"module_x":positive,"module_y":positive},"start","end","module_x","module_y"),
-        shape("ceiling_polygon_grid",M{"boundary":M{"type":"array","minItems":3,"maxItems":128,"items":p},"holes":M{"type":"array","maxItems":8,"items":M{"type":"array","minItems":3,"maxItems":128,"items":p}},"module_x":positive,"module_y":positive},"boundary","module_x","module_y"))
+        shape("ceiling_polygon_grid",M{"boundary":M{"type":"array","minItems":3,"maxItems":128,"items":p},"holes":M{"type":"array","maxItems":8,"items":M{"type":"array","minItems":3,"maxItems":128,"items":p}},"module_x":positive,"module_y":positive},"boundary","module_x","module_y"),
+        shape("ceiling_board_stagger",M{"boundary":M{"type":"array","minItems":3,"maxItems":128,"items":p},"holes":M{"type":"array","maxItems":8,"items":M{"type":"array","minItems":3,"maxItems":128,"items":p}},"module_x":positive,"module_y":positive},"boundary","module_x","module_y"))
 	return M{"type": "array", "minItems": 1, "maxItems": 100, "items": M{"oneOf": variants}}
 }
 func xy(x, y float64) []any { return []any{x, y} }
@@ -57,8 +58,9 @@ func expandNativePlan(plan M) (M, error) {
 	}
 	out := make([]any, 0, len(raw))
 	budget:=100
-	for _,item:=range raw{if v,ok:=item.(M);ok&&(v["kind"]=="ceiling_grid"||v["kind"]=="ceiling_polygon_grid"){budget=512;break}}
+	for _,item:=range raw{if v,ok:=item.(M);ok&&(v["kind"]=="ceiling_grid"||v["kind"]=="ceiling_polygon_grid"||v["kind"]=="ceiling_board_stagger"){budget=512;break}}
 	vertices:=0
+    hasStaggeredBoards:=false
 	for i, item := range raw {
 		s, ok := item.(M)
 		if !ok {
@@ -67,6 +69,11 @@ func expandNativePlan(plan M) (M, error) {
 		var produced []M
 		role := ""
 		switch s["kind"] {
+        case "ceiling_board_stagger":
+            var err error
+            produced,err=polygonGrid(s);if err!=nil{return nil,fmt.Errorf("Mạch tấm %d: %w",i+1,err)}
+            role="ceiling_board"
+            hasStaggeredBoards=true
         case "ceiling_polygon_grid":
             var err error
             produced,err=polygonGrid(s);if err!=nil{return nil,fmt.Errorf("Lưới đa giác %d: %w",i+1,err)}
@@ -129,6 +136,7 @@ func expandNativePlan(plan M) (M, error) {
 		}
 	}
 	result := M{"shapes": out}
+    if hasStaggeredBoards {result["summary"]=staggeredBoardNotice}
 	if l, exists := plan["layer"]; exists {
 		result["layer"] = l
 	}

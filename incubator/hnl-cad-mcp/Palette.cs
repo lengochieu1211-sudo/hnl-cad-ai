@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R31",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R32",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -247,7 +247,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R31 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R32 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     SetConnection(source=="api"||source=="local"?"Đã tải model · cần thử":"Chưa thử");
@@ -571,6 +571,7 @@ namespace Hnl.CadMcp {
        if(role=="wall")entityLayer=DraftLayer(db,tr,layers,"HNL-AI-WALL",7,LineWeight.LineWeight035);
        else if(role=="door")entityLayer=DraftLayer(db,tr,layers,"HNL-AI-DOOR",2,LineWeight.LineWeight018);
        else if(role=="ceiling_grid")entityLayer=DraftLayer(db,tr,layers,"HNL-AI-CEILING-GRID",4,LineWeight.LineWeight013);
+       else if(role=="ceiling_board")entityLayer=DraftLayer(db,tr,layers,"HNL-AI-CEILING-BOARD",3,LineWeight.LineWeight013);
        else{bool isText=Convert.ToString(shapeData["kind"])=="text"||Convert.ToString(shapeData["kind"])=="mtext";entityLayer=DraftLayer(db,tr,layers,isText?"HNL-AI-TEXT":"HNL-AI-GEOM",isText?(short)7:(short)4,isText?LineWeight.LineWeight018:LineWeight.LineWeight025);}
       }
       stage="tạo đối tượng "+(n+1);Entity ent=i+1<shapes.Count?DoorBlock(db,tr,bt,doorDefinitions,shapeData,(Dictionary<string,object>)shapes[i+1]):null;if(ent!=null){i++;doorInserts++;}else ent=Make(shapeData);bool registered=false;
