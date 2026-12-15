@@ -64,11 +64,17 @@ foreach ($mode in @('engine','launcher')) {
   $probeArgs=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$probe)
   if ($mode -eq 'launcher') { $probeArgs += '-DesktopLauncher' }
   $probeOutput = & powershell.exe @probeArgs | Out-String
-  if ($LASTEXITCODE -ne 0 -or $probeOutput -notmatch 'MCP STDIO: PASS' -or $probeOutput -notmatch 'CAD HOST: NOT TESTED' -or $probeOutput -notmatch 'AI CLIENT / ACCOUNT / WRITE / UNDO / GOLDEN: NOT TESTED') {throw "Desktop probe failed: $mode"}
+  $probeExit = $LASTEXITCODE
+  Write-Host ('R44 probe {0}: exit {1}' -f $mode,$probeExit)
+  Write-Host $probeOutput
+  if ($probeExit -ne 0 -or $probeOutput -notmatch 'MCP STDIO: PASS' -or $probeOutput -notmatch 'CAD HOST: NOT TESTED' -or $probeOutput -notmatch 'AI CLIENT / ACCOUNT / WRITE / UNDO / GOLDEN: NOT TESTED') {throw "Desktop probe failed: $mode"}
 }
 # Clean runner has no AutoCAD. The host test must fail closed.
 $negative = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $probe -DesktopLauncher -HostRead | Out-String
-if ($LASTEXITCODE -eq 0 -or $negative -match 'CAD HOST READ: PASS') {throw 'Desktop host probe incorrectly passed without AutoCAD'}
+$negativeExit = $LASTEXITCODE
+Write-Host ('R44 missing-host probe: exit {0}' -f $negativeExit)
+Write-Host $negative
+if ($negativeExit -eq 0 -or $negative -match 'CAD HOST READ: PASS') {throw 'Desktop host probe incorrectly passed without AutoCAD'}
 Write-Host 'R44 Desktop probe direct / launcher PASS; missing CAD host correctly rejected (no real AI client)'
 $check='{"Action":"desktop_status"}' | & $engine --palette | ConvertFrom-Json
 if (-not $check.ok -or $check.result -notlike '*MCP*' -or $check.result -notlike '*ChatGPT*'){throw 'Desktop diagnostic failed'}
