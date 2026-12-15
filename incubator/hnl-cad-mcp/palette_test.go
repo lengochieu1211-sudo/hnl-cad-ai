@@ -323,3 +323,10 @@ func TestSeparateSettingsContract(t *testing.T) {
  }
  if strings.Contains(s,"new PictureBox") || strings.Contains(s,`Section(root,"AI")`) {t.Fatal("branding or AI settings in main work area")}
 }
+
+func TestDraftingPresentationContract(t *testing.T){
+ s:=string(paletteSource)
+ for _,want:=range []string{"HNL-AI-GEOM","HNL-AI-TEXT","HNL-AI-DIM","HNL-AI-FRAME", "new AlignedDimension", "ent.LineWeight=LineWeight.ByLayer", "if(layersOn&&!explicitLayer)", "queuedLayers=autoLayers.Checked", "DraftSummary(data)", "if(table.Has(name))id=table[name]"} {
+  if !strings.Contains(s,want){t.Fatal("missing drafting contract: ",want)}
+ }
+}
