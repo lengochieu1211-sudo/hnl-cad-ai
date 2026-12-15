@@ -8,6 +8,19 @@ public static class ContrastRegression {
  static double Linear(int v){double s=v/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}
  static double L(Color c){return .2126*Linear(c.R)+.7152*Linear(c.G)+.0722*Linear(c.B);}
  public static void Run(){
+  if(!ReadAloudText.Vietnamese("vi-VN")||!ReadAloudText.Vietnamese("VI")||ReadAloudText.Vietnamese("en-US")||ReadAloudText.Vietnamese("viv")||ReadAloudText.Vietnamese(null))throw new Exception("Voice locale");
+  if(ReadAloudText.Prepare(null)!=""||ReadAloudText.Prepare("  ")!=""||ReadAloudText.Prepare("a\0b\nc")!="ab c")throw new Exception("Read text normalization");
+  var longText=ReadAloudText.Prepare(new string('x',1599)+"\U0001F600 more");
+  if(longText.Length>1650||!longText.EndsWith("hội thoại.")||Char.IsHighSurrogate(longText[1598]))throw new Exception("Read text cap");
+  using(var stop=new System.Threading.CancellationTokenSource()){
+   stop.Cancel();bool cancelled=false;try{ReadAloudText.Speak("test",stop.Token);}catch(OperationCanceledException){cancelled=true;}
+   if(!cancelled)throw new Exception("Cancelled speech must not open audio");
+  }
+  foreach(int width in new[]{250,318,388,500})using(var row=new TableLayoutPanel{Size=new Size(width,30)})using(var add=new ContrastButton(false){Text="+"})using(var voice=new ContrastButton(false){Text="Nói"})using(var read=new ContrastButton(false){Text="Đọc"})using(var label=new Label{Text="Ctrl+V / kéo thả ảnh",AutoEllipsis=true})using(var remove=new ContrastButton(false){Text="×"}){
+   AttachmentInput.Arrange(row,add,label,remove,voice,read);row.PerformLayout();
+   if(add.Width!=31||voice.Width!=45||read.Width!=49||remove.Width!=27||label.Width<75||add.Right>voice.Left||voice.Right>read.Left||read.Right>label.Left||label.Right>remove.Left||remove.Right>row.Width)throw new Exception("Read aloud strip clipping "+width);
+  }
+  Console.WriteLine("R39 Vietnamese voice filter, bounded text, cancellation before audio, compact read controls PASS (no actual audio output in CI)");
   if(VoiceTyping.EnterSends(true,true,false,false,false)||!VoiceTyping.EnterSends(false,true,false,false,false)||VoiceTyping.EnterSends(false,true,true,false,false)||VoiceTyping.EnterSends(false,false,false,false,false))throw new Exception("Voice Enter guard");
   if(!VoiceTyping.CanLaunch(true,true,false)||VoiceTyping.CanLaunch(false,true,false)||VoiceTyping.CanLaunch(true,false,false)||VoiceTyping.CanLaunch(true,true,true))throw new Exception("Voice focus guard");
   var chord=VoiceTyping.Chord();if(chord.Length!=4||System.Runtime.InteropServices.Marshal.SizeOf(typeof(VoiceTyping.NativeInput))!=(IntPtr.Size==8?40:28))throw new Exception("Native shortcut ABI");
@@ -94,6 +107,6 @@ public static class ContrastRegression {
 }
 }
 '@
-Add-Type -TypeDefinition $code -ReferencedAssemblies 'System.dll','System.Drawing.dll','System.Windows.Forms.dll' -Language CSharp
+Add-Type -TypeDefinition $code -ReferencedAssemblies 'System.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Speech.dll' -Language CSharp
 [Hnl.CadMcp.ContrastRegression]::Run()
 Write-Host 'Standalone glass header spacing / dark button contrast/render PASS (not AutoCAD runtime)'
