@@ -1,2 +1,2 @@
-# R68 DEV — SECURITY HOLD
-Parent R67 5db4610bcbba2724abf10254e7949a23f0b9ca23. Shared auto-DIM preview and draw derivation. Read R68_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.
+# R69 DEV — SECURITY HOLD
+Parent R68 f3d8859376161cb96861bc87800021551039c5e7. Read R69_SECURITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. Static identity/PE evidence only, no installer or clearance.

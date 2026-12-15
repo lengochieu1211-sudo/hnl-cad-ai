@@ -1,2 +1,2 @@
-# R68 DEV — 2026-12-15
-Parent R67 5db4610bcbba2724abf10254e7949a23f0b9ca23; isolated CI 49570347340 103/103 PASS. R68 auto-DIM preview/transaction shared formula, tests pending. User requests build EXE; security release hold still active. No actual AutoCAD, full SDK/regression or new EXE. NOT GOLDEN.
+# R69 DEV — 2026-12-16
+Parent R68 f3d8859376161cb96861bc87800021551039c5e7. Previous isolated CI 49574673349 115/115 PASS. R69 static pinned Setup evidence and PE header tests. Engine identity and vendor verdict unresolved. No real CAD, full regression, or EXE. NOT GOLDEN.

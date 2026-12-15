@@ -1,9 +1,11 @@
 import hashlib
+import struct
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from security_evidence import inspect_file, extract_exact_setup
+from security_evidence import (inspect_file, extract_exact_setup, inspect_archive,
+                               pe_certificate_directory, R58_MEMBER)
 
 class SecurityEvidenceTests(unittest.TestCase):
     def test_hash(self):
@@ -37,6 +39,66 @@ class SecurityEvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 extract_exact_setup(p, dest, "0"*64, "0"*64)
             self.assertFalse(dest.exists())
+
+class ArchiveEvidenceTests(unittest.TestCase):
+    @staticmethod
+    def fixture(pe64=False, cert=False):
+        data = bytearray(1024)
+        data[:2] = b"MZ"
+        struct.pack_into("<I", data, 0x3c, 128)
+        data[128:132] = b"PE\0\0"
+        size = 240 if pe64 else 224
+        struct.pack_into("<H", data, 148, size)
+        struct.pack_into("<H", data, 152, 0x20b if pe64 else 0x10b)
+        struct.pack_into("<I", data, 152 + (108 if pe64 else 92), 16)
+        if cert:
+            struct.pack_into("<II", data, 152 + (112 if pe64 else 96) + 32, 512, 16)
+        return bytes(data)
+
+    def test_pe32_absent(self):
+        result = pe_certificate_directory(self.fixture())
+        self.assertEqual(result["embedded_certificate_table"], "absent")
+        self.assertFalse(result["signature_trust_verified"])
+
+    def test_pe64_present_not_trusted(self):
+        result = pe_certificate_directory(self.fixture(pe64=True, cert=True))
+        self.assertEqual(result["embedded_certificate_table"], "present_unverified")
+        self.assertFalse(result["signature_trust_verified"])
+
+    def test_non_pe(self):
+        with self.assertRaises(ValueError):
+            pe_certificate_directory(b"fixture")
+
+    def test_bad_certificate_bounds(self):
+        data = bytearray(self.fixture())
+        struct.pack_into("<II", data, 152 + 96 + 32, 1016, 32)
+        with self.assertRaises(ValueError):
+            pe_certificate_directory(data)
+
+    def test_truncated_optional_header(self):
+        data = bytearray(self.fixture())
+        struct.pack_into("<H", data, 148, 96)
+        with self.assertRaises(ValueError):
+            pe_certificate_directory(data)
+
+    def test_archive_identity_without_execution(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "fixture.zip"
+            data = self.fixture()
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr(R58_MEMBER, data)
+            archive_hash = inspect_file(p)["sha256"]
+            setup_hash = hashlib.sha256(data).hexdigest()
+            result = inspect_archive(p, archive_hash, setup_hash)
+            self.assertEqual(result["setup"]["sha256"], setup_hash)
+            self.assertFalse(result["engine"]["identity_correlated"])
+            self.assertFalse(result["setup"]["executed"])
+            self.assertEqual(result["release_hold"], "HOLD")
+            self.assertEqual(list(Path(d).iterdir()), [p])
+            with self.assertRaises(ValueError):
+                inspect_archive(p, archive_hash, "0"*64)
+            with self.assertRaises(ValueError):
+                inspect_archive(p, "0"*64, setup_hash)
 
 if __name__ == "__main__":
     unittest.main()

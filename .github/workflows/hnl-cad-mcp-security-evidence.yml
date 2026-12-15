@@ -25,6 +25,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/hnl-evidence" "$RUNNER_TEMP/hnl-analysis"
           gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/16884695118/zip" > "$RUNNER_TEMP/hnl-analysis/r58.zip"
+          python incubator/hnl-cad-mcp/scripts/security_evidence.py inspect-r58-archive "$RUNNER_TEMP/hnl-analysis/r58.zip" > "$RUNNER_TEMP/hnl-evidence/archive_identity.json"
+          cat "$RUNNER_TEMP/hnl-evidence/archive_identity.json"
           python incubator/hnl-cad-mcp/scripts/security_evidence.py extract-r58 "$RUNNER_TEMP/hnl-analysis/r58.zip" "$RUNNER_TEMP/hnl-analysis/setup.exe" > "$RUNNER_TEMP/hnl-evidence/setup.json"
           cat "$RUNNER_TEMP/hnl-evidence/setup.json"
       - name: Static extraction (no execution of suspect payload)
