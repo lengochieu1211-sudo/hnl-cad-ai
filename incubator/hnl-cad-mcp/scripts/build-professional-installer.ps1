@@ -31,6 +31,8 @@ python scripts/verify_branding.py
 RequireSuccess 'HNL master logo verification'
 python scripts/test_staging.py
 RequireSuccess 'Staging regression'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test_preview_windows.ps1
+RequireSuccess 'Standalone preview render regression'
 go test ./...
 RequireSuccess 'Go regression'
 go vet ./...
