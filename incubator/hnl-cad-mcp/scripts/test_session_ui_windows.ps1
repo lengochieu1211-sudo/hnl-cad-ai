@@ -16,8 +16,16 @@ public static class SessionRegression {
    feed.AppendEntry("USER","test request",true);feed.AppendEntry("HNL","test result",false);
    Assert(feed.Text.Contains("test request")&&feed.Text.Contains("test result")&&feed.ReadOnly&&!feed.DetectUrls,"feed lost entry or protection");
    feed.Select(0,4);Assert(feed.SelectionColor.ToArgb()==Color.FromArgb(250,204,21).ToArgb(),"user title color");
-   for(int i=0;i<12;i++)feed.AppendEntry("HNL",new string('x',8000),false);
-   Assert(feed.TextLength<=40000,"unbounded log");feed.Clear();Assert(feed.TextLength==0,"clear log");
+   for(int i=0;i<12;i++){
+    feed.AppendEntry("HNL","entry-"+i+" "+new string('x',8000),false);
+    Assert(feed.TextLength<=40000,"unbounded log after append "+i);
+   }
+   Assert(!feed.Text.Contains("test request")&&!feed.Text.Contains("entry-0 ")&&feed.Text.Contains("entry-11 ")&&feed.ReadOnly,"whole-message eviction or latest entry failed");
+   for(int i=0;i<120;i++)feed.AppendEntry("HNL","short-"+i+"\r\ntext",false);
+   Assert(!feed.Text.Contains("short-0\n")&&feed.Text.Contains("short-119")&&feed.TextLength<=40000,"entry count bound");
+   feed.Clear();Assert(feed.TextLength==0,"clear log");
+   feed.AppendEntry("USER","fresh",true);Assert(feed.Text.Contains("fresh")&&!feed.Text.Contains("short-119"),"cleared entries resurrected");
+   feed.Select(0,4);Assert(feed.SelectionColor.ToArgb()==Color.FromArgb(250,204,21).ToArgb(),"user color after clear");
   }
  }
 }

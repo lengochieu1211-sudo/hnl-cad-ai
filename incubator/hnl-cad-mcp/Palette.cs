@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R13",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R14",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -188,7 +188,7 @@ namespace Hnl.CadMcp {
     var ids=(System.Collections.IEnumerable)reply["result"];
     var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
-    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R13 để đồng bộ Engine.";
+    string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R14 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
     BindModels(old,true);
     if(!String.IsNullOrWhiteSpace(old)&&!allModels.Contains(old))notice+=" | Giữ model nhập tay.";
@@ -367,13 +367,29 @@ namespace Hnl.CadMcp {
  }
  // BEGIN HNL_SESSION_FEED
  public sealed class SessionFeed : RichTextBox {
+  sealed class Entry {public string Title,Message;public bool User;public int Cost;}
+  readonly Queue<Entry> entries=new Queue<Entry>();
+  int totalCost;
+  const int FeedBudget=36000,EntryLimit=100;
   public SessionFeed(){ReadOnly=true;DetectUrls=false;WordWrap=true;ScrollBars=RichTextBoxScrollBars.Vertical;BackColor=Color.FromArgb(30,35,40);ForeColor=Color.FromArgb(241,245,249);BorderStyle=BorderStyle.FixedSingle;HideSelection=false;}
+  static string Clean(string value,int limit){
+   string s=(value??"").Replace("\r\n","\n").Replace('\r','\n').Replace("\0","");
+   if(s.Length>limit){int end=limit;if(Char.IsHighSurrogate(s[end-1]))end--;s=s.Substring(0,end)+"…";}return s;
+  }
+  static int NativeCost(string s){int n=s.Length;foreach(char ch in s)if(ch=='\n')n++;return n;}
+  void PaintEntry(Entry e){
+   Select(TextLength,0);SelectionColor=e.User?Color.FromArgb(250,204,21):Color.FromArgb(56,189,248);SelectedText=e.Title+Environment.NewLine;
+   SelectionColor=ForeColor;SelectedText=e.Message+Environment.NewLine+Environment.NewLine;
+  }
+  public new void Clear(){entries.Clear();totalCost=0;base.Clear();}
   public void AppendEntry(string title,string message,bool user){
    if(String.IsNullOrWhiteSpace(message))return;
-   if(message.Length>12000)message=message.Substring(0,12000)+"…";
-   Select(TextLength,0);SelectionColor=user?Color.FromArgb(250,204,21):Color.FromArgb(56,189,248);SelectedText=title+Environment.NewLine;
-   SelectionColor=ForeColor;SelectedText=message+Environment.NewLine+Environment.NewLine;
-   if(TextLength>40000){int cut=Text.IndexOf("\n",TextLength-36000);if(cut<0)cut=TextLength-36000;Select(0,cut+1);SelectedText="";}
+   var entry=new Entry{Title=Clean(title,128),Message=Clean(message,12000),User=user};
+   entry.Cost=NativeCost(entry.Title)+NativeCost(entry.Message)+6;
+   entries.Enqueue(entry);totalCost+=entry.Cost;
+   bool rebuild=false;
+   while(totalCost>FeedBudget||entries.Count>EntryLimit){totalCost-=entries.Dequeue().Cost;rebuild=true;}
+   if(rebuild){base.Clear();foreach(var e in entries)PaintEntry(e);}else PaintEntry(entry);
    Select(TextLength,0);SelectionColor=ForeColor;ScrollToCaret();
   }
  }
