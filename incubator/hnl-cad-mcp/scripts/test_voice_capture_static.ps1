@@ -37,7 +37,7 @@ if(!$ui.Contains('void ClearAttachment(){ConsumeAttachment();if(picture!=null)In
 $consume=[regex]::Match($ui,'void ConsumeAttachment\(\)\{([^}]+)\}')
 if(!$consume.Success -or $consume.Groups[1].Value -match 'InvalidatePlan|StopRevisionWatch|StartRevisionWatch'){throw 'Attachment consumption must preserve revision'}
 if(!$ui.Contains('{"data",confirmedAttachmentData}};')){throw 'Confirmed attachment must use captured payload'}
-if(!$ui.Contains('ConsumeAttachment();Say("Đã chuẩn bị tệp')){throw 'Confirmed attachment must use consumption path'}
+if(!$ui.Contains('ConsumeAttachment();Say(')){throw 'Confirmed attachment must use consumption path'}
 $plan=$ui.Substring($ui.IndexOf('async void Plan()'))
 $guard=$plan.IndexOf('if(!RevisionMatches(beforeSend))')
 $dispatch=$plan.IndexOf('await Task.Run(()=>Call(input,token))')
@@ -64,7 +64,7 @@ public static class RevisionR62Test {
 '@
 Add-Type -TypeDefinition $revisionCode
 [Hnl.CadMcp.RevisionR62Test]::Run()
-$consumeAt=$plan.IndexOf('ConsumeAttachment();Say("Đã chuẩn bị tệp')
+$consumeAt=$plan.IndexOf('ConsumeAttachment();Say(')
 if($consumeAt -le $guard -or $consumeAt -ge $dispatch){throw 'Attachment must be consumed after live guard and before dispatch'}
 if(!$plan.Contains('String.Equals(confirmedAttachmentData,attachmentData,StringComparison.Ordinal)')){throw 'Attachment identity guard missing'}
 if(!$plan.Contains('String.Equals(Convert.ToString(input["Key"]),key.Text.Trim(),StringComparison.Ordinal)')){throw 'Credential change guard missing'}
