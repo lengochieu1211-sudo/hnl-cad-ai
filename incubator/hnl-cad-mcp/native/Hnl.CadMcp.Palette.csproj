@@ -15,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Palette.cs" />
+    <Compile Include="../LocalVoice.cs" />
     <Compile Include="../DrawingAudit.cs" />
     <EmbeddedResource Include="../assets/HNL-VXT-EXE-Logo.png" LogicalName="HNL.Logo.png" />
     <Reference Include="System.Web.Extensions" />

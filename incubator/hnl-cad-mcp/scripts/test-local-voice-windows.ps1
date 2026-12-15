@@ -1,0 +1,34 @@
+$ErrorActionPreference='Stop'
+Set-Location (Split-Path $PSScriptRoot -Parent)
+$src=[IO.File]::ReadAllText((Join-Path $PWD 'LocalVoice.cs'),[Text.Encoding]::UTF8)
+$test=@'
+namespace Hnl.CadMcp {
+ public static class LocalVoiceRegression {
+  public static void Run(){
+   string root=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"HnlVoiceTest-"+System.Guid.NewGuid().ToString("N"));
+   System.IO.Directory.CreateDirectory(root);
+   try{
+    var token=System.Threading.CancellationToken.None;
+    bool denied=false;try{LocalVoice.SafePath(root,"..\\outside");}catch(System.IO.InvalidDataException){denied=true;}if(!denied)throw new System.Exception("path escape");
+    denied=false;try{LocalVoice.Verify(root,token);}catch(System.InvalidOperationException){denied=true;}if(!denied)throw new System.Exception("missing manifest accepted");
+    using(var cancel=new System.Threading.CancellationTokenSource()){cancel.Cancel();denied=false;try{LocalVoice.Run("never-start.exe","","",new byte[0],1000,cancel.Token);}catch(System.OperationCanceledException){denied=true;}if(!denied)throw new System.Exception("cancel before process");}
+    string wav=System.IO.Path.Combine(root,"sample.wav");
+    using(var w=new System.IO.BinaryWriter(System.IO.File.Create(wav))){
+     w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));w.Write(32036);w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(16000);w.Write(32000);w.Write((short)2);w.Write((short)16);w.Write(System.Text.Encoding.ASCII.GetBytes("data"));w.Write(32000);w.Write(new byte[32000]);
+    }
+    if(LocalVoice.WavSeconds(wav,true)!=1)throw new System.Exception("WAV duration");
+    using(var f=System.IO.File.OpenWrite(wav))f.SetLength(50);
+    denied=false;try{LocalVoice.WavSeconds(wav,true);}catch(System.IO.InvalidDataException){denied=true;}if(!denied)throw new System.Exception("truncated WAV accepted");
+    var ps=System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe");
+    LocalVoice.Run(ps,"-NoProfile -NonInteractive -Command \"[Console]::In.ReadToEnd() | Out-Null; exit 0\"",root,System.Text.Encoding.UTF8.GetBytes("Tiếng Việt"),5000,token);
+    denied=false;try{LocalVoice.Run(ps,"-NoProfile -NonInteractive -Command \"Start-Sleep -Seconds 20\"",root,new byte[0],700,token);}catch(System.TimeoutException){denied=true;}if(!denied)throw new System.Exception("deadline not enforced");
+   }finally{System.IO.Directory.Delete(root,true);}
+  }
+ }
+}
+'@
+Add-Type -TypeDefinition ($src+$test) -ReferencedAssemblies 'System.dll','System.Core.dll' -Language CSharp
+[Hnl.CadMcp.LocalVoiceRegression]::Run()
+$tok=$null;$err=$null;[void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/Setup-Voice.ps1'),[ref]$tok,[ref]$err)
+if($err.Count){throw 'Voice setup PowerShell syntax'}
+Write-Host 'R52 local voice adapter path, WAV, worker deadline, cancellation, provisioning syntax PASS (not actual inference/audio)'

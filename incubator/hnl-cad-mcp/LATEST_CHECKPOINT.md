@@ -1,6 +1,2 @@
-# R51 source candidate – 2026-12-15
-Parent R50 771e4082b65607ce7f32e77c9ac0f69f5627bbd6; CI 49515342957 4/4, core build verified. R51 hides attachment hint when empty, keeps attachment routes and consent, moves help to tooltip; reduces painted corner diameters and gives antialiased edge room inside native region. Actual AutoCAD appearance pending. Independent offline Vietnamese STT/TTS not implemented yet. R49 remains latest verified FULL Drive delivery until new packaging. No Golden.
-
-R51 first CI 3/4: native SDKs passed, standalone binary region regression failed. Follow-up replaces binary clipping with parent background composition, tests gradient and four corners. Re-run exact HEAD before delivery.
-
-Exact-source local Go compile found a missing statement separator in TestCompactUiR51. Corrected the test syntax, no relaxation of assertions. Final exact HEAD CI and regression required.
+# R52 source candidate
+Parent R51 c9b03d31cc807211cebb1e9554ca82a98576a15c, CI 49517320697 4/4, 242/242, FULL verified. R52 local voice default, explicit legacy Windows option, microphone via WinMM waveaudio, fixed CLI paths and manifest, cancellable worker, draft-only text. Voice pack separately provisioned; actual downloads, inference, microphone and speaker pending. Exact R52 CI required. R51 remains last verified FULL. NOT GOLDEN.

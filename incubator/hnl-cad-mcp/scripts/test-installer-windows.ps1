@@ -53,7 +53,7 @@ $mock.Count=25001
 $rejected=$false;try{QueryEntities $mock ([pscustomobject]@{})|Out-Null}catch{$rejected=$true}
 if(!$rejected){throw 'Oversize query accepted'}
 Write-Host 'R51 query AND filters, pagination, identity and text privacy synthetic PASS (not COM runtime)'
-$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R51_TEST.exe').Path
+$setup=(Resolve-Path 'dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R52_TEST.exe').Path
 $log=Join-Path $PWD 'dist/install-smoke.log'
 $p=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$log+'"')) -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Install exit $($p.ExitCode)" }

@@ -35,6 +35,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test_preview_win
 RequireSuccess 'Standalone preview render regression'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test_dark_ui_windows.ps1
 RequireSuccess 'Dark UI contrast regression'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-local-voice-windows.ps1
+RequireSuccess 'Local voice adapter regression'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test_session_ui_windows.ps1
 RequireSuccess 'Session UI regression'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test_chat_memory_windows.ps1
@@ -60,12 +62,12 @@ if (-not $IsccPath) {
     if (-not (Test-Path $IsccPath)) { $cmd=Get-Command ISCC.exe -ErrorAction SilentlyContinue; if ($cmd) { $IsccPath=$cmd.Source } }
 }
 if (-not (Test-Path $IsccPath)) { throw 'Install Inno Setup 6 first. No professional setup EXE was produced.' }
-$exe='dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R51_TEST.exe'
+$exe='dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R52_TEST.exe'
 if (Test-Path 'dist/SHA256.txt') { Remove-Item -LiteralPath 'dist/SHA256.txt' -Force }
 if (Test-Path $exe) { Remove-Item -LiteralPath $exe -Force }
 & $IsccPath 'installer/HNL.CadMcp.Setup.iss'
 RequireSuccess 'Inno Setup compiler'
-$exe='dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R51_TEST.exe'
+$exe='dist/HNL_CAD_MCP_Pro_Setup_0.4.6_R52_TEST.exe'
 if (-not (Test-Path $exe)) { throw 'Missing professional installer' }
 python scripts/verify_setup_icon.py $exe
 RequireSuccess 'Compiled Inno EXE logo gate'

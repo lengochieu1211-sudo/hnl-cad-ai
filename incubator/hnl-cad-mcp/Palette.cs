@@ -27,7 +27,7 @@ namespace Hnl.CadMcp {
   static PanelAI panel;
   [CommandMethod("HNLCADAI", CommandFlags.Session)] public void Open() {
    if(palette==null) {
-    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R51",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
+    palette=new PaletteSet("HNL Tool – CAD MCP Pro | 0.4.6 TEST R52",new Guid("72abf614-7fc3-4294-a4f8-2d752560690f"));
     palette.MinimumSize=new Size(350,420); palette.Size=new Size(420,740);
     palette.DockEnabled=DockSides.Left|DockSides.Right;
     palette.Style=PaletteSetStyles.ShowAutoHideButton|PaletteSetStyles.ShowCloseButton|PaletteSetStyles.ShowPropertiesMenu;
@@ -56,7 +56,7 @@ namespace Hnl.CadMcp {
    inputBorder=Color.FromArgb(74,89,107), hover=Color.FromArgb(49,62,77),
    accent=Color.FromArgb(125,211,252), accentSoft=Color.FromArgb(18,48,66),
    accentBorder=Color.FromArgb(45,91,114), headerColor=Color.FromArgb(15,22,31);
-  ComboBox provider,model; TextBox key,prompt,preview,modelFilter; SessionFeed status; string lastStatus="Sẵn sàng"; Button fetch,probe,plan,draw,settings,closeSettings,clearFeed,openPreview; CheckBox zoomAfter,autoLayers,autoDims,autoFrame,scaleText,makeLayout; ComboBox sheetScale,sheetSize; NumericUpDown paperTextHeight; Label docLabel,modelSourceLabel,modeLabel,connectionLabel,attachmentLabel; readonly ToolTip modeTip=new ToolTip(); Button attachButton,removeAttachment,voiceButton,readButton,testReadVoice; readonly Action<bool> retainPaletteFocus; bool voiceDraft,voiceNoticeAccepted; Document voiceDraftDoc,voiceContextDoc; CheckBox autoReadVoice; readonly VoiceTurnGate voiceTurns=new VoiceTurnGate(); string readableAnswer=""; Document readableDoc; System.Threading.CancellationTokenSource readCancellation; string connectionState="Chưa thử",attachmentMime,attachmentData,attachmentName; TableLayoutPanel cloud,settingsRoot,previewRoot; readonly List<string> allModels=new List<string>(); string catalogSource="Chưa tải"; bool bindingModels,auditRequested; Form settingsDialog; TextBox settingsStatus; LinkLabel keyHelp; PlanPreviewCanvas picture; Timer debounce,queueTimer,planTimer; bool busy; System.Threading.CancellationTokenSource planCancellation; readonly Stopwatch planWatch=new Stopwatch(); readonly ChatMemory conversation=new ChatMemory(); Document conversationDoc; int conversationUnits; ObjectId conversationLayer; string conversationModel;
+  ComboBox provider,model; TextBox key,prompt,preview,modelFilter; SessionFeed status; string lastStatus="Sẵn sàng"; Button fetch,probe,plan,draw,settings,closeSettings,clearFeed,openPreview; CheckBox zoomAfter,autoLayers,autoDims,autoFrame,scaleText,makeLayout; ComboBox sheetScale,sheetSize; NumericUpDown paperTextHeight; Label docLabel,modelSourceLabel,modeLabel,connectionLabel,attachmentLabel; readonly ToolTip modeTip=new ToolTip(); Button attachButton,removeAttachment,voiceButton,readButton,testReadVoice; readonly Action<bool> retainPaletteFocus; bool voiceDraft,voiceNoticeAccepted; Document voiceDraftDoc,voiceContextDoc; CheckBox autoReadVoice,useWindowsVoice; System.Threading.CancellationTokenSource localVoiceCancel; System.Threading.ManualResetEventSlim localVoiceFinish; bool localVoiceDraft; readonly VoiceTurnGate voiceTurns=new VoiceTurnGate(); string readableAnswer=""; Document readableDoc; System.Threading.CancellationTokenSource readCancellation; string connectionState="Chưa thử",attachmentMime,attachmentData,attachmentName; TableLayoutPanel cloud,settingsRoot,previewRoot; readonly List<string> allModels=new List<string>(); string catalogSource="Chưa tải"; bool bindingModels,auditRequested; Form settingsDialog; TextBox settingsStatus; LinkLabel keyHelp; PlanPreviewCanvas picture; Timer debounce,queueTimer,planTimer; bool busy; System.Threading.CancellationTokenSource planCancellation; readonly Stopwatch planWatch=new Stopwatch(); readonly ChatMemory conversation=new ChatMemory(); Document conversationDoc; int conversationUnits; ObjectId conversationLayer; string conversationModel;
   Dictionary<string,object> pending,queued; Document target; int targetUnits; ObjectId targetLayer;
   DateTime queuedUntil; bool queuedZoom,queuedLayers,queuedDims,queuedFrame,queuedNormalize,queuedLayout; int queuedScale; string queuedPaper; double queuedPaperText;
   readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=2097152};
@@ -91,15 +91,19 @@ namespace Hnl.CadMcp {
    var desktopCheck=Button("Kiểm tra",false);var desktopOpen=Button("Mở kết nối",false);Add(desktopSection,Pair(desktopCheck,desktopOpen));
    desktopCheck.Click+=async (s,e)=>{if(busy||!desktopCheck.Enabled)return;desktopCheck.Enabled=false;desktopStatus.Text="Đang kiểm tra cục bộ…";
     try{var reply=await Task.Run(()=>Call(new Dictionary<string,object>{{"Action","desktop_status"}}));if(!desktopStatus.IsDisposed)desktopStatus.Text=Convert.ToString(reply["result"]).Replace("\r\n","\n").Replace("\n",Environment.NewLine);}
-    catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Cài đúng bộ R51 FULL.";}
+    catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Cài đúng bộ R52 FULL.";}
     finally{if(!desktopCheck.IsDisposed)desktopCheck.Enabled=true;}
    };
-   desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Cài lại R51 FULL.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Cài đúng R51 FULL hoặc mở thư mục Desktop trong thư mục HNL.");}};
+   desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Cài lại R52 FULL.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Cài đúng R52 FULL hoặc mở thư mục Desktop trong thư mục HNL.");}};
    var voiceSettings=Section(settingsRoot,"GIỌNG NÓI");
+   useWindowsVoice=DraftCheck("Dùng giọng nói Windows (tùy chọn cũ)",false);Add(voiceSettings,useWindowsVoice);
+   useWindowsVoice.CheckedChanged+=(s,e)=>{StopReadAloud(true);voiceDraft=false;localVoiceDraft=false;UpdateVoiceUi();};
+   var installVoice=Button("Cài HNL Voice tiếng Việt",true);Add(voiceSettings,installVoice);
+   installVoice.Click+=(s,e)=>{if(busy||localVoiceCancel!=null||readCancellation!=null)return;try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","Setup-Voice.cmd");if(!File.Exists(path))throw new WinException("Thiếu công cụ cài Voice. Cài R52.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được trình cài HNL Voice. Kiểm tra bộ cài R52.");}};
    autoReadVoice=DraftCheck("Tự đọc phản hồi sau lượt nói đã xác nhận",false);Add(voiceSettings,autoReadVoice);
-   modeTip.SetToolTip(autoReadVoice,"Chỉ sau khi xác nhận đã dừng micro và gửi văn bản. Giọng tiếng Việt SAPI cục bộ; không tự bật micro. Tùy chọn chỉ giữ trong phiên.");
+   modeTip.SetToolTip(autoReadVoice,"Chỉ sau khi xác nhận đã dừng micro và gửi văn bản. Giọng HNL Voice cục bộ; không tự bật micro. Tùy chọn chỉ giữ trong phiên.");
    autoReadVoice.CheckedChanged+=(s,e)=>{if(!autoReadVoice.Checked){voiceTurns.Invalidate();StopReadAloud(false);}};
-   var voiceNote=Label("Nói → chọn tiếng Việt (Win+Space) → dừng micro Windows → kiểm tra chữ → Gửi yêu cầu. Đọc bằng giọng tiếng Việt cài trên Windows, không đọc tệp hoặc vùng chọn.");voiceNote.ForeColor=muted;Add(voiceSettings,voiceNote);
+   var voiceNote=Label("HNL Voice: Nói → Dừng → kiểm tra văn bản → Gửi yêu cầu. Whisper/Piper xử lý cục bộ, không cần gói ngôn ngữ Windows. Cài model một lần. Không tự gửi hoặc vẽ.");voiceNote.ForeColor=muted;Add(voiceSettings,voiceNote);
    testReadVoice=Button("Thử giọng đọc",false);testReadVoice.Click+=(x,e)=>{if(readCancellation!=null)StopReadAloud(false);else if(!busy&&!voiceDraft)PlayReadAloud("Xin chào. Đây là giọng đọc tiếng Việt của HNL CAD.",true);};
    var micSettings=Button("Micro Windows",false);micSettings.Click+=(x,e)=>{try{Process.Start(new ProcessStartInfo("ms-settings:privacy-microphone"){UseShellExecute=true});}catch(WinException){Say("Mở Cài đặt Windows > Quyền riêng tư và bảo mật > Micrô.");}};Add(voiceSettings,Pair(testReadVoice,micSettings));
    var ttsSettings=Button("Cài giọng tiếng Việt",false);ttsSettings.Click+=(x,e)=>{try{Process.Start(new ProcessStartInfo("ms-settings:speech"){UseShellExecute=true});}catch(WinException){Say("Mở Cài đặt Windows > Thời gian và ngôn ngữ > Giọng nói.");}};Add(voiceSettings,ttsSettings);
@@ -211,10 +215,10 @@ namespace Hnl.CadMcp {
    if(voiceButton!=null&&!voiceButton.IsDisposed)voiceButton.Enabled=!running&&!busy&&provider!=null&&(voiceDraft||provider.Text!="Demo");
    readButton.Enabled=running?!readCancellation.IsCancellationRequested:!busy&&!voiceDraft&&readableAnswer.Length>0&&settingsDialog==null;
    readButton.AccessibleName=running?"Dừng đọc phản hồi":"Đọc phản hồi mới nhất bằng tiếng Việt";
-   modeTip.SetToolTip(readButton,running?"Dừng đọc.":"Đọc câu trả lời gần nhất bằng giọng tiếng Việt đã cài trên Windows. Không tự đọc. Dừng micro trước.");
+   modeTip.SetToolTip(readButton,running?"Dừng đọc.":"Đọc câu trả lời gần nhất bằng HNL Voice hoặc chế độ Windows tùy chọn. Không tự đọc. Dừng micro trước.");
   }
   void StopReadAloud(bool clear){
-   if(clear){readableAnswer="";readableDoc=null;voiceTurns.Invalidate();if(voiceDraft){voiceDraftDoc=null;retainPaletteFocus(false);}}
+   if(clear){if(localVoiceCancel!=null)localVoiceCancel.Cancel();readableAnswer="";readableDoc=null;voiceTurns.Invalidate();if(voiceDraft){voiceDraftDoc=null;retainPaletteFocus(false);}}
    if(readCancellation!=null)readCancellation.Cancel();
    UpdateReadUi();
   }
@@ -233,21 +237,23 @@ namespace Hnl.CadMcp {
    if(readCancellation!=null||busy||voiceDraft||IsDisposed||String.IsNullOrWhiteSpace(text))return;
    var cancel=new System.Threading.CancellationTokenSource();readCancellation=cancel;UpdateReadUi();
    try{
-    string result=await Task.Run(()=>ReadAloudText.Speak(text,cancel.Token));
+    bool legacy=useWindowsVoice.Checked;
+    string result=await Task.Run(()=>legacy?ReadAloudText.Speak(text,cancel.Token):LocalVoice.Speak(text,cancel.Token));
     if(!cancel.IsCancellationRequested&&!IsDisposed){if(!String.IsNullOrEmpty(result))Say(result);else if(diagnostic)Say("Engine báo đã phát mẫu tiếng Việt. Kiểm tra anh có nghe được âm thanh không.");}
-   }catch(OperationCanceledException){}catch(WinException){if(!cancel.IsCancellationRequested&&!IsDisposed)Say("Không phát được giọng tiếng Việt. Kiểm tra giọng đọc và thiết bị âm thanh trong Windows.");}
+   }catch(OperationCanceledException){}catch(WinException){if(!cancel.IsCancellationRequested&&!IsDisposed)Say("Không đọc được. Kiểm tra Cài HNL Voice và thiết bị âm thanh; nếu chọn chế độ cũ, kiểm tra Windows Speech.");}
    finally{if(System.Object.ReferenceEquals(readCancellation,cancel))readCancellation=null;cancel.Dispose();if(!IsDisposed)UpdateVoiceUi();}
   }
   void UpdateVoiceUi(){
    if(voiceButton==null)return;
    retainPaletteFocus(voiceDraft&&voiceDraftDoc!=null&&Visible&&settingsDialog==null&&!busy);
    voiceButton.Enabled=!busy&&provider!=null&&(voiceDraft||provider.Text!="Demo")&&readCancellation==null;
-   voiceButton.Text=voiceDraft?"Gõ":"Nói";
-   voiceButton.AccessibleName=voiceDraft?"Trở về chế độ nhập bàn phím":"Nhập yêu cầu bằng giọng nói Windows";
-   modeTip.SetToolTip(voiceButton,voiceDraft?"Dừng micro trên Windows rồi Gửi yêu cầu, hoặc bấm Gõ để trở lại bàn phím.":"Nhập bằng giọng nói Windows (Win+H). Văn bản có thể sửa trước khi gửi.");UpdateReadUi();if(plan!=null)UpdatePlanButton();
+   voiceButton.Text=localVoiceCancel!=null?(localVoiceFinish!=null&&!localVoiceFinish.IsSet?"Dừng":"Hủy"):voiceDraft?"Gõ":"Nói";
+   voiceButton.AccessibleName=voiceDraft?"Dừng hoặc trở về nhập bàn phím":"Nhập yêu cầu bằng giọng nói tiếng Việt";
+   modeTip.SetToolTip(voiceButton,"Nói / Dừng / Hủy. Kiểm tra văn bản trước khi gửi; HNL không tự vẽ.");UpdateReadUi();if(plan!=null)UpdatePlanButton();
   }
   async void ToggleVoiceDraft(){
    if(busy||settingsDialog!=null||!Visible||readCancellation!=null)return;
+   if(!useWindowsVoice.Checked){await ToggleLocalVoice();return;}
    if(voiceDraft){
     if(MessageBox.Show("Đã dừng micro trên thanh nhập giọng nói Windows? Bấm Có để bật lại phím Enter gửi yêu cầu.","HNL • Trở về bàn phím",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
     voiceDraft=false;voiceDraftDoc=null;voiceTurns.Invalidate();UpdateVoiceUi();prompt.Focus();return;
@@ -266,16 +272,35 @@ namespace Hnl.CadMcp {
     if(!prompt.Focus()||!VoiceTyping.TryOpen(prompt))Say("Chưa mở được thanh giọng nói tự động. Kích ô yêu cầu và nhấn Win+H; chọn bàn phím tiếng Việt bằng Win+Space. HNL vẫn ở chế độ không gửi bằng Enter.");
    }catch(WinException){Say("Windows chưa cho mở thanh giọng nói. Kích ô yêu cầu rồi nhấn Win+H; văn bản vẫn có thể nhập bằng bàn phím.");}
   }
+  async Task ToggleLocalVoice(){
+   if(localVoiceCancel!=null){if(localVoiceFinish!=null&&!localVoiceFinish.IsSet)localVoiceFinish.Set();else localVoiceCancel.Cancel();UpdateVoiceUi();return;}
+   if(voiceDraft){voiceDraft=false;voiceDraftDoc=null;localVoiceDraft=false;UpdateVoiceUi();prompt.Focus();return;}
+   if(provider.Text=="Demo"||prompt.ReadOnly||AcApp.DocumentManager.MdiActiveDocument==null)return;
+   if(!LocalVoice.HasPack()){Say("Chưa cài HNL Voice. Mở Cài đặt > Giọng nói > Cài HNL Voice tiếng Việt.");return;}
+   if(MessageBox.Show("Thu âm tối đa 30 giây bằng micro mặc định. Whisper xử lý cục bộ; HNL không gửi âm thanh lên AI. Bấm Dừng để nhận dạng hoặc Hủy. Chưa gửi yêu cầu hoặc vẽ. Tiếp tục?","HNL • Nói tiếng Việt",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+   var doc=AcApp.DocumentManager.MdiActiveDocument;var original=prompt.Text;
+   if(doc==null)return;
+   var cancel=new System.Threading.CancellationTokenSource();var finish=new System.Threading.ManualResetEventSlim(false);localVoiceCancel=cancel;localVoiceFinish=finish;
+   voiceDraftDoc=doc;voiceDraft=true;localVoiceDraft=true;InvalidatePlan();UpdateVoiceUi();Say("HNL Voice: đang xác minh engine/model; sau khi báo nghe, nói tối đa 30 giây.");
+   try{
+    string result=await Task.Run(()=>LocalVoice.Listen(finish,cancel.Token,()=>{if(!IsDisposed&&IsHandleCreated)BeginInvoke(new Action(()=>{if(System.Object.ReferenceEquals(localVoiceCancel,cancel)&&!cancel.IsCancellationRequested)Say("Đang nghe… Bấm Dừng để nhận dạng.");}));}));
+    if(!cancel.IsCancellationRequested&&Visible&&!IsDisposed&&settingsDialog==null&&System.Object.ReferenceEquals(doc,voiceDraftDoc)&&System.Object.ReferenceEquals(doc,AcApp.DocumentManager.MdiActiveDocument)&&String.Equals(original,prompt.Text,StringComparison.Ordinal)){
+     prompt.Text=result;Say("Đã nhận dạng cục bộ. Kiểm tra chữ rồi Gửi yêu cầu.");prompt.Focus();
+    }else{voiceDraft=false;voiceDraftDoc=null;localVoiceDraft=false;}
+   }catch(OperationCanceledException){voiceDraft=false;voiceDraftDoc=null;localVoiceDraft=false;}
+   catch(WinException ex){voiceDraft=false;voiceDraftDoc=null;localVoiceDraft=false;if(!IsDisposed&&!cancel.IsCancellationRequested)Say("HNL Voice chưa nhận dạng được. "+ex.Message);}
+   finally{localVoiceCancel=null;localVoiceFinish=null;finish.Dispose();cancel.Dispose();if(!IsDisposed)UpdateVoiceUi();}
+  }
   bool ConfirmVoiceTurn(){
    var doc=AcApp.DocumentManager.MdiActiveDocument;string draft=prompt.Text;
    if(!VoiceTurnGate.CanSubmit(doc!=null&&System.Object.ReferenceEquals(voiceDraftDoc,doc),!String.IsNullOrWhiteSpace(draft),true)){
     Say("Lượt nói trống hoặc ngữ cảnh đã thay đổi. Dừng micro; nếu đã đổi bản vẽ/cấu hình, bấm Gõ rồi Nói lại.");return false;
    }
-   bool ok=MessageBox.Show("Anh đã dừng micro trên thanh Windows và kiểm tra nội dung trong ô yêu cầu?\nGửi văn bản tới "+provider.Text+" để lập kế hoạch. "+(autoReadVoice.Checked?"Nếu có phản hồi phù hợp, HNL sẽ đọc bằng giọng tiếng Việt. ":"")+"Chưa thực hiện lệnh vẽ.","HNL • Xác nhận lượt nói",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+   bool ok=MessageBox.Show((localVoiceDraft?"Anh đã kiểm tra nội dung nhận dạng cục bộ?":"Anh đã dừng micro trên thanh Windows và kiểm tra nội dung trong ô yêu cầu?")+"\nGửi văn bản tới "+provider.Text+" để lập kế hoạch. "+(autoReadVoice.Checked?"Nếu có phản hồi phù hợp, HNL sẽ đọc bằng giọng tiếng Việt. ":"")+"Chưa thực hiện lệnh vẽ.","HNL • Xác nhận lượt nói",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
    if(!VoiceTurnGate.CanSubmit(System.Object.ReferenceEquals(voiceDraftDoc,doc)&&System.Object.ReferenceEquals(AcApp.DocumentManager.MdiActiveDocument,doc),String.Equals(draft,prompt.Text,StringComparison.Ordinal),ok)){
     if(ok)Say("Nội dung hoặc bản vẽ đã đổi trong lúc xác nhận. Kiểm tra và gửi lại.");return false;
    }
-   voiceDraft=false;voiceDraftDoc=null;UpdateVoiceUi();return true;
+   voiceDraft=false;voiceDraftDoc=null;localVoiceDraft=false;UpdateVoiceUi();return true;
   }
   void ClearAttachment(){attachmentMime=null;attachmentData=null;attachmentName=null;UpdateAttachments();if(picture!=null)InvalidatePlan();}
   void StageAttachment(byte[] bytes,string mime,string name){
@@ -340,7 +365,7 @@ namespace Hnl.CadMcp {
    }catch(WinException){/* Host may disallow OLE drop; Ctrl+V and + remain available. */}
   }
   void OpenSettings(){
-   if(busy||settingsDialog!=null)return;
+   if(busy||settingsDialog!=null||localVoiceCancel!=null)return;
    voiceTurns.Invalidate();if(voiceDraft)voiceDraftDoc=null;retainPaletteFocus(false);StopReadAloud(false);auditRequested=false;
    using(var dialog=new Form{Text="Cài đặt AI",Font=new Font("Segoe UI",9),BackColor=background,ForeColor=ink,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.Sizable,MinimizeBox=false,MaximizeBox=false,ShowInTaskbar=false,ClientSize=new Size(450,600),MinimumSize=new Size(380,300)}){
     RefreshDocument();settingsDialog=dialog;settingsStatus.Text=lastStatus;var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(8),BackColor=background};GlassPaletteLayout.ConfigureSettings(shell);shell.Controls.Add(settingsRoot,0,0);shell.Controls.Add(closeSettings,0,1);dialog.Controls.Add(shell);
@@ -397,7 +422,7 @@ namespace Hnl.CadMcp {
   }
   void Schedule(){debounce.Stop();if(settingsDialog!=null&&!busy&&!BuiltInMode())debounce.Start();}
   void InvalidatePlan(){pending=null;draw.Enabled=false;openPreview.Enabled=false;preview.Clear();picture.ClearPlan();previewRoot.Visible=false;}
-  void UpdatePlanButton(){if(planCancellation!=null){plan.Text=planCancellation.IsCancellationRequested?"Đang dừng…":"Dừng • "+(int)planWatch.Elapsed.TotalSeconds+" giây";plan.Enabled=!planCancellation.IsCancellationRequested;}else{plan.Text=voiceDraft?"Gửi yêu cầu":provider.Text=="Demo"?"Hình mẫu Demo":"Lập kế hoạch";plan.Enabled=!busy;}}
+  void UpdatePlanButton(){if(planCancellation!=null){plan.Text=planCancellation.IsCancellationRequested?"Đang dừng…":"Dừng • "+(int)planWatch.Elapsed.TotalSeconds+" giây";plan.Enabled=!planCancellation.IsCancellationRequested;}else{plan.Text=voiceDraft?"Gửi yêu cầu":provider.Text=="Demo"?"Hình mẫu Demo":"Lập kế hoạch";plan.Enabled=!busy&&localVoiceCancel==null;}}
   void Busy(bool b){if(b)StopReadAloud(false);busy=b;scaleText.Enabled=!b;makeLayout.Enabled=!b;sheetScale.Enabled=!b;sheetSize.Enabled=!b;paperTextHeight.Enabled=!b;UpdateAttachments();clearFeed.Enabled=!b;modelFilter.ReadOnly=b;autoLayers.Enabled=!b;autoDims.Enabled=!b;autoFrame.Enabled=!b;settings.Enabled=!b;closeSettings.Enabled=!b;provider.Enabled=!b;key.ReadOnly=b||BuiltInMode()||provider.Text=="Ollama";model.Enabled=!b&&!BuiltInMode();prompt.ReadOnly=b||provider.Text=="Demo";fetch.Enabled=!b&&!BuiltInMode();probe.Enabled=!b&&!BuiltInMode();UpdatePlanButton();draw.Enabled=!b&&pending!=null;openPreview.Enabled=!b&&pending!=null;}
   Dictionary<string,object> Input(string action,int units){return new Dictionary<string,object>{{"Action",action},{"Provider",provider.Text},{"Model",model.Text.Trim()},{"Key",key.Text.Trim()},{"Prompt",action=="plan"?prompt.Text:""},{"Units",units}};}
   static Dictionary<string,object> Call(Dictionary<string,object> input,System.Threading.CancellationToken token=default(System.Threading.CancellationToken)){
@@ -534,7 +559,7 @@ namespace Hnl.CadMcp {
    }catch(WinException e){Say("Đọc bản vẽ cục bộ: "+e.Message);}
    prompt.SelectAll();return true;
   }
-  async void Plan(){if(busy)return;bool spoken=voiceDraft;if(spoken&&!ConfirmVoiceTurn())return;StopReadAloud(true);InvalidatePlan();long voiceTicket=0;bool voiceReplyReady=false;if(TryLocalBlockInventory())return;try{target=Context();voiceTicket=voiceTurns.Arm(spoken&&autoReadVoice.Checked);targetUnits=(int)target.Database.Insunits;targetLayer=target.Database.Clayer;RefreshDocument();if(!BuiltInMode()&&String.IsNullOrWhiteSpace(model.Text))throw new WinException("Tải danh sách model và chọn model trước.");if(!System.Object.ReferenceEquals(conversationDoc,target)||conversationUnits!=targetUnits||conversationLayer!=targetLayer||conversationModel!=model.Text.Trim()){conversation.Clear();conversationDoc=target;conversationUnits=targetUnits;conversationLayer=targetLayer;conversationModel=model.Text.Trim();}
+  async void Plan(){if(busy||localVoiceCancel!=null)return;bool spoken=voiceDraft;if(spoken&&!ConfirmVoiceTurn())return;StopReadAloud(true);InvalidatePlan();long voiceTicket=0;bool voiceReplyReady=false;if(TryLocalBlockInventory())return;try{target=Context();voiceTicket=voiceTurns.Arm(spoken&&autoReadVoice.Checked);targetUnits=(int)target.Database.Insunits;targetLayer=target.Database.Clayer;RefreshDocument();if(!BuiltInMode()&&String.IsNullOrWhiteSpace(model.Text))throw new WinException("Tải danh sách model và chọn model trước.");if(!System.Object.ReferenceEquals(conversationDoc,target)||conversationUnits!=targetUnits||conversationLayer!=targetLayer||conversationModel!=model.Text.Trim()){conversation.Clear();conversationDoc=target;conversationUnits=targetUnits;conversationLayer=targetLayer;conversationModel=model.Text.Trim();}
     var input=Input("plan",targetUnits);string requestText=Redact(prompt.Text);bool inspectSelection=SelectionIntent.NeedsSelection(prompt.Text);
     string expectedOfficeStage="";
     if(OfficeWorkflowPrompt(prompt.Text)){
