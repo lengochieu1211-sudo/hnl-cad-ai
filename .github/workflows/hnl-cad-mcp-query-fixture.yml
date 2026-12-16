@@ -10,6 +10,9 @@ on:
       - 'incubator/hnl-cad-mcp/query_details_test.go'
       - 'incubator/hnl-cad-mcp/query_predicates.go'
       - 'incubator/hnl-cad-mcp/query_metric_test.go'
+      - 'incubator/hnl-cad-mcp/drawing_inventory.go'
+      - 'incubator/hnl-cad-mcp/drawing_inventory_test.go'
+      - 'incubator/hnl-cad-mcp/scripts/test_inventory_r78_windows.ps1'
       - 'incubator/hnl-cad-mcp/scripts/test_query_r77_windows.ps1'
       - 'incubator/hnl-cad-mcp/scripts/test_query_r76_windows.ps1'
       - 'incubator/hnl-cad-mcp/scripts/test_query_r74_windows.ps1'
@@ -30,7 +33,7 @@ jobs:
         working-directory: incubator/hnl-cad-mcp
         shell: powershell
         run: |
-          go test -v -run '^(TestMetricTakeoffR77|TestQueryDetailsR76|TestQueryGroupingR74|TestEntityQueryR50|TestTypedQueryR55|TestQueryAggregateR56|TestBridgeCommandRoundTripR55)$' .
+          go test -v -run '^(TestDrawingInventoryR78|TestMetricTakeoffR77|TestQueryDetailsR76|TestQueryGroupingR74|TestEntityQueryR50|TestTypedQueryR55|TestQueryAggregateR56|TestBridgeCommandRoundTripR55)$' .
           if ($LASTEXITCODE -ne 0) { throw 'Query validation failed' }
       - name: Mock ModelSpace grouping only
         shell: powershell
@@ -51,3 +54,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & (Join-Path $env:GITHUB_WORKSPACE 'incubator/hnl-cad-mcp/scripts/test_query_r77_windows.ps1')
           if (!$?) { throw 'Metric takeoff fixture failed' }
+
+      - name: Mock drawing inventory
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & (Join-Path $env:GITHUB_WORKSPACE 'incubator/hnl-cad-mcp/scripts/test_inventory_r78_windows.ps1')
+          if (!$?) { throw 'Inventory fixture failed' }

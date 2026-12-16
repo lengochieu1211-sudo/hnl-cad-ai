@@ -13,7 +13,7 @@ func TestEntityQueryR50(t *testing.T){
  {`{"drawing":"a.dwg","code":"bad"}`,false},
  {`{"layer":"A"}`,false},
  }{if (validate("cad_query_entities",decode(tc.s))==nil)!=tc.ok{t.Fatal(tc.s)}}
- ts:=toolsList();if len(ts)!=6||ts[4]["name"]!="cad_query_entities"||ts[4]["annotations"].(M)["readOnlyHint"]!=true{t.Fatal("tool contract")}
+ ts:=toolsList();if len(ts)!=7||ts[4]["name"]!="cad_query_entities"||ts[4]["annotations"].(M)["readOnlyHint"]!=true{t.Fatal("tool contract")}
  var out bytes.Buffer;calls:=0
  serve(strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cad_query_entities","arguments":{"drawing":"a.dwg","handle":"A1"}}}`),&out,func(name string,a M)(any,error){calls++;return M{"matched":1},nil})
  if calls!=1||!json.Valid(out.Bytes())||!strings.Contains(out.String(),"\"isError\":false"){t.Fatal(out.String())}

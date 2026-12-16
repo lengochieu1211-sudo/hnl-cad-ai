@@ -1,2 +1,2 @@
-# R77 DEV — SECURITY HOLD — 2026-12-16
-Parent R76 b0f1176c50f0568f02d03a1b3060d09df2fbcab1. Read R77_TAKEOFF_AUDIT.md and SECURITY_RELEASE_HOLD.json. R76 exact CI SUCCESS. R77 metric area/length filters with declared unit guard; isolated CI pending. No material optimization, actual CAD runtime, security clearance or EXE. NOT GOLDEN.
+# R78 DEV — SECURITY HOLD — 2026-12-16
+Parent R77 b38425e4cb6651847735525e63bdc5814e5d101d. Read R78_INVENTORY_AUDIT.md and SECURITY_RELEASE_HOLD.json. R77 CI SUCCESS. R78 read-only Layout/Xref definition inventory, isolated CI pending. No Sheet Set, Xref paths/load status, edits, CAD runtime, release clearance or EXE. NOT GOLDEN.
