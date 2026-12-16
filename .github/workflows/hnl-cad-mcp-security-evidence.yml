@@ -35,11 +35,22 @@ jobs:
           sudo apt-get install -y --no-install-recommends innoextract
           innoextract --version
           mkdir -p "$RUNNER_TEMP/hnl-analysis/extracted"
-          innoextract --extract --output-dir "$RUNNER_TEMP/hnl-analysis/extracted" "$RUNNER_TEMP/hnl-analysis/setup.exe"
-          mapfile -d '' files < <(find "$RUNNER_TEMP/hnl-analysis/extracted" -type f -iname 'HNL-CAD-MCP.exe' -print0)
-          test "${#files[@]}" -ge 1
-          python incubator/hnl-cad-mcp/scripts/security_evidence.py correlate-r58-engine "${files[@]}" > "$RUNNER_TEMP/hnl-evidence/engine.json"
-          cat "$RUNNER_TEMP/hnl-evidence/engine.json"
+          if innoextract --extract --output-dir "$RUNNER_TEMP/hnl-analysis/extracted" "$RUNNER_TEMP/hnl-analysis/setup.exe"; then
+            mapfile -d '' files < <(find "$RUNNER_TEMP/hnl-analysis/extracted" -type f -iname 'HNL-CAD-MCP.exe' -print0)
+            if [ "${#files[@]}" -eq 0 ]; then
+              printf '%s\n' '{"status":"no_candidates","all_candidates_correlated":false,"vendor_verdict":"pending","release_hold":"HOLD"}' > "$RUNNER_TEMP/hnl-evidence/engine.json"
+              exit 1
+            fi
+            status=0
+            python incubator/hnl-cad-mcp/scripts/security_evidence.py correlate-r58-engine "${files[@]}" > "$RUNNER_TEMP/hnl-evidence/engine.json" || status=$?
+            cat "$RUNNER_TEMP/hnl-evidence/engine.json"
+            exit "$status"
+          else
+            status=$?
+            printf '{"status":"extractor_failed","exit_code":%s,"all_candidates_correlated":false,"vendor_verdict":"pending","release_hold":"HOLD"}\n' "$status" > "$RUNNER_TEMP/hnl-evidence/engine.json"
+            cat "$RUNNER_TEMP/hnl-evidence/engine.json"
+            exit "$status"
+          fi
       - name: Retain hashes only, never binaries
         if: always()
         uses: actions/upload-artifact@v4

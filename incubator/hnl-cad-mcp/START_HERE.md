@@ -1,2 +1,2 @@
-# R70 DEV — SECURITY HOLD
-Parent R69 3ff83ffcc0b15283c740d781edea233f27c3180e. Static evidence verification before write and dual-hash correlation. Read R70_SECURITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. No installer or security clearance.
+# R71 DEV — SECURITY HOLD — 2026-12-16
+Parent R70 407838d63d20ea9bdbc0603d2d6d9050cd3be4b6. Read R71_SECURITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. Candidate-set mismatch or extraction failure now remains a CI failure; explicit JSON retained. Four new synthetic tests pending CI. User reported latest installer not deleted by Kaspersky, exact runtime identity and vendor conclusion still unverified. No EXE, no release clearance, no MAIN merge. NOT GOLDEN.

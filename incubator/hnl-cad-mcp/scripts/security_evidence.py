@@ -86,6 +86,22 @@ def correlate_engine(path, expected_sha256=R58_EXPECTED_ENGINE_SHA256,
             "reported_md5_match": incident_match, "identity_correlated": ci_match and incident_match,
             "status": status, "vendor_verdict": "pending", "release_hold": "HOLD"}
 
+def correlate_candidates(paths, expected_sha256=R58_EXPECTED_ENGINE_SHA256,
+                         reported_md5=R58_REPORTED_ENGINE_MD5):
+    """Fail closed for absent or conflicting extracted candidate identities."""
+    candidates = [correlate_engine(p, expected_sha256, reported_md5) for p in paths]
+    complete = bool(candidates) and all(c["identity_correlated"] for c in candidates)
+    return {
+        "scope": "Existing file identity only, NOT malware clearance",
+        "candidate_count": len(candidates),
+        "all_candidates_correlated": complete,
+        "status": "correlated" if complete else (
+            "no_candidates" if not candidates else "unresolved_or_conflicting"),
+        "candidates": candidates,
+        "vendor_verdict": "pending",
+        "release_hold": "HOLD",
+    }
+
 def pe_certificate_directory(data):
     """Inspect PE headers only; never claim that a present certificate is trusted."""
     if len(data) < 64 or data[:2] != b"MZ":
@@ -157,11 +173,12 @@ def main():
     elif args.mode == "inspect-r58-archive":
         print(json.dumps(inspect_archive(args.archive), indent=2))
     elif args.mode == "correlate-r58-engine":
-        print(json.dumps({"scope": "Existing file identity only, NOT malware clearance",
-                          "candidates": [correlate_engine(p) for p in args.files]}, indent=2))
+        report = correlate_candidates(args.files)
+        print(json.dumps(report, indent=2))
+        return 0 if report["all_candidates_correlated"] else 2
     else:
         extract_exact_setup(args.archive, args.dest, R58_ARCHIVE_SHA256, R58_SETUP_SHA256)
         print(json.dumps(inspect_file(args.dest), indent=2))
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

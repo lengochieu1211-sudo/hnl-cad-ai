@@ -1,11 +1,14 @@
 import hashlib
+import subprocess
+import sys
 import struct
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from security_evidence import (inspect_file, extract_exact_setup, inspect_archive,
-                               pe_certificate_directory, R58_MEMBER, correlate_engine)
+                               pe_certificate_directory, R58_MEMBER, correlate_engine,
+                               correlate_candidates)
 
 class SecurityEvidenceTests(unittest.TestCase):
     def test_hash(self):
@@ -159,6 +162,50 @@ class CorrelationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 extract_exact_setup(p, out, inspect_file(p)["sha256"], hashlib.sha256(b"").hexdigest())
             self.assertFalse(out.exists())
+
+class CandidateSetTests(unittest.TestCase):
+    def test_empty_is_not_success(self):
+        report = correlate_candidates([])
+        self.assertEqual(report["status"], "no_candidates")
+        self.assertFalse(report["all_candidates_correlated"])
+        self.assertEqual(report["release_hold"], "HOLD")
+
+    def test_identical_copies_correlate_without_release(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a.bin", Path(d) / "b.bin"
+            a.write_bytes(b"synthetic same")
+            b.write_bytes(a.read_bytes())
+            info = inspect_file(a)
+            report = correlate_candidates([a, b], info["sha256"], info["md5"])
+            self.assertTrue(report["all_candidates_correlated"])
+            self.assertEqual(report["candidate_count"], 2)
+            self.assertEqual(report["vendor_verdict"], "pending")
+            self.assertEqual(report["release_hold"], "HOLD")
+
+    def test_conflicting_copy_fails_closed(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a.bin", Path(d) / "b.bin"
+            a.write_bytes(b"synthetic expected")
+            b.write_bytes(b"synthetic other")
+            info = inspect_file(a)
+            report = correlate_candidates([a, b], info["sha256"], info["md5"])
+            self.assertFalse(report["all_candidates_correlated"])
+            self.assertEqual(report["status"], "unresolved_or_conflicting")
+            self.assertTrue(report["candidates"][0]["identity_correlated"])
+
+    def test_cli_returns_nonzero_and_json_for_mismatch(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "fixture.bin"
+            p.write_bytes(b"synthetic only")
+            script = Path(__file__).with_name("security_evidence.py")
+            run = subprocess.run([sys.executable, str(script),
+                                  "correlate-r58-engine", str(p)],
+                                 capture_output=True, text=True, check=False)
+            self.assertEqual(run.returncode, 2)
+            report = json.loads(run.stdout)
+            self.assertFalse(report["all_candidates_correlated"])
+            self.assertEqual(report["release_hold"], "HOLD")
 
 if __name__ == "__main__":
     unittest.main()
