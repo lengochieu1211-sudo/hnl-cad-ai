@@ -1,2 +1,2 @@
-# R78.1 DEV — SECURITY HOLD — 2026-12-16
-Parent R78 88303b80316e218228030efafcac9a8a9964f4eb. R78 combined bridge exceeded safe command limit; R78.1 splits inventory into fixed read-only embedded script, preserves R77 bridge and encoder limit. Read R78.1_BRIDGE_AUDIT.md, R78_INVENTORY_AUDIT.md and SECURITY_RELEASE_HOLD.json. CI pending. No Sheet Set/DST, load status, edits, real CAD runtime or installer. NOT GOLDEN.
+# R78.2 DEV — SECURITY HOLD — 2026-12-16
+Parent R78.1 86eec63b2a6d95ed95604b4b71903dd388b20dfb. R78.1 preserved the bridge command cap with a separate fixed read-only inventory script. R78.2 corrects a false positive in the source test: cad_draw is a prefix of cad_drawing_inventory; check the exact quoted action token instead. Product code unchanged from R78.1. Read R78.1_BRIDGE_AUDIT.md, R78_INVENTORY_AUDIT.md, SECURITY_RELEASE_HOLD.json. Exact CI pending. No Sheet Set/DST, load status, edits, real CAD runtime or installer. NOT GOLDEN.

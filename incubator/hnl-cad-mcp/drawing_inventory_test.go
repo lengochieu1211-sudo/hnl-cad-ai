@@ -31,5 +31,5 @@ func TestInventoryBridgeEnvelopeR78(t *testing.T){
   z,e:=gzip.NewReader(bytes.NewReader(compressed));if e!=nil{t.Fatal(e)}
   actual,e:=io.ReadAll(z);z.Close();if e!=nil||!bytes.Equal(actual,src){t.Fatal("script roundtrip")}
  }
- for _,x:=range []string{"CheckWrite","StartUndoMark","XRefDatabase","AttachExternalReference","Get-Content","Test-Path","cad_draw"}{if strings.Contains(string(inventoryBridge),x){t.Fatal("inventory contains forbidden operation",x)}}
+ for _,x:=range []string{"CheckWrite","StartUndoMark","XRefDatabase","AttachExternalReference","Get-Content","Test-Path","\x27cad_draw\x27"}{if strings.Contains(string(inventoryBridge),x){t.Fatal("inventory contains forbidden operation",x)}}
 }
