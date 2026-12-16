@@ -55,4 +55,55 @@ class Staging(unittest.TestCase):
         self.assertTrue((target/'PackageContents.xml').is_file())
         self.assertFalse((target/'keep').exists())
         self.assertEqual(list(self.root.glob('stage-old-*')),[])
+    def test_copy_failure_cleans_temporary_stage_r110(self):
+        target=self.root/'stage';target.mkdir();(target/'keep').write_text('old')
+        copy=shutil.copy2
+        def fail_copy(src,dst,*a,**kw):
+            if Path(src)==self.b:raise OSError('synthetic copy failure')
+            return copy(src,dst,*a,**kw)
+        with patch.object(shutil,'copy2',fail_copy):
+            with self.assertRaises(OSError):s.stage(self.engine,{'2023':self.a,'2024':self.b})
+        self.assertEqual((target/'keep').read_text(),'old')
+        self.assertEqual(list(self.root.glob('stage-new-*')),[])
+    def test_manifest_failure_cleans_temporary_stage_r110(self):
+        target=self.root/'stage';target.mkdir();(target/'keep').write_text('old')
+        (self.root/'PackageContents.xml').write_text('<bad')
+        with self.assertRaises(ET.ParseError):s.stage(self.engine,{'2023':self.a,'2024':self.b})
+        self.assertEqual((target/'keep').read_text(),'old')
+        self.assertEqual(list(self.root.glob('stage-new-*')),[])
+    def test_missing_manifest_module_cleans_stage_r110(self):
+        manifest=self.root/'PackageContents.xml';tree=ET.parse(manifest)
+        tree.getroot().find('Components/ComponentEntry').set('ModuleName','./Contents/missing.lsp')
+        tree.write(manifest)
+        with self.assertRaisesRegex(ValueError,'Missing staged manifest module'):s.stage(self.engine,{'2023':self.a,'2024':self.b})
+        self.assertFalse((self.root/'stage').exists())
+        self.assertEqual(list(self.root.glob('stage-new-*')),[])
+    def test_previous_move_failure_cleans_temporary_stage_r110(self):
+        target=self.root/'stage';target.mkdir();(target/'keep').write_text('old')
+        rename=Path.rename
+        def fail_old(src,dst):
+            if src==target:raise OSError('synthetic old stage move failure')
+            return rename(src,dst)
+        with patch.object(Path,'rename',fail_old):
+            with self.assertRaises(OSError):s.stage(self.engine,{'2023':self.a,'2024':self.b})
+        self.assertEqual((target/'keep').read_text(),'old')
+        self.assertEqual(list(self.root.glob('stage-new-*')),[])
+        self.assertEqual(list(self.root.glob('stage-old-*')),[])
+    def test_rollback_failure_retains_previous_stage_r110(self):
+        target=self.root/'stage';target.mkdir();(target/'keep').write_text('old')
+        rename=Path.rename
+        def fail_new_and_restore(src,dst):
+            if src.name.startswith(('stage-new-','stage-old-')):raise OSError('synthetic promotion or rollback failure')
+            return rename(src,dst)
+        with patch.object(Path,'rename',fail_new_and_restore):
+            with self.assertRaises(OSError):s.stage(self.engine,{'2023':self.a,'2024':self.b})
+        previous=list(self.root.glob('stage-old-*'))
+        self.assertEqual(len(previous),1)
+        self.assertEqual((previous[0]/'keep').read_text(),'old')
+        self.assertEqual(list(self.root.glob('stage-new-*')),[])
+    def test_stage_file_not_replaced_r110(self):
+        target=self.root/'stage';target.write_text('not a directory')
+        with self.assertRaisesRegex(ValueError,'Unexpected staging destination type'):s.stage(self.engine,{'2023':self.a,'2024':self.b})
+        self.assertEqual(target.read_text(),'not a directory')
+        self.assertEqual(list(self.root.glob('stage-new-*')),[])
 if __name__=='__main__':unittest.main(verbosity=2)

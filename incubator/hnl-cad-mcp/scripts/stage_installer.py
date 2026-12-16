@@ -25,33 +25,43 @@ def stage(engine,dlls):
     if dlls['2023'].resolve()==dlls['2024'].resolve(): raise ValueError('Separate native artifacts required')
     final=target
     target=Path(tempfile.mkdtemp(prefix='stage-new-',dir=ROOT))
-    shutil.copy2(engine,target/'HNL-CAD-MCP.exe')
-    tree=ET.parse(ROOT/'PackageContents.xml'); package=tree.getroot()
-    for year,series in [('2023','R24.2'),('2024','R24.3')]:
-        rel=f'Contents/{year}/Hnl.CadMcp.Palette.dll'
-        dest=target/rel; dest.parent.mkdir(parents=True)
-        shutil.copy2(dlls[year],dest)
-        comp=ET.SubElement(package,'Components',Description=f'Native AI Palette {year}')
-        ET.SubElement(comp,'RuntimeRequirements',OS='Win64',Platform='AutoCAD*',SeriesMin=series,SeriesMax=series)
-        entry=ET.SubElement(comp,'ComponentEntry',AppName=f'HNLCadMcpPalette{year}',Version=package.attrib['AppVersion'],ModuleName='./'+rel,LoadOnAutoCADStartup='False',LoadOnCommandInvocation='True')
-        commands=ET.SubElement(entry,'Commands',GroupName='HNL_CAD_MCP')
-        for command in ('HNLCADAI','HNLAI','HNLCADTEST','HNLCADAUDIT'): ET.SubElement(commands,'Command',Global=command,Local=command)
-    for name in ['hnl.lsp','hnl-ai.dcl']: shutil.copy2(ROOT/name,target/'Contents'/name)
-    shutil.copy2(ROOT/'assets/HNL-CAD-MCP.ico',target/'Contents/HNL-CAD-MCP.ico')
-    ET.indent(tree,space='  ');tree.write(target/'PackageContents.xml',encoding='utf-8',xml_declaration=True)
-    for entry in package.iter('ComponentEntry'):
-        assert (target/entry.attrib['ModuleName']).is_file(),entry.attrib['ModuleName']
-    previous = None
-    if final.exists():
-        previous = Path(tempfile.mkdtemp(prefix='stage-old-',dir=ROOT))
-        previous.rmdir()
-        final.rename(previous)
     try:
-        target.rename(final)
-    except OSError:
-        if previous is not None:
-            previous.rename(final)
+        shutil.copy2(engine,target/'HNL-CAD-MCP.exe')
+        tree=ET.parse(ROOT/'PackageContents.xml'); package=tree.getroot()
+        for year,series in [('2023','R24.2'),('2024','R24.3')]:
+            rel=f'Contents/{year}/Hnl.CadMcp.Palette.dll'
+            dest=target/rel; dest.parent.mkdir(parents=True)
+            shutil.copy2(dlls[year],dest)
+            comp=ET.SubElement(package,'Components',Description=f'Native AI Palette {year}')
+            ET.SubElement(comp,'RuntimeRequirements',OS='Win64',Platform='AutoCAD*',SeriesMin=series,SeriesMax=series)
+            entry=ET.SubElement(comp,'ComponentEntry',AppName=f'HNLCadMcpPalette{year}',Version=package.attrib['AppVersion'],ModuleName='./'+rel,LoadOnAutoCADStartup='False',LoadOnCommandInvocation='True')
+            commands=ET.SubElement(entry,'Commands',GroupName='HNL_CAD_MCP')
+            for command in ('HNLCADAI','HNLAI','HNLCADTEST','HNLCADAUDIT'): ET.SubElement(commands,'Command',Global=command,Local=command)
+        for name in ['hnl.lsp','hnl-ai.dcl']: shutil.copy2(ROOT/name,target/'Contents'/name)
+        shutil.copy2(ROOT/'assets/HNL-CAD-MCP.ico',target/'Contents/HNL-CAD-MCP.ico')
+        ET.indent(tree,space='  ');tree.write(target/'PackageContents.xml',encoding='utf-8',xml_declaration=True)
+        for entry in package.iter('ComponentEntry'):
+            if not (target/entry.attrib['ModuleName']).is_file(): raise ValueError('Missing staged manifest module: '+entry.attrib['ModuleName'])
+    except BaseException:
         shutil.rmtree(target,ignore_errors=True)
+        raise
+    previous = None
+    try:
+        if final.is_symlink() or (final.exists() and not final.is_dir()):
+            raise ValueError('Unexpected staging destination type')
+        if final.exists():
+            previous = Path(tempfile.mkdtemp(prefix='stage-old-',dir=ROOT))
+            previous.rmdir()
+            final.rename(previous)
+        target.rename(final)
+    except BaseException:
+        # Restore only if the old stage was actually moved. Never remove a
+        # previous stage after a failed rollback; retain it for recovery.
+        try:
+            if previous is not None and previous.exists():
+                previous.rename(final)
+        finally:
+            shutil.rmtree(target,ignore_errors=True)
         raise
     if previous is not None:
         shutil.rmtree(previous)
