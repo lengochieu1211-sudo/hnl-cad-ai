@@ -24,6 +24,11 @@
     <Reference Include="System.Speech" />
     <Reference Include="System.Security" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
-    <PackageReference Include="AutoCAD.NET" Version="$(AcadApiVersion)" ExcludeAssets="runtime" />
+    <PackageReference Include="AutoCAD.NET" Version="[$(AcadApiVersion)]" ExcludeAssets="runtime" />
   </ItemGroup>
+  <!-- R106: reviewed SDK candidate list only. CI and installer targets remain 2023/2024. -->
+  <Target Name="ValidateHnlAcadSdkCandidate" BeforeTargets="PrepareForBuild;CollectPackageReferences">
+    <Error Condition="'$(AcadApiVersion)' != '24.0.0' And '$(AcadApiVersion)' != '24.1.51000' And '$(AcadApiVersion)' != '24.2.0' And '$(AcadApiVersion)' != '24.3.0'" Text="Unsupported HNL net48 SDK candidate. Use an exact reviewed 2021-2024 SDK version." />
+    <Error Condition="'$(TargetFramework)' != 'net48' Or '$(PlatformTarget)' != 'x64'" Text="HNL legacy framework candidate requires net48 and x64." />
+  </Target>
 </Project>
