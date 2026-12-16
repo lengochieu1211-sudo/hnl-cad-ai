@@ -245,6 +245,11 @@ func listModels(ctx context.Context, c *http.Client, p modelSpec, key string) ([
 			return nil, errors.New("Danh sách model không hợp lệ.")
 		}
 		add := func(id string) {
+			// Provider model names are untrusted; never expose an echoed key
+			// in the catalogue or allow it to become a saved model choice.
+			if key != "" && p.Kind != "ollama" && strings.Contains(id, key) {
+				return
+			}
 			if str(id, 200) && !strings.ContainsAny(id, "\r\n") {
 				seen[id] = true
 			}

@@ -266,6 +266,11 @@ func normalizeAIPlan(plan M, secret string, native ...bool) (M, error) {
 		}
 		return nil, errors.New("AI trả thông báo không hợp lệ; chưa vẽ.")
 	}
+	// Do not turn echoed credentials into persistent DWG text, layer names,
+	// or other geometry fields. Message and summary masking above is unchanged.
+	if secret != "" && planContainsCredential(plan, secret) {
+		return nil, errors.New("AI trả dữ liệu hình học chứa thông tin xác thực; chưa vẽ.")
+	}
 	if !only(plan, "shapes", "layer") {
 		// Never copy arbitrary provider field names or raw payloads into logs.
 		for _, name := range []string{"drawing", "commands", "code", "script", "lisp", "steps", "message"} {
@@ -290,6 +295,30 @@ func normalizeAIPlan(plan M, secret string, native ...bool) (M, error) {
 		return nil, e
 	}
 	return plan, nil
+}
+
+// Values at this point come from bounded JSON decoding. Do not log the value.
+func planContainsCredential(v any, secret string) bool {
+	if secret == "" {
+		return false
+	}
+	switch x := v.(type) {
+	case string:
+		return strings.Contains(x, secret)
+	case M:
+		for _, value := range x {
+			if planContainsCredential(value, secret) {
+				return true
+			}
+		}
+	case []any:
+		for _, value := range x {
+			if planContainsCredential(value, secret) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func sendPlanRequest(ctx context.Context, c *http.Client, p provider, endpoint, key string, body M) ([]byte, error) {
