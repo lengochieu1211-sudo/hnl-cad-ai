@@ -1,2 +1,2 @@
-# R81 DEV — SECURITY HOLD — 2026-12-16
-Parent R80.1 88c743993302ca7f7a415e4674c10efeb3c66a85. Consolidated CI 49722429286 SUCCESS. R81 tests a credential interaction prototype only, not wired to Palette or Engine. Read R81_CREDENTIAL_AUDIT.md and SECURITY_RELEASE_HOLD.json. Exact CI pending; no real credentials, native build, CAD runtime or EXE. NOT GOLDEN.
+# R82 DEV — SECURITY HOLD — 2026-12-16
+Parent R81 99c2b1452c89814486ad3d9638c9527a7b7cbe41. Exact R81 consolidated CI 49724860829 SUCCESS. R82 expands mandatory isolated regression coverage for credential vault, nonsecret AI selection, chat memory and synthetic staging. Read R82_REGRESSION_AUDIT.md and SECURITY_RELEASE_HOLD.json. Exact R82 CI pending. No EXE, native runtime, or Golden.
