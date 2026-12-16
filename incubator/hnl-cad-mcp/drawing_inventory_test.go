@@ -33,3 +33,21 @@ func TestInventoryBridgeEnvelopeR78(t *testing.T){
  }
  for _,x:=range []string{"CheckWrite","StartUndoMark","XRefDatabase","AttachExternalReference","Get-Content","Test-Path","\x27cad_draw\x27"}{if strings.Contains(string(inventoryBridge),x){t.Fatal("inventory contains forbidden operation",x)}}
 }
+
+func TestDrawingInventoryCatalogR104(t *testing.T) {
+ for _,mode:=range []string{"layers","blocks","dim_styles","text_styles","linetypes"} {
+  t.Run(mode,func(t *testing.T){
+   a:=M{"drawing":"fixture.dwg","inventory":mode,"limit":100.0,"offset":1.0}
+   if e:=validateDrawingInventory(a);e!=nil{t.Fatal(e)}
+   a["rename"]="new";if validateDrawingInventory(a)==nil{t.Fatal("mutation accepted")}
+   delete(a,"rename");a["include_paths"]=true;if validateDrawingInventory(a)==nil{t.Fatal("paths accepted")}
+  })
+ }
+ for _,mode:=range []string{"styles","fonts","materials","purge","LAYERS"} {
+  if validateDrawingInventory(M{"drawing":"fixture.dwg","inventory":mode})==nil{t.Fatal("unexpected mode",mode)}
+ }
+ props:=drawingInventoryTool()["inputSchema"].(M)["properties"].(M)
+ modes:=props["inventory"].(M)["enum"].([]string)
+ if len(modes)!=7{t.Fatal("schema mode count",modes)}
+ for _,mode:=range drawingInventoryModes{if !queryIn(mode,modes){t.Fatal("missing schema mode",mode)}}
+}

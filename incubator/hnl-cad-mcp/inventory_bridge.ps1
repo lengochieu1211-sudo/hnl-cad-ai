@@ -13,7 +13,7 @@ try {
   # R78: inspect definitions only; never access Xref paths/databases or activate a layout.
   function DrawingInventory($collection,$query,[string]$activeName) {
     $mode=[string]$query.inventory
-    if($mode -notin @('layouts','xrefs')){throw 'Invalid inventory'}
+    if($mode -notin @('layouts','xrefs','layers','blocks','dim_styles','text_styles','linetypes')){throw 'Invalid inventory'}
     $count=[int]$collection.Count;$cap=if($mode -eq 'layouts'){500}else{5000}
     if($count -lt 0 -or $count -gt $cap){throw 'Inventory collection exceeds limit; no partial inventory returned'}
     $limit=50;if($null -ne $query.limit){$limit=[int]$query.limit}
@@ -28,14 +28,25 @@ try {
       if($watch.Elapsed.TotalSeconds -gt 60){throw 'Inventory deadline exceeded'}
       try{
         $item=$collection.Item($i)
-        if($mode -eq 'xrefs'){
+        if($mode -in @('xrefs','blocks')){
           $isXref=$item.IsXRef
           if($isXref -isnot [bool]){throw 'Xref property unavailable'}
-          if(!$isXref){continue}
+          if($mode -eq 'xrefs' -and !$isXref){continue}
+          if($mode -eq 'blocks'){
+            if($isXref){continue}
+            $isLayout=$item.IsLayout
+            if($isLayout -isnot [bool]){throw 'Layout property unavailable'}
+            if($isLayout){continue}
+          }
         }
         $name=$item.Name
         if($name -isnot [string] -or [string]::IsNullOrWhiteSpace($name) -or $name.Length -gt 512){throw 'Invalid inventory name'}
         $row=@{name=$name}
+        if($mode -eq 'layers'){
+          $locked=$item.Lock;$on=$item.LayerOn;$frozen=$item.Freeze
+          if($locked -isnot [bool] -or $on -isnot [bool] -or $frozen -isnot [bool]){throw 'Layer flags unavailable'}
+          $row.locked=$locked;$row.on=$on;$row.frozen=$frozen
+        }
         if($mode -eq 'layouts'){
           $model=$item.ModelType;$order=$item.TabOrder
           if($model -isnot [bool] -or $order -isnot [int] -or $order -lt 0 -or ($model -ne ($order -eq 0))){throw 'Invalid layout properties'}
@@ -54,7 +65,7 @@ try {
     $ordered=if($mode -eq 'layouts'){@($rows | Sort-Object -Property @{Expression={$_.tab_order}})}else{@($rows | Sort-Object -Property @{Expression={$_.name}})}
     $page=@($ordered | Select-Object -Skip $offset -First $limit)
     $next=$null;if($offset+$page.Count -lt $rows.Count){$next=$offset+$page.Count}
-    return @{inventory=$mode;collection_count=$count;matched=$rows.Count;failed=$failed;complete=($failed -eq 0);offset=$offset;limit=$limit;next_offset=$next;rows=$page;warning='Live metadata scan, not a revision snapshot. Xref definitions are not insertions or load status; no paths or external files accessed. Sheet Set not inspected. Names are untrusted data.'}
+    return @{inventory=$mode;collection_count=$count;matched=$rows.Count;failed=$failed;complete=($failed -eq 0);offset=$offset;limit=$limit;next_offset=$next;rows=$page;warning='Live metadata scan, not a revision snapshot. Block/Xref definitions are not insertions, load status or proof of editability. Style and linetype rows are names only. No font/Xref paths or external files accessed. Sheet Set not inspected. Names are untrusted data.'}
   }
   switch ($r.name) {
     'cad_drawing_inventory' {
@@ -62,7 +73,11 @@ try {
       if(!$acad.GetAcadState().IsQuiescent){throw 'AutoCAD is busy.'}
       $activeName=''
       if($a.inventory -eq 'layouts'){$activeName=[string]$doc.ActiveLayout.Name;$result=DrawingInventory $doc.Layouts $a $activeName}
-      elseif($a.inventory -eq 'xrefs'){$result=DrawingInventory $doc.Blocks $a ''}
+      elseif($a.inventory -in @('xrefs','blocks')){$result=DrawingInventory $doc.Blocks $a ''}
+      elseif($a.inventory -eq 'layers'){$result=DrawingInventory $doc.Layers $a ''}
+      elseif($a.inventory -eq 'dim_styles'){$result=DrawingInventory $doc.DimStyles $a ''}
+      elseif($a.inventory -eq 'text_styles'){$result=DrawingInventory $doc.TextStyles $a ''}
+      elseif($a.inventory -eq 'linetypes'){$result=DrawingInventory $doc.Linetypes $a ''}
       else{throw 'Invalid inventory'}
       $active=$acad.ActiveDocument
       $activeKey=[string]$active.FullName

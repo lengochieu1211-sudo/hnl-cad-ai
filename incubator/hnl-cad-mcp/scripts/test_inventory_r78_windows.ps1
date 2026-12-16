@@ -45,3 +45,42 @@ $denied=$false;try{$null=DrawingInventory $big @{inventory='layouts'} ''}catch{i
 Check $denied 'oversize layout collection rejected'
 Check ($l.Items[1].Name -eq 'Model' -and $b.Items[1].Path -eq 'fixture-only-private-path') 'no mutation'
 Write-Host 'R78 layout/xref fixture PASS; no COM, external path access or product engine'
+
+# R104: same read-only helper, synthetic collections only.
+$layers=Collection @(
+ [pscustomobject]@{Name='VACH';Lock=$true;LayerOn=$true;Freeze=$false},
+ [pscustomobject]@{Name='TRAN';Lock=$false;LayerOn=$false;Freeze=$true}
+)
+$r=DrawingInventory $layers @{inventory='layers';limit=1} ''
+Check ($r.complete -and $r.matched -eq 2 -and $r.next_offset -eq 1 -and $r.rows[0].name -eq 'TRAN' -and !$r.rows[0].locked -and !$r.rows[0].on -and $r.rows[0].frozen) 'R104 layer flags and pagination'
+$r=DrawingInventory $layers @{inventory='layers';offset=1} ''
+Check ($r.complete -and $r.rows[0].name -eq 'VACH' -and $r.rows[0].locked -and $r.rows[0].on -and !$r.rows[0].frozen -and $null -eq $r.next_offset) 'R104 layer second page'
+$layers.Items[0].Lock=$null
+$r=DrawingInventory $layers @{inventory='layers'} ''
+Check (!$r.complete -and $r.failed -eq 1 -and $r.matched -eq 1) 'R104 missing layer flag not assumed false'
+$blocks=Collection @(
+ [pscustomobject]@{Name='BLOCK_A';IsXRef=$false;IsLayout=$false},
+ [pscustomobject]@{Name='*U12';IsXRef=$false;IsLayout=$false},
+ [pscustomobject]@{Name='*Model_Space';IsXRef=$false;IsLayout=$true},
+ [pscustomobject]@{Name='ARCH';IsXRef=$true;IsLayout=$false;Path='fixture-private-path'}
+)
+$r=DrawingInventory $blocks @{inventory='blocks'} ''
+Check ($r.complete -and $r.matched -eq 2 -and $r.collection_count -eq 4 -and @($r.rows|Where-Object {$_.name -eq '*U12'}).Count -eq 1) 'R104 block definitions exclude layout and Xref'
+Check (($r|ConvertTo-Json -Depth 8) -notmatch 'fixture-private-path|\*Model_Space') 'R104 no external path or layout row'
+$blocks.Items[0].IsLayout=$null
+$r=DrawingInventory $blocks @{inventory='blocks'} ''
+Check (!$r.complete -and $r.failed -eq 1 -and $r.matched -eq 1) 'R104 unknown block classification'
+foreach($mode in @('dim_styles','text_styles','linetypes')){
+ $styles=Collection @([pscustomobject]@{Name='Standard';FontFile='fixture-private-font';Description='fixture-private-description'},[pscustomobject]@{Name='HNL'})
+ $r=DrawingInventory $styles @{inventory=$mode;limit=1} ''
+ Check ($r.complete -and $r.matched -eq 2 -and $r.rows[0].name -eq 'HNL' -and $r.next_offset -eq 1) "R104 $mode paginated names"
+ $r=DrawingInventory $styles @{inventory=$mode} ''
+ Check (($r|ConvertTo-Json -Depth 8) -notmatch 'fixture-private-font|fixture-private-description') "R104 $mode names only"
+}
+$dupes=Collection @([pscustomobject]@{Name='HNL'},[pscustomobject]@{Name='hnl'})
+$r=DrawingInventory $dupes @{inventory='text_styles'} ''
+Check (!$r.complete -and $r.failed -eq 1 -and $r.matched -eq 1) 'R104 duplicate style name incomplete'
+$denied=$false;try{$null=DrawingInventory ([pscustomobject]@{Count=5001}) @{inventory='dim_styles'} ''}catch{if($_.Exception.Message -like '*exceeds limit*'){$denied=$true}else{throw}}
+Check $denied 'R104 oversized collection rejected'
+Check ($blocks.Items[3].Path -eq 'fixture-private-path' -and $layers.Items[1].Freeze -eq $true) 'R104 no mutation'
+Write-Host 'R104 inventory synthetic collection checks PASS; no COM or actual AutoCAD'
