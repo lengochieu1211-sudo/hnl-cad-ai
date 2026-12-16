@@ -78,6 +78,7 @@ namespace Hnl.CadMcp {
      if(id=="data"){if(gotData)throw new InvalidDataException("WAV data lỗi.");gotData=true;data=n;}
      f.Position=end;
     }
+    if(f.Position!=f.Length)throw new InvalidDataException("WAV chunk header bị thiếu.");
     if(!gotFmt||!gotData||format!=1||channels!=1||bits!=16||align!=2||rate<8000||rate>48000||bytes!=rate*2||data==0||data%2!=0||microphone&&rate!=16000)throw new InvalidDataException("Yêu cầu WAV PCM mono 16-bit hợp lệ.");
     double seconds=(double)data/bytes;if(seconds<0.15||seconds>(microphone?31:240))throw new InvalidDataException("Thời lượng âm thanh không phù hợp.");return seconds;
    }
@@ -118,10 +119,13 @@ namespace Hnl.CadMcp {
    if(pcm==null||pcm.Length<4800||pcm.Length%2!=0)return false;
    // Very low level guard, not speech activity detection: reject near-digital silence.
    // Per-window AC energy avoids treating DC offset as speech.
-   for(int offset=0;offset+3200<=pcm.Length;offset+=3200){
+   // Include an overlapping final 100 ms window; a partial tail was previously ignored.
+   int last=pcm.Length-3200;
+   for(int offset=0;;offset=Math.Min(offset+3200,last)){
     double sum=0,squares=0;
     for(int j=offset;j<offset+3200;j+=2){short v=unchecked((short)(pcm[j]|(pcm[j+1]<<8)));sum+=v;squares+=(double)v*v;}
     double mean=sum/1600.0;if(squares/1600.0-mean*mean>=32.0*32.0)return true;
+    if(offset==last)break;
    }
    return false;
   }

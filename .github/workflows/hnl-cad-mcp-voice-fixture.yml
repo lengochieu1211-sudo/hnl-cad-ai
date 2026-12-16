@@ -1,0 +1,22 @@
+name: HNL CAD MCP isolated voice fixture
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/hnl-cad-mcp-pro-dev]
+    paths:
+      - 'incubator/hnl-cad-mcp/LocalVoice.cs'
+      - 'incubator/hnl-cad-mcp/scripts/test_voice_r73_windows.ps1'
+      - '.github/workflows/hnl-cad-mcp-voice-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  voice-fixture:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Synthetic WAV and PCM only
+        shell: powershell
+        run: |
+          & ./incubator/hnl-cad-mcp/scripts/test_voice_r73_windows.ps1
+          if (!$?) { throw 'Isolated voice fixture failed' }
