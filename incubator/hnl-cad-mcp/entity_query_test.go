@@ -18,3 +18,17 @@ func TestEntityQueryR50(t *testing.T){
  serve(strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cad_query_entities","arguments":{"drawing":"a.dwg","handle":"A1"}}}`),&out,func(name string,a M)(any,error){calls++;return M{"matched":1},nil})
  if calls!=1||!json.Valid(out.Bytes())||!strings.Contains(out.String(),"\"isError\":false"){t.Fatal(out.String())}
 }
+
+func TestExactHandleIdentityR102(t *testing.T){
+ for _,c:=range []struct{h string;ok bool}{{"A1",true},{"b2",true},{"FFFFFFFFFFFFFFFF",true},{"0",false},{"00A1",false},{"0a",false},{"",false},{"A 1",false},{"FFFFFFFFFFFFFFFFF",false},{"G1",false}} {
+  t.Run(c.h,func(t *testing.T){
+   if validExactHandle(c.h)!=c.ok{t.Fatal("canonical helper")}
+   for _,args:=range []M{{"drawing":"a.dwg","handle":c.h},{"drawing":"a.dwg","handles":[]any{c.h}},{"drawing":"a.dwg","handles":[]any{c.h},"details":"text"}}{
+    if (validateEntityQuery(args)==nil)!=c.ok{t.Fatal("query validation")}
+   }
+   a:=M{"drawing":"a.dwg","expected_units":4.0,"target_layer":"VACH","targets":[]any{M{"handle":c.h,"expected_layer":"TRAN"}}}
+   if (validateModifyPreview(a)==nil)!=c.ok{t.Fatal("preview validation")}
+  })
+ }
+ if validateEntityQuery(M{"drawing":"a.dwg","handles":[]any{"A1","a1"}})==nil{t.Fatal("duplicate case alias")}
+}

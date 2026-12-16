@@ -49,7 +49,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $root=Join-Path $env:GITHUB_WORKSPACE 'incubator/hnl-cad-mcp/scripts'
-          foreach($fixture in @('test_voice_capture_static.ps1','test_voice_r73_windows.ps1','test_voice_r83_windows.ps1','test_voice_r92_windows.ps1','test_query_r74_windows.ps1','test_modify_preview_r75_windows.ps1','test_modify_r84_windows.ps1','test_text_r85_windows.ps1','test_layout_r86_windows.ps1','test_query_r76_windows.ps1','test_query_r77_windows.ps1','test_inventory_r78_windows.ps1','test_palette_r79_windows.ps1','test_credential_vault_windows.ps1','test_ai_choice_windows.ps1','test_chat_memory_windows.ps1','test_chat_r87_windows.ps1','test_credential_interaction_r81_windows.ps1')){
+          foreach($fixture in @('test_voice_capture_static.ps1','test_voice_r73_windows.ps1','test_voice_r83_windows.ps1','test_voice_r92_windows.ps1','test_query_r74_windows.ps1','test_modify_preview_r75_windows.ps1','test_modify_r84_windows.ps1','test_handoff_r100_windows.ps1','test_text_r85_windows.ps1','test_layout_r86_windows.ps1','test_query_r76_windows.ps1','test_query_r77_windows.ps1','test_inventory_r78_windows.ps1','test_palette_r79_windows.ps1','test_credential_vault_windows.ps1','test_ai_choice_windows.ps1','test_chat_memory_windows.ps1','test_chat_r87_windows.ps1','test_credential_interaction_r81_windows.ps1')){
             Write-Host "BEGIN $fixture"
             & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File (Join-Path $root $fixture)
             if($LASTEXITCODE -ne 0){throw "Fixture failed: $fixture"}

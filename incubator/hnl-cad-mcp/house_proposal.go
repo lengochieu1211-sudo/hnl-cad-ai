@@ -9,7 +9,18 @@ import (
 
 // An intentionally narrow, parametric schematic: not a general architectural solver.
 // Exact full-match grammar avoids silently ignoring additional design constraints.
-var houseShort = regexp.MustCompile(`^(?:(vẽ|hãy vẽ|mẫu) )?mặt bằng nhà cấp 4(?: kích thước)? ([0-9]+(?:\.[0-9]+)?)\s*[x×]\s*([0-9]+(?:\.[0-9]+)?)\s*m(?:, 2 phòng ngủ, 1 phòng khách, 1 bếp, 1 vệ sinh, tường ([0-9]+)\s*mm)?$`)
+var houseShort = regexp.MustCompile(`^(?:(vẽ|hãy vẽ|mẫu) )?mặt bằng nhà cấp 4(?: kích thước)? ([0-9]+(?:[.,][0-9]+)?)\s*[x×]\s*([0-9]+(?:[.,][0-9]+)?)\s*(mm|m)(?:, 2 phòng ngủ, 1 phòng khách, 1 bếp, 1 vệ sinh, tường ([0-9]+)\s*mm)?package main
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// An intentionally narrow, parametric schematic: not a general architectural solver.
+// Exact full-match grammar avoids silently ignoring additional design constraints.
+)
 var houseFull = regexp.MustCompile(`^(?:vẽ )?mặt bằng nhà cấp 4 kích thước ([0-9]+(?:\.[0-9]+)?)\s*[x×]\s*([0-9]+(?:\.[0-9]+)?)\s*m \(tính theo đơn vị mm là ([0-9]+)\s*[x×]\s*([0-9]+)\), gồm 2 phòng ngủ, phòng khách,\s*1 bếp, 1 vệ sinh\? 3\. chiều dày tường, tường ([0-9]+)\s*mm, không yêu cầu vị trí cửa chính, cửa sổ hoặc kích thước cụ thể cho từng phòng\s*, thiết kế sơ bộ sơ đồ công năng(?:,\s*\.\s*đơn vị bản vẽ sử dụng là milimét \(mm\))?$`)
 
 // A limited explicit go-ahead, not a general natural-language parser.
@@ -28,14 +39,16 @@ func houseProposal(prompt string, units int, fresh bool) (M, bool, error) {
 	s := strings.TrimRight(strings.Join(strings.Fields(strings.ToLower(prompt)), " "), " .!")
 	var w, l, t float64
 	t = 100
-	parse := func(v string) float64 { n, _ := strconv.ParseFloat(v, 64); return n }
+	parse := func(v string) float64 { n, _ := strconv.ParseFloat(strings.ReplaceAll(v, ",", "."), 64); return n }
 	if a := houseShort.FindStringSubmatch(s); a != nil {
 		if !fresh && a[1] != "mẫu" {
 			return nil, false, nil
 		}
-		w, l = parse(a[2])*1000, parse(a[3])*1000
-		if a[4] != "" {
-			t = parse(a[4])
+		scale := 1000.0
+		if a[4] == "mm" { scale = 1 }
+		w, l = parse(a[2])*scale, parse(a[3])*scale
+		if a[5] != "" {
+			t = parse(a[5])
 		}
 	} else if a := houseFull.FindStringSubmatch(s); a != nil && fresh {
 		w, l, t = parse(a[1])*1000, parse(a[2])*1000, parse(a[5])

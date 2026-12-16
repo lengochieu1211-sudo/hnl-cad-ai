@@ -17,6 +17,8 @@ func TestHouseProposalGeometry(t *testing.T) {
 		w, l, t float64
 	}{
 		{"vẽ mặt bằng nhà cấp 4 5x15m", 5000, 15000, 100},
+		{"vẽ mặt bằng nhà cấp 4 5000x15000mm", 5000, 15000, 100},
+		{"mẫu mặt bằng nhà cấp 4 4,8 x 14,5 m, 2 phòng ngủ, 1 phòng khách, 1 bếp, 1 vệ sinh, tường 150mm", 4800, 14500, 150},
 		{"mẫu mặt bằng nhà cấp 4 4.8x14m, 2 phòng ngủ, 1 phòng khách, 1 bếp, 1 vệ sinh, tường 200mm", 4800, 14000, 200},
 		{"mẫu mặt bằng nhà cấp 4 6.5x19m", 6500, 19000, 100},
 		{"mặt bằng nhà cấp 4 kích thước 5x15m (tính theo đơn vị mm là 5000x15000),  gồm 2 phòng ngủ, phòng khách,1 bếp, 1 vệ sinh? 3. Chiều dày tường, tường 100mm, không yêu cầu vị trí cửa chính, cửa sổ hoặc kích thước cụ thể cho từng phòng , thiết kế sơ bộ sơ đồ công năng, . Đơn vị bản vẽ sử dụng là milimét (mm)", 5000, 15000, 100},
@@ -173,4 +175,12 @@ func TestOfflineDelegationR21(t *testing.T) {
 	}
 	if _, e := cadGenerate(context.Background(), AIInput{Provider:"HNL Offline", NativePalette:true, Prompt:"cứ vẽ đi", History:[]ChatTurn{{"vẽ mặt bằng nhà cấp 4 5x15m", ""}}}, 4); e == nil { t.Fatal("invalid history accepted") }
 	if _, ok, _ := houseProposal("Hãy vẽ mặt bằng nhà cấp 4 5 x 15 m, 3 phòng ngủ!", 4, true); ok { t.Fatal("constraint discarded") }
+}
+
+func TestHouseExplicitUnitsR101(t *testing.T) {
+ for _,q:=range []string{"vẽ mặt bằng nhà cấp 4 5000x15000","vẽ mặt bằng nhà cấp 4 5m x 15m","vẽ mặt bằng nhà cấp 4 5000x15000mm, 3 phòng ngủ","vẽ mặt bằng nhà cấp 4 5,000x15,000mm","vẽ mặt bằng nhà cấp 4 5000x15000m"} {
+  if _,ok,_:=houseProposal(q,4,true);ok{t.Fatal("ambiguous or unsupported request accepted",q)}
+ }
+ p,ok,e:=houseProposal("vẽ mặt bằng nhà cấp 4 5000x15000mm",6,true)
+ if !ok||e!=nil||p["message"]==nil||p["shapes"]!=nil{t.Fatal("wrong drawing units accepted",p,e)}
 }

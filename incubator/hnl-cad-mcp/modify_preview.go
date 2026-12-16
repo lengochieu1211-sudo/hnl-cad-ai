@@ -6,7 +6,7 @@ import (
 )
 
 func modifyPreviewTool() M {
- return M{"name":"cad_preview_modify","description":"Read-only advisory preview of moving explicitly identified direct ModelSpace entities to an existing layer. Query entities first; provide drawing identity, expected_units, handles and their expected current layers. Reject missing or changed handles, locked/off/frozen source or target layers, incomplete scans. No DWG mutation, no approval token, no authority to apply. Does not prove a revision snapshot or support nested entities, Xrefs, layouts or other modifications.","inputSchema":object(M{"drawing":schema("string"),"expected_units":M{"type":"integer","minimum":0,"maximum":24},"target_layer":schema("string"),"targets":M{"type":"array","minItems":1,"maxItems":100,"items":object(M{"handle":M{"type":"string","pattern":"^[0-9A-Fa-f]{1,16}$"},"expected_layer":schema("string")},"handle","expected_layer")}},"drawing","expected_units","target_layer","targets"),"annotations":M{"readOnlyHint":true,"openWorldHint":false}}
+ return M{"name":"cad_preview_modify","description":"Read-only advisory preview of moving explicitly identified direct ModelSpace entities to an existing layer. Query entities first; provide drawing identity, expected_units, handles and their expected current layers. Reject missing or changed handles, locked/off/frozen source or target layers, incomplete scans. No DWG mutation, no approval token, no authority to apply. Does not prove a revision snapshot or support nested entities, Xrefs, layouts or other modifications.","inputSchema":object(M{"drawing":schema("string"),"expected_units":M{"type":"integer","minimum":0,"maximum":24},"target_layer":schema("string"),"targets":M{"type":"array","minItems":1,"maxItems":100,"items":object(M{"handle":M{"type":"string","pattern":exactHandlePattern},"expected_layer":schema("string")},"handle","expected_layer")}},"drawing","expected_units","target_layer","targets"),"annotations":M{"readOnlyHint":true,"openWorldHint":false}}
 }
 
 func previewLayer(v any) bool {
@@ -22,8 +22,8 @@ func validateModifyPreview(a M) error {
  seen:=map[string]bool{}
  for _,raw:=range rows{
   row,ok:=raw.(M);if !ok||!only(row,"handle","expected_layer")||!previewLayer(row["expected_layer"]){return errors.New("Invalid target")}
-  h,ok:=row["handle"].(string);if !ok||len(h)<1||len(h)>16||strings.Trim(h,"0123456789abcdefABCDEF")!=""{return errors.New("Invalid target handle")}
-  canonical:=strings.TrimLeft(strings.ToUpper(h),"0");if canonical==""||canonical!=strings.ToUpper(h)||seen[canonical]{return errors.New("Noncanonical or duplicate handle")};seen[canonical]=true
+  h,ok:=row["handle"].(string);if !ok||!validExactHandle(h){return errors.New("Invalid target handle")}
+  canonical:=strings.ToUpper(h);if seen[canonical]{return errors.New("Noncanonical or duplicate handle")};seen[canonical]=true
  }
  return nil
 }
