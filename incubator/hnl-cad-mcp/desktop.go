@@ -5,7 +5,6 @@ import(
  "encoding/json"
  "errors"
  "fmt"
- "io"
  "os"
  "os/exec"
  "path/filepath"
@@ -16,10 +15,11 @@ import(
 // Do not read tokens, browser sessions, client logs or arbitrary profile paths.
 func desktopConfigStatus(path, exe string) string {
  if !filepath.IsAbs(path)||!filepath.IsAbs(exe){return "không xác định thư mục"}
- f,e:=os.Open(path);if os.IsNotExist(e){return "chưa có cấu hình"};if e!=nil{return "không đọc được cấu hình"};defer f.Close()
- st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular()||st.Size()>1048576{return "cấu hình không hợp lệ hoặc quá lớn"}
- b,e:=io.ReadAll(io.LimitReader(f,1048577));if e!=nil||len(b)>1048576{return "cấu hình không hợp lệ hoặc quá lớn"}
- var root M;if json.Unmarshal(bytes.TrimPrefix(b,[]byte{0xef,0xbb,0xbf}),&root)!=nil||root==nil{return "JSON không hợp lệ"}
+ root,e:=readClientJSON(path)
+ if os.IsNotExist(e){return "chưa có cấu hình"}
+ if errors.Is(e,errClientConfigSize){return "cấu hình không hợp lệ hoặc quá lớn"}
+ if errors.Is(e,errClientConfigJSON){return "JSON không hợp lệ; giữ nguyên"}
+ if e!=nil{return "không đọc được cấu hình"}
  raw,has:=root["mcpServers"];if !has{return "chưa có hnl_cad"};servers,ok:=raw.(M);if !ok||servers==nil{return "mcpServers không hợp lệ"}
  old,has:=servers["hnl_cad"];if !has{return "chưa có hnl_cad"}
  want,_:=json.Marshal(M{"command":exe,"args":[]string{"--mcp"}});actual,e:=json.Marshal(old)

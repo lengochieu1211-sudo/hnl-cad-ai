@@ -45,22 +45,11 @@ func backed(path string, b []byte) error {
 	return put(path, b)
 }
 func jsonConfig(path, exe string) error {
-	var cfg M
-	raw, err := os.ReadFile(path)
+	cfg, err := readClientJSON(path)
 	if os.IsNotExist(err) {
 		cfg = M{}
 	} else if err != nil {
 		return err
-	} else {
-		d := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(raw, []byte{0xef, 0xbb, 0xbf})))
-		d.UseNumber()
-		if err = d.Decode(&cfg); err != nil || cfg == nil {
-			return errors.New("Existing JSON invalid; unchanged")
-		}
-		var extra any
-		if d.Decode(&extra) != io.EOF {
-			return errors.New("Existing JSON has extra data; unchanged")
-		}
 	}
 	servers := M{}
 	if v, ok := cfg["mcpServers"]; ok {
