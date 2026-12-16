@@ -16,7 +16,7 @@ namespace Hnl.CadMcp {
    Check(t!=null&&t.Rows()[0].Handle=="A2","R100 exact local ordering");
    bool opened=false;Check(!g.Apply(t,false,()=>{opened=true;return null;})&&!opened,"R100 advisory never authorizes transaction");
    Check(Begin(g,rows,rows,"other.dwg")==null,"R100 wrong drawing");
-   Check(Begin(g,rows,rows,6)==null,"R100 wrong units");
+   Check(Begin(g,rows,rows,units:6)==null,"R100 wrong units");
    Check(Begin(g,rows,new[]{R()})==null,"R100 missing local row");
    Check(Begin(g,rows,new[]{R(),R("A3")})==null,"R100 substituted handle");
    Check(Begin(g,rows,new[]{R(k:"Circle"),R("A2")})==null,"R100 changed kind");

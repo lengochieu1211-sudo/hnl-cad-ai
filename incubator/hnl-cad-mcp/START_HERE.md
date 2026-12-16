@@ -1,4 +1,4 @@
-# HNL CAD MCP Pro — R100–R102.1 DEV candidate
-Parent R100–R102 b7524f5e6c5f12e73a71da945417af7c9e5a33b2; first CI 49755983627 failed Go compilation because regex replacement expanded a JavaScript replacement metacharacter. Fixed literal full-match expression using exact slice replacement, no behavior/guard reduction. Retain failed revision history. Exact new CI pending.
-Branch research/hnl-cad-mcp-pro-dev; MAIN 7dab0482ddd4bf6f0a967aa0f377f9d72845e972 baseline.
-See R100_R102_AUDIT.md. R100 isolated; R101–R102 source changes not runtime tested. SECURITY_RELEASE_HOLD retained. No EXE or Golden.
+# HNL CAD MCP Pro — R100–R102.2 DEV candidate
+Parent 811db5e23961b2ee53ab557934b8cc0dbabb1581. R102.1 Linux PASS; Windows Go PASS, isolated fixture compilation failed at positional units argument passed to drawing string parameter. Fix test invocation with named units parameter, preserving the wrong-unit rejection assertion. Earlier R102 source regex fix retained. Exact new CI pending.
+Branch research/hnl-cad-mcp-pro-dev; MAIN baseline 7dab0482ddd4bf6f0a967aa0f377f9d72845e972.
+See R100_R102_AUDIT.md and R102.1_CI_AUDIT.md. No native integration or installer change. SECURITY_RELEASE_HOLD retained; no EXE or Golden.
