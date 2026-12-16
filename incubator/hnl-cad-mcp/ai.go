@@ -156,7 +156,13 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 	if strings.HasPrefix(s, "```json") && strings.HasSuffix(s, "```") {
 		s = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(s, "```json"), "```"))
 	}
+	// Reject ambiguous JSON before decoding geometry into float64 values.
+	// Reuse the bounded, duplicate-key rejecting token validator; the
+	// normalizer still receives the original numeric representation.
 	var plan M
+	if _, err := decodeClientJSON([]byte(s)); err != nil {
+		return nil, errors.New("AI trả về kế hoạch JSON không hợp lệ hoặc có trường trùng lặp; chưa tạo bản vẽ")
+	}
 	if json.Unmarshal([]byte(s), &plan) != nil || plan == nil {
 		return nil, errors.New("AI chưa trả về kế hoạch JSON hợp lệ; hãy diễn đạt lại")
 	}
