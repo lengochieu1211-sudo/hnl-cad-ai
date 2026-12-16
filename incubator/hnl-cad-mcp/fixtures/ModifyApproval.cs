@@ -81,12 +81,19 @@ namespace Hnl.CadMcp {
     // Complete preflight before the first write.
     foreach(var row in rows){
      var entity=tx.Read(row.Handle);
-     if(entity==null||!entity.DirectModelSpace||!entity.Editable||!Same(entity.Handle,row.Handle)||
+     if(entity==null||!entity.DirectModelSpace||!entity.Editable||!String.Equals(entity.Handle,row.Handle,StringComparison.Ordinal)||
        !String.Equals(entity.Kind,row.Kind,StringComparison.Ordinal)||!Same(entity.Layer,row.Before)||
        !tx.LayerEditable(row.Before)||!tx.LayerEditable(row.After))return false;
     }
     if(!ticket.Snapshot.Matches(tx.Context()))return false;
     foreach(var row in rows)if(!Same(row.Before,row.After))tx.SetLayer(row.Handle,row.After);
+    // Verify actual staged results, including no-op rows, inside the same transaction.
+    foreach(var row in rows){
+     var entity=tx.Read(row.Handle);
+     if(entity==null||!entity.DirectModelSpace||!entity.Editable||!String.Equals(entity.Handle,row.Handle,StringComparison.Ordinal)||
+       !String.Equals(entity.Kind,row.Kind,StringComparison.Ordinal)||!Same(entity.Layer,row.After)||
+       !tx.LayerEditable(row.Before)||!tx.LayerEditable(row.After))return false;
+    }
     // Context check must not count staged changes as externally committed revision.
     if(!ticket.Snapshot.Matches(tx.Context()))return false;
     tx.Commit();return true;

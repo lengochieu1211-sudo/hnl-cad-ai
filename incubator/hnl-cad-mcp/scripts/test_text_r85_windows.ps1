@@ -41,6 +41,12 @@ namespace Hnl.CadMcp {
    t=g.Begin(S(),rows);g.Cancel();Check(!g.Apply(t,true,m.Open),"cancel invalidates");
    Check(g.Begin(S(),new[]{Change(text,"Cu")})==null,"no-op only denied");
    Check(g.Begin(S(),new[]{rows[0],rows[0]})==null,"duplicate slot denied");
+   Check(g.Begin(S(),new[]{Change(text),Change(new TextSlot(TextSlotKind.MText,"A1"))})==null,"R94 incompatible types on one owner");
+   Check(g.Begin(S(),new[]{Change(att),Change(new TextSlot(TextSlotKind.Attribute,"B3","B2"))})==null,"R94 duplicate attribute child across owners");
+   Check(g.Begin(S(),new[]{Change(att),Change(new TextSlot(TextSlotKind.Text,"B2"))})==null,"R94 child as later owner denied");
+   Check(g.Begin(S(),new[]{Change(new TextSlot(TextSlotKind.Text,"B2")),Change(att)})==null,"R94 earlier owner as child denied");
+   Check(g.Begin(S(),new[]{Change(cell),Change(new TextSlot(TextSlotKind.TableCell,"C1",null,2,4))})!=null,"R94 distinct cells in same table");
+   Check(g.Begin(S(),new[]{Change(att),Change(new TextSlot(TextSlotKind.Attribute,"B1","B3"))})!=null,"R94 distinct attributes in same block");
    Check(g.Begin(S(),new[]{Change(new TextSlot(TextSlotKind.Attribute,"B1","B1"))})==null,"attribute owner not child");
    Check(g.Begin(S(),new[]{Change(new TextSlot(TextSlotKind.TableCell,"C1",null,-1,0))})==null,"negative table row");
    Check(g.Begin(S(),new[]{Change(new TextSlot(TextSlotKind.Text,"0A"))})==null,"noncanonical handle");

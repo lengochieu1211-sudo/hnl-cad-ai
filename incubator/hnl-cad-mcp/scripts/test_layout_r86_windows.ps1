@@ -38,6 +38,10 @@ namespace Hnl.CadMcp {
    Check(Begin(g,name:"s01")==null,"case insensitive collision");
    Check(Begin(g,name:"s02")==null,"case only rename denied");
    Check(Begin(g,name:"Model")==null,"reserved model name");
+   var badModel=Rows();badModel[0]=R("A1","Paper",0,true,0);
+   Check(Begin(g,badModel)==null,"R95 model identity inconsistent");
+   badModel=Rows();badModel[0]=R("A1","Paper",0,true,0);badModel[2]=R("A3","Model",2);
+   Check(Begin(g,badModel)==null,"R95 model name on paper layout denied");
    Check(Begin(g,name:"../external")==null,"path-like name denied");
    Check(Begin(g,name:" S03")==null,"ambiguous whitespace denied");
    Check(Begin(g,old:"old")==null,"stale old name denied");

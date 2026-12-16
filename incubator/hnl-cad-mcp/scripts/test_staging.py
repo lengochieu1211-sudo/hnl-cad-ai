@@ -20,6 +20,18 @@ class Staging(unittest.TestCase):
         for comp in root.findall('Components')[1:]:
             entry=comp.find('ComponentEntry');self.assertEqual(entry.get('LoadOnAutoCADStartup'),'False');self.assertEqual(entry.get('LoadOnCommandInvocation'),'True');self.assertEqual({c.get('Global') for c in entry.findall('Commands/Command')},{'HNLCADAI','HNLAI','HNLCADTEST','HNLCADAUDIT'})
         self.assertEqual(len(list(root.iter('ComponentEntry'))),3)
+    def test_exact_native_series_r98(self):
+        s.stage(self.engine,{'2023':self.a,'2024':self.b})
+        root=ET.parse(self.root/'stage/PackageContents.xml').getroot()
+        components=root.findall('Components')
+        self.assertEqual(len(components),3)
+        fallback=components[0]
+        self.assertEqual(fallback.find('ComponentEntry').get('ModuleName'),'./Contents/hnl.lsp')
+        self.assertEqual(fallback.find('RuntimeRequirements').get('SeriesMin'),'R19.0')
+        for comp,year,series in zip(components[1:],('2023','2024'),('R24.2','R24.3')):
+            req=comp.find('RuntimeRequirements')
+            self.assertEqual((req.get('OS'),req.get('SeriesMin'),req.get('SeriesMax')),('Win64',series,series))
+            self.assertEqual(comp.find('ComponentEntry').get('ModuleName'),f'./Contents/{year}/Hnl.CadMcp.Palette.dll')
     def test_missing_native_keeps_previous_stage(self):
         target=self.root/'stage';target.mkdir();(target/'keep').write_text('old')
         with self.assertRaises(FileNotFoundError):s.stage(self.engine,{'2023':self.a,'2024':self.root/'missing.dll'})

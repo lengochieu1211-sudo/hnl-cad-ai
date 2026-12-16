@@ -74,9 +74,15 @@ namespace Hnl.CadMcp {
   internal Ticket Begin(ModifySnapshot snapshot,TextChange[] rows){
    Guard();pending=null;
    if(snapshot==null||!snapshot.Valid||rows==null||rows.Length<1||rows.Length>20)return null;
-   var seen=new HashSet<string>(StringComparer.Ordinal);bool changes=false;
+   var seen=new HashSet<string>(StringComparer.Ordinal);
+   var owners=new Dictionary<string,TextSlotKind>(StringComparer.Ordinal);
+   var children=new HashSet<string>(StringComparer.Ordinal);bool changes=false;
    foreach(var r in rows){
     if(r==null||!Safe(r.Before)||!Plain(r.After,r.Before.Slot.Kind)||!seen.Add(r.Before.Slot.Key))return null;
+    var slot=r.Before.Slot;TextSlotKind previous;
+    if(children.Contains(slot.Owner)||(owners.TryGetValue(slot.Owner,out previous)&&previous!=slot.Kind))return null;
+    owners[slot.Owner]=slot.Kind;
+    if(slot.Kind==TextSlotKind.Attribute&&(owners.ContainsKey(slot.Child)||!children.Add(slot.Child)))return null;
     changes|=r.Before.Value!=r.After;
    }
    if(!changes)return null;

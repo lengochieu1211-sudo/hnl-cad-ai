@@ -8,17 +8,17 @@ namespace Hnl.CadMcp {
   sealed class Mock : IModifyTransaction {
    internal ModifySnapshot Snapshot=new ModifySnapshot("db-instance-A",10,4,true);
    internal string A="TRAN",B="TRAN",StageA,StageB;
-   internal bool Locked,Missing,WrongKind,Nested,FailSecond,FailCommit,ChangeOnWrite,Committed,Disposed;
+   internal bool Locked,Missing,WrongKind,Nested,FailSecond,FailCommit,ChangeOnWrite,Committed,Disposed,WrongAfter,KindDrift,LockAfter,Noncanonical;
    internal int Writes,Opened,Reads;
    public ModifySnapshot Context(){return Snapshot;}
    public ModifyEntity Read(string h){
     Reads++;if(Missing&&h=="A2")return null;
-    return new ModifyEntity(h,WrongKind&&h=="A2"?"Circle":"Line",h=="A1"?A:B,!Nested,true);
+    return new ModifyEntity(Noncanonical?h.ToLowerInvariant():h,(WrongKind&&h=="A2")||(KindDrift&&Writes>0)?"Circle":"Line",h=="A1"?(StageA??A):(StageB??B),!Nested,true);
    }
-   public bool LayerEditable(string name){return !Locked||name!="VACH";}
+   public bool LayerEditable(string name){return !(Locked||(LockAfter&&Writes>0))||name!="VACH";}
    public void SetLayer(string h,string layer){
     Writes++;if(FailSecond&&Writes==2)throw new InvalidOperationException("fixture write");
-    if(h=="A1")StageA=layer;else StageB=layer;
+    if(h=="A1")StageA=WrongAfter?"OTHER":layer;else StageB=layer;
     if(ChangeOnWrite)Snapshot=new ModifySnapshot("db-instance-A",11,4,true);
    }
    public void Commit(){if(FailCommit)throw new InvalidOperationException("fixture commit");if(StageA!=null)A=StageA;if(StageB!=null)B=StageB;Committed=true;}
@@ -54,6 +54,10 @@ namespace Hnl.CadMcp {
    m=new Mock();m.WrongKind=true;t=g.Begin(S(),Rows());Check(!g.Apply(t,true,m.Open)&&m.Writes==0,"kind changed denied");
    m=new Mock();m.Nested=true;t=g.Begin(S(),Rows());Check(!g.Apply(t,true,m.Open)&&m.Writes==0,"nested denied");
    m=new Mock();m.Locked=true;t=g.Begin(S(),Rows());Check(!g.Apply(t,true,m.Open)&&m.Writes==0,"locked target denied");
+   m=new Mock();m.Noncanonical=true;t=g.Begin(S(),Rows());Check(!g.Apply(t,true,m.Open)&&m.Writes==0,"R93 noncanonical readback denied");
+   m=new Mock();m.WrongAfter=true;t=g.Begin(S(),Rows());Check(!g.Apply(t,true,m.Open)&&m.Unchanged()&&m.Disposed,"R93 wrong staged layer aborts");
+   m=new Mock();m.KindDrift=true;t=g.Begin(S(),Rows());Check(!g.Apply(t,true,m.Open)&&m.Unchanged(),"R93 kind drift aborts");
+   m=new Mock();m.LockAfter=true;t=g.Begin(S(),Rows());Check(!g.Apply(t,true,m.Open)&&m.Unchanged(),"R93 target lock drift aborts");
    m=new Mock();m.FailSecond=true;t=g.Begin(S(),Rows());Check(Throws(()=>g.Apply(t,true,m.Open))&&m.Unchanged()&&m.Disposed,"second write failure aborts staged mock");
    Check(!g.Apply(t,true,m.Open),"failed ticket cannot replay");
    m=new Mock();m.FailCommit=true;t=g.Begin(S(),Rows());Check(Throws(()=>g.Apply(t,true,m.Open))&&m.Unchanged()&&m.Disposed,"commit failure aborts mock");

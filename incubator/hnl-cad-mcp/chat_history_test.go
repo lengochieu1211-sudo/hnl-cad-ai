@@ -80,3 +80,13 @@ func TestChatMemoryContract(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryRawAndRedactedBoundsR97(t *testing.T) {
+ key:=strings.Repeat("k",100)
+ if _,e:=validatedHistory([]ChatTurn{{strings.Repeat(key,60),strings.Repeat(key,61)}},key);e==nil{t.Fatal("raw budget bypass by redaction")}
+ if _,e:=validatedHistory([]ChatTurn{{strings.Repeat("k",1200),"answer"}},"k");e==nil{t.Fatal("redacted expansion exceeds budget")}
+ h:=[]ChatTurn{{"Vẽ nhà "+key,"Đề xuất"}}
+ out,e:=validatedHistory(h,key)
+ if e!=nil||len(out)!=1||strings.Contains(out[0].User,key)||!strings.Contains(out[0].User,"[ẩn key]")||!strings.Contains(h[0].User,key){t.Fatal("redaction or input isolation")}
+ if _,e:=validatedHistory([]ChatTurn{{strings.Repeat("a",11999),"b"}},"");e!=nil{t.Fatal("exact budget rejected",e)}
+}

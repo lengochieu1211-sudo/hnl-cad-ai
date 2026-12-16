@@ -17,24 +17,30 @@ func architecturalQualityIssue(prompt string,result M)string{
  raw,ok:=result["shapes"].([]any);if !ok{return ""}
  var boxes [][4]float64
  geom,dims,labels:=0,0,0
- titles:=""
+ var titles strings.Builder
  for _,item:=range raw{
   s,ok:=item.(M);if !ok{continue}
   switch s["kind"]{
   case "dim":dims++
   case "text","mtext":
-   labels++; t,_:=s["text"].(string);titles+=" "+strings.ToLower(t)
+   labels++; t,_:=s["text"].(string);titles.WriteByte(' ');titles.WriteString(strings.ToLower(t))
    p,ok:=point(s["position"]);h,hOK:=num(s["height"]);if !ok||!hOK||h<=0{continue}
-   width,height:=h,h*1.3
-   for _,l:=range strings.Split(t,"\n"){width=math.Max(width,float64(len([]rune(l)))*h*.68)}
-   height*=float64(len(strings.Split(t,"\n")))
-   if s["kind"]=="mtext"{if w,valid:=num(s["width"]);valid&&w>0{height=math.Max(height,math.Ceil(width/w)*h*1.3);width=math.Min(width,w)};boxes=append(boxes,[4]float64{p[0],p[1]-height,p[0]+width,p[1]})}else{boxes=append(boxes,[4]float64{p[0],p[1],p[0]+width,p[1]+height})}
+   width,rows:=h,0.0
+   wrap:=0.0
+   if s["kind"]=="mtext"{if w,valid:=num(s["width"]);valid&&w>0{wrap=w}}
+   for _,l:=range strings.Split(t,"\n"){
+    lineWidth:=math.Max(h,float64(len([]rune(l)))*h*.68)
+    width=math.Max(width,lineWidth)
+    if wrap>0{rows+=math.Max(1,math.Ceil(lineWidth/wrap))}else{rows++}
+   }
+   height:=rows*h*1.3
+   if s["kind"]=="mtext"{if wrap>0{width=math.Min(width,wrap)};boxes=append(boxes,[4]float64{p[0],p[1]-height,p[0]+width,p[1]})}else{boxes=append(boxes,[4]float64{p[0],p[1],p[0]+width,p[1]+height})}
   default:geom++
   }
  }
  if geom<8||dims<1||labels<1{return "Hình học kiến trúc quá ít hoặc thiếu DIM/chú thích."}
  q:=strings.ToLower(prompt)
- for _,v:=range []string{"mặt bằng","mặt cắt","mặt đứng"}{if strings.Contains(q,v)&&!strings.Contains(titles,v){return "Thiếu tiêu đề hình chiếu "+v+" đã yêu cầu."}}
+ for _,v:=range []string{"mặt bằng","mặt cắt","mặt đứng"}{if strings.Contains(q,v)&&!strings.Contains(titles.String(),v){return "Thiếu tiêu đề hình chiếu "+v+" đã yêu cầu."}}
  for i,a:=range boxes{for _,b:=range boxes[:i]{if a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1]{return "Chú thích có khả năng chồng lấn."}}}
  return ""
 }

@@ -1445,18 +1445,25 @@ namespace Hnl.CadMcp {
  internal static class ReadAloudText {
   internal const int MaxChars=1600;
   internal static bool Vietnamese(string language){return String.Equals(language,"vi",StringComparison.OrdinalIgnoreCase)||(language!=null&&language.StartsWith("vi-",StringComparison.OrdinalIgnoreCase));}
+  // BEGIN HNL_READ_TEXT_PREPARE
   internal static string Prepare(string input){
    if(String.IsNullOrWhiteSpace(input))return "";
-   var b=new System.Text.StringBuilder();bool clipped=false;
-   foreach(char ch in input){
-    if(Char.IsControl(ch)&&!Char.IsWhiteSpace(ch))continue;
+   var b=new System.Text.StringBuilder(Math.Min(input.Length,MaxChars));bool clipped=false;
+   for(int i=0;i<input.Length;i++){
+    char ch=input[i];
+    if(Char.IsHighSurrogate(ch)){
+     if(i+1>=input.Length||!Char.IsLowSurrogate(input[i+1]))continue;
+     if(b.Length>MaxChars-2){clipped=true;break;}
+     b.Append(ch);b.Append(input[++i]);continue;
+    }
+    if(Char.IsLowSurrogate(ch)||(Char.IsControl(ch)&&!Char.IsWhiteSpace(ch)))continue;
     if(b.Length>=MaxChars){clipped=true;break;}
     b.Append(Char.IsWhiteSpace(ch)?' ':ch);
    }
-   if(b.Length>0&&Char.IsHighSurrogate(b[b.Length-1]))b.Length--;
    string text=b.ToString().Trim();
    return text.Length==0?"":text+(clipped?" … Phần còn lại xem trong hội thoại.":"");
   }
+  // END HNL_READ_TEXT_PREPARE
   internal const string OneCoreScript=@"$ErrorActionPreference='Stop'
 try {
   $mode=[Console]::ReadLine()

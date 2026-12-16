@@ -72,7 +72,7 @@ namespace Hnl.CadMcp {
    foreach(var r in rows){
     if(r==null||!Handle(r.Handle)||!Name(r.Name)||r.Order<0||r.Order>=500||r.ViewportCount<0||
        String.IsNullOrEmpty(r.Metadata)||r.Metadata.Length>8192||!Enum.IsDefined(typeof(SheetDependency),r.Dependency)||
-       !names.Add(r.Name)||!ids.Add(r.Handle)||!orders.Add(r.Order)||r.Model!=(r.Order==0))return null;
+       !names.Add(r.Name)||!ids.Add(r.Handle)||!orders.Add(r.Order)||r.Model!=(r.Order==0)||r.Model!=Same(r.Name,"Model"))return null;
     if(r.Model)models++;
     if(r.Handle==stamp.ActiveLayout)active++;
    }

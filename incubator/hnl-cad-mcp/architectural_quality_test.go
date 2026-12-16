@@ -33,3 +33,12 @@ func TestArchitecturalRefineWireR47(t *testing.T){
   })
  }
 }
+
+func TestArchitecturalWrappedLabelR96(t *testing.T) {
+ var shapes []any
+ for i:=0;i<8;i++{shapes=append(shapes,M{"kind":"line"})}
+ shapes=append(shapes,M{"kind":"dim"},M{"kind":"mtext","position":xy(0,0),"height":100.0,"width":100.0,"text":"abcdefghij\nabcdefghij"},M{"kind":"text","position":xy(0,-1300),"height":100.0,"text":"WC"})
+ if architecturalQualityIssue("Vẽ phòng trọ",M{"shapes":shapes})==""{t.Fatal("wrapped second line overlap missed")}
+ shapes[len(shapes)-1].(M)["position"]=xy(1000,-1300)
+ if architecturalQualityIssue("Vẽ phòng trọ",M{"shapes":shapes})!=""{t.Fatal("separate labels rejected")}
+}
