@@ -1,0 +1,3 @@
+# R77 DEV — metric takeoff predicates — 2026-12-16
+Parent R76 b0f1176c50f0568f02d03a1b3060d09df2fbcab1. R76 CI 49706538580 SUCCESS. Drive checkpoint and exact source verified. SECURITY_RELEASE_HOLD unchanged.
+Add area_m2 and length_m predicates to read-only cad_query_entities. Require matching supported declared INSUNITS (inch, foot, mm, cm, m, km); reject absent/unknown units rather than guess. Retain native-unit predicates and aggregate coverage; area uses squared factor. Unsupported geometry not treated as zero. No changes to geometric union, sheet cutting, ceiling framing algorithms or DWG writes. 10 new Go cases and 11 mock checks pending CI; no production CAD/engine executed. No MAIN/HCE/HCF changes. NOT GOLDEN.

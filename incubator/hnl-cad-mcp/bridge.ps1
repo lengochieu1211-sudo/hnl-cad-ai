@@ -121,6 +121,12 @@ try {
   function QueryEntities($ms,$query,[int]$units=0) {
     $count=[int]$ms.Count
     if($count -gt 25000){throw 'Model exceeds 25000 entities; query not executed.'}
+    $metricFactor=MetricLengthScale $units
+    foreach($predicate in $query.where){
+      if($predicate.field -in @('area_m2','length_m')){
+        if($null -eq $query.expected_units -or [int]$query.expected_units -ne $units -or $null -eq $metricFactor){throw 'Metric predicates require matching supported drawing units'}
+      }
+    }
     $watch=[Diagnostics.Stopwatch]::StartNew()
     $rows=New-Object 'System.Collections.Generic.List[object]'
     $matched=0;$failed=0;$unavailable=0;$limit=50
@@ -181,6 +187,8 @@ try {
                 'closed' {if($kind -in @('AcDbPolyline','AcDb2dPolyline','AcDb3dPolyline','AcDbSpline','AcDbEllipse')){$value=$e.Closed}}
                 'area' {$value=ReadMeasureValue $e $kind 'area'}
                 'length' {$value=ReadMeasureValue $e $kind 'length'}
+                'area_m2' {$raw=ReadMeasureValue $e $kind 'area';if($null -ne $raw){$value=$raw*($metricFactor*$metricFactor)}}
+                'length_m' {$raw=ReadMeasureValue $e $kind 'length';if($null -ne $raw){$value=$raw*$metricFactor}}
                 'radius' {if($kind -in @('AcDbCircle','AcDbArc')){$value=$e.Radius}}
                 'text_height' {if($kind -in @('AcDbText','AcDbMText')){$value=$e.Height}}
                 'rotation' {if($kind -in @('AcDbText','AcDbMText','AcDbBlockReference','AcDbMInsertBlock')){$value=$e.Rotation}}
@@ -267,7 +275,7 @@ try {
     if($groupOverflow){throw 'Query grouping exceeds 200 groups; no partial result returned.'}
     if([int]$ms.Count -ne $count){throw 'Model changed during query; no result returned.'}
     $next=$null;if($offset+$rows.Count -lt $matched){$next=$offset+$rows.Count}
-    $answer=@{model_entities=$count;matched=$matched;failed=$failed;unavailable=$unavailable;complete=($failed -eq 0 -and $unavailable -eq 0);offset=$offset;limit=$limit;next_offset=$next;rows=$rows.ToArray();scope='direct ModelSpace';warning='Live scan, not a revision snapshot. Re-query before editing. Text search matches raw TextString, case insensitive, accent sensitive. No nested entities, attributes, layout or Xref contents. Text content is not returned. Numeric predicates use native drawing units, rotation radians; unavailable means unresolved property. No regex, nested or layer-effective visibility.'}
+    $answer=@{model_entities=$count;matched=$matched;failed=$failed;unavailable=$unavailable;complete=($failed -eq 0 -and $unavailable -eq 0);offset=$offset;limit=$limit;next_offset=$next;rows=$rows.ToArray();scope='direct ModelSpace';warning='Live scan, not a revision snapshot. Re-query before editing. Text search matches raw TextString, case insensitive, accent sensitive. No nested entities, attributes, layout or Xref contents. Text content is not returned. Numeric predicates use native drawing units except area_m2 and length_m, rotation radians; metric predicates rely on declared INSUNITS, not calibrated physical size; unavailable means unresolved property. No regex, nested or layer-effective visibility.'}
     if($handleSet.Count -gt 0){
       $answer.requested_handles=$handleSet.Count
       $answer.observed_handles=$seenHandles.Count

@@ -3,7 +3,7 @@ package main
 import ("fmt";"math")
 
 var queryStringFields=[]string{"layer","kind","handle","block_name","text","linetype","text_style"}
-var queryNumericFields=[]string{"color","lineweight","area","length","radius","text_height","rotation"}
+var queryNumericFields=[]string{"color","lineweight","area","length","area_m2","length_m","radius","text_height","rotation"}
 var queryBoolFields=[]string{"closed","visible"}
 var queryStringOps=[]string{"eq","ne","contains","starts_with","ends_with"}
 var queryNumericOps=[]string{"eq","ne","gt","gte","lt","lte","between"}
@@ -35,6 +35,10 @@ func validateQueryWhere(a M)error{
    if upper||!queryIn(op,queryStringOps)||!str(p["value"],1024){return fmt.Errorf("invalid string predicate")}
   case queryIn(field,queryNumericFields):
    n,valid:=queryNumber(p["value"]);if !valid||!queryIn(op,queryNumericOps){return fmt.Errorf("invalid numeric predicate")}
+   if field=="area_m2"||field=="length_m"{
+    u,ok:=num(a["expected_units"]);if !ok||(u!=1&&u!=2&&u!=4&&u!=5&&u!=6&&u!=7){return fmt.Errorf("metric predicates require supported expected_units")}
+    if n<0{return fmt.Errorf("metric threshold must be nonnegative")}
+   }
    if op=="between"{hi,ok:=queryNumber(p["upper"]);if !ok||hi<n{return fmt.Errorf("invalid inclusive range")}}else if upper{return fmt.Errorf("upper only valid for between")}
    if field=="color"||field=="lineweight"{if n!=math.Trunc(n){return fmt.Errorf("integer property required")};if upper{hi,_:=queryNumber(p["upper"]);if hi!=math.Trunc(hi){return fmt.Errorf("integer range required")}}}
   case queryIn(field,queryBoolFields):
