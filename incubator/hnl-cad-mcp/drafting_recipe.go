@@ -14,16 +14,24 @@ func validNativeDim(s M)bool{
 // one full module with two balanced edge panels of at least half a module.
 func gridAxis(lo,hi,module float64)([]float64,error){
  span:=hi-lo
- if span<=0||module<=0||span/module>510{return nil,errors.New("Kích thước/lưới vượt giới hạn")}
+ if math.IsNaN(span)||math.IsInf(span,0)||math.IsNaN(module)||math.IsInf(module,0)||span<=0||module<=0||span/module>510{return nil,errors.New("Kích thước/lưới vượt giới hạn")}
  n:=math.Floor(span/module);rem:=span-n*module
  eps:=math.Max(1e-8,span*1e-12)
+ var out []float64
  if rem<=eps{
-  var out []float64;for i:=1.;i<n;i++{out=append(out,lo+i*module)};return out,nil
+  for i:=1.;i<n;i++{out=append(out,lo+i*module)}
+ }else if n>=1{
+  border:=(rem+module)/2
+  out=append(out,lo+border)
+  for i:=1.;i<n;i++{out=append(out,lo+border+i*module)}
  }
- if n<1{return nil,nil}
- border:=(rem+module)/2
- out:=[]float64{lo+border}
- for i:=1.;i<n;i++{out=append(out,lo+border+i*module)}
+ // Large WCS offsets can round distinct intended seams to the same
+ // representable coordinate, or to the boundary. Refuse the whole plan.
+ previous:=lo
+ for _,x:=range out{
+  if !(x>previous&&x<hi){return nil,errors.New("Bước lưới quá nhỏ so với độ chính xác tọa độ; kiểm tra đơn vị hoặc tọa độ bản vẽ")}
+  previous=x
+ }
  return out,nil
 }
 func balancedGrid(s M)([]M,error){
