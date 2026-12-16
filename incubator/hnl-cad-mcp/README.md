@@ -6,7 +6,7 @@ Incident HNL-CAD-R58-P0 is unresolved. This source is not a released installer, 
 
 ## Scope and compatibility
 
-- Native Palette SDK build configuration: AutoCAD 2023 (24.2.0), 2024 (24.3.0), Windows x64, .NET Framework 4.8. Actual host acceptance is pending. AutoCAD 2013–2022 and 2025–2027 are targets, not certified compatible versions.
+- Official development target: full AutoCAD for Windows x64, 2021–2027, priority 2023. AutoCAD 2013–2020 is outside the new target scope; historical support evidence is retained, not a claim of compatibility. See COMPATIBILITY_2021_2027.md for host-update/runtime matrix and acceptance requirements. Actual native configuration remains AutoCAD 2023 (24.2.0), 2024 (24.3.0), net48; no additional host is certified.
 - R49–R104 bounded MCP query, measurement and inventory are read-only except the existing separately guarded drawing creation tool. Direct ModelSpace query coverage; no full DWG export, no geometry union, no nested/Xref traversal. R104 inventory modes: layouts, xrefs, layers (lock/on/freeze), blocks (definitions excluding layout and Xref records), dim_styles, text_styles, linetypes (names only). No editability claim, font/path access, Sheet Set or reference resolution. R104 verified only by source and synthetic collections, not actual COM hosts.
 - R84–R86 Modify, Text/MText/ATT/Table and layout rename contracts are isolated mocks, not live CAD tools. Field, formula, Sheet Set and linked data remain protected, not implemented for editing.
 - R83/R87 voice and chat changes have source/isolated CI evidence only. Live speech, latency, token use and GUI quality unverified. Credential interaction prototype not integrated.
