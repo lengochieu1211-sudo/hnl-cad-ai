@@ -38,6 +38,7 @@ jobs:
           path: |
             incubator/hnl-cad-mcp/**
             .github/workflows/hnl-cad-mcp-pro.yml
+            .github/workflows/hnl-cad-mcp-source-regression.yml
           if-no-files-found: error
   native-compile:
     needs: security-release-gate

@@ -47,7 +47,11 @@ jobs:
           gate = job("security-release-gate")
           if "[ -e SECURITY_RELEASE_HOLD.json ] || [ -L SECURITY_RELEASE_HOLD.json ]" not in gate or "exit 1" not in gate:
               raise SystemExit("Security hold contract missing")
-          print("Active installer dependency contract PASS (source only)")
+          snapshot = job("source-snapshot")
+          for path in ("incubator/hnl-cad-mcp/**", ".github/workflows/hnl-cad-mcp-pro.yml", ".github/workflows/hnl-cad-mcp-source-regression.yml"):
+              if f"            {path}\n" not in snapshot:
+                  raise SystemExit("Incomplete source snapshot contract: " + path)
+          print("Active installer dependency and source snapshot contract PASS (source only)")
           PY
       - name: Go static vet
         run: go vet ./...
