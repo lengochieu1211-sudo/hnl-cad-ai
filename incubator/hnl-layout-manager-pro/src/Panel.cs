@@ -9,6 +9,9 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Runtime;
 using Autodesk.AutoCAD.Windows;
 using A = Autodesk.AutoCAD.ApplicationServices.Application;
+using Font = System.Drawing.Font;
+using OpenFileDialog = System.Windows.Forms.OpenFileDialog;
+using SaveFileDialog = System.Windows.Forms.SaveFileDialog;
 
 [assembly: CommandClass(typeof(HnlLayout.Entry))]
 [assembly: ExtensionApplication(typeof(HnlLayout.Entry))]
