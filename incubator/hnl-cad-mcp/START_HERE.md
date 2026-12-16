@@ -1,2 +1,2 @@
-# R78.2 DEV — SECURITY HOLD — 2026-12-16
-Parent R78.1 86eec63b2a6d95ed95604b4b71903dd388b20dfb. R78.1 preserved the bridge command cap with a separate fixed read-only inventory script. R78.2 corrects a false positive in the source test: cad_draw is a prefix of cad_drawing_inventory; check the exact quoted action token instead. Product code unchanged from R78.1. Read R78.1_BRIDGE_AUDIT.md, R78_INVENTORY_AUDIT.md, SECURITY_RELEASE_HOLD.json. Exact CI pending. No Sheet Set/DST, load status, edits, real CAD runtime or installer. NOT GOLDEN.
+# R79 DEV — SECURITY HOLD — 2026-12-16
+Parent R78.2 a19f83c3817b5eb4cbd54f5eae5d3807564c8073. R78.2 exact query CI SUCCESS. R79 model-list dedup/bulk binding and detached chat snapshots; removes obsolete R58 reinstall advice. Read R79_PALETTE_AUDIT.md and SECURITY_RELEASE_HOLD.json. Isolated CI pending. No DPAPI integration, real CAD/UI timing, voice runtime, release clearance or EXE. NOT GOLDEN.

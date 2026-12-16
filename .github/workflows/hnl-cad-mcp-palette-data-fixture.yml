@@ -1,0 +1,34 @@
+name: HNL CAD MCP isolated palette data fixture
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/hnl-cad-mcp-pro-dev]
+    paths:
+      - 'incubator/hnl-cad-mcp/Palette.cs'
+      - 'incubator/hnl-cad-mcp/palette_performance_test.go'
+      - 'incubator/hnl-cad-mcp/scripts/test_palette_r79_windows.ps1'
+      - '.github/workflows/hnl-cad-mcp-palette-data-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  palette-data:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: incubator/hnl-cad-mcp/go.mod
+          cache: false
+      - name: Static UI contracts and chat adapter tests
+        working-directory: incubator/hnl-cad-mcp
+        shell: powershell
+        run: |
+          go test -v -run '^(TestPalettePerformanceR79|TestChatMemoryContract|TestHistoryBounds|TestChatHistoryAdapters|TestGlassPaletteR27|TestGlassHeaderR30|TestGlassDockR34|TestResizablePaletteR37|TestCompactUiR51)$' .
+          if ($LASTEXITCODE -ne 0) { throw 'Palette contract failed' }
+      - name: Standalone data helpers
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & (Join-Path $env:GITHUB_WORKSPACE 'incubator/hnl-cad-mcp/scripts/test_palette_r79_windows.ps1')
+          if (!$?) { throw 'Palette data fixture failed' }

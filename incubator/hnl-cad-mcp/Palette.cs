@@ -120,7 +120,7 @@ namespace Hnl.CadMcp {
     catch(WinException){if(!desktopStatus.IsDisposed)desktopStatus.Text="Không kiểm tra được Engine. Kiểm tra nhật ký phần mềm bảo mật trước khi cài lại.";}
     finally{if(!desktopCheck.IsDisposed)desktopCheck.Enabled=true;}
    };
-   desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Cài lại R58 FULL.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Cài đúng R58 FULL hoặc mở thư mục Desktop trong thư mục HNL.");}};
+   desktopOpen.Click+=(s,e)=>{try{string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Desktop","START_HERE.html");if(!File.Exists(path))throw new WinException("Thiếu gói Desktop. Kiểm tra nhật ký bảo mật.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}catch(WinException){Say("Không mở được hướng dẫn Desktop. Kiểm tra nhật ký bảo mật; không cài lại gói bị chặn khi chưa xác minh.");}};
    var voiceSettings=Section(settingsRoot,"GIỌNG NÓI");
    useWindowsVoice=DraftCheck("Dùng giọng nói Windows (tùy chọn cũ)",false);Add(voiceSettings,useWindowsVoice);
    useWindowsVoice.CheckedChanged+=(s,e)=>{StopReadAloud(true);voiceDraft=false;localVoiceDraft=false;UpdateVoiceUi();};
@@ -537,7 +537,7 @@ namespace Hnl.CadMcp {
   void Say(string s){lastStatus=Redact(s??"");if(settingsDialog!=null)settingsStatus.Text=lastStatus;else status.AppendEntry("HNL",lastStatus,false);}
   void BindModels(string selected,bool chooseDefault){
    if(bindingModels)return;bindingModels=true;model.BeginUpdate();try{
-    string term=modelFilter.Text.Trim();var visible=ModelFilter.Match(allModels,term);model.Items.Clear();foreach(string name in visible)model.Items.Add(name);
+    string term=modelFilter.Text.Trim();var visible=ModelFilter.Match(allModels,term);model.Items.Clear();model.Items.AddRange(visible.ToArray());
     int match=model.Items.IndexOf(selected);if(match>=0)model.SelectedIndex=match;
     else if(!String.IsNullOrWhiteSpace(selected)){model.SelectedIndex=-1;model.Text=selected;}
     else if(chooseDefault&&model.Items.Count>0){int first=0;if(provider.Text=="Gemini"){for(int j=0;j<model.Items.Count;j++){string name=model.Items[j].ToString();if(name.Contains("flash")&&!name.Contains("preview")){first=j;break;}}}model.SelectedIndex=first;}
@@ -564,7 +564,7 @@ namespace Hnl.CadMcp {
    try{
     var reply=await Task.Run(()=>Call(request));
     var ids=(System.Collections.IEnumerable)reply["result"];
-    var values=new List<string>();foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&!values.Contains(name))values.Add(name);}
+    var values=new List<string>();var seenModels=new HashSet<string>(StringComparer.Ordinal);foreach(object id in ids){string name=Convert.ToString(id);if(!String.IsNullOrWhiteSpace(name)&&seenModels.Add(name))values.Add(name);}
     string source=reply.ContainsKey("model_source")?Convert.ToString(reply["model_source"]):"unknown";
     string notice=reply.ContainsKey("model_notice")?Convert.ToString(reply["model_notice"]):"Chưa xác định nguồn model. Cài lại R51 để đồng bộ Engine.";
     allModels.Clear();allModels.AddRange(values);catalogSource=source=="api"?"API":source=="local"?"Đã cài":source=="reference"?"Tham khảo":"Chưa xác thực";
@@ -1194,7 +1194,11 @@ namespace Hnl.CadMcp {
    if(n>12000){Clear();return;}turns.Enqueue(t);total+=n;
    while(turns.Count>5||total>12000)total-=Size(turns.Dequeue());
   }
-  public Dictionary<string,string>[] Snapshot(){return turns.ToArray();}
+  public Dictionary<string,string>[] Snapshot(){
+   var copy=new List<Dictionary<string,string>>(turns.Count);
+   foreach(var turn in turns)copy.Add(new Dictionary<string,string>(turn,StringComparer.Ordinal));
+   return copy.ToArray();
+  }
   public void Clear(){turns.Clear();total=0;}
  }
 // END HNL_CHAT_MEMORY
@@ -1227,7 +1231,11 @@ namespace Hnl.CadMcp {
   }
  }
  public static class ModelFilter {
-  public static List<string> Match(IEnumerable<string> models,string query){var result=new List<string>();string q=(query??"").Trim();foreach(string name in models)if(!String.IsNullOrWhiteSpace(name)&&name.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0&&!result.Contains(name))result.Add(name);return result;}
+  public static List<string> Match(IEnumerable<string> models,string query){
+   var result=new List<string>();var seen=new HashSet<string>(StringComparer.Ordinal);string q=(query??"").Trim();
+   foreach(string name in models)if(!String.IsNullOrWhiteSpace(name)&&name.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0&&seen.Add(name))result.Add(name);
+   return result;
+  }
  }
 // END HNL_SESSION_FEED
 // BEGIN HNL_CONTRAST_BUTTON
