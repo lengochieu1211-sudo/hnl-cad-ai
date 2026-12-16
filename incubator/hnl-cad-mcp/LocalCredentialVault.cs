@@ -38,13 +38,23 @@ namespace Hnl.CadMcp {
    FileAttributes attr=File.GetAttributes(path);
    if((attr&FileAttributes.ReparsePoint)!=0||((attr&FileAttributes.Directory)!=0)!=directory)throw new IOException("Unexpected credential storage entry.");
   }
-  void CheckRoot(bool create){
-   if(create)Directory.CreateDirectory(root);
+  // File.Exists/Directory.Exists suppress access and malformed-entry errors.
+  // Only genuine missing entries are optional; wrong types and reparse points fail closed.
+  static bool EntryExists(string path,bool directory){
+   try{CheckEntry(path,directory);return true;}
+   catch(FileNotFoundException){return false;}
+   catch(DirectoryNotFoundException){return false;}
+  }
+  bool CheckRoot(bool create){
+   if(EntryExists(root,true))return true;
+   if(!create)return false;
+   Directory.CreateDirectory(root);
    CheckEntry(root,true);
+   return true;
   }
   internal void Save(string provider,string key){
    string path=Slot(provider);CheckSecret(key);CheckRoot(true);
-   if(File.Exists(path)||Directory.Exists(path))CheckEntry(path,false);
+   EntryExists(path,false);
    byte[] plain=null,blob=null;
    string temp=Path.Combine(root,Guid.NewGuid().ToString("N")+".tmp");bool owned=false;
    try{
@@ -53,9 +63,9 @@ namespace Hnl.CadMcp {
     using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
      owned=true;stream.Write(blob,0,blob.Length);stream.Flush(true);
     }
-    CheckRoot(false);
-    if(File.Exists(path)||Directory.Exists(path)){
-     CheckEntry(path,false);File.Replace(temp,path,null);
+    if(!CheckRoot(false))throw new IOException("Credential directory disappeared.");
+    if(EntryExists(path,false)){
+     File.Replace(temp,path,null);
     }else File.Move(temp,path);
     owned=false;
    }finally{
@@ -64,8 +74,7 @@ namespace Hnl.CadMcp {
    }
   }
   internal string Load(string provider){
-   string path=Slot(provider);if(!Directory.Exists(root))return null;
-   CheckRoot(false);if(!File.Exists(path)&&!Directory.Exists(path))return null;CheckEntry(path,false);
+   string path=Slot(provider);if(!CheckRoot(false)||!EntryExists(path,false))return null;
    byte[] blob=null,plain=null;
    try{
     using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
@@ -79,9 +88,8 @@ namespace Hnl.CadMcp {
    }finally{Clear(blob);Clear(plain);}
   }
   internal void Forget(string provider){
-   string path=Slot(provider);if(!Directory.Exists(root))return;
-   CheckRoot(false);if(!File.Exists(path)&&!Directory.Exists(path))return;
-   CheckEntry(path,false);File.Delete(path);
+   string path=Slot(provider);if(!CheckRoot(false)||!EntryExists(path,false))return;
+   File.Delete(path);
   }
  }
 }

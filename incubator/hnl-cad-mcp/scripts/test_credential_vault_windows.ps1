@@ -32,6 +32,26 @@ namespace Hnl.CadMcp {
     a.Forget("Gemini");a.Forget("Gemini");
     Check(b.Load("Gemini")==null&&b.Load("OpenAI")==other,"forget only selected provider");
     Check(System.IO.Directory.GetFiles(root,"*.tmp").Length==0,"no owned temporary file left");
+    Check(Reject(()=>a.Save("Gemini",new string('a',4097))),"reject oversized key");
+    Check(Reject(()=>a.Save("Gemini"," leading")),"reject surrounding whitespace");
+    a.Save("Claude","synthetic-\u1EC7");Check(b.Load("Claude")=="synthetic-\u1EC7","valid UTF8 round trip");
+    System.IO.Directory.CreateDirectory(gem);
+    Check(Reject(()=>b.Load("Gemini")),"directory slot fails load");
+    Check(Reject(()=>a.Save("Gemini",sample)),"directory slot fails save");
+    Check(Reject(()=>a.Forget("Gemini")),"directory slot fails forget");
+    System.IO.Directory.Delete(gem);
+    System.IO.File.WriteAllBytes(gem,new byte[0]);
+    Check(Reject(()=>b.Load("Gemini")),"zero length encrypted slot rejected");
+    System.IO.File.WriteAllBytes(gem,new byte[16385]);
+    Check(Reject(()=>b.Load("Gemini")),"oversized encrypted slot rejected");
+    a.Forget("Gemini");
+    string wrongRoot=System.IO.Path.Combine(root,"wrong-root");
+    System.IO.File.WriteAllText(wrongRoot,"fixture");
+    var wrong=new LocalCredentialVault(wrongRoot);
+    Check(Reject(()=>wrong.Load("Gemini")),"root file fails load");
+    Check(Reject(()=>wrong.Save("Gemini",sample)),"root file fails save");
+    Check(Reject(()=>wrong.Forget("Gemini")),"root file fails forget");
+    Check(System.IO.File.ReadAllText(wrongRoot)=="fixture","wrong root preserved");
    }finally{if(System.IO.Directory.Exists(root))System.IO.Directory.Delete(root,true);}
   }
  }

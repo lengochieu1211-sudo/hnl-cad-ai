@@ -1,2 +1,2 @@
-# R71 DEV — SECURITY HOLD — 2026-12-16
-Parent R70 407838d63d20ea9bdbc0603d2d6d9050cd3be4b6. Read R71_SECURITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. Candidate-set mismatch or extraction failure now remains a CI failure; explicit JSON retained. Four new synthetic tests pending CI. User reported latest installer not deleted by Kaspersky, exact runtime identity and vendor conclusion still unverified. No EXE, no release clearance, no MAIN merge. NOT GOLDEN.
+# R72 DEV — SECURITY HOLD — 2026-12-16
+Parent R71 55eebb3b68a1f5add1f7ab700ebde7693480c1bd. Read R72_SECURITY_AUDIT.md, R71_SECURITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. Isolated DPAPI storage errors now fail closed; 12 extra synthetic checks, CI pending. No actual API Key integration, no installer, no runtime or security clearance, no MAIN merge. NOT GOLDEN.
