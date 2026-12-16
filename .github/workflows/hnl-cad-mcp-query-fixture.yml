@@ -7,6 +7,8 @@ on:
       - 'incubator/hnl-cad-mcp/entity_query.go'
       - 'incubator/hnl-cad-mcp/bridge.ps1'
       - 'incubator/hnl-cad-mcp/query_grouping_test.go'
+      - 'incubator/hnl-cad-mcp/query_details_test.go'
+      - 'incubator/hnl-cad-mcp/scripts/test_query_r76_windows.ps1'
       - 'incubator/hnl-cad-mcp/scripts/test_query_r74_windows.ps1'
       - '.github/workflows/hnl-cad-mcp-query-fixture.yml'
 permissions:
@@ -25,10 +27,17 @@ jobs:
         working-directory: incubator/hnl-cad-mcp
         shell: powershell
         run: |
-          go test -v -run '^(TestQueryGroupingR74|TestEntityQueryR50|TestTypedQueryR55|TestQueryAggregateR56|TestBridgeCommandRoundTripR55)$' .
+          go test -v -run '^(TestQueryDetailsR76|TestQueryGroupingR74|TestEntityQueryR50|TestTypedQueryR55|TestQueryAggregateR56|TestBridgeCommandRoundTripR55)$' .
           if ($LASTEXITCODE -ne 0) { throw 'Query validation failed' }
       - name: Mock ModelSpace grouping only
         shell: powershell
         run: |
           & ./incubator/hnl-cad-mcp/scripts/test_query_r74_windows.ps1
           if (!$?) { throw 'Mock entity grouping failed' }
+
+      - name: Mock bounded content details
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & (Join-Path $env:GITHUB_WORKSPACE 'incubator/hnl-cad-mcp/scripts/test_query_r76_windows.ps1')
+          if (!$?) { throw 'Mock detail fixture failed' }

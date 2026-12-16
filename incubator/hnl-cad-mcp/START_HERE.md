@@ -1,2 +1,2 @@
-# R75.1 DEV — SECURITY HOLD — 2026-12-16
-Parent R75 ff4f47cc62c4e21d1e5a45a73f3d353ef97250f3. Read R75.1_CI_AUDIT.md, R75_MODIFY_AUDIT.md, SECURITY_RELEASE_HOLD.json. R75 10 new Go cases and 9 mock preview checks PASS; original combined workflow failed on second script relative path. R75.1 isolates fixture steps; exact CI pending. Read-only layer preview, no apply tool, no runtime or release clearance. NOT GOLDEN.
+# R76 DEV — SECURITY HOLD — 2026-12-16
+Parent R75.1 054860b6eb0c9c089e44e13f9000502121afe481. Read R76_ENTITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. R75.1 exact CI SUCCESS. R76 bounded optional Text/MText/ATT details, isolated CI pending. No apply, Table/Field evaluation, runtime, release clearance or EXE. NOT GOLDEN.
