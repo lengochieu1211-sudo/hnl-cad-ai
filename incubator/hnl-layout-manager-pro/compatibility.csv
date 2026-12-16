@@ -1,0 +1,16 @@
+year,series,framework,updatedFramework,platform
+2013,R19.0,net40,,x64
+2014,R19.1,net40,,x64
+2015,R20.0,net45,,x64
+2016,R20.1,net45,,x64
+2017,R21.0,net46,,x64
+2018,R22.0,net46,,x64
+2019,R23.0,net47,,x64
+2020,R23.1,net47,,x64
+2021,R24.0,net48,,x64
+2022,R24.1,net48,,x64
+2023,R24.2,net48,,x64
+2024,R24.3,net48,,x64
+2025,R25.0,net8.0-windows,net10.0-windows,x64
+2026,R25.1,net8.0-windows,net10.0-windows,x64
+2027,R26.0,net10.0-windows,,x64

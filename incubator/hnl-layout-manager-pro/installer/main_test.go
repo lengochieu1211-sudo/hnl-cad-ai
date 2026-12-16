@@ -1,0 +1,55 @@
+package main
+
+import (
+	"encoding/xml"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestMatrix(t *testing.T) {
+	f, e := os.Open("payload/compatibility.csv")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer f.Close()
+	ts, e := targets(f)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(ts) != 15 {
+		t.Fatal(len(ts))
+	}
+	names := map[string]bool{}
+	for _, v := range ts {
+		if names[bundleName(v)] {
+			t.Fatal("duplicate")
+		}
+		names[bundleName(v)] = true
+		var x struct{ XMLName xml.Name }
+		if e := xml.Unmarshal([]byte(manifest(v)), &x); e != nil || x.XMLName.Local != "ApplicationPackage" {
+			t.Fatal(e)
+		}
+		if !strings.Contains(manifest(v), `SeriesMin="`+v.Series+`" SeriesMax="`+v.Series+`"`) {
+			t.Fatal(v)
+		}
+	}
+}
+func TestRuntime(t *testing.T) {
+	x := Target{2025, "R25.0", "net8.0-windows", "net10.0-windows"}
+	cases := []struct{ data, want string }{{`{"runtimeOptions":{"framework":{"name":"Microsoft.NETCore.App","version":"8.0.0"}}}`, x.Framework}, {`{"runtimeOptions":{"frameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.0"},{"name":"Microsoft.WindowsDesktop.App","version":"10.0.0"}]}}`, x.Updated}, {`{"runtimeOptions":{"frameworks":[{"name":"Microsoft.NETCore.App","version":"8.0.0"},{"name":"Microsoft.WindowsDesktop.App","version":"10.0.0"}]}}`, ""}, {`{}`, ""}, {`broken`, ""}}
+	for _, c := range cases {
+		g, e := framework(x, []byte(c.data))
+		if g != c.want || (c.want == "") != (e != nil) {
+			t.Fatalf("%s: %s %v", c.data, g, e)
+		}
+	}
+	if !seriesMatches(x, 25, 0) || seriesMatches(x, 25, 1) {
+		t.Fatal("series check")
+	}
+}
+func TestBadMatrix(t *testing.T) {
+	if _, e := targets(strings.NewReader("bad")); e == nil {
+		t.Fatal("accepted bad matrix")
+	}
+}

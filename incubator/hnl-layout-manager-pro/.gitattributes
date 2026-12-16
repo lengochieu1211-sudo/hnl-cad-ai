@@ -1,0 +1,7 @@
+# The build stamp hashes source bytes. Preserve them across Windows/Linux checkouts.
+src/* -text
+installer/payload/* -text
+legacy/* -text
+
+installer/assets/* -text
+installer/*.syso -text

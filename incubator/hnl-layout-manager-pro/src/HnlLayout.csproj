@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget Condition="'$(CadPlatform)' != ''">$(CadPlatform)</PlatformTarget>
+    <PlatformTarget Condition="'$(CadPlatform)' == ''">x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>HnlLayout</AssemblyName>
+    <Version>2.2.0</Version>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net40' Or '$(TargetFramework)' == 'net45' Or '$(TargetFramework)' == 'net46' Or '$(TargetFramework)' == 'net47' Or '$(TargetFramework)' == 'net48'">
+    <Reference Include="System.Xml.Linq" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CadNugetVersion)' == ''">
+    <Reference Include="AcCoreMgd"><HintPath>$(AcadDir)\AcCoreMgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AcDbMgd"><HintPath>$(AcadDir)\AcDbMgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AcMgd"><HintPath>$(AcadDir)\AcMgd.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(CadNugetVersion)' != ''">
+    <PackageReference Include="AutoCAD.NET" Version="$(CadNugetVersion)" PrivateAssets="all" IncludeAssets="compile;build;buildTransitive" />
+  </ItemGroup>
+  <Target Name="CheckAcad" BeforeTargets="ResolveReferences" Condition="'$(CadNugetVersion)' == ''">
+    <Error Condition="!Exists('$(AcadDir)\AcMgd.dll') Or !Exists('$(AcadDir)\AcDbMgd.dll') Or !Exists('$(AcadDir)\AcCoreMgd.dll')" Text="Set AcadDir to the matching AutoCAD installation folder." />
+  </Target>
+</Project>

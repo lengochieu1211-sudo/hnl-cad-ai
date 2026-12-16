@@ -1,0 +1,12 @@
+test_ci_invokes_gate (__main__.IconTests.test_ci_invokes_gate) ... ok
+test_malformed_ico (__main__.IconTests.test_malformed_ico) ... ok
+test_pinned_assets (__main__.IconTests.test_pinned_assets) ... ok
+test_release_icon_gate (__main__.IconTests.test_release_icon_gate) ... ok
+test_reproducible_coff (__main__.IconTests.test_reproducible_coff) ... ok
+test_truncated_ico (__main__.IconTests.test_truncated_ico) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.002s
+
+OK
+HNL icon PE verification PASS: 7 frames

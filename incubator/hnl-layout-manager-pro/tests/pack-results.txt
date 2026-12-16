@@ -1,0 +1,15 @@
+test_build_failure (__main__.PackTests.test_build_failure) ... ok
+test_dependency (__main__.PackTests.test_dependency) ... ok
+test_duplicate_metadata (__main__.PackTests.test_duplicate_metadata) ... ok
+test_empty (__main__.PackTests.test_empty) ... ok
+test_fake_dll (__main__.PackTests.test_fake_dll) ... ok
+test_invalid_target (__main__.PackTests.test_invalid_target) ... ok
+test_matrix (__main__.PackTests.test_matrix) ... ok
+test_no_certification_override (__main__.PackTests.test_no_certification_override) ... ok
+test_no_dll (__main__.PackTests.test_no_dll) ... ok
+test_source_mismatch (__main__.PackTests.test_source_mismatch) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.005s
+
+OK

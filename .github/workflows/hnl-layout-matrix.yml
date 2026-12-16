@@ -1,0 +1,87 @@
+name: HNL Layout expanded matrix (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: incubator/hnl-layout-manager-pro
+jobs:
+  core:
+    if: github.ref == 'refs/heads/research/hnl-layout-manager-pro-dev'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tests/audit_static.py
+      - run: dotnet run --project tests/CoreTests.csproj -c Release
+  build:
+    needs: core
+    if: github.ref == 'refs/heads/research/hnl-layout-manager-pro-dev'
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {year: 2015, variant: base}
+          - {year: 2016, variant: base}
+          - {year: 2017, variant: base}
+          - {year: 2018, variant: base}
+          - {year: 2019, variant: base}
+          - {year: 2020, variant: base}
+          - {year: 2021, variant: base}
+          - {year: 2022, variant: base}
+          - {year: 2023, variant: base}
+          - {year: 2024, variant: base}
+          - {year: 2025, variant: net8}
+          - {year: 2025, variant: net10}
+          - {year: 2026, variant: net8}
+          - {year: 2026, variant: net10}
+          - {year: 2027, variant: base}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compile against official Autodesk package
+        shell: pwsh
+        run: |
+          $out = & ./scripts/Build-NuGet.ps1 -Year ${{ matrix.year }} -Variant '${{ matrix.variant }}'
+          "HNL_BUILD_OUT=$out" >> $env:GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNL-Layout-${{ matrix.year }}-${{ matrix.variant }}-TEST
+          path: ${{ env.HNL_BUILD_OUT }}
+          if-no-files-found: error
+  package-partial:
+    needs: build
+    if: github.ref == 'refs/heads/research/hnl-layout-manager-pro-dev'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: HNL-Layout-*-TEST
+          path: incubator/hnl-layout-manager-pro/build-artifacts
+      - run: python tests/test_pack_offline.py
+      - run: python tests/test_installer_icon.py
+      - run: go test ./...
+        working-directory: incubator/hnl-layout-manager-pro/installer
+      - run: python scripts/Pack-Offline.py --artifacts build-artifacts --out release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNL-Layout-Setup-MATRIX-PARTIAL-TEST
+          path: incubator/hnl-layout-manager-pro/release/*
+          if-no-files-found: error

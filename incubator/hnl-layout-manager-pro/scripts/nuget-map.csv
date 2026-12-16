@@ -1,0 +1,16 @@
+year,variant,framework,version
+2015,base,net45,20.0.1
+2016,base,net45,20.1.0
+2017,base,net46,21.0.2
+2018,base,net46,22.0.0
+2019,base,net47,23.0.0
+2020,base,net47,23.1.0
+2021,base,net48,24.0.0
+2022,base,net48,24.1.51000
+2023,base,net48,24.2.0
+2024,base,net48,24.3.0
+2025,net8,net8.0-windows,25.0.1
+2025,net10,net10.0-windows,25.0.2
+2026,net8,net8.0-windows,25.1.0
+2026,net10,net10.0-windows,25.1.1
+2027,base,net10.0-windows,26.0.0

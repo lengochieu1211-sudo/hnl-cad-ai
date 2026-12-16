@@ -1,0 +1,15 @@
+test_core_gate (__main__.FirstTests.test_core_gate) ... ok
+test_default_first (__main__.FirstTests.test_default_first) ... ok
+test_exact_version (__main__.FirstTests.test_exact_version) ... ok
+test_fresh_directory (__main__.FirstTests.test_fresh_directory) ... ok
+test_label (__main__.FirstTests.test_label) ... ok
+test_matrix_manual (__main__.FirstTests.test_matrix_manual) ... ok
+test_one_target (__main__.FirstTests.test_one_target) ... ok
+test_package_after_tests (__main__.FirstTests.test_package_after_tests) ... ok
+test_same_local_and_ci (__main__.FirstTests.test_same_local_and_ci) ... ok
+test_stamp_checkout (__main__.FirstTests.test_stamp_checkout) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.001s
+
+OK

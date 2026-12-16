@@ -1,0 +1,76 @@
+PASS | Cad balanced delimiters
+PASS | Core balanced delimiters
+PASS | Panel balanced delimiters
+PASS | single user-facing LTO command + internal publish dispatch
+PASS | native modeless PaletteSet
+PASS | Idle dispatch rejects wrong/busy document
+PASS | document lock for active actions
+PASS | document close forgets display backup
+PASS | document switch refresh guarded
+PASS | no DCL modal dashboard
+PASS | hidden selection confirmation
+PASS | backup external profile changes protected
+PASS | CAD geometry not created or erased
+PASS | plot styles update only
+PASS | benchmark restores original tab
+PASS | closed DWG read-only path
+PASS | export validates current setup
+PASS | export rejects unsaved DWG
+PASS | PC3/CTB inventory audit
+PASS | mixed PC3 conservative gate
+PASS | publish foreground restored
+PASS | unique output job
+PASS | PDF only header smoke check
+PASS | no overwrite project
+PASS | XML DTD prohibited
+PASS | relative project paths rejected
+PASS | project refresh does not re-add removed rows
+PASS | Unicode native C#
+PASS | exact 15 year entries
+PASS | 15 distinct release numbers
+PASS | 2013 and 2014 net40
+PASS | 2021–2024 net48
+PASS | 2025/26 runtime variants
+PASS | 2027 net10
+PASS | Autodesk refs not copied
+PASS | build gate before manifest
+PASS | manifest exact series
+PASS | no disabling CAD security
+PASS | legacy SHA256 unchanged
+PASS | model 32 rows after refresh
+PASS | model reverse order retained
+PASS | model new row unselected
+PASS | model deletion gone
+PASS | model filter preserves hidden choices
+PASS | model visible deselect
+PASS | model hidden selected detected
+PASS | default metadata-only scan
+PASS | viewport scan explicit opt-in
+PASS | open direct layout dictionary
+PASS | same layout does not switch again
+PASS | refresh keeps focused sheet by key
+PASS | publish separate document command
+PASS | publish ticket not replayed
+PASS | publish context expiration
+PASS | publish validates in regular command context
+PASS | DSD edit whole config line, not whole file re-encode
+PASS | media validated by device without changing layout
+PASS | export checks selected sheets only
+PASS | dispose caller-owned PlotConfig
+PASS | 15 official-package targets for 13 years
+PASS | NET10 update versions pinned
+PASS | NuGet package compile path and no auto-copy
+PASS | CI 15 matching matrix entries
+PASS | CI gate requires Core tests first
+PASS | no runtime success claimed by build scripts
+PASS | 2013/14 use local reference path
+PASS | model DSD preserves bytes utf-8False
+PASS | model DSD preserves bytes utf-8True
+PASS | model DSD preserves bytes utf-16-leTrue
+PASS | model DSD preserves bytes utf-16-beTrue
+PASS | model DSD preserves bytes cp1252False
+PASS | model rejects missing/duplicate/non-line DSD option b'X=1'
+PASS | model rejects missing/duplicate/non-line DSD option b'PromptForDwfName=TRUE\nPromptForDwfName=FALSE'
+PASS | model rejects missing/duplicate/non-line DSD option b'DWG=PromptForDwfName=TRUE'
+
+74/74 PASS – static and Python model only. No C# compilation, CI or CAD runtime.
