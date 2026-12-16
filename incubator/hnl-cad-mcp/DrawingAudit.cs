@@ -168,20 +168,49 @@ namespace Hnl.CadMcp {
    sb.AppendLine("Không sửa DWG; không gửi dữ liệu tới AI.");
    return sb.ToString();
   }
+  // BEGIN HNL_AUDIT_SCAN_BUDGET
+  internal sealed class AuditScanBudget {
+   internal const int EntityLimit=250000,RecordLimit=20000;
+   readonly int entityLimit,recordLimit;
+   internal int EntityVisits {get;private set;}
+   internal int RecordVisits {get;private set;}
+   internal AuditScanBudget(int entities=EntityLimit,int records=RecordLimit){
+    if(entities<=0||entities>EntityLimit||records<=0||records>RecordLimit)throw new ArgumentOutOfRangeException("Audit scan limits");
+    entityLimit=entities;recordLimit=records;
+   }
+   internal void VisitEntity(){
+    if(EntityVisits>=entityLimit)throw new InvalidOperationException("Audit DWG vượt giới hạn duyệt entity. Chưa có báo cáo đầy đủ; dùng thống kê vùng chọn hoặc bản vẽ nhỏ hơn.");
+    EntityVisits++;
+   }
+   internal void VisitRecord(){
+    if(RecordVisits>=recordLimit)throw new InvalidOperationException("Audit DWG vượt giới hạn duyệt bảng/định nghĩa. Chưa có báo cáo đầy đủ.");
+    RecordVisits++;
+   }
+   internal static bool ValidArea(double value){return !Double.IsNaN(value)&&!Double.IsInfinity(value)&&value>=0;}
+   internal static string Coverage(int failed,int hatchAreaFailed){
+    if(failed<0||hatchAreaFailed<0)throw new ArgumentOutOfRangeException("Audit coverage");
+    return failed==0&&hatchAreaFailed==0?"Không ghi nhận lỗi đọc trong các mục đã duyệt.":"CẢNH BÁO: dữ liệu đọc chưa đầy đủ; lỗi đối tượng: "+failed+" | Hatch không đọc được diện tích: "+hatchAreaFailed+". Không dùng số liệu thiếu làm khối lượng nghiệm thu.";
+   }
+  }
+  // END HNL_AUDIT_SCAN_BUDGET
   internal static string Inspect(Document doc){
    var db=doc.Database;var report=new Report();var warnings=new Report();var hatches=new Report();var inserts=new Report();var views=new Report();
    var modelCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);var otherCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);var blockCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
-   int objects=0,modelObjects=0,hatchCount=0,refCount=0,viewportCount=0,skippedXrefs=0,failed=0;
+   int objects=0,modelObjects=0,hatchCount=0,refCount=0,viewportCount=0,skippedXrefs=0,failed=0,hatchAreaFailed=0;
+   var budget=new AuditScanBudget();
    report.Add("HNL • AUDIT BẢN VẼ (CHỈ ĐỌC)");report.Add("DWG: "+Clean(Path.GetFileName(doc.Name))+" | INSUNITS: "+db.Insunits+" | LTSCALE: "+F(db.Ltscale));
    report.Add("Phạm vi: Model, Layout và định nghĩa block nội bộ; không mở file Xref. Không tự sửa hoặc gửi dữ liệu lên AI.");
    report.Add("Tiêu chí tên tham khảo: chữ/số/_/-; tên có ký tự khác cần rà soát. Không áp đặt quy tắc dự án khi chưa có mẫu chuẩn.");
    report.Add("Tỷ lệ 1:1: không thể kết luận kích thước thực chỉ từ tọa độ. Block scale khác 1, DIMLFAC khác 1 và viewport được liệt kê để đối chiếu, không mặc định là lỗi.");
+   report.Add("Giới hạn duyệt: "+AuditScanBudget.EntityLimit+" lượt entity và "+AuditScanBudget.RecordLimit+" lượt bản ghi bảng/định nghĩa. Vượt giới hạn sẽ dừng, không xuất báo cáo thiếu.");
    using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
     var bt=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForRead);ObjectId modelId=bt[BlockTableRecord.ModelSpace];
     foreach(ObjectId bid in bt){
+     budget.VisitRecord();
      var b=(BlockTableRecord)tr.GetObject(bid,OpenMode.ForRead);if(b.IsFromExternalReference||b.IsFromOverlayReference||b.IsDependent){skippedXrefs++;continue;}
      bool isModel=bid==modelId;string scope=isModel?"Model":b.IsLayout?"Layout "+Clean(b.Name):"Định nghĩa "+Clean(b.Name);
      foreach(ObjectId eid in b){
+      budget.VisitEntity();
       try{
        var e=tr.GetObject(eid,OpenMode.ForRead) as Entity;if(e==null)continue;
        objects++;if(isModel)modelObjects++;Increment(isModel?modelCounts:otherCounts,e.Layer);
@@ -194,26 +223,28 @@ namespace Hnl.CadMcp {
         if(!Unit(s.X)||!Unit(s.Y)||!Unit(s.Z))warnings.Add("Block scale khác 1: "+name+" | "+at+" | XYZ="+F(s.X)+","+F(s.Y)+","+F(s.Z));
         if(Math.Abs(Math.Abs(s.X)-Math.Abs(s.Y))>1e-8||Math.Abs(Math.Abs(s.Y)-Math.Abs(s.Z))>1e-8)warnings.Add("Block scale không đều: "+name+" | "+at);
        }
-       var hatch=e as Hatch;if(hatch!=null){hatchCount++;string area;try{area=F(hatch.Area);}catch(System.Exception){area="không đọc được";}hatches.Add(Clean(hatch.PatternName)+" | "+at+" | scale="+F(hatch.PatternScale)+" | góc (độ)="+F(hatch.PatternAngle*180/Math.PI)+" | diện tích="+area);}
+       var hatch=e as Hatch;if(hatch!=null){hatchCount++;string area;try{double value=hatch.Area;if(!AuditScanBudget.ValidArea(value))throw new InvalidOperationException("Invalid Hatch area");area=F(value);}catch(System.Exception){hatchAreaFailed++;area="không đọc được";}hatches.Add(Clean(hatch.PatternName)+" | "+at+" | scale="+F(hatch.PatternScale)+" | góc (độ)="+F(hatch.PatternAngle*180/Math.PI)+" | diện tích="+area);}
        var dim=e as Dimension;if(dim!=null&& !Unit(dim.Dimlfac))warnings.Add("DIMLFAC="+F(dim.Dimlfac)+" | "+at);
        var vp=e as Viewport;if(vp!=null&&vp.Number!=1){viewportCount++;views.Add(at+" | CustomScale="+F(vp.CustomScale)+" | khóa="+vp.Locked);}
       }catch(System.Exception){failed++;warnings.Add("Không đọc được đối tượng handle "+eid.Handle+" | "+scope);}
      }
     }
     report.Add("\r\nĐối tượng trực tiếp Model: "+modelObjects+" | tổng bản ghi entity nội bộ: "+objects+" | BTR ngoài/phụ thuộc bỏ qua: "+skippedXrefs+" | lỗi đọc: "+failed);
+    report.Add(AuditScanBudget.Coverage(failed,hatchAreaFailed));
     report.Add("Số lượng trong định nghĩa block không nhân với số lần chèn; Model là đối tượng cấp trực tiếp.");
     report.Add("\r\nLAYER | ACI | LINETYPE | LINEWEIGHT | MODEL | KHÁC");
     var layers=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);
-    foreach(ObjectId id in layers){var l=(LayerTableRecord)tr.GetObject(id,OpenMode.ForRead);var lt=(LinetypeTableRecord)tr.GetObject(l.LinetypeObjectId,OpenMode.ForRead);report.Add(Clean(l.Name)+" | "+l.Color.ColorMethod+":"+l.Color.ColorIndex+" | "+Clean(lt.Name)+" | "+l.LineWeight+" | "+Count(modelCounts,l.Name)+" | "+Count(otherCounts,l.Name)+(l.IsLocked?" | khóa":"")+(l.IsOff?" | tắt":"")+(l.IsFrozen?" | đóng băng":"")+NameNote(l.Name));}
+    foreach(ObjectId id in layers){budget.VisitRecord();var l=(LayerTableRecord)tr.GetObject(id,OpenMode.ForRead);var lt=(LinetypeTableRecord)tr.GetObject(l.LinetypeObjectId,OpenMode.ForRead);report.Add(Clean(l.Name)+" | "+l.Color.ColorMethod+":"+l.Color.ColorIndex+" | "+Clean(lt.Name)+" | "+l.LineWeight+" | "+Count(modelCounts,l.Name)+" | "+Count(otherCounts,l.Name)+(l.IsLocked?" | khóa":"")+(l.IsOff?" | tắt":"")+(l.IsFrozen?" | đóng băng":"")+NameNote(l.Name));}
     report.Add("\r\nBLOCK DEFINITIONS | INSERT (trực tiếp trong phạm vi)");
-    foreach(ObjectId id in bt){var b=(BlockTableRecord)tr.GetObject(id,OpenMode.ForRead);if(b.IsLayout)continue;report.Add(Clean(b.Name)+" | "+Count(blockCounts,b.Name)+(b.IsDynamicBlock?" | Dynamic":"")+(b.IsAnonymous?" | Ẩn danh":"")+(b.IsFromExternalReference||b.IsFromOverlayReference||b.IsDependent?" | Xref/phụ thuộc":"")+NameNote(b.Name));}
+    foreach(ObjectId id in bt){budget.VisitRecord();var b=(BlockTableRecord)tr.GetObject(id,OpenMode.ForRead);if(b.IsLayout)continue;report.Add(Clean(b.Name)+" | "+Count(blockCounts,b.Name)+(b.IsDynamicBlock?" | Dynamic":"")+(b.IsAnonymous?" | Ẩn danh":"")+(b.IsFromExternalReference||b.IsFromOverlayReference||b.IsDependent?" | Xref/phụ thuộc":"")+NameNote(b.Name));}
     report.Add("\r\nDIM STYLE | DIMTXT | DIMASZ | DIMSCALE | DIMLFAC");var dims=(DimStyleTable)tr.GetObject(db.DimStyleTableId,OpenMode.ForRead);
-    foreach(ObjectId id in dims){var d=(DimStyleTableRecord)tr.GetObject(id,OpenMode.ForRead);report.Add(Clean(d.Name)+" | "+F(d.Dimtxt)+" | "+F(d.Dimasz)+" | "+F(d.Dimscale)+" | "+F(d.Dimlfac)+NameNote(d.Name));if(!Unit(d.Dimlfac))warnings.Add("DIM Style "+Clean(d.Name)+" | DIMLFAC="+F(d.Dimlfac));}
+    foreach(ObjectId id in dims){budget.VisitRecord();var d=(DimStyleTableRecord)tr.GetObject(id,OpenMode.ForRead);report.Add(Clean(d.Name)+" | "+F(d.Dimtxt)+" | "+F(d.Dimasz)+" | "+F(d.Dimscale)+" | "+F(d.Dimlfac)+NameNote(d.Name));if(!Unit(d.Dimlfac))warnings.Add("DIM Style "+Clean(d.Name)+" | DIMLFAC="+F(d.Dimlfac));}
     report.Add("\r\nTEXT STYLE | FONT | HEIGHT | WIDTH");var texts=(TextStyleTable)tr.GetObject(db.TextStyleTableId,OpenMode.ForRead);
-    foreach(ObjectId id in texts){var t=(TextStyleTableRecord)tr.GetObject(id,OpenMode.ForRead);report.Add(Clean(t.Name)+" | "+Clean(t.FileName)+" | "+F(t.TextSize)+" | "+F(t.XScale)+NameNote(t.Name));}
+    foreach(ObjectId id in texts){budget.VisitRecord();var t=(TextStyleTableRecord)tr.GetObject(id,OpenMode.ForRead);report.Add(Clean(t.Name)+" | "+Clean(t.FileName)+" | "+F(t.TextSize)+" | "+F(t.XScale)+NameNote(t.Name));}
     report.Add("\r\nLINETYPE");var types=(LinetypeTable)tr.GetObject(db.LinetypeTableId,OpenMode.ForRead);
-    foreach(ObjectId id in types){var l=(LinetypeTableRecord)tr.GetObject(id,OpenMode.ForRead);report.Add(Clean(l.Name)+" | độ dài pattern="+F(l.PatternLength)+NameNote(l.Name));}
+    foreach(ObjectId id in types){budget.VisitRecord();var l=(LinetypeTableRecord)tr.GetObject(id,OpenMode.ForRead);report.Add(Clean(l.Name)+" | độ dài pattern="+F(l.PatternLength)+NameNote(l.Name));}
    }
+   report.Add("Lượt duyệt entity: "+budget.EntityVisits+" | lượt duyệt bảng/định nghĩa: "+budget.RecordVisits);
    report.Add("\r\nBLOCK INSERT ("+refCount+")");report.Merge(inserts);report.Add("\r\nHATCH ("+hatchCount+")");report.Merge(hatches);report.Add("\r\nVIEWPORT ("+viewportCount+")");report.Merge(views);report.Add("\r\nCẢNH BÁO / RÀ SOÁT");report.Merge(warnings);return report.ToString();
   }
   internal static void Show(Document doc){
