@@ -1,2 +1,5 @@
-# R82 DEV — SECURITY HOLD — 2026-12-16
-Parent R81 99c2b1452c89814486ad3d9638c9527a7b7cbe41. Exact R81 consolidated CI 49724860829 SUCCESS. R82 expands mandatory isolated regression coverage for credential vault, nonsecret AI selection, chat memory and synthetic staging. Read R82_REGRESSION_AUDIT.md and SECURITY_RELEASE_HOLD.json. Exact R82 CI pending. No EXE, native runtime, or Golden.
+# HNL CAD MCP Pro — R83 DEV candidate — 16/12/2026
+Parent R82: c6e241bf5fff513606adf129d20a73a458542160
+Branch: research/hnl-cad-mcp-pro-dev
+MAIN baseline: 7dab0482ddd4bf6f0a967aa0f377f9d72845e972
+See R83_VOICE_AUDIT.md. Source-only UI patch and isolated tests; exact HEAD and CI to be recorded after commit. R82 CI is historical and does not certify R83. SECURITY_RELEASE_HOLD remains active. No installer, no runtime Golden. Next: verify exact R83 CI, archive source and audit, then R84 modify preview/transaction audit. Do not integrate DPAPI into live Palette/Engine during hold.

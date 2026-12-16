@@ -38,6 +38,11 @@ namespace Hnl.CadMcp {
  internal static class VoiceInteractionGate {
   internal static bool CanEdit(bool busy,bool recording){return !busy&&!recording;}
   internal static bool CanStop(bool recording,bool ready,bool finishing){return recording&&ready&&!finishing;}
+  internal static bool CanToggle(bool busy,bool reading,bool eligible,bool cancelling){return !busy&&!reading&&eligible&&!cancelling;}
+  internal static string ButtonText(bool recording,bool ready,bool finishing,bool cancelling,bool draft){
+   if(recording)return cancelling?"Đang hủy…":CanStop(recording,ready,finishing)?"Dừng":"Hủy";
+   return draft?"Gõ":"Nói";
+  }
   internal static bool CanConfirm(bool sameContext,bool sameText,bool sameProvider,bool sameModel,bool sameKey,bool approved){
    return sameContext&&sameText&&sameProvider&&sameModel&&sameKey&&approved;
   }
@@ -278,6 +283,7 @@ namespace Hnl.CadMcp {
   void RevisionObjectChanged(object sender,ObjectEventArgs e){revisionGate.Invalidate("Sự kiện thêm/sửa/Undo/Redo đối tượng");}
   void RevisionObjectErased(object sender,ObjectErasedEventArgs e){revisionGate.Invalidate("Sự kiện xóa/khôi phục đối tượng");}
   void RevisionDocumentClosing(object sender,DocumentCollectionEventArgs e){
+   if(!IsDisposed&&e.Document!=null&&(System.Object.ReferenceEquals(voiceDraftDoc,e.Document)||System.Object.ReferenceEquals(readableDoc,e.Document)))StopReadAloud(true);
    if(System.Object.ReferenceEquals(watchedDocument,e.Document)){revisionGate.Invalidate("Đóng bản vẽ");StopRevisionWatch();}
   }
   void StartRevisionWatch(Document doc){
@@ -315,7 +321,11 @@ namespace Hnl.CadMcp {
    bool running=readCancellation!=null;
    if(testReadVoice!=null&&!testReadVoice.IsDisposed){testReadVoice.Text=running?"Dừng đọc":"Thử giọng đọc";testReadVoice.Enabled=running?!readCancellation.IsCancellationRequested:!busy&&!voiceDraft;}
    readButton.Text=running?(readCancellation.IsCancellationRequested?"Chờ":"Dừng"):"Đọc";
-   if(voiceButton!=null&&!voiceButton.IsDisposed)voiceButton.Enabled=!running&&!busy&&provider!=null&&(voiceDraft||provider.Text!="Demo");
+   if(voiceButton!=null&&!voiceButton.IsDisposed){
+    bool cancelling=localVoiceCancel!=null&&localVoiceCancel.IsCancellationRequested;
+    voiceButton.Enabled=VoiceInteractionGate.CanToggle(busy,running,provider!=null&&(voiceDraft||provider.Text!="Demo"),cancelling);
+    voiceButton.Text=VoiceInteractionGate.ButtonText(localVoiceCancel!=null,localVoiceReady,localVoiceFinish==null||localVoiceFinish.IsSet,cancelling,voiceDraft);
+   }
    readButton.Enabled=running?!readCancellation.IsCancellationRequested:!busy&&!voiceDraft&&readableAnswer.Length>0&&settingsDialog==null;
    readButton.AccessibleName=running?"Dừng đọc phản hồi":"Đọc phản hồi mới nhất bằng tiếng Việt";
    modeTip.SetToolTip(readButton,running?"Dừng đọc.":"Đọc câu trả lời gần nhất bằng HNL Voice hoặc chế độ Windows tùy chọn. Không tự đọc. Dừng micro trước.");
@@ -356,9 +366,9 @@ namespace Hnl.CadMcp {
    if(attachButton!=null)attachButton.Enabled=editable&&CanAttach();
    if(removeAttachment!=null)removeAttachment.Enabled=editable&&!String.IsNullOrEmpty(attachmentData);
    retainPaletteFocus(voiceDraft&&voiceDraftDoc!=null&&Visible&&settingsDialog==null&&!busy);
-   voiceButton.Enabled=!busy&&provider!=null&&(voiceDraft||provider.Text!="Demo")&&readCancellation==null;
+   voiceButton.Enabled=VoiceInteractionGate.CanToggle(busy,readCancellation!=null,provider!=null&&(voiceDraft||provider.Text!="Demo"),recording&&localVoiceCancel.IsCancellationRequested);
    if(prompt!=null)prompt.ReadOnly=busy||provider.Text=="Demo"||localVoiceCancel!=null;
-   voiceButton.Text=recording?(VoiceInteractionGate.CanStop(recording,localVoiceReady,localVoiceFinish==null||localVoiceFinish.IsSet)?"Dừng":"Hủy"):voiceDraft?"Gõ":"Nói";
+   voiceButton.Text=VoiceInteractionGate.ButtonText(recording,localVoiceReady,localVoiceFinish==null||localVoiceFinish.IsSet,recording&&localVoiceCancel.IsCancellationRequested,voiceDraft);
    voiceButton.AccessibleName=voiceDraft?"Dừng hoặc trở về nhập bàn phím":"Nhập yêu cầu bằng giọng nói tiếng Việt";
    modeTip.SetToolTip(voiceButton,"Nói / Dừng / Hủy. Kiểm tra văn bản trước khi gửi; HNL không tự vẽ.");UpdateReadUi();if(plan!=null)UpdatePlanButton();
   }
@@ -385,8 +395,9 @@ namespace Hnl.CadMcp {
   }
   async Task ToggleLocalVoice(){
    if(localVoiceCancel!=null){
-    if(VoiceInteractionGate.CanStop(true,localVoiceReady,localVoiceFinish==null||localVoiceFinish.IsSet))localVoiceFinish.Set();
-    else localVoiceCancel.Cancel();
+    if(localVoiceCancel.IsCancellationRequested)return;
+    if(VoiceInteractionGate.CanStop(true,localVoiceReady,localVoiceFinish==null||localVoiceFinish.IsSet)){localVoiceFinish.Set();Say("Đang kết thúc thu âm…");}
+    else{localVoiceCancel.Cancel();Say("Đang hủy lượt nói. Chưa gửi yêu cầu hoặc vẽ.");}
     UpdateVoiceUi();return;
    }
    if(voiceDraft){voiceDraft=false;voiceDraftDoc=null;localVoiceDraft=false;UpdateVoiceUi();prompt.Focus();return;}
