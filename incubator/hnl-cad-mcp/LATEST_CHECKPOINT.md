@@ -1,2 +1,2 @@
-# R80.1 DEV — SECURITY HOLD — 2026-12-16
-Parent R80 4507eed787d0e6a2115242d4623922078c9bf84d. R79 exact isolated CI SUCCESS. R80 total regression revealed four stale source contracts, corrected in R80.1 with equivalent/stronger assertions. Read R80.1_REGRESSION_AUDIT.md, R80_SOURCE_AUDIT.md and SECURITY_RELEASE_HOLD.json. Exact CI pending. No product code changes, native build, real CAD runtime or EXE. NOT GOLDEN.
+# R81 DEV — SECURITY HOLD — 2026-12-16
+Parent R80.1 88c743993302ca7f7a415e4674c10efeb3c66a85. Consolidated CI 49722429286 SUCCESS. R81 tests a credential interaction prototype only, not wired to Palette or Engine. Read R81_CREDENTIAL_AUDIT.md and SECURITY_RELEASE_HOLD.json. Exact CI pending; no real credentials, native build, CAD runtime or EXE. NOT GOLDEN.
