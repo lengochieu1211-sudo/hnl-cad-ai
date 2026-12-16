@@ -1,15 +1,21 @@
-# HNL Tool – CAD MCP Pro V0.4.6 TEST
+# HNL Tool – CAD MCP Pro V0.4.6 TEST / DEV
 
-## Baseline
-ZIP 0.4.5 verified SHA256 `718e82515810bb9fb248e34d38f542a83a9944f49f41005af299ebacb6669709`.
-HCF reference HEAD `02ff90c5b351d07f0b4f42a5fe9148849bdd6036`; CAD AI v2.8.2 integration HEAD `094a019586a968fc1ca0896bd835ea21fdfc263d`; read-only reference, not MCP source.
+## Current status — SECURITY RELEASE HOLD
 
-## Patch
-Inno Setup now offers optional, unchecked Claude Desktop / Gemini CLI / Codex tasks. Post-install invokes a config-only command on the installed engine, never the legacy compiler installer. Preserve existing conflicting entries, back up local configuration on changes; no key in cloud backup. Close AI clients first. Uninstall preserves client config; remove only the hnl_cad entry manually if needed. Native installation stays independent of optional configuration failures. Added clean Windows smoke for actual installed engine Demo and MCP tools/list, not a real AI or CAD test. Existing AutoCAD 2023/2024 SDK gates and HCF logo unchanged.
+Incident HNL-CAD-R58-P0 is unresolved. This source is not a released installer, a clean malware verdict, or Runtime Golden. Do not build, package, distribute or execute affected product binaries during the hold. Do not change endpoint protection, add exclusions, or submit samples without reviewed authorization. See SECURITY_RELEASE_HOLD.json, R69–R71 security audits, R88_RELEASE_REVIEW.md and RUNTIME_ACCEPTANCE_R88.md. Read START_HERE and LATEST_CHECKPOINT for exact candidate identity and verified CI; older audit files are historical.
 
-## Build / runtime
-Linux: Go 70/70 (including subtests), vet PASS, 6/6 synthetic staging, Windows x64 Engine cross-build and 7 icon resources verified. No .NET DLL / ISCC build or Windows runtime performed. Build on Windows with Go 1.23+, Python 3.9+, .NET 8 SDK, Inno Setup 6: `./scripts/build-professional-installer.ps1`. Workflow `.github/workflows/cad-mcp-test.yml` builds separately on SDK 24.2.0 and 24.3.0, validates hashes, installs/repairs/uninstalls, and publishes artifact if successful. Expected setup `dist/HNL_CAD_MCP_Pro_Setup_0.4.6_TEST.exe`. Do not distribute engine as setup.
+## Scope and compatibility
 
-Test: close AutoCAD and AI clients, install, open AutoCAD 2023, run HNLCADAI, Demo plan/apply then real model list and probe; verify object handles, undo, switch DWG, Vietnamese UI. No auto-save, no disable security. Runtime Golden not granted.
+- Native Palette SDK build configuration: AutoCAD 2023 (24.2.0), 2024 (24.3.0), Windows x64, .NET Framework 4.8. Actual host acceptance is pending. AutoCAD 2013–2022 and 2025–2027 are targets, not certified compatible versions.
+- R49–R78 bounded MCP query, measurement and inventory are read-only except the existing separately guarded drawing creation tool. Direct ModelSpace coverage; no full DWG export, no geometry union, no nested/Xref traversal. Layout/Xref inventory is names and limited metadata, not Sheet Set or reference resolution.
+- R84–R86 Modify, Text/MText/ATT/Table and layout rename contracts are isolated mocks, not live CAD tools. Field, formula, Sheet Set and linked data remain protected, not implemented for editing.
+- R83/R87 voice and chat changes have source/isolated CI evidence only. Live speech, latency, token use and GUI quality unverified. Credential interaction prototype not integrated.
+- Keep HCF/HCE unchanged. Never back up secrets or personal drawing data.
 
-R49 external MCP adds cad_measure_layer: exact layer, count/area/length, optional Hatch-only area; use cad_info drawing identity. No write authorization, no selection changes. COM support is narrower than native Palette, 25000 Model entities / 60s scan budget; report partial results, not net area. Actual CAD host acceptance pending.
+## Source verification during hold
+
+Use repository-root workflow .github/workflows/hnl-cad-mcp-source-regression.yml. It runs Go regression on Linux/Windows, vet, synthetic Python security/staging and isolated Windows fixtures. These do not establish actual native compilation, product runtime, installer or safety clearance.
+
+Repository-root installer workflow .github/workflows/hnl-cad-mcp-pro.yml intentionally fails its security gate while SECURITY_RELEASE_HOLD.json exists; source snapshot remains available. The nested workflow under this subtree is a historical standalone template, not the active monorepo workflow; it also enforces the hold. Historical build instructions and installer names are not release authorization. Only a separately reviewed release decision may change the hold.
+
+Historical provenance and prior tests are retained in Git history and R-series audits. No Golden or EXE until all applicable release criteria and actual host acceptance are documented.

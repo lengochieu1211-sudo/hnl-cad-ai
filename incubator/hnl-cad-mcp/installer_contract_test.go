@@ -30,7 +30,7 @@ func TestProfessionalCIUsesBothNativeArtifacts(t *testing.T) {
 		t.Fatal(e)
 	}
 	s := string(b)
-	for _, v := range []string{"needs: native-compile", "native-out/2023", "native-out/2024", "build-professional-installer.ps1 -UsePrebuilt"} {
+	for _, v := range []string{"needs: [security-release-gate, native-compile]", "native-out/2023", "native-out/2024", "build-professional-installer.ps1 -UsePrebuilt"} {
 		if !strings.Contains(s, v) {
 			t.Errorf("missing %s", v)
 		}
