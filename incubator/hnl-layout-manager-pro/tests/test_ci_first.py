@@ -11,6 +11,12 @@ class FirstTests(unittest.TestCase):
         s=read('.github/workflows/cad2023.yml'); self.assertLess(s.index('dotnet run --project tests/CoreTests.csproj'),s.index('Build-First2023.ps1'))
     def test_package_after_tests(self):
         s=read('.github/workflows/cad2023.yml');self.assertLess(s.index('go test -tags offline'),s.index('Build-First2023.ps1'));self.assertLess(s.index('Build-First2023.ps1'),s.index('actions/upload-artifact'))
+    def test_restore_framework(self):
+        project=read('src/HnlLayout.csproj')
+        self.assertIn('<TargetFramework Condition="\'$(CadTargetFramework)\' != \'\'">$(CadTargetFramework)</TargetFramework>',project)
+        self.assertEqual((ROOT/'src/HnlLayout.csproj').read_bytes(),(ROOT/'installer/payload/HnlLayout.csproj').read_bytes())
+        for path in ('scripts/Build-NuGet.ps1','scripts/Build.ps1','installer/setup_windows.go'):
+            self.assertIn('-p:CadTargetFramework=',read(path)); self.assertNotIn('-p:TargetFramework=',read(path))
     def test_exact_version(self): self.assertIn('CadNugetVersion=[$($m.version)]',read('scripts/Build-NuGet.ps1'))
     def test_one_target(self):
         s=read('scripts/Build-First2023.ps1');self.assertIn('-Year 2023 -Variant base',s);self.assertIn('--artifacts $out --out $release',s);self.assertNotIn('--full',s)

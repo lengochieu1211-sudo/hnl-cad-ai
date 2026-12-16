@@ -23,7 +23,7 @@ $dest=Join-Path $bundle 'Contents\Windows'
 New-Item -ItemType Directory -Path $dest -Force | Out-Null
 $proj=Join-Path $root 'src\HnlLayout.csproj'
 # No CAD DLL is copied. Build references the user's actual CAD installation.
-& dotnet build $proj -c Release "-p:TargetFramework=$tfm" "-p:AcadDir=$AcadDir" '-p:CadPlatform=x64' -o $dest | Out-Host
+& dotnet build $proj -c Release "-p:CadTargetFramework=$tfm" "-p:AcadDir=$AcadDir" '-p:CadPlatform=x64' -o $dest | Out-Host
 if($LASTEXITCODE -ne 0){throw 'Build FAILED; do not install this directory.'}
 $dll=Join-Path $dest 'HnlLayout.dll'
 if(-not (Test-Path -LiteralPath $dll -PathType Leaf)){throw 'No HnlLayout.dll produced.'}

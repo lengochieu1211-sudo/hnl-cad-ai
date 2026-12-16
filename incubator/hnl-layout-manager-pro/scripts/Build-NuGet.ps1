@@ -8,7 +8,7 @@ if(-not (Get-Command dotnet -ErrorAction SilentlyContinue)){throw 'Install Micro
 $m=$match[0]
 $out=Join-Path $root "out\nuget-$Year-$Variant-$([Guid]::NewGuid().ToString('N').Substring(0,8))"
 New-Item -ItemType Directory -Path $out | Out-Null
-& dotnet build (Join-Path $root 'src\HnlLayout.csproj') -c Release "-p:TargetFramework=$($m.framework)" "-p:CadNugetVersion=[$($m.version)]" '-p:CadPlatform=x64' -o $out | Out-Host
+& dotnet build (Join-Path $root 'src\HnlLayout.csproj') -c Release "-p:CadTargetFramework=$($m.framework)" "-p:CadNugetVersion=[$($m.version)]" '-p:CadPlatform=x64' -o $out | Out-Host
 if($LASTEXITCODE -ne 0){throw 'Build failed; no candidate.'}
 $dll=Join-Path $out 'HnlLayout.dll'
 if(-not (Test-Path -LiteralPath $dll -PathType Leaf)){throw 'Missing compiled plugin.'}

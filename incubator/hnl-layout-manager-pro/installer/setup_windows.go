@@ -233,7 +233,7 @@ func run(log io.Writer) error {
 			}
 		} else {
 			fmt.Fprintf(log, "\nBuilding AutoCAD %d (%s)\n", p.t.Year, p.tfm)
-			cmd := exec.Command(dotnet, "build", filepath.Join(src, "HnlLayout.csproj"), "-c", "Release", "-p:TargetFramework="+p.tfm, "-p:AcadDir="+p.dir, "-p:CadPlatform=x64", "-o", dest)
+			cmd := exec.Command(dotnet, "build", filepath.Join(src, "HnlLayout.csproj"), "-c", "Release", "-p:CadTargetFramework="+p.tfm, "-p:AcadDir="+p.dir, "-p:CadPlatform=x64", "-o", dest)
 			cmd.Dir = src
 			cmd.Stdout = log
 			cmd.Stderr = log

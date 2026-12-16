@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- Custom property is evaluated for both restore and compile. -->
+    <TargetFramework Condition="'$(CadTargetFramework)' != ''">$(CadTargetFramework)</TargetFramework>
     <TargetFramework Condition="'$(TargetFramework)' == ''">net48</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
