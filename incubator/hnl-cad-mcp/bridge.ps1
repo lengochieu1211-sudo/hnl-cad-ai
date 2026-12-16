@@ -265,6 +265,33 @@ try {
     }
     return $answer
   }
+  # R75 advisory only: direct entity identities, no mutation or authorization.
+  function PreviewModifyLayer($ms,$layers,$query,[int]$units) {
+    $target=[string]$query.target_layer
+    $targets=@($query.targets)
+    if($targets.Count -lt 1 -or $targets.Count -gt 100){throw 'Invalid preview target count'}
+    $targetLayer=$layers.Item($target)
+    if($null -eq $targetLayer -or ![string]::Equals([string]$targetLayer.Name,$target,[StringComparison]::OrdinalIgnoreCase)){throw 'Target layer unavailable'}
+    if($targetLayer.Lock -ne $false -or $targetLayer.LayerOn -ne $true -or $targetLayer.Freeze -ne $false){throw 'Target layer locked, off, frozen or unavailable'}
+    $handles=@($targets | ForEach-Object {[string]$_.handle})
+    $scan=QueryEntities $ms @{handles=$handles;limit=100} $units
+    if(!$scan.complete -or $scan.matched -ne $targets.Count -or $scan.rows.Count -ne $targets.Count){throw 'Incomplete or ambiguous target coverage; re-query'}
+    $byHandle=@{}
+    foreach($row in $scan.rows){if($byHandle.ContainsKey($row.handle)){throw 'Ambiguous target handle'};$byHandle[$row.handle]=$row}
+    $rows=New-Object 'System.Collections.Generic.List[object]'
+    $changed=0
+    foreach($item in $targets){
+      $row=$byHandle[[string]$item.handle]
+      if($null -eq $row -or ![string]::Equals([string]$row.layer,[string]$item.expected_layer,[StringComparison]::OrdinalIgnoreCase)){throw 'Target identity or layer changed; re-query'}
+      $sourceLayer=$layers.Item([string]$row.layer)
+      if($null -eq $sourceLayer -or ![string]::Equals([string]$sourceLayer.Name,[string]$row.layer,[StringComparison]::OrdinalIgnoreCase)){throw 'Source layer unavailable'}
+      if($sourceLayer.Lock -ne $false -or $sourceLayer.LayerOn -ne $true -or $sourceLayer.Freeze -ne $false){throw 'Source layer locked, off, frozen or unavailable'}
+      $same=[string]::Equals([string]$row.layer,[string]$targetLayer.Name,[StringComparison]::OrdinalIgnoreCase)
+      if(!$same){$changed++}
+      $rows.Add(@{handle=$row.handle;kind=$row.kind;before_layer=$row.layer;after_layer=[string]$targetLayer.Name;would_change=!$same})
+    }
+    return @{preview_only=$true;applied=$false;write_authorized=$false;revision_snapshot=$false;requested=$targets.Count;would_change=$changed;rows=$rows.ToArray();insunits=$units;warning='Advisory live preview only; revalidate exact identities, layers and revision before any future transaction. No DWG change.'}
+  }
   switch ($r.name) {
     'cad_info' {
       $result = @{drawing=$key;version=[string]$acad.Version;model_entities=[int]$doc.ModelSpace.Count;current_layer=[string]$doc.ActiveLayer.Name;insunits=[int]$doc.GetVariable('INSUNITS');space='ModelSpace';coordinates='WCS drawing units'}
@@ -299,6 +326,18 @@ try {
       if([string]::IsNullOrEmpty($activeKey)){$activeKey=[string]$active.Name}
       if($activeKey -cne $key -or [int]$active.GetVariable('INSUNITS') -ne $units -or !$acad.GetAcadState().IsQuiescent){throw 'Drawing context changed; no result returned.'}
       $result.drawing=$key;$result.insunits=$units
+    }
+    'cad_preview_modify' {
+      if([string]$a.drawing -cne $key){throw 'Active drawing changed. Call cad_info again.'}
+      if(!$acad.GetAcadState().IsQuiescent -or [int]$doc.GetVariable('TILEMODE') -ne 1){throw 'AutoCAD busy or not in Model space.'}
+      $units=[int]$doc.GetVariable('INSUNITS')
+      if($null -eq $a.expected_units -or [int]$a.expected_units -ne $units){throw 'Drawing units changed; call cad_info again.'}
+      $result=PreviewModifyLayer $doc.ModelSpace $doc.Layers $a $units
+      $active=$acad.ActiveDocument
+      $activeKey=[string]$active.FullName
+      if([string]::IsNullOrEmpty($activeKey)){$activeKey=[string]$active.Name}
+      if($activeKey -cne $key -or [int]$active.GetVariable('INSUNITS') -ne $units -or [int]$active.GetVariable('TILEMODE') -ne 1 -or !$acad.GetAcadState().IsQuiescent){throw 'Drawing context changed; no preview returned.'}
+      $result.drawing=$key
     }
     'cad_draw' {
       CheckWrite

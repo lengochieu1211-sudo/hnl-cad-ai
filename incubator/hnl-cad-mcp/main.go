@@ -62,7 +62,7 @@ func toolsList() []M {
 		{"name": "cad_info", "description": "Read active DWG identity, units, version, layer and model entity count. Call before drawing.", "inputSchema": object(M{}), "annotations": M{"readOnlyHint": true, "openWorldHint": false}},
 		{"name": "cad_layers", "description": "List up to 300 layers of active DWG.", "inputSchema": object(M{}), "annotations": M{"readOnlyHint": true, "openWorldHint": false}},
 		{"name": "cad_draw", "description": "Create 1–100 validated shapes in active DWG Model space, WCS 2D, native drawing units. Requires user authorization HNLMCPON in saved target DWG. Use exact drawing identity from cad_info. Ask user to confirm layout and units before editing; no autosave. One undo group. No shell or Lisp execution.", "inputSchema": object(M{"drawing": schema("string"), "layer": schema("string"), "shapes": M{"type": "array", "minItems": 1, "maxItems": 100, "items": M{"oneOf": shapes}}}, "drawing", "shapes"), "annotations": M{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false}},
-        {"name":"cad_measure_layer","description":"Read exact named layer in active ModelSpace, count entities or sum CAD area/length. Use cad_info for drawing identity, cad_layers for names. No selection, write authorization, or DWG change. Use hatch_only for hatch area; totals are not geometric union, no nested blocks/Xrefs. Limited scan; report partial errors and native units. Use expected_units from cad_info; metric conversion is based on declared INSUNITS, not calibrated physical size.","inputSchema":object(M{"drawing":schema("string"),"layer":schema("string"),"measure":M{"type":"string","enum":[]string{"count","area","length"}},"hatch_only":schema("boolean"),"expected_units":M{"type":"integer","minimum":0,"maximum":24}},"drawing","layer","measure"),"annotations":M{"readOnlyHint":true,"openWorldHint":false}}, entityQueryTool()}
+        {"name":"cad_measure_layer","description":"Read exact named layer in active ModelSpace, count entities or sum CAD area/length. Use cad_info for drawing identity, cad_layers for names. No selection, write authorization, or DWG change. Use hatch_only for hatch area; totals are not geometric union, no nested blocks/Xrefs. Limited scan; report partial errors and native units. Use expected_units from cad_info; metric conversion is based on declared INSUNITS, not calibrated physical size.","inputSchema":object(M{"drawing":schema("string"),"layer":schema("string"),"measure":M{"type":"string","enum":[]string{"count","area","length"}},"hatch_only":schema("boolean"),"expected_units":M{"type":"integer","minimum":0,"maximum":24}},"drawing","layer","measure"),"annotations":M{"readOnlyHint":true,"openWorldHint":false}}, entityQueryTool(), modifyPreviewTool()}
 }
 func num(v any) (float64, bool) {
 	n, ok := v.(float64)
@@ -104,6 +104,7 @@ func only(m M, keys ...string) bool {
 }
 func validate(name string, a M) error {
     if name=="cad_query_entities" {return validateEntityQuery(a)}
+    if name=="cad_preview_modify" {return validateModifyPreview(a)}
     if name=="cad_measure_layer" {return validateLayerMeasure(a)}
 	if name == "cad_info" || name == "cad_layers" {
 		if len(a) > 0 {

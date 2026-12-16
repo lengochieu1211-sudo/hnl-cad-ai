@@ -1,0 +1,36 @@
+name: HNL CAD MCP isolated modify preview fixture
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/hnl-cad-mcp-pro-dev]
+    paths:
+      - 'incubator/hnl-cad-mcp/modify_preview.go'
+      - 'incubator/hnl-cad-mcp/modify_preview_test.go'
+      - 'incubator/hnl-cad-mcp/main.go'
+      - 'incubator/hnl-cad-mcp/bridge.ps1'
+      - 'incubator/hnl-cad-mcp/scripts/test_modify_preview_r75_windows.ps1'
+      - '.github/workflows/hnl-cad-mcp-modify-preview-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  modify-preview-fixture:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: incubator/hnl-cad-mcp/go.mod
+          cache: false
+      - name: Isolated MCP validation and bridge envelope
+        working-directory: incubator/hnl-cad-mcp
+        shell: powershell
+        run: |
+          go test -v -run '^(TestModifyPreviewR75|TestEntityQueryR50|TestQueryGroupingR74|TestBridgeCommandRoundTripR55)$' .
+          if ($LASTEXITCODE -ne 0) { throw 'Preview validation failed' }
+      - name: Mock read-only preview and query grouping
+        shell: powershell
+        run: |
+          & ./incubator/hnl-cad-mcp/scripts/test_modify_preview_r75_windows.ps1
+          & ./incubator/hnl-cad-mcp/scripts/test_query_r74_windows.ps1
+          if (!$?) { throw 'Mock preview failed' }
