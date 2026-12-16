@@ -1,4 +1,4 @@
-# HNL CAD MCP Pro — R86 DEV candidate — 16/12/2026
-Parent R85 b99a295d9257c78f3390eff50328829a39917705; R85 CI 49742976992 SUCCESS.
+# HNL CAD MCP Pro — R87 DEV candidate — 16/12/2026
+Parent R86 8c8996f5a5e1b63630f07d2787b8fcfcda6f092e; R86 CI 49745212041 SUCCESS.
 Branch research/hnl-cad-mcp-pro-dev; MAIN baseline 7dab0482ddd4bf6f0a967aa0f377f9d72845e972.
-R86 isolated layout rename/dependency contract. R78 inventory remains read-only. See R86_LAYOUT_AUDIT.md. Exact CI pending. No native adapter, DST/Xref access or EXE. SECURITY_RELEASE_HOLD unchanged. Next verify CI, archive, R87.
+R87 chat memory/context and post-response guard. See R87_CHAT_AUDIT.md. Exact CI pending. SECURITY_RELEASE_HOLD unchanged; no installer, native runtime or Golden. Next verify CI, archive, R88 release assessment.
