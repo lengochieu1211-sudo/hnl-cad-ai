@@ -1,6 +1,11 @@
-name: HNL Layout expanded matrix (manual)
+name: HNL Layout expanded matrix
 on:
   workflow_dispatch:
+  # Branch-only trigger for explicit workflow changes; no routine source pushes.
+  push:
+    branches: [research/hnl-layout-manager-pro-dev]
+    paths:
+      - ".github/workflows/hnl-layout-matrix.yml"
 permissions:
   contents: read
 defaults:
