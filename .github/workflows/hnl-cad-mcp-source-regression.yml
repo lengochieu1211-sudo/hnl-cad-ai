@@ -58,3 +58,6 @@ jobs:
       - name: Isolated modern JSON migration fixture (no product runtime)
         shell: pwsh
         run: ./incubator/hnl-cad-mcp/scripts/test_modern_json_r107_windows.ps1
+      - name: Isolated modern request and Go interoperability fixture
+        shell: pwsh
+        run: ./incubator/hnl-cad-mcp/scripts/test_modern_request_r108_windows.ps1
