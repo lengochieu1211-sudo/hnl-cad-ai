@@ -4,7 +4,7 @@ import (
  "bytes"
  "go/ast"
  "go/parser"
- "go/token"
+ gotoken "go/token"
  "os"
  "path/filepath"
  "strings"
@@ -30,7 +30,7 @@ func TestNoLegacyCompilerCallR109(t *testing.T){
  files,e:=filepath.Glob("*.go");if e!=nil{t.Fatal(e)}
  for _,path:=range files{
   if strings.HasSuffix(path,"_test.go"){continue}
-  f,e:=parser.ParseFile(token.NewFileSet(),path,nil,0);if e!=nil{t.Fatal(e)}
+  f,e:=parser.ParseFile(gotoken.NewFileSet(),path,nil,0);if e!=nil{t.Fatal(e)}
   ast.Inspect(f,func(node ast.Node)bool{
    call,ok:=node.(*ast.CallExpr);if !ok{return true}
    if id,ok:=call.Fun.(*ast.Ident);ok&&id.Name=="compilePalettes"{t.Errorf("retired runtime compiler still called by %s",path)}

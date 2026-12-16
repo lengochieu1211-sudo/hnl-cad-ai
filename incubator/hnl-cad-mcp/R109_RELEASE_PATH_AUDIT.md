@@ -9,3 +9,5 @@ Two new Go tests: all eight valid masks and wrappers stop before touching an iso
 
 ## Release status
 Incident HNL-CAD-R58-P0 unresolved; historical final Engine SHA256 c645bef854f1649a346feb7888b786716607c7b592b242adc9a956e1b2f5119a and endpoint reported MD5 9ec74f561585c3a6ceb516459d8b71fd not correlated. No independent classification or protected Windows acceptance. SECURITY_RELEASE_HOLD.json remains unchanged. No further vendor contact requested. Do not run or redistribute affected binaries, restore quarantined file, add exclusions or bypass gates. Review evidence and candidate acceptance before release. No MAIN merge, no HCF/HCE change. Universal target 2013–2027 retained; real CAD 2023/2024 first.
+
+R109.1: initial R109 Linux CI 49770815533 failed at test compilation because go/token import conflicted with existing package identifier token in ui.go. Alias import gotoken, no product changes or test relaxation. Exact CI pending.
