@@ -325,30 +325,10 @@ func coreMain() {
 				os.Exit(1)
 			}
 			return
-		case "--install-selected":
+		case "--install-selected", "--install":
 			consoleUTF8()
-			if len(os.Args) != 3 {
-				os.Exit(1)
-			}
-			mask, e := strconv.Atoi(os.Args[2])
-			if e != nil {
-				os.Exit(1)
-			}
-			if e = installSelected(mask); e != nil {
-				fmt.Fprintln(os.Stderr, e)
-				var opt optionalConfigError
-				if errors.As(e, &opt) {
-					os.Exit(2)
-				}
-				os.Exit(1)
-			}
-			return
-		case "--install":
-			if err := install(); err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				os.Exit(1)
-			}
-			return
+			fmt.Fprintln(os.Stderr, retiredInstallMessage)
+			os.Exit(1)
 		case "--diagnose":
 			v, e := backend("cad_info", M{})
 			b, _ := json.MarshalIndent(toolResult(v, e), "", "  ")
@@ -357,6 +337,9 @@ func coreMain() {
 				os.Exit(1)
 			}
 			return
+		default:
+			fmt.Fprintln(os.Stderr, "Lệnh HNL không được hỗ trợ.")
+			os.Exit(1)
 		}
 	}
 	if runtime.GOOS != "windows" {
@@ -370,21 +353,6 @@ func coreMain() {
 		}
 		return
 	}
-	fmt.Println("HNL TOOL - CAD MCP PRO | TEST 0.4.6\n\nCài đặt theo tài khoản Windows hiện tại, không cần Admin.\nBản cài dự phòng: chỉ cài plugin CAD và MCP/AI core.\nKhông sửa bản vẽ hoặc thiết lập bảo mật CAD khi cài.\n\nĐóng AutoCAD và các AI client trước khi cài.\nNhập Y để cài, N để thoát:")
-	s, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-	if strings.EqualFold(strings.TrimSpace(s), "y") {
-		e := installSelected(0)
-		var optional optionalConfigError
-		if e != nil && !errors.As(e, &optional) {
-			fmt.Println("Lỗi:", e)
-		} else {
-			if e != nil {
-				fmt.Println("Cảnh báo cấu hình MCP:", e)
-			}
-			fmt.Println("\nHoàn tất. Mở lại AutoCAD, gõ HNLCADAI để dùng AI ngay trong CAD.")
-
-		}
-	}
-	fmt.Println("Nhấn Enter để đóng.")
-	bufio.NewReader(os.Stdin).ReadString('\n')
+	fmt.Fprintln(os.Stderr, retiredInstallMessage)
+	os.Exit(1)
 }

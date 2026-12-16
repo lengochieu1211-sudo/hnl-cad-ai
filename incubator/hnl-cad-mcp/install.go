@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -114,39 +113,15 @@ func install() error { return installSelected(7) }
 
 func installSelected(mask int) error { return installSelectedFrom(mask, nil, os.Stdout) }
 
-func installSelectedFrom(mask int, payload []byte, log io.Writer) error {
-	if mask < 0 || mask > 7 {
-		return errors.New("Invalid AI selection")
-	}
-	if runtime.GOOS != "windows" {
-		return errors.New("Windows only")
-	}
-	if err := checkInstallProcesses(); err != nil {
-		return err
-	}
-	app := os.Getenv("APPDATA")
-	local := os.Getenv("LOCALAPPDATA")
-	home, err := os.UserHomeDir()
-	if app == "" || local == "" || err != nil {
-		return errors.New("Missing Windows profile")
-	}
-	src, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	codex := os.Getenv("CODEX_HOME")
-	if codex == "" {
-		codex = filepath.Join(home, ".codex")
-	}
-	built, err := compilePalettes(local, log)
-	if err != nil {
-		return err
-	}
-	manifest, files, err := preparePalettes(app, built)
-	if err != nil {
-		return err
-	}
-	return installIntoManifest(mask, payload, log, app, local, home, codex, src, manifest, files...)
+// Legacy self-install is retired. The professional Inno installer owns the
+// verified file set; its optional AI configuration uses --configure-mcp only.
+const retiredInstallMessage = "Đường cài đặt dự phòng đã ngừng hỗ trợ. Chỉ sử dụng bộ cài chính thức sau khi được phép phát hành."
+
+func installSelectedFrom(mask int, _ []byte, _ io.Writer) error {
+ if mask < 0 || mask > 7 {
+  return errors.New("Invalid AI selection")
+ }
+ return errors.New(retiredInstallMessage)
 }
 
 // installInto performs only file operations. Explicit directories support isolated regression tests.

@@ -18,4 +18,6 @@ Use repository-root workflow .github/workflows/hnl-cad-mcp-source-regression.yml
 
 Repository-root installer workflow .github/workflows/hnl-cad-mcp-pro.yml intentionally fails its security gate while SECURITY_RELEASE_HOLD.json exists; source snapshot remains available. The nested workflow under this subtree is a historical standalone template, not the active monorepo workflow; it also enforces the hold. Historical build instructions and installer names are not release authorization. Only a separately reviewed release decision may change the hold.
 
+R109 retires the legacy self-install entry (including the historical setup-tag wrapper), local compiler invocation and implicit installation on bare executable launch outside its installed location. Unknown commands fail closed. The professional Inno config-only path remains unchanged; no new installer or permission to execute an affected binary. Historical source helpers remain for regression/provenance.
+
 Historical provenance and prior tests are retained in Git history and R-series audits. No Golden or EXE until all applicable release criteria and actual host acceptance are documented.
