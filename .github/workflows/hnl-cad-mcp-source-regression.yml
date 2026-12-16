@@ -6,6 +6,7 @@ on:
     paths:
       - 'incubator/hnl-cad-mcp/**'
       - '.github/workflows/hnl-cad-mcp-source-regression.yml'
+      - '.github/workflows/hnl-cad-mcp-pro.yml'
 permissions:
   contents: read
 jobs:
@@ -23,6 +24,31 @@ jobs:
           cache: false
       - name: All Go source regression tests
         run: go test -count=1 -v -timeout=5m ./...
+      - name: Active installer dependency contract (source only)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          workflow = Path("../../.github/workflows/hnl-cad-mcp-pro.yml").read_text(encoding="utf-8")
+          def job(name):
+              match = re.search(r"(?m)^  " + re.escape(name) + r":\n((?:    [^\n]*\n|\n)*)", workflow)
+              if match is None:
+                  raise SystemExit("Missing job: " + name)
+              return match.group(1)
+          expected = {
+              "native-compile": "security-release-gate",
+              "voice-inference": "security-release-gate",
+              "installer": "[security-release-gate, native-compile, voice-inference]",
+          }
+          for name, needs in expected.items():
+              body = job(name)
+              if f"    needs: {needs}\n" not in body or re.search(r"(?m)^    (if|continue-on-error):", body):
+                  raise SystemExit("Unexpected job dependency/override: " + name)
+          gate = job("security-release-gate")
+          if "[ -e SECURITY_RELEASE_HOLD.json ] || [ -L SECURITY_RELEASE_HOLD.json ]" not in gate or "exit 1" not in gate:
+              raise SystemExit("Security hold contract missing")
+          print("Active installer dependency contract PASS (source only)")
+          PY
       - name: Go static vet
         run: go vet ./...
       - name: Synthetic security evidence tests

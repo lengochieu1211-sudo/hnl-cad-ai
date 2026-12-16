@@ -74,7 +74,7 @@ jobs:
             incubator/hnl-cad-mcp/native-out/build-info.json
           if-no-files-found: error
   installer:
-    needs: [security-release-gate, native-compile]
+    needs: [security-release-gate, native-compile, voice-inference]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
