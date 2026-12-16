@@ -100,6 +100,10 @@ try {
     $rows=New-Object 'System.Collections.Generic.List[object]'
     $matched=0;$failed=0;$unavailable=0;$limit=50
     $aggregate=[string]$query.aggregate
+    $groupBy=[string]$query.group_by
+    if($groupBy -and (!$aggregate -or $groupBy -notin @('layer','kind'))){throw 'Invalid aggregate grouping'}
+    $groupTotals=New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
+    $groupOverflow=$false
     $sum=0.0;$min=$null;$max=$null;$measured=0;$unsupported=0;$aggregateFailed=0
     $handleSet=@{};$seenHandles=@{}
     if($query.handles){foreach($h in $query.handles){$handleSet[[string]$h]=$true}}
@@ -195,17 +199,31 @@ try {
         }
         $matched++
         if($aggregate){
+          $group=$null
+          if($groupBy){
+            $groupName=if($groupBy -eq 'layer'){$layer}else{$kind}
+            if(!$groupTotals.ContainsKey($groupName)){
+              if($groupTotals.Count -ge 200){$groupOverflow=$true;break}
+              $groupTotals.Add($groupName,@{name=$groupName;matched=0;measured=0;unsupported=0;failed=0;total=0.0})
+            }
+            $group=$groupTotals[$groupName];$group.matched++
+          }
           try{
             $v=ReadMeasureValue $e $kind $aggregate
-            if($null -eq $v){$unsupported++}
+            if($null -eq $v){$unsupported++;if($null -ne $group){$group.unsupported++}}
             else{
               $nextSum=$sum+$v
               if([double]::IsInfinity($nextSum)){throw 'Aggregate overflow'}
+              if($null -ne $group){
+                $nextGroup=$group.total+$v
+                if([double]::IsInfinity($nextGroup)){throw 'Group aggregate overflow'}
+                $group.total=$nextGroup;$group.measured++
+              }
               $sum=$nextSum;$measured++
               if($null -eq $min -or $v -lt $min){$min=$v}
               if($null -eq $max -or $v -gt $max){$max=$v}
             }
-          }catch{$aggregateFailed++}
+          }catch{$aggregateFailed++;if($null -ne $group){$group.failed++}}
         }
         if($matched -le $offset -or $rows.Count -ge $limit){continue}
         $row=@{handle=$handle;kind=$kind;layer=$layer}
@@ -213,6 +231,7 @@ try {
         $rows.Add($row)
       }catch{$failed++}
     }
+    if($groupOverflow){throw 'Query grouping exceeds 200 groups; no partial result returned.'}
     if([int]$ms.Count -ne $count){throw 'Model changed during query; no result returned.'}
     $next=$null;if($offset+$rows.Count -lt $matched){$next=$offset+$rows.Count}
     $answer=@{model_entities=$count;matched=$matched;failed=$failed;unavailable=$unavailable;complete=($failed -eq 0 -and $unavailable -eq 0);offset=$offset;limit=$limit;next_offset=$next;rows=$rows.ToArray();scope='direct ModelSpace';warning='Live scan, not a revision snapshot. Re-query before editing. Text search matches raw TextString, case insensitive, accent sensitive. No nested entities, attributes, layout or Xref contents. Text content is not returned. Numeric predicates use native drawing units, rotation radians; unavailable means unresolved property. No regex, nested or layer-effective visibility.'}
@@ -232,6 +251,17 @@ try {
         if([double]::IsInfinity($metric)){throw 'Metric aggregate overflow'}
       }
       $answer.aggregate=@{measure=$aggregate;scope='all resolved matches, not page';measured=$measured;unsupported=$unsupported;failed=$aggregateFailed;total=$sum;min=$min;max=$max;average=$mean;insunits=$units;metric_total=$metric;metric_unit=$metricUnit;complete=($answer.complete -and $unsupported -eq 0 -and $aggregateFailed -eq 0);warning='Individual entity sum, not geometric union. INSUNITS is a declaration, not physical calibration.'}
+      if($groupBy){
+        $groups=New-Object 'System.Collections.Generic.List[object]'
+        foreach($group in @($groupTotals.Values | Sort-Object -Property @{Expression={$_.name}})){
+          $group.metric_total=$null;$group.metric_unit=$metricUnit
+          if($null -ne $metricUnit){$group.metric_total=$group.total*$factor}
+          $group.complete=($answer.complete -and $group.unsupported -eq 0 -and $group.failed -eq 0)
+          $groups.Add($group)
+        }
+        $answer.aggregate.group_by=$groupBy
+        $answer.aggregate.groups=$groups.ToArray()
+      }
     }
     return $answer
   }

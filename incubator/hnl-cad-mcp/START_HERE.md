@@ -1,2 +1,2 @@
-# R73 DEV — SECURITY HOLD — 2026-12-16
-Parent R72 ef4d25367fc00bb8844e302e8fa01ce4e7b043b2. Read R73_VOICE_AUDIT.md, R72_SECURITY_AUDIT.md, R71_SECURITY_AUDIT.md and SECURITY_RELEASE_HOLD.json. Final PCM window and truncated WAV header handling fixed; isolated fixture CI pending. No installer, no real voice/runtime verification or security clearance. NOT GOLDEN.
+# R74 DEV — SECURITY HOLD — 2026-12-16
+Parent R73 620cce10413169c37b06c9c68bd2540f47d2b958. Read R74_QUERY_AUDIT.md and SECURITY_RELEASE_HOLD.json. R73 isolated Voice 16/16 and source 127/127 PASS. R74 adds bounded grouped read-only query aggregation, isolated CI pending. No real CAD runtime, security clearance, installer or MAIN merge. NOT GOLDEN.

@@ -1,0 +1,34 @@
+name: HNL CAD MCP isolated query fixture
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/hnl-cad-mcp-pro-dev]
+    paths:
+      - 'incubator/hnl-cad-mcp/entity_query.go'
+      - 'incubator/hnl-cad-mcp/bridge.ps1'
+      - 'incubator/hnl-cad-mcp/query_grouping_test.go'
+      - 'incubator/hnl-cad-mcp/scripts/test_query_r74_windows.ps1'
+      - '.github/workflows/hnl-cad-mcp-query-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  query-fixture:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: incubator/hnl-cad-mcp/go.mod
+          cache: false
+      - name: Isolated query validation and bridge envelope tests
+        working-directory: incubator/hnl-cad-mcp
+        shell: powershell
+        run: |
+          go test -v -run '^(TestQueryGroupingR74|TestEntityQueryR50|TestTypedQueryR55|TestQueryAggregateR56|TestBridgeCommandRoundTripR55)$' .
+          if ($LASTEXITCODE -ne 0) { throw 'Query validation failed' }
+      - name: Mock ModelSpace grouping only
+        shell: powershell
+        run: |
+          & ./incubator/hnl-cad-mcp/scripts/test_query_r74_windows.ps1
+          if (!$?) { throw 'Mock entity grouping failed' }
