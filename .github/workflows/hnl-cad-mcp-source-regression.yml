@@ -1,0 +1,55 @@
+name: HNL CAD MCP consolidated source-only regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/hnl-cad-mcp-pro-dev]
+    paths:
+      - 'incubator/hnl-cad-mcp/**'
+      - '.github/workflows/hnl-cad-mcp-source-regression.yml'
+permissions:
+  contents: read
+jobs:
+  go-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: incubator/hnl-cad-mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: incubator/hnl-cad-mcp/go.mod
+          cache: false
+      - name: All Go source regression tests
+        run: go test -count=1 -v -timeout=5m ./...
+      - name: Go static vet
+        run: go vet ./...
+      - name: Synthetic security evidence tests
+        run: python3 -m unittest discover -s scripts -p test_security_evidence.py -v
+  windows-isolated:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: incubator/hnl-cad-mcp/go.mod
+          cache: false
+      - name: All Go source regression tests Windows
+        working-directory: incubator/hnl-cad-mcp
+        shell: powershell
+        run: |
+          go test -count=1 -v -timeout=5m ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Go regression failed' }
+      - name: Isolated CSharp and mock query fixtures
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root=Join-Path $env:GITHUB_WORKSPACE 'incubator/hnl-cad-mcp/scripts'
+          foreach($fixture in @('test_voice_capture_static.ps1','test_voice_r73_windows.ps1','test_query_r74_windows.ps1','test_modify_preview_r75_windows.ps1','test_query_r76_windows.ps1','test_query_r77_windows.ps1','test_inventory_r78_windows.ps1','test_palette_r79_windows.ps1')){
+            Write-Host "BEGIN $fixture"
+            & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File (Join-Path $root $fixture)
+            if($LASTEXITCODE -ne 0){throw "Fixture failed: $fixture"}
+            Write-Host "FIXTURE PASS $fixture"
+          }
