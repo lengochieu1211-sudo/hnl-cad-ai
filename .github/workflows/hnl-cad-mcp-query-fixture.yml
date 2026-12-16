@@ -11,6 +11,10 @@ on:
       - 'incubator/hnl-cad-mcp/query_predicates.go'
       - 'incubator/hnl-cad-mcp/query_metric_test.go'
       - 'incubator/hnl-cad-mcp/drawing_inventory.go'
+      - 'incubator/hnl-cad-mcp/inventory_bridge.ps1'
+      - 'incubator/hnl-cad-mcp/bridge_command.go'
+      - 'incubator/hnl-cad-mcp/bridge_windows.go'
+      - 'incubator/hnl-cad-mcp/main.go'
       - 'incubator/hnl-cad-mcp/drawing_inventory_test.go'
       - 'incubator/hnl-cad-mcp/scripts/test_inventory_r78_windows.ps1'
       - 'incubator/hnl-cad-mcp/scripts/test_query_r77_windows.ps1'
@@ -33,7 +37,7 @@ jobs:
         working-directory: incubator/hnl-cad-mcp
         shell: powershell
         run: |
-          go test -v -run '^(TestDrawingInventoryR78|TestMetricTakeoffR77|TestQueryDetailsR76|TestQueryGroupingR74|TestEntityQueryR50|TestTypedQueryR55|TestQueryAggregateR56|TestBridgeCommandRoundTripR55)$' .
+          go test -v -run '^(TestInventoryBridgeEnvelopeR78|TestDrawingInventoryR78|TestMetricTakeoffR77|TestQueryDetailsR76|TestQueryGroupingR74|TestEntityQueryR50|TestTypedQueryR55|TestQueryAggregateR56|TestBridgeCommandRoundTripR55)$' .
           if ($LASTEXITCODE -ne 0) { throw 'Query validation failed' }
       - name: Mock ModelSpace grouping only
         shell: powershell

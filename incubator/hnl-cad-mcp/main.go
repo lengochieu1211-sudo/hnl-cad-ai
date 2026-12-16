@@ -26,6 +26,9 @@ var paletteSource []byte
 //go:embed bridge.ps1
 var bridge []byte
 
+//go:embed inventory_bridge.ps1
+var inventoryBridge []byte
+
 //go:embed hnl.lsp
 var lisp []byte
 

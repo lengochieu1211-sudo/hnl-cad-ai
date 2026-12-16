@@ -1,2 +1,2 @@
-# R78 DEV — SECURITY HOLD — 2026-12-16
-Parent R77 b38425e4cb6651847735525e63bdc5814e5d101d. Read R78_INVENTORY_AUDIT.md and SECURITY_RELEASE_HOLD.json. R77 CI SUCCESS. R78 read-only Layout/Xref definition inventory, isolated CI pending. No Sheet Set, Xref paths/load status, edits, CAD runtime, release clearance or EXE. NOT GOLDEN.
+# R78.1 DEV — SECURITY HOLD — 2026-12-16
+Parent R78 88303b80316e218228030efafcac9a8a9964f4eb. R78 combined bridge exceeded safe command limit; R78.1 splits inventory into fixed read-only embedded script, preserves R77 bridge and encoder limit. Read R78.1_BRIDGE_AUDIT.md, R78_INVENTORY_AUDIT.md and SECURITY_RELEASE_HOLD.json. CI pending. No Sheet Set/DST, load status, edits, real CAD runtime or installer. NOT GOLDEN.

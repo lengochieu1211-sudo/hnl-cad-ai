@@ -1,6 +1,6 @@
 package main
 
-import "testing"
+import ("testing";"bytes";"compress/gzip";"encoding/base64";"encoding/binary";"io";"strings";"unicode/utf16")
 
 func TestDrawingInventoryR78(t *testing.T) {
  cases:=[]struct{name,json string;ok bool}{
@@ -18,4 +18,18 @@ func TestDrawingInventoryR78(t *testing.T) {
  }
  for _,c:=range cases{t.Run(c.name,func(t *testing.T){if (validate("cad_drawing_inventory",decode(c.json))==nil)!=c.ok{t.Fatal("validation mismatch")}})}
  if drawingInventoryTool()["annotations"].(M)["readOnlyHint"]!=true{t.Fatal("not read only")}
+}
+
+func TestInventoryBridgeEnvelopeR78(t *testing.T){
+ if !bytes.Equal(bridgeForAction("cad_drawing_inventory"),inventoryBridge)||!bytes.Equal(bridgeForAction("cad_draw"),bridge)||!bytes.Equal(bridgeForAction("cad_query_entities"),bridge){t.Fatal("routing changed")}
+ for _,name:=range []string{"cad_drawing_inventory","cad_draw"}{
+  src:=bridgeForAction(name);encoded,e:=encodedBridgeCommand(src);if e!=nil||len(encoded)>28000{t.Fatal(name,e,len(encoded))}
+  raw,e:=base64.StdEncoding.DecodeString(encoded);if e!=nil{t.Fatal(e)}
+  u:=make([]uint16,len(raw)/2);for i:=range u{u[i]=binary.LittleEndian.Uint16(raw[i*2:])}
+  code:=string(utf16.Decode(u));if !strings.HasPrefix(code,bridgeLoaderStart)||!strings.HasSuffix(code,bridgeLoaderEnd){t.Fatal("envelope")}
+  compressed,e:=base64.StdEncoding.DecodeString(strings.TrimSuffix(strings.TrimPrefix(code,bridgeLoaderStart),bridgeLoaderEnd));if e!=nil{t.Fatal(e)}
+  z,e:=gzip.NewReader(bytes.NewReader(compressed));if e!=nil{t.Fatal(e)}
+  actual,e:=io.ReadAll(z);z.Close();if e!=nil||!bytes.Equal(actual,src){t.Fatal("script roundtrip")}
+ }
+ for _,x:=range []string{"CheckWrite","StartUndoMark","XRefDatabase","AttachExternalReference","Get-Content","Test-Path","cad_draw"}{if strings.Contains(string(inventoryBridge),x){t.Fatal("inventory contains forbidden operation",x)}}
 }

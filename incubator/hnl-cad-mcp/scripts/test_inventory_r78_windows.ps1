@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $tokens=$null;$errors=$null
-$ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'bridge.ps1'),[ref]$tokens,[ref]$errors)
+$ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'inventory_bridge.ps1'),[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'Bridge syntax error'}
 $defs=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'DrawingInventory'},$true))
 if($defs.Count -ne 1){throw 'Missing inventory helper'}

@@ -37,7 +37,7 @@ func callWindows(name string, a M) (any, error) {
 	}
 	defer k.NewProc("ReleaseMutex").Call(h)
 	b, _ := json.Marshal(M{"name": name, "arguments": a})
-	encoded, err := encodedBridgeCommand(bridge)
+	encoded, err := encodedBridgeCommand(bridgeForAction(name))
 	if err != nil {return nil,err}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()

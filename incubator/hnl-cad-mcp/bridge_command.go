@@ -16,3 +16,9 @@ func encodedBridgeCommand(script []byte)(string,error){
  if len(arg)>28000{return "",fmt.Errorf("embedded CAD bridge exceeds safe Windows command length")}
  return arg,nil
 }
+
+// Select only one of two trusted embedded scripts; request values remain JSON stdin.
+func bridgeForAction(name string) []byte {
+ if name=="cad_drawing_inventory" {return inventoryBridge}
+ return bridge
+}
