@@ -1,2 +1,2 @@
-# R75 DEV — SECURITY HOLD — 2026-12-16
-Parent R74 95af29eab6d944d6643e5402d2b24cd7a28f1af2. Read R75_MODIFY_AUDIT.md, R74_QUERY_AUDIT.md and SECURITY_RELEASE_HOLD.json. R74 18/18 new checks PASS. R75 adds advisory read-only layer change preview; isolated CI pending. No apply tool, no real CAD runtime, no security clearance or EXE. NOT GOLDEN.
+# R75.1 DEV — SECURITY HOLD — 2026-12-16
+Parent R75 ff4f47cc62c4e21d1e5a45a73f3d353ef97250f3. Read R75.1_CI_AUDIT.md, R75_MODIFY_AUDIT.md, SECURITY_RELEASE_HOLD.json. R75 10 new Go cases and 9 mock preview checks PASS; original combined workflow failed on second script relative path. R75.1 isolates fixture steps; exact CI pending. Read-only layer preview, no apply tool, no runtime or release clearance. NOT GOLDEN.

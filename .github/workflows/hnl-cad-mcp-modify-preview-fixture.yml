@@ -28,9 +28,15 @@ jobs:
         run: |
           go test -v -run '^(TestModifyPreviewR75|TestEntityQueryR50|TestQueryGroupingR74|TestBridgeCommandRoundTripR55)$' .
           if ($LASTEXITCODE -ne 0) { throw 'Preview validation failed' }
-      - name: Mock read-only preview and query grouping
+      - name: Mock read-only preview
         shell: powershell
         run: |
-          & ./incubator/hnl-cad-mcp/scripts/test_modify_preview_r75_windows.ps1
-          & ./incubator/hnl-cad-mcp/scripts/test_query_r74_windows.ps1
+          $ErrorActionPreference = 'Stop'
+          & (Join-Path $env:GITHUB_WORKSPACE 'incubator/hnl-cad-mcp/scripts/test_modify_preview_r75_windows.ps1')
           if (!$?) { throw 'Mock preview failed' }
+      - name: Mock query grouping regression
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & (Join-Path $env:GITHUB_WORKSPACE 'incubator/hnl-cad-mcp/scripts/test_query_r74_windows.ps1')
+          if (!$?) { throw 'Mock grouping regression failed' }
