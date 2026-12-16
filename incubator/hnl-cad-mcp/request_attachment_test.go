@@ -40,5 +40,5 @@ func TestAttachmentR24(t *testing.T){
 }
 func TestAttachmentStatusUIR24(t *testing.T){
  s:=string(paletteSource)
- for _,v:=range []string{`SetConnection("Đã phản hồi")`,`Color.FromArgb(74,222,128)`,`reply.ContainsKey("provider_verified")`,`input["Attachment"]`,`MessageBoxButtons.YesNo`,`ClearAttachment();Say("Đã chuẩn bị tệp`}{if !strings.Contains(s,v){t.Fatal(v)}}
+ for _,v:=range []string{`SetConnection("Đã phản hồi")`,`Color.FromArgb(74,222,128)`,`reply.ContainsKey("provider_verified")`,`input["Attachment"]`,`MessageBoxButtons.YesNo`,`ConsumeAttachment();Say("Đã chuẩn bị tệp`,`String.Equals(confirmedAttachmentData,attachmentData,StringComparison.Ordinal)`,`void ClearAttachment(){ConsumeAttachment();if(picture!=null)InvalidatePlan();}`}{if !strings.Contains(s,v){t.Fatal(v)}}
 }

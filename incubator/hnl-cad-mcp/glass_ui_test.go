@@ -12,7 +12,7 @@ func TestGlassHeaderR30(t *testing.T){
 
 func TestLocalBlockR33Dispatch(t *testing.T){
  s:=string(paletteSource)
- for _,v:=range []string{`if(TryLocalBlockInventory())return;try{target=Context();`,`DrawingAudit.CountModelBlocks(doc,selected)`,`case "thống kê block trong bản vẽ"`,`case "thống kê block vùng chọn"`,`conversation.Clear();Say(report)`}{if !strings.Contains(s,v){t.Fatal("missing local block route",v)}}
+ for _,v:=range []string{`if(TryLocalBlockInventory())return;try{Busy(true);target=Context();StartRevisionWatch(target);`,`DrawingAudit.CountModelBlocks(doc,selected)`,`case "thống kê block trong bản vẽ"`,`case "thống kê block vùng chọn"`,`conversation.Clear();Say(report)`}{if !strings.Contains(s,v){t.Fatal("missing local block route",v)}}
 }
 
 func TestGlassDockR34(t *testing.T){s:=string(paletteSource);for _,v:=range []string{`GlassPaletteLayout.Configure(root)`,`SizeType.Absolute,234`,`GlassPaletteLayout.ConfigureComposer(composer)`,`Add(requestScroll,prompt)`,`composer.Controls.Add(plan,0,1)`,`GlassPaletteLayout.ConfigureSettings(shell)`,`shell.Controls.Remove(closeSettings)`}{if !strings.Contains(s,v){t.Fatal("missing layout guard",v)}}}
@@ -38,4 +38,4 @@ func TestLayerMeasureR48(t *testing.T){s:=string(paletteSource);for _,v:=range [
 func TestCompactUiR51(t *testing.T){s:=string(paletteSource);for _,v:=range []string{`attachmentLabel.Text=has?attachmentName+" · chờ gửi":""`,`attachmentLabel.Visible=has`,`Ctrl+V / kéo thả ảnh`,`CardDiameter=12f,ButtonDiameter=10f`,`e.Graphics.TranslateTransform(-child.Left,-child.Top)`}{if !strings.Contains(s,v){t.Fatal("missing UI contract",v)}}
  if strings.Contains(s,`attachmentLabel=Label("Ctrl+V / kéo thả ảnh")`){t.Fatal("persistent help text")}}
 
-func TestLocalVoiceR52Route(t *testing.T){s:=string(paletteSource);for _,v:=range []string{`DraftCheck("Dùng giọng nói Windows (tùy chọn cũ)",false)`,`await ToggleLocalVoice()`,`LocalVoice.Listen(finish,cancel.Token`,`LocalVoice.Speak(text,cancel.Token)`,`if(busy||localVoiceCancel!=null)return;`,`String.Equals(original,prompt.Text,StringComparison.Ordinal)`}{if !strings.Contains(s,v){t.Fatal("missing local voice guard",v)}}}
+func TestLocalVoiceR52Route(t *testing.T){s:=string(paletteSource);for _,v:=range []string{`DraftCheck("Dùng giọng nói Windows (tùy chọn cũ)",false)`,`await ToggleLocalVoice()`,`LocalVoice.Listen(finish,cancel.Token`,`LocalVoice.Speak(text,cancel.Token)`,`if(busy||localVoiceCancel!=null)return;`,`String.Equals(displayed,prompt.Text,StringComparison.Ordinal)`,`if(current()&&!finish.IsSet){displayed=text;prompt.Text=text;`,`if(!accepted&&!IsDisposed&&String.Equals(displayed,prompt.Text,StringComparison.Ordinal))prompt.Text=original`}{if !strings.Contains(s,v){t.Fatal("missing local voice guard",v)}}}
