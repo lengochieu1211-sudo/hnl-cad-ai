@@ -16,7 +16,7 @@ func TestReleaseReviewR88(t *testing.T) {
   if hold.Status!="HOLD"||hold.Incident!="HNL-CAD-R58-P0"||hold.AffectedHead!="7659c105bc2fdf08a275451ed0ab36fce7620ad7"||len(hold.Conditions)!=5{t.Fatal("incident evidence changed")}
  })
  t.Run("nested workflow fails closed",func(t *testing.T){
-  b,e:=os.ReadFile(".github/workflows/cad-mcp-test.yml");if e!=nil{t.Fatal(e)};s:=string(b)
+  b,e:=os.ReadFile(".github/workflows/cad-mcp-test.yml");if e!=nil{t.Fatal(e)};s:=strings.ReplaceAll(string(b),"\r\n","\n")
   for _,v:=range []string{"security-release-gate:","[ -e SECURITY_RELEASE_HOLD.json ] || [ -L SECURITY_RELEASE_HOLD.json ]","exit 1","native-compile:\n    needs: security-release-gate","installer:\n    needs: [security-release-gate, native-compile]"}{if !strings.Contains(s,v){t.Fatal("missing nested gate",v)}}
   if strings.Contains(s,"continue-on-error:")||strings.Contains(s,"if: always()"){t.Fatal("unexpected gate override")}
  })
