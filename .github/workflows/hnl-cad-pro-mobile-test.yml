@@ -49,4 +49,80 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
           unzip -Z1 "$apk" | grep -Fx 'assets/web/index.html'
           sha256sum "$apk"
-
+      - name: Encrypt the validated APK for a one-time private transfer
+        if: github.event.head_commit.message == 'Verify Android drawing sample and transfer TEST APK privately'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/hnl-cad-private-transfer"
+          printf '%s' 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVQVENDQXFXZ0F3SUJBZ0lVWjNlZHRmRlFqYmE2SDNYc1M5RDFzU3B4ekZBd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0xqRXNNQ29HQTFVRUF3d2pTRTVNSUVOQlJDQlVSVk5VSUdGeWRHbG1ZV04wSUhSeVlXNXpabVZ5SUc5dQpiSGt3SGhjTk1qWXhNakU1TWpNeU56TTFXaGNOTWpZeE1qSXhNak15TnpNMVdqQXVNU3d3S2dZRFZRUUREQ05JClRrd2dRMEZFSUZSRlUxUWdZWEowYVdaaFkzUWdkSEpoYm5ObVpYSWdiMjVzZVRDQ0FhSXdEUVlKS29aSWh2Y04KQVFFQkJRQURnZ0dQQURDQ0FZb0NnZ0dCQU5zUURCMDFxTTRmbnBhK0FhNkVSTVRxUlYrWDZJaHpXdWt5WVY2WAo3aWpYN2hZM1J1SnZqZXQxYUFrVlhMVEhWN0hCYjdDWFpJL0l0Zjg5RWpENVBXazNxUVd3UFBkMXVZNHB4b3VuClI2Rk9ZZk9waWxGMHZBT09MM2dhMWlSaGdGcTJUNll4aDN0US9DcHdlQUVVVnA2VlBaajJVT1Z5NDc5c0V1akEKWTV2WjBiUUNFYWxidDhrR0NvNW5GRGx0K3JuSXpMcitwaWQ3MGs2MTE2dU1ybkVDMXB1Rmp5SEhRbUtkcHFzbwo4K1NWdVNYRWNtbWY2YUdLSmVPeXpDbXMwd2ttRWVjNkpUNk5hSlp6T1pPU1AyVlZaQS91ZTNIcUhicDdYb0dJCnI0UEZzNTROQUJoYVQ5QjFrVjNNT1g3eExlYkwrWktYY2RJZkxXQ2FWWVNPMGlKbHlOUkpxSS9jMyt3S0c2anUKVjl3aUVCaUYrRXgwT0MvSlNwVldXTWlVZEZEeW9XVituMGNIdm9oWDdyUm93d2lkMHhTNGk0ZnVGTEVpaUpaSgpDTkNrMW04WUtJNks2SGY1c2JDZ0ZmNDN2dnEwam05ckVhQ2tlZGpvandCRmI0by9QRENvTW91RFRFekxJV2pQCit4cGNmNCt4VktVR1FaTjQ5UG5xOW0yUVp3SURBUUFCbzFNd1VUQWRCZ05WSFE0RUZnUVVlOElkSXBZenFGN1MKTHlGVkdiTXViRlZnN1hFd0h3WURWUjBqQkJnd0ZvQVVlOElkSXBZenFGN1NMeUZWR2JNdWJGVmc3WEV3RHdZRApWUjBUQVFIL0JBVXdBd0VCL3pBTkJna3Foa2lHOXcwQkFRc0ZBQU9DQVlFQWNRSERYV056NUxMNk9hc1hVOTN4CnMwaHNSNDJVeTBZRXQzZmh0MjM3SFBTK3JmQnBucGI3djczWm5hQXNFQytBdmo0d0p6SElGUzd4N2VycE9PelEKT0M2ckJPOFNvU3BhTEgvK2pLdjIrNUtuRjd3c2VPeEUwclFKbXpDSU5KYU5JL2lKdWl0OSt3bFFpbm5PSllwMwpVamN3enMzZzY1ZFdJNWVtNjJmQ1lXSGIwQ3hVRjczeUVjbWxxUEU4SW1DdUVJY2dXdGhZQ2I0dHJUL1pSOHM1ClI0REZucFovV3c0OC9GTHEvT2YrRVZuTmtzaWtqUEVYcXpIcVQ0WUwzeEU5VVdJQnhOdUNrQXlCd3ZrV3QvZmUKUXNtREpKajdMMk9Hc2JUNld1VDJ0WFZrbDUyVy83Y1F3elFWc3dvei9WZks0WlFQYU5JRnRqNHo3Vlg5UnY2dAp0N2xIRzBhbENRSHZNQUc0bkZtMGZrMEp6eTlVa1U4Szl6QVNrQzhIQ0tJdzN2VmlIRWpqRm5pazVuc05TTDhHCmRlbHRhcEtibFQ2enAxTk1XME5iWVpReWphc3N1QklQU3lRMzc3elBFcjdpR0txRURpcjZIRjh2VDhPdG9URGQKS2tBNlFKcm5oUWgzYkVKdlJpeGdraWxac0ZoS0VZeExSZnU4ajMydzhZNW8KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=' | base64 -d > "$RUNNER_TEMP/hnl-cad-recipient.pem"
+          apk=apps/hnl-cad-pro-mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          openssl cms -encrypt -binary -aes-256-gcm -in "$apk" -out "$RUNNER_TEMP/hnl-cad-private-transfer/cad-test.apk.cms" -outform DER "$RUNNER_TEMP/hnl-cad-recipient.pem"
+          sha256sum "$apk" | cut -d ' ' -f1 > "$RUNNER_TEMP/hnl-cad-private-transfer/APK-SHA256.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/hnl-cad-private-transfer/EXACT-COMMIT.txt"
+      - uses: actions/upload-artifact@v4
+        if: github.event.head_commit.message == 'Verify Android drawing sample and transfer TEST APK privately'
+        with:
+          name: HNL-CAD-Pro-encrypted-TEST-transfer
+          path: ${{ runner.temp }}/hnl-cad-private-transfer/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Open the built-in CAD sample in an offline Android emulator
+        if: github.event.head_commit.message == 'Verify Android drawing sample and transfer TEST APK privately'
+        working-directory: apps/hnl-cad-pro-mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-35;default;x86_64'
+          "$sdk/sdkmanager" platform-tools emulator "$image"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/cad-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sdk/avdmanager" create avd --force --name cad-android --path "$ANDROID_AVD_HOME/cad-android.avd" --package "$image"
+          "$ANDROID_HOME/emulator/emulator" -avd cad-android -port 5554 -no-window -no-snapshot -no-audio -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/cad-emulator.log" 2>&1 &
+          emu=$!
+          trap 'kill "$emu" 2>/dev/null || true' EXIT
+          export ANDROID_SERIAL=emulator-5554
+          timeout 220 adb wait-for-device
+          timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          timeout 45 bash -c 'until adb shell pm path android | grep -q "^package:"; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell input keyevent KEYCODE_HOME
+          sleep 4
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          adb install android/app/build/outputs/apk/debug/app-debug.apk
+          adb shell am start -W -n com.cadfast.pro.test/com.cadfast.pro.MainActivity
+          python3 - <<'PY'
+          import re, subprocess, time, xml.etree.ElementTree as ET
+          pkg="com.cadfast.pro.test"
+          def adb(*args): return subprocess.check_output(["adb",*args],text=True,timeout=15)
+          def labels():
+              adb("shell","uiautomator","dump","/sdcard/hnl-cad-ci.xml")
+              return list(ET.fromstring(adb("shell","cat","/sdcard/hnl-cad-ci.xml")).iter("node"))
+          def find(pattern,scroll=False):
+              last=[]
+              for n in range(18):
+                  try: last=labels()
+                  except (OSError,subprocess.SubprocessError,ET.ParseError): time.sleep(.5); continue
+                  for node in last:
+                      if any(re.search(pattern,node.get(k,""),re.I) for k in ("text","content-desc")): return node
+                  if scroll and n in (3,7):
+                      m=re.search(r"(\d+)x(\d+)",adb("shell","wm","size"))
+                      w,h=map(int,m.groups())
+                      adb("shell","input","swipe",str(w//2),str(int(h*.78)),str(w//2),str(int(h*.38)),"350")
+                  time.sleep(.45)
+              raise AssertionError(pattern + " missing; visible: "+str([x.get("text") or x.get("content-desc") for x in last if x.get("package")==pkg])[:2400])
+          title=find(r"Mặt bằng nhà phố 5|Chi tiết mặt bích",True)
+          x1,y1,x2,y2=map(int,re.findall(r"\d+",title.get("bounds")))
+          adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
+          find(r"Mat_Bang_Nha_Pho_5x14m\.dxf|Mat_Bich_Co_Khi_D160\.dxf")
+          find(r"^Layers?$")
+          print("PASS Android TEST: offline WebView opened built-in CAD geometry and showed Layers control.")
+          PY
