@@ -1,0 +1,1562 @@
+import { Dwg_File_Type, LibreDwg } from '@mlightcad/libredwg-web';
+import type { DwgDatabase, DwgEntity } from '@mlightcad/libredwg-web';
+import { int24ToHex } from './aciColors';
+import { evaluateBSpline } from './dxfParser';
+import { CadDocument, CadEntity, CadLayer, createEntityId, Point2D, PolyVertex, UnitType } from './types';
+import { decodeCadText } from './vietnameseFonts';
+import {
+  applyMat2D as applyMat,
+  applyXClipToEntities,
+  buildXClipRegion,
+  IDENTITY_MAT2D as IDENTITY,
+  buildXClipMapsFromObjects,
+  ltypePatternToScreenDash,
+  Mat2D,
+  mulMat2D as mulMat,
+  SpatialFilterData,
+} from './xclipUtils';
+
+let libreDwgPromise: Promise<ReturnType<typeof LibreDwg.create> extends Promise<infer T> ? T : never> | null = null;
+
+async function getLibreDwg() {
+  if (!libreDwgPromise) {
+    libreDwgPromise = LibreDwg.create();
+  }
+  return libreDwgPromise;
+}
+
+export async function prewarmLibreDwg(): Promise<void> {
+  await getLibreDwg();
+}
+
+function makeInsertMat(
+  tx: number,
+  ty: number,
+  rot: number,
+  sx: number,
+  sy: number,
+  baseX: number,
+  baseY: number
+): Mat2D {
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  const a = cos * sx;
+  const b = sin * sx;
+  const c = -sin * sy;
+  const d = cos * sy;
+  const e = tx - (a * baseX + c * baseY);
+  const f = ty - (b * baseX + d * baseY);
+  return [a, b, c, d, e, f];
+}
+
+function matDet(m: Mat2D): number {
+  return m[0] * m[3] - m[1] * m[2];
+}
+function matScaleX(m: Mat2D): number {
+  return Math.hypot(m[0], m[1]);
+}
+function matScaleY(m: Mat2D): number {
+  return Math.hypot(m[2], m[3]);
+}
+function matRotation(m: Mat2D): number {
+  return Math.atan2(m[1], m[0]);
+}
+
+function insunitsToUnit(code?: number): UnitType {
+  switch (code) {
+    case 1:
+      return 'in';
+    case 2:
+      return 'ft';
+    case 4:
+      return 'mm';
+    case 5:
+      return 'cm';
+    case 6:
+      return 'm';
+    default:
+      return 'mm';
+  }
+}
+
+function dwgLineWeightToPx(lw?: number): number | undefined {
+  // AutoCAD lineweights are in 1/100 mm (e.g. 25 = 0.25mm, 50 = 0.50mm); negative = ByLayer/ByBlock/Default
+  if (lw === undefined || lw <= 0 || lw > 211) return undefined;
+  if (lw <= 18) return 1.0;
+  if (lw <= 30) return 1.35;
+  if (lw <= 50) return 1.85;
+  if (lw <= 80) return 2.4;
+  return 3.0;
+}
+
+function dwgAlphaToOpacity(alpha?: number, alphaType?: number): number | undefined {
+  if (alpha === undefined || alpha === null || !Number.isFinite(alpha)) return undefined;
+  // LibreDWG alpha_type: 3 = ByValue (0=transparent..255=opaque), 0/1 = ByLayer/ByBlock
+  if (alphaType !== undefined && alphaType !== 3) return undefined;
+  if (alpha <= 0 || alpha >= 255) return undefined;
+  return Math.max(0.08, Math.min(1, alpha / 255));
+}
+
+function dwgLayerAlphaToOpacity(alpha?: number): number | undefined {
+  if (alpha === undefined || alpha === null || !Number.isFinite(alpha)) return undefined;
+  // Layer alpha in LibreDWG: 0 or 255 = default opaque; 1..254 = explicit transparency
+  if (alpha <= 0 || alpha >= 255) return undefined;
+  return Math.max(0.08, Math.min(1, alpha / 255));
+}
+
+interface ConvertContext {
+  layersMap: Map<string, CadLayer>;
+  renderedAttribHandles: Set<string>;
+  blockByHandle?: Map<string, { name: string; baseX: number; baseY: number; entities: DwgEntity[] }>;
+  layerNameByHandle?: Map<string, string>;
+  blockMap: Map<string, { baseX: number; baseY: number; entities: DwgEntity[] }>;
+  styleFonts: Map<string, string>;
+  ltypeDashes: Map<string, number[]>;
+  insertXClipMap: Map<string, SpatialFilterData>;
+  dictXClipMap: Map<string, SpatialFilterData>;
+  viewportsOut?: import('./types').CadViewport[];
+}
+
+function convertDwgEntity(
+  raw: DwgEntity,
+  ctx: ConvertContext,
+  out: CadEntity[],
+  depth = 0,
+  overrideLayer?: string,
+  overrideColor?: number,
+  mat: Mat2D = IDENTITY,
+  overrideLineType?: string,
+  overrideHexColor?: string,
+  ancestorInsertLayers?: string[],
+  suppliedAttribTags?: Set<string>
+) {
+  if (!raw || raw.isVisible === false) return;
+  const layer = raw.layer === '0' && overrideLayer ? overrideLayer : raw.layer || '0';
+  const isByBlockColor = raw.colorIndex === 0;
+  const rawTrueHex = int24ToHex(raw.color);
+  const colorIndex = isByBlockColor ? overrideColor : raw.colorIndex;
+  const hexColor = rawTrueHex || (isByBlockColor ? overrideHexColor : undefined);
+  const rawLt = raw.lineType;
+  const lineType =
+    rawLt && rawLt.toUpperCase() === 'BYBLOCK'
+      ? overrideLineType
+      : rawLt && rawLt.toUpperCase() !== 'BYLAYER'
+        ? rawLt
+        : undefined;
+  const dashPattern = lineType ? ctx.ltypeDashes.get(lineType.toUpperCase()) : undefined;
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const e = raw as any;
+  const lineWidth = dwgLineWeightToPx(e.lineweight);
+  const alpha = dwgAlphaToOpacity(e.transparency, e.transparencyType);
+
+  // AutoCAD OCS extrusion (0, 0, -1) flips local X axis (created by 2D MIRROR on arcs/circles/plines)
+  const extDir = e.extrusionDirection || (e.text && typeof e.text === 'object' ? e.text.extrusionDirection : undefined);
+  const ocsFlipX = !!(extDir && extDir.z < -0.5);
+  const effectiveMat: Mat2D = ocsFlipX ? mulMat(mat, [-1, 0, 0, 1, 0, 0]) : mat;
+
+  const tp = (x: number, y: number): Point2D => applyMat(effectiveMat, x, y);
+  const sx = matScaleX(effectiveMat);
+  const sy = matScaleY(effectiveMat);
+  const avgScale = (sx + sy) / 2 || 1;
+  const rot = matRotation(effectiveMat);
+  const mirrored = matDet(effectiveMat) < 0;
+
+  const pushDecodedText = (
+    rawStr: string,
+    x: number,
+    y: number,
+    height: number,
+    rotation: number,
+    align: 'left' | 'center' | 'right',
+    styleName?: string
+  ) => {
+    if (!rawStr) return;
+    const fontName = styleName ? ctx.styleFonts.get(styleName.toUpperCase()) : undefined;
+    const decoded = decodeCadText(rawStr, { fontName, styleName, mode: 'auto' });
+    if (!decoded.text) return;
+    out.push({
+      id: createEntityId(),
+      type: 'TEXT',
+      layer,
+      colorIndex,
+      hexColor,
+      x,
+      y,
+      text: decoded.text,
+      rawText: rawStr,
+      fontName,
+      styleName,
+      fontFamily: decoded.fontFamily,
+      bold: decoded.bold,
+      italic: decoded.italic,
+      height: Math.max(0.5, height),
+      rotation,
+      align,
+    });
+  };
+
+  const __alphaStart = out.length;
+  switch (e.type) {
+    case 'LINE': {
+      if (!e.startPoint || !e.endPoint) return;
+      // LINE coordinates are always in WCS (not OCS)
+      const p1 = applyMat(mat, e.startPoint.x, e.startPoint.y);
+      const p2 = applyMat(mat, e.endPoint.x, e.endPoint.y);
+      out.push({
+        id: createEntityId(),
+        type: 'LINE',
+        layer,
+        colorIndex,
+        hexColor,
+        lineType,
+        dashPattern,
+        lineWidth,
+        x1: p1.x,
+        y1: p1.y,
+        x2: p2.x,
+        y2: p2.y,
+      });
+      break;
+    }
+
+    case 'RAY':
+    case 'XLINE': {
+      const base = e.firstPoint || e.basePoint || e.startPoint;
+      const dir = e.unitDirection || e.direction || e.secondPoint;
+      if (!base || !dir) return;
+      const len = 50000;
+      const dx = (dir.x || 0) * len;
+      const dy = (dir.y || 0) * len;
+      const p1 = e.type === 'XLINE' ? applyMat(mat, base.x - dx, base.y - dy) : applyMat(mat, base.x, base.y);
+      const p2 = applyMat(mat, base.x + dx, base.y + dy);
+      out.push({
+        id: createEntityId(),
+        type: 'LINE',
+        layer,
+        colorIndex,
+        hexColor,
+        lineType: lineType || 'DASHED',
+        dashPattern,
+        lineWidth,
+        isConstructionLine: true,
+        x1: p1.x,
+        y1: p1.y,
+        x2: p2.x,
+        y2: p2.y,
+      });
+      break;
+    }
+
+    case 'LWPOLYLINE': {
+      if (!Array.isArray(e.vertices) || e.vertices.length < 2) return;
+      let maxSegW = Number(e.constantWidth) || 0;
+      const pts: PolyVertex[] = e.vertices.map((v: { x: number; y: number; bulge?: number; startWidth?: number; endWidth?: number }) => {
+        const p = tp(v.x, v.y);
+        if (v.startWidth && v.startWidth > maxSegW) maxSegW = v.startWidth;
+        if (v.endWidth && v.endWidth > maxSegW) maxSegW = v.endWidth;
+        return { x: p.x, y: p.y, bulge: v.bulge ? (mirrored ? -v.bulge : v.bulge) : undefined };
+      });
+      out.push({
+        id: createEntityId(),
+        type: 'LWPOLYLINE',
+        layer,
+        colorIndex,
+        hexColor,
+        lineType,
+        dashPattern,
+        lineWidth,
+        constantWidth: maxSegW > 0 ? maxSegW * avgScale : undefined,
+        points: pts,
+        closed: ((e.flag || 0) & 512) !== 0 || ((e.flag || 0) & 1) !== 0,
+      });
+      break;
+    }
+
+    case 'POLYLINE2D':
+    case 'POLYLINE3D': {
+      if (!Array.isArray(e.vertices) || e.vertices.length < 2) return;
+      const flag = e.flag || 0;
+      // Polyface Mesh (flag bit 64): vertices array holds point records followed by face index records
+      if ((flag & 64) === 64) {
+        const meshPts: Point2D[] = [];
+        for (const v of e.vertices) {
+          if (((v.flag || 0) & 64) === 64) {
+            meshPts.push(applyMat(mat, v.x || 0, v.y || 0));
+          } else if (v.polyfaceIndex0 !== undefined) {
+            const idxs = [v.polyfaceIndex0, v.polyfaceIndex1, v.polyfaceIndex2, v.polyfaceIndex3]
+              .map((idx: number) => Math.abs(idx || 0))
+              .filter((idx: number) => idx >= 1 && idx <= meshPts.length);
+            if (idxs.length >= 2) {
+              out.push({
+                id: createEntityId(),
+                type: 'LWPOLYLINE',
+                layer,
+                colorIndex,
+                hexColor,
+                lineType,
+                dashPattern,
+                lineWidth,
+                points: idxs.map((idx: number) => meshPts[idx - 1]),
+                closed: idxs.length >= 3,
+              });
+            }
+          }
+        }
+        break;
+      }
+      const is3d = e.type === 'POLYLINE3D';
+      const w = Math.max(Number(e.startWidth) || 0, Number(e.endWidth) || 0);
+      const pts: PolyVertex[] = e.vertices.map((v: { x: number; y: number; bulge?: number }) => {
+        const p = is3d ? applyMat(mat, v.x, v.y) : tp(v.x, v.y);
+        return { x: p.x, y: p.y, bulge: v.bulge ? (mirrored ? -v.bulge : v.bulge) : undefined };
+      });
+      out.push({
+        id: createEntityId(),
+        type: 'LWPOLYLINE',
+        layer,
+        colorIndex,
+        hexColor,
+        lineType,
+        dashPattern,
+        lineWidth,
+        constantWidth: w > 0 ? w * avgScale : undefined,
+        points: pts,
+        closed: (flag & 1) === 1,
+      });
+      break;
+    }
+
+    case 'MESH': {
+      const verts = e.vertices;
+      const faces = e.faces;
+      if (verts && verts.length >= 9 && faces && faces.length > 0) {
+        const pts2d: Point2D[] = [];
+        for (let k = 0; k + 2 < verts.length; k += 3) {
+          pts2d.push(applyMat(mat, verts[k], verts[k + 1]));
+        }
+        let fIdx = 0;
+        let emitted = 0;
+        while (fIdx < faces.length && emitted < 4000) {
+          const nVerts = faces[fIdx++];
+          if (nVerts < 2 || fIdx + nVerts > faces.length) break;
+          const poly: PolyVertex[] = [];
+          for (let j = 0; j < nVerts; j++) {
+            const vi = faces[fIdx++];
+            if (vi >= 0 && vi < pts2d.length) poly.push(pts2d[vi]);
+          }
+          if (poly.length >= 2) {
+            out.push({
+              id: createEntityId(),
+              type: 'LWPOLYLINE',
+              layer,
+              colorIndex,
+              hexColor,
+              lineType,
+              dashPattern,
+              lineWidth,
+              points: poly,
+              closed: poly.length >= 3,
+            });
+            emitted++;
+          }
+        }
+      }
+      break;
+    }
+
+    case 'MLINE': {
+      const verts = Array.isArray(e.vertices) ? e.vertices : [];
+      if (verts.length >= 2) {
+        const pts: PolyVertex[] = verts.map((v: { x?: number; y?: number; vertex?: Point2D }) => {
+          const vx = v.vertex ? v.vertex.x : v.x || 0;
+          const vy = v.vertex ? v.vertex.y : v.y || 0;
+          return applyMat(mat, vx, vy);
+        });
+        out.push({
+          id: createEntityId(),
+          type: 'LWPOLYLINE',
+          layer,
+          colorIndex,
+          hexColor,
+          lineType,
+          dashPattern,
+          lineWidth,
+          points: pts,
+          closed: ((e.flags || 0) & 2) === 2,
+        });
+      }
+      break;
+    }
+
+    case 'CIRCLE': {
+      if (!e.center || !e.radius) return;
+      const c = tp(e.center.x, e.center.y);
+      if (Math.abs(sx - sy) > 1e-3 * Math.max(sx, sy, 1)) {
+        out.push({
+          id: createEntityId(),
+          type: 'ELLIPSE',
+          layer,
+          colorIndex,
+          hexColor,
+          lineType,
+          dashPattern,
+          lineWidth,
+          cx: c.x,
+          cy: c.y,
+          rx: Math.abs(e.radius) * sx,
+          ry: Math.abs(e.radius) * sy,
+          rotation: rot,
+          startAngle: 0,
+          endAngle: Math.PI * 2,
+        });
+      } else {
+        out.push({
+          id: createEntityId(),
+          type: 'CIRCLE',
+          layer,
+          colorIndex,
+          hexColor,
+          lineType,
+          dashPattern,
+          lineWidth,
+          cx: c.x,
+          cy: c.y,
+          r: Math.abs(e.radius) * avgScale,
+        });
+      }
+      break;
+    }
+
+    case 'ARC': {
+      if (!e.center || !e.radius) return;
+      const c = tp(e.center.x, e.center.y);
+      const pStart = tp(
+        e.center.x + Math.cos(e.startAngle || 0) * e.radius,
+        e.center.y + Math.sin(e.startAngle || 0) * e.radius
+      );
+      const pEnd = tp(
+        e.center.x + Math.cos(e.endAngle || 0) * e.radius,
+        e.center.y + Math.sin(e.endAngle || 0) * e.radius
+      );
+      const sa = Math.atan2(pStart.y - c.y, pStart.x - c.x);
+      const ea = Math.atan2(pEnd.y - c.y, pEnd.x - c.x);
+      out.push({
+        id: createEntityId(),
+        type: 'ARC',
+        layer,
+        colorIndex,
+        hexColor,
+        lineType,
+        dashPattern,
+        lineWidth,
+        cx: c.x,
+        cy: c.y,
+        r: Math.abs(e.radius) * avgScale,
+        startAngle: mirrored ? ea : sa,
+        endAngle: mirrored ? sa : ea,
+      });
+      break;
+    }
+
+    case 'ELLIPSE': {
+      if (!e.center || !e.majorAxisEndPoint) return;
+      const c = tp(e.center.x, e.center.y);
+      const majTip = tp(e.center.x + e.majorAxisEndPoint.x, e.center.y + e.majorAxisEndPoint.y);
+      const rx = Math.hypot(majTip.x - c.x, majTip.y - c.y);
+      const ry = rx * (e.axisRatio || 1);
+      const erot = Math.atan2(majTip.y - c.y, majTip.x - c.x);
+      out.push({
+        id: createEntityId(),
+        type: 'ELLIPSE',
+        layer,
+        colorIndex,
+        hexColor,
+        lineType,
+        dashPattern,
+        lineWidth,
+        cx: c.x,
+        cy: c.y,
+        rx,
+        ry,
+        rotation: erot,
+        startAngle: e.startAngle ?? 0,
+        endAngle: e.endAngle ?? Math.PI * 2,
+      });
+      break;
+    }
+
+    case 'SPLINE': {
+      const ctrl = Array.isArray(e.controlPoints) ? e.controlPoints : [];
+      const fit = Array.isArray(e.fitPoints) ? e.fitPoints : [];
+      const rawPts: Point2D[] =
+        ctrl.length >= 2
+          ? evaluateBSpline(ctrl.map((p: Point2D) => ({ x: p.x, y: p.y })), e.degree || 3, 24)
+          : fit.map((p: Point2D) => ({ x: p.x, y: p.y }));
+      if (rawPts.length >= 2) {
+        out.push({
+          id: createEntityId(),
+          type: 'SPLINE',
+          layer,
+          colorIndex,
+          hexColor,
+          lineType,
+          points: rawPts.map((p) => tp(p.x, p.y)),
+          closed: ((e.flag || 0) & 1) === 1,
+        });
+      }
+      break;
+    }
+
+    case 'LEADER': {
+      const verts = Array.isArray(e.vertices) ? e.vertices : [];
+      if (verts.length >= 2) {
+        out.push({
+          id: createEntityId(),
+          type: 'LWPOLYLINE',
+          layer,
+          colorIndex,
+          hexColor,
+          lineType,
+          points: verts.map((v: Point2D) => tp(v.x, v.y)),
+          closed: false,
+        });
+      }
+      break;
+    }
+
+    case 'TABLE': {
+      // Render AutoCAD TABLE borders & Vietnamese cell texts
+      if (e.startPoint && Array.isArray(e.rowHeightArr) && Array.isArray(e.columnWidthArr)) {
+        const totalW = e.columnWidthArr.reduce((a: number, b: number) => a + (b || 0), 0);
+        const totalH = e.rowHeightArr.reduce((a: number, b: number) => a + (b || 0), 0);
+        const ox = e.startPoint.x || 0;
+        const oy = e.startPoint.y || 0;
+        let cy = oy;
+        for (let r = 0; r <= e.rowHeightArr.length; r++) {
+          const p1 = tp(ox, cy);
+          const p2 = tp(ox + totalW, cy);
+          out.push({ id: createEntityId(), type: 'LINE', layer, colorIndex, hexColor, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y });
+          if (r < e.rowHeightArr.length) cy -= e.rowHeightArr[r] || 0;
+        }
+        let cx = ox;
+        for (let c = 0; c <= e.columnWidthArr.length; c++) {
+          const p1 = tp(cx, oy);
+          const p2 = tp(cx, oy - totalH);
+          out.push({ id: createEntityId(), type: 'LINE', layer, colorIndex, hexColor, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y });
+          if (c < e.columnWidthArr.length) cx += e.columnWidthArr[c] || 0;
+        }
+        if (Array.isArray(e.cells)) {
+          const cols = e.columnWidthArr.length || 1;
+          let rowY = oy;
+          for (let r = 0; r < e.rowHeightArr.length; r++) {
+            const rh = e.rowHeightArr[r] || 10;
+            let colX = ox;
+            for (let c = 0; c < cols; c++) {
+              const cw = e.columnWidthArr[c] || 20;
+              const cell = e.cells[r * cols + c];
+              if (cell?.text) {
+                const p = tp(colX + cw * 0.5, rowY - rh * 0.65);
+                pushDecodedText(String(cell.text), p.x, p.y, Math.min(rh * 0.45, (cell.textHeight || rh * 0.4) * avgScale), rot, 'center');
+              }
+              colX += cw;
+            }
+            rowY -= rh;
+          }
+        }
+      }
+      break;
+    }
+
+    case 'HATCH': {
+      const paths = Array.isArray(e.boundaryPaths) ? e.boundaryPaths : [];
+      const isSolid = e.solidFill === 1 || (e.patternName || '').toUpperCase() === 'SOLID';
+      const hatchLoops: Point2D[][] = [];
+
+      for (const path of paths) {
+        if (Array.isArray(path.vertices) && path.vertices.length >= 2) {
+          const loopPts: Point2D[] = [];
+          const verts = path.vertices;
+          const n = verts.length;
+          for (let vi = 0; vi < n; vi++) {
+            const v = verts[vi];
+            const p = tp(v.x, v.y);
+            loopPts.push(p);
+            if (v.bulge && Math.abs(v.bulge) > 1e-4 && n >= 2) {
+              const vn = verts[(vi + 1) % n];
+              const pn = tp(vn.x, vn.y);
+              const b = mirrored ? -v.bulge : v.bulge;
+              const dx = pn.x - p.x;
+              const dy = pn.y - p.y;
+              const chord = Math.hypot(dx, dy);
+              if (chord > 1e-6) {
+                const theta = 4 * Math.atan(Math.abs(b));
+                const r = chord / (2 * Math.sin(theta / 2));
+                const sag = Math.abs(b) * (chord / 2);
+                const h = r - sag;
+                const mx = (p.x + pn.x) / 2;
+                const my = (p.y + pn.y) / 2;
+                const sgn = b > 0 ? 1 : -1;
+                const nx = (-dy / chord) * sgn;
+                const ny = (dx / chord) * sgn;
+                const cx = mx + nx * h;
+                const cy = my + ny * h;
+                const a1 = Math.atan2(p.y - cy, p.x - cx);
+                let sweep = b > 0 ? theta : -theta;
+                const steps = Math.max(4, Math.min(16, Math.ceil(Math.abs(sweep) / (Math.PI / 8))));
+                for (let s = 1; s < steps; s++) {
+                  const ang = a1 + (sweep * s) / steps;
+                  loopPts.push({ x: cx + Math.cos(ang) * r, y: cy + Math.sin(ang) * r });
+                }
+              }
+            }
+          }
+          if (loopPts.length >= 3) hatchLoops.push(loopPts);
+        } else if (Array.isArray(path.edges) && path.edges.length > 0) {
+          const edgeLoop: Point2D[] = [];
+          for (const edge of path.edges) {
+            if (edge.start && edge.end) {
+              const a = tp(edge.start.x, edge.start.y);
+              const b = tp(edge.end.x, edge.end.y);
+              if (edgeLoop.length === 0) edgeLoop.push(a);
+              edgeLoop.push(b);
+            } else if (edge.center && edge.radius) {
+              const sa = edge.startAngle ?? 0;
+              const ea = edge.endAngle ?? Math.PI * 2;
+              let sweep = ea - sa;
+              if (edge.isCounterClockwise === false) {
+                if (sweep > 0) sweep -= Math.PI * 2;
+              } else {
+                if (sweep <= 0) sweep += Math.PI * 2;
+              }
+              const steps = Math.max(6, Math.min(24, Math.ceil(Math.abs(sweep) / (Math.PI / 8))));
+              for (let s = 0; s <= steps; s++) {
+                const ang = sa + (sweep * s) / steps;
+                const pt = tp(edge.center.x + Math.cos(ang) * edge.radius, edge.center.y + Math.sin(ang) * edge.radius);
+                if (s > 0 || edgeLoop.length === 0) edgeLoop.push(pt);
+              }
+            } else if (edge.center && edge.endPointOfMajorAxis) {
+              const mx = edge.endPointOfMajorAxis.x;
+              const my = edge.endPointOfMajorAxis.y;
+              const ratio = edge.lengthOfMinorAxis || 1;
+              const sa = edge.startAngle ?? 0;
+              const ea = edge.endAngle ?? Math.PI * 2;
+              let sweep = ea - sa;
+              if (sweep <= 0) sweep += Math.PI * 2;
+              const steps = 16;
+              for (let s = 0; s <= steps; s++) {
+                const t = sa + (sweep * s) / steps;
+                const lx = edge.center.x + mx * Math.cos(t) - my * ratio * Math.sin(t);
+                const ly = edge.center.y + my * Math.cos(t) + mx * ratio * Math.sin(t);
+                edgeLoop.push(tp(lx, ly));
+              }
+            } else if (Array.isArray(edge.controlPoints) && edge.controlPoints.length >= 2) {
+              const sampled = evaluateBSpline(
+                edge.controlPoints.map((p: Point2D) => ({ x: p.x, y: p.y })),
+                edge.degree || 3,
+                16
+              );
+              for (const sp of sampled) edgeLoop.push(tp(sp.x, sp.y));
+            }
+          }
+          if (edgeLoop.length >= 3) {
+            hatchLoops.push(edgeLoop);
+          } else if (edgeLoop.length === 2) {
+            out.push({
+              id: createEntityId(),
+              type: 'LINE',
+              layer,
+              colorIndex,
+              hexColor,
+              lineType,
+              dashPattern,
+              x1: edgeLoop[0].x,
+              y1: edgeLoop[0].y,
+              x2: edgeLoop[1].x,
+              y2: edgeLoop[1].y,
+            });
+          }
+        }
+      }
+
+      if (hatchLoops.length > 0) {
+        out.push({
+          id: createEntityId(),
+          type: 'HATCH',
+          layer,
+          colorIndex,
+          hexColor,
+          loops: hatchLoops,
+          solid: isSolid,
+          patternName: e.patternName || (isSolid ? 'SOLID' : 'ANSI31'),
+          opacity: isSolid ? 0.45 : 0.16,
+        });
+      }
+      break;
+    }
+
+    case 'TEXT':
+    case 'ATTRIB':
+    case 'ATTDEF': {
+      const flags = e.flags || 0;
+      if ((e.type === 'ATTRIB' || e.type === 'ATTDEF') && (flags & 1) === 1) return; // Invisible attribute
+      if (e.type === 'ATTRIB' && e.handle) {
+        ctx.renderedAttribHandles.add(String(e.handle).toUpperCase());
+      }
+      if (e.type === 'ATTDEF') {
+        const isConstant = (flags & 2) !== 0;
+        if (!isConstant) {
+          // If parent INSERT already supplied an ATTRIB for this tag (or any attribs when tag missing), skip template ATTDEF
+          const tagKey = String(e.tag || '').trim().toUpperCase();
+          if (depth === 0) return; // Model-space loose non-constant ATTDEF is just a block-editor template
+          if (suppliedAttribTags && suppliedAttribTags.size > 0 && (!tagKey || suppliedAttribTags.has(tagKey))) {
+            return;
+          }
+        }
+      }
+      // LibreDWG nests ATTRIB/ATTDEF text props in `e.text` object (convertTextBase) and multiline text in `e.mtext`
+      const tb = e.text && typeof e.text === 'object' ? e.text : e;
+      const mtextStr = e.mtext && typeof e.mtext.text === 'string' ? e.mtext.text : '';
+      const baseStr = typeof tb.text === 'string' ? tb.text : '';
+      const rawTxt = baseStr.trim() ? baseStr : mtextStr.trim() ? mtextStr : (e.type === 'ATTDEF' && typeof e.tag === 'string' ? e.tag : '');
+      if (!rawTxt) return;
+      const halign = tb.halign || 0;
+      const valign = tb.valign || 0;
+      const useAlign = halign > 0 || valign > 0;
+      const valid = (q: { x?: number; y?: number } | undefined) =>
+        !!q && Number.isFinite(q.x) && Number.isFinite(q.y) && (Math.abs(q.x || 0) > 1e-6 || Math.abs(q.y || 0) > 1e-6);
+      const mtextPt = e.mtextFlag && e.mtext?.insertionPoint && valid(e.mtext.insertionPoint) ? e.mtext.insertionPoint : undefined;
+      const pt =
+        mtextPt ||
+        (useAlign && valid(tb.endPoint)
+          ? tb.endPoint
+          : useAlign && valid(e.alignmentPoint)
+            ? e.alignmentPoint
+            : valid(tb.startPoint)
+              ? tb.startPoint
+              : valid(tb.endPoint)
+                ? tb.endPoint
+                : tb.startPoint || e.mtext?.insertionPoint || e.alignmentPoint);
+      if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return;
+      const p = tp(pt.x, pt.y);
+      const align = halign === 1 || halign === 4 ? 'center' : halign === 2 ? 'right' : 'left';
+      const th = (tb.textHeight || e.mtext?.textHeight || 2.5) * avgScale;
+      pushDecodedText(rawTxt, p.x, p.y, th, (tb.rotation || e.mtext?.rotation || 0) + rot, align, tb.styleName);
+      break;
+    }
+
+    case 'ARCALIGNEDTEXT': {
+      const rawTxt = e.text || '';
+      if (!rawTxt || !e.center) return;
+      const midA = ((e.startAngle || 0) + (e.endAngle || 0)) / 2;
+      const r = e.radius || 0;
+      const p = tp(e.center.x + Math.cos(midA) * r, e.center.y + Math.sin(midA) * r);
+      pushDecodedText(rawTxt, p.x, p.y, (e.textSize || 2.5) * avgScale, midA - Math.PI / 2 + rot, 'center', e.textStyleName);
+      break;
+    }
+
+    case 'TOLERANCE': {
+      const rawTxt = e.text || '';
+      if (!rawTxt || !e.insertionPoint) return;
+      const p = tp(e.insertionPoint.x, e.insertionPoint.y);
+      const ang = e.xAxisDirection ? Math.atan2(e.xAxisDirection.y || 0, e.xAxisDirection.x || 1) : 0;
+      pushDecodedText(rawTxt.replace(/%%v/gi, ' | '), p.x, p.y, 2.5 * avgScale, ang + rot, 'left', e.styleName);
+      break;
+    }
+
+    case 'MTEXT': {
+      const rawTxt = e.text || '';
+      if (!rawTxt || !e.insertionPoint) return;
+      const p = applyMat(mat, e.insertionPoint.x, e.insertionPoint.y);
+      let mrot = e.rotation || 0;
+      if (!mrot && e.direction && (e.direction.x || e.direction.y)) {
+        mrot = Math.atan2(e.direction.y, e.direction.x);
+      }
+      const ap = e.attachmentPoint || 1;
+      const align = ap === 2 || ap === 5 || ap === 8 ? 'center' : ap === 3 || ap === 6 || ap === 9 ? 'right' : 'left';
+      pushDecodedText(rawTxt, p.x, p.y, (e.textHeight || 2.5) * avgScale, mrot + matRotation(mat), align, e.styleName);
+      break;
+    }
+
+    case 'SOLID':
+    case 'TRACE':
+    case '3DFACE': {
+      const pts: Point2D[] = [];
+      const toW = e.type === '3DFACE' ? (x: number, y: number) => applyMat(mat, x, y) : tp;
+      if (e.corner1) pts.push(toW(e.corner1.x, e.corner1.y));
+      if (e.corner2) pts.push(toW(e.corner2.x, e.corner2.y));
+      if (e.corner4) pts.push(toW(e.corner4.x, e.corner4.y));
+      if (e.corner3) pts.push(toW(e.corner3.x, e.corner3.y));
+      if (pts.length >= 3) {
+        out.push({
+          id: createEntityId(),
+          type: 'SOLID',
+          layer,
+          colorIndex,
+          hexColor,
+          points: pts,
+        });
+      }
+      break;
+    }
+
+    case 'IMAGE': {
+      if (e.position && e.uPixel && e.vPixel && e.imageSize) {
+        const w = e.imageSize.x || 0;
+        const h = e.imageSize.y || 0;
+        if (w > 0 && h > 0) {
+          const p0 = applyMat(mat, e.position.x, e.position.y);
+          const p1 = applyMat(mat, e.position.x + e.uPixel.x * w, e.position.y + e.uPixel.y * w);
+          const p2 = applyMat(mat, e.position.x + e.uPixel.x * w + e.vPixel.x * h, e.position.y + e.uPixel.y * w + e.vPixel.y * h);
+          const p3 = applyMat(mat, e.position.x + e.vPixel.x * h, e.position.y + e.vPixel.y * h);
+          out.push({
+            id: createEntityId(),
+            type: 'LWPOLYLINE',
+            layer,
+            colorIndex,
+            hexColor,
+            lineType: lineType || 'DASHED',
+            points: [p0, p1, p2, p3],
+            closed: true,
+          });
+        }
+      }
+      break;
+    }
+
+    case 'WIPEOUT': {
+      const rawBoundary: Point2D[] = Array.isArray(e.clippingBoundaryPath)
+        ? e.clippingBoundaryPath
+        : Array.isArray(e.boundaryPoints)
+          ? e.boundaryPoints
+          : [];
+      let worldPts: Point2D[] = [];
+      if (e.position && e.uPixel && e.vPixel && rawBoundary.length >= 2) {
+        const bVerts =
+          rawBoundary.length === 2
+            ? [
+                { x: rawBoundary[0].x, y: rawBoundary[0].y },
+                { x: rawBoundary[1].x, y: rawBoundary[0].y },
+                { x: rawBoundary[1].x, y: rawBoundary[1].y },
+                { x: rawBoundary[0].x, y: rawBoundary[1].y },
+              ]
+            : rawBoundary;
+        const iw = e.imageSize?.x || 1;
+        const ih = e.imageSize?.y || 1;
+        let maxAbs = 0;
+        for (const v of bVerts) {
+          maxAbs = Math.max(maxAbs, Math.abs(v.x || 0), Math.abs(v.y || 0));
+        }
+        // AutoCAD canonical WIPEOUT vertices are in [-0.5, 0.5] when normalized, or [0..iw] in pixel coordinates
+        const isNormalized = maxAbs <= 1.01;
+        for (const v of bVerts) {
+          const ux = isNormalized ? (v.x + 0.5) * iw : v.x + 0.5;
+          const vy = isNormalized ? (0.5 - v.y) * ih : ih - 0.5 - v.y;
+          const wx = e.position.x + ux * e.uPixel.x + vy * e.vPixel.x;
+          const wy = e.position.y + ux * e.uPixel.y + vy * e.vPixel.y;
+          worldPts.push(applyMat(mat, wx, wy));
+        }
+      } else if (rawBoundary.length >= 3) {
+        worldPts = rawBoundary.map((v: Point2D) => tp(v.x, v.y));
+      }
+      if (worldPts.length >= 3) {
+        out.push({
+          id: createEntityId(),
+          type: 'WIPEOUT',
+          layer,
+          colorIndex,
+          hexColor,
+          points: worldPts,
+        });
+      }
+      break;
+    }
+
+    case 'POINT': {
+      if (!e.position) return;
+      const p = applyMat(mat, e.position.x, e.position.y);
+      out.push({ id: createEntityId(), type: 'POINT', layer, colorIndex, hexColor, x: p.x, y: p.y });
+      break;
+    }
+
+    case 'MULTILEADER': {
+      const mlStart = out.length;
+      const sections = Array.isArray(e.leaderSections)
+        ? e.leaderSections
+        : Array.isArray(e.contextData?.leaders)
+          ? e.contextData.leaders
+          : [];
+      for (const sec of sections) {
+        const lastPt = sec.lastLeaderLinePoint;
+        if (Array.isArray(sec.leaderLines)) {
+          for (const ln of sec.leaderLines) {
+            const verts = Array.isArray(ln.vertices) ? ln.vertices : [];
+            const pts: PolyVertex[] = verts.map((v: Point2D) => applyMat(mat, v.x || 0, v.y || 0));
+            if (lastPt && pts.length > 0) {
+              pts.push(applyMat(mat, lastPt.x || 0, lastPt.y || 0));
+            }
+            if (pts.length >= 2) {
+              out.push({
+                id: createEntityId(),
+                type: 'LWPOLYLINE',
+                layer,
+                colorIndex,
+                hexColor,
+                lineType,
+                dashPattern,
+                lineWidth,
+                points: pts,
+                closed: false,
+              });
+            }
+          }
+        }
+        if (lastPt && sec.doglegVector && sec.doglegLength) {
+          const pA = applyMat(mat, lastPt.x || 0, lastPt.y || 0);
+          const pB = applyMat(
+            mat,
+            (lastPt.x || 0) + (sec.doglegVector.x || 0) * sec.doglegLength,
+            (lastPt.y || 0) + (sec.doglegVector.y || 0) * sec.doglegLength
+          );
+          out.push({
+            id: createEntityId(),
+            type: 'LINE',
+            layer,
+            colorIndex,
+            hexColor,
+            lineType,
+            dashPattern,
+            lineWidth,
+            x1: pA.x,
+            y1: pA.y,
+            x2: pB.x,
+            y2: pB.y,
+          });
+        }
+      }
+      const mlText = (e.hasMText && e.textContent) || e.contextData?.textLabel || e.text;
+      if (mlText) {
+        const anchor = e.textAnchor || e.contentBasePosition || e.contextData?.textLocation || e.contextData?.contentBasePoint || e.planeOrigin;
+        if (anchor) {
+          const p = applyMat(mat, anchor.x || 0, anchor.y || 0);
+          pushDecodedText(
+            String(mlText),
+            p.x,
+            p.y,
+            (e.textHeight || e.contextData?.textHeight || 2.5) * avgScale,
+            (e.textRotation || e.contextData?.textRotation || 0) + rot,
+            'left',
+            e.textStyleName
+          );
+        }
+      } else if (e.hasBlock && e.blockContent) {
+        const blkId = String(e.blockContent.blockContentId || e.blockContentId || '').toUpperCase();
+        const blkRec = blkId ? ctx.blockByHandle?.get(blkId) : undefined;
+        const pos = e.blockContent.position || e.contentBasePosition;
+        if (blkRec && pos && depth < 12) {
+          const bScale = e.blockContent.scale || { x: 1, y: 1 };
+          const localMat = makeInsertMat(
+            pos.x || 0,
+            pos.y || 0,
+            e.blockContent.rotation || 0,
+            bScale.x || 1,
+            bScale.y || 1,
+            blkRec.baseX,
+            blkRec.baseY
+          );
+          const nextMat = mulMat(effectiveMat, localMat);
+          const childInsertLayers = ancestorInsertLayers ? [...ancestorInsertLayers, layer] : [layer];
+          for (const child of blkRec.entities) {
+            convertDwgEntity(child, ctx, out, depth + 1, layer, colorIndex, nextMat, lineType, hexColor, childInsertLayers);
+          }
+        }
+        if (Array.isArray(e.blockAttributes) && pos) {
+          const p = applyMat(mat, pos.x || 0, pos.y || 0);
+          e.blockAttributes.forEach((ba: { text?: string }, idx: number) => {
+            if (ba?.text) {
+              pushDecodedText(String(ba.text), p.x, p.y - idx * (e.textHeight || 2.5) * 1.4, (e.textHeight || 2.5) * avgScale, 0, 'center');
+            }
+          });
+        }
+      }
+      if (depth === 0 && out.length > mlStart) {
+        const gid = createEntityId();
+        for (let k = mlStart; k < out.length; k++) {
+          out[k].blockGroupId = gid;
+          out[k].blockName = 'MULTILEADER';
+        }
+      }
+      break;
+    }
+
+    case 'DIMENSION': {
+      const dimBlk = e.name ? ctx.blockMap.get(e.name) || ctx.blockMap.get(e.name.toUpperCase()) : undefined;
+      if (dimBlk && dimBlk.entities.length > 0 && depth < 12) {
+        const dimStart = out.length;
+        const dimInsertLayers = ancestorInsertLayers ? [...ancestorInsertLayers, layer] : [layer];
+        const dimLayerObj = ctx.layersMap.get(layer);
+        const effDimColor =
+          colorIndex !== undefined && colorIndex !== 256 && colorIndex !== 0
+            ? colorIndex
+            : dimLayerObj?.colorIndex ?? 7;
+        const effDimHex = hexColor || (colorIndex === undefined || colorIndex === 256 ? dimLayerObj?.hexColor : undefined);
+        for (const child of dimBlk.entities) {
+          convertDwgEntity(child, ctx, out, depth + 1, layer, effDimColor, mat, lineType, effDimHex, dimInsertLayers);
+        }
+        // Group all expanded *D dimension lines/arrows/text into ONE unified DIMENSION object!
+        if (depth === 0 && out.length > dimStart) {
+          const gid = createEntityId();
+          const rawOverride = e.text && e.text !== '<>' ? String(e.text) : undefined;
+          const decodedText = rawOverride ? decodeCadText(rawOverride, { mode: 'auto' }).text : undefined;
+          const dimMeta = {
+            value: (e.measurement ?? 0) * avgScale,
+            text: decodedText,
+            dimType: 'DIMENSION',
+          };
+          for (let k = dimStart; k < out.length; k++) {
+            out[k].blockGroupId = gid;
+            out[k].blockName = 'DIMENSION';
+            out[k].dimGroupMeta = dimMeta;
+          }
+        }
+        return;
+      }
+      if (e.subDefinitionPoint1 && e.subDefinitionPoint2) {
+        const p1 = applyMat(mat, e.subDefinitionPoint1.x, e.subDefinitionPoint1.y);
+        const p2 = applyMat(mat, e.subDefinitionPoint2.x, e.subDefinitionPoint2.y);
+        const tpPos = e.textPoint
+          ? applyMat(mat, e.textPoint.x, e.textPoint.y)
+          : { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+        const rawOverride = e.text && e.text !== '<>' ? String(e.text) : undefined;
+        const override = rawOverride ? decodeCadText(rawOverride, { mode: 'auto' }).text : undefined;
+        out.push({
+          id: createEntityId(),
+          type: 'DIMENSION',
+          layer,
+          colorIndex: colorIndex ?? 2,
+          hexColor,
+          dimType: 'aligned',
+          orientation: 'aligned',
+          p1,
+          p2,
+          textPos: tpPos,
+          value: (e.measurement ?? Math.hypot(p2.x - p1.x, p2.y - p1.y)) * avgScale,
+          overrideText: override,
+          rawOverrideText: rawOverride,
+        });
+      }
+      break;
+    }
+
+    case 'VIEWPORT': {
+      // Viewport ID 1 is the paper-space overall canvas; ID >= 2 are model-space viewports on layouts
+      const vpId = e.viewportId ?? 0;
+      const status = e.status ?? 1;
+      const offFlag = ((e.statusBitFlags || 0) & 131072) !== 0;
+      if (vpId >= 2 && status > 0 && !offFlag && e.viewportCenter && e.width > 0 && e.height > 0 && e.viewHeight > 0) {
+        const c = applyMat(mat, e.viewportCenter.x, e.viewportCenter.y);
+        const vcx = (e.targetPoint?.x || 0) + (e.displayCenter?.x || 0);
+        const vcy = (e.targetPoint?.y || 0) + (e.displayCenter?.y || 0);
+        const vpFrozen: string[] = [];
+        if (Array.isArray(e.frozenLayerIds) && ctx.layerNameByHandle) {
+          for (const lid of e.frozenLayerIds) {
+            const lname = ctx.layerNameByHandle.get(String(lid).toUpperCase());
+            if (lname) vpFrozen.push(lname);
+          }
+        }
+        ctx.viewportsOut?.push({
+          id: createEntityId(),
+          centerX: c.x,
+          centerY: c.y,
+          width: Math.abs(e.width) * sx,
+          height: Math.abs(e.height) * sy,
+          viewCenterX: vcx,
+          viewCenterY: vcy,
+          viewHeight: Math.abs(e.viewHeight),
+          twistAngle: e.viewTwistAngle || 0,
+          layer,
+          frozenLayers: vpFrozen.length > 0 ? vpFrozen : undefined,
+        });
+      }
+      break;
+    }
+
+    case 'ACAD_TABLE': {
+      const tblBlkName = e.blockName || e.name;
+      if (tblBlkName && depth < 16) {
+        const tblBlk = ctx.blockMap.get(tblBlkName) || ctx.blockMap.get(tblBlkName.toUpperCase());
+        if (tblBlk && tblBlk.entities.length > 0) {
+          const startIdx = out.length;
+          const localMat = makeInsertMat(e.insertionPoint?.x || 0, e.insertionPoint?.y || 0, 0, 1, 1, tblBlk.baseX, tblBlk.baseY);
+          const nextMat = mulMat(effectiveMat, localMat);
+          const childInsertLayers = ancestorInsertLayers ? [...ancestorInsertLayers, layer] : [layer];
+          for (const child of tblBlk.entities) {
+            convertDwgEntity(child, ctx, out, depth + 1, layer, colorIndex, nextMat, lineType, hexColor, childInsertLayers);
+          }
+          if (depth === 0 && out.length > startIdx) {
+            const gid = createEntityId();
+            for (let k = startIdx; k < out.length; k++) {
+              out[k].blockGroupId = gid;
+              out[k].blockName = tblBlkName;
+            }
+          }
+        }
+      }
+      break;
+    }
+
+    case 'INSERT': {
+      if (depth >= 16 || !e.name || !e.insertionPoint) return;
+      const rawName = String(e.name);
+      const blk =
+        ctx.blockMap.get(rawName) ||
+        ctx.blockMap.get(rawName.toUpperCase()) ||
+        ctx.blockMap.get(rawName.trim()) ||
+        ctx.blockMap.get(rawName.trim().toUpperCase());
+      const startOutIdx = out.length;
+
+      // Resolve effective INSERT color so ByBlock (colorIndex=0) children inherit INSERT's color OR INSERT's layer color!
+      const insLayerObj = ctx.layersMap.get(layer);
+      const effectiveInsertColor =
+        colorIndex !== undefined && colorIndex !== 256 && colorIndex !== 0
+          ? colorIndex
+          : insLayerObj?.colorIndex ?? 7;
+      const effectiveInsertHex =
+        hexColor || (colorIndex === undefined || colorIndex === 256 ? insLayerObj?.hexColor : undefined);
+
+      // Accumulate ancestor INSERT layers so Freeze / VP-Freeze / Off on any INSERT layer hides the whole Block & ATTs!
+      const childInsertLayers =
+        ancestorInsertLayers && ancestorInsertLayers.length > 0
+          ? ancestorInsertLayers.includes(layer)
+            ? ancestorInsertLayers
+            : [...ancestorInsertLayers, layer]
+          : [layer];
+
+      // Collect ATTRIB tags supplied by this INSERT so non-overridden ATTDEFs can fall back cleanly
+      const suppliedTags = new Set<string>();
+      if (Array.isArray(e.attribs) && e.attribs.length > 0) {
+        for (const attr of e.attribs) {
+          const t = String(attr?.tag || '').trim().toUpperCase();
+          if (t) suppliedTags.add(t);
+        }
+      }
+
+      // Resolve any XCLIP (SPATIAL_FILTER) attached to this INSERT via extension dictionary or handle
+      const xdictKey = e.ownerDictionaryHardId ? String(e.ownerDictionaryHardId).toUpperCase() : '';
+      const handleKey = e.handle ? String(e.handle).toUpperCase() : '';
+      const xclipFilter =
+        (xdictKey && ctx.dictXClipMap.get(xdictKey)) ||
+        (handleKey && ctx.insertXClipMap.get(handleKey)) ||
+        undefined;
+
+      if (blk) {
+        const cols = Math.max(1, Math.min(e.columnCount || 1, 50));
+        const rows = Math.max(1, Math.min(e.rowCount || 1, 50));
+        const colSp = e.columnSpacing || 0;
+        const rowSp = e.rowSpacing || 0;
+        const baseRot = e.rotation || 0;
+        const cosR = Math.cos(baseRot);
+        const sinR = Math.sin(baseRot);
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const dx = c * colSp;
+            const dy = r * rowSp;
+            const tx = (e.insertionPoint.x || 0) + dx * cosR - dy * sinR;
+            const ty = (e.insertionPoint.y || 0) + dx * sinR + dy * cosR;
+            const localMat = makeInsertMat(tx, ty, baseRot, e.xScale || 1, e.yScale || 1, blk.baseX, blk.baseY);
+            const nextMat = mulMat(effectiveMat, localMat);
+            const clipReg = xclipFilter ? buildXClipRegion(xclipFilter, localMat, effectiveMat) : null;
+
+            if (clipReg) {
+              const blockOut: CadEntity[] = [];
+              for (const child of blk.entities) {
+                convertDwgEntity(
+                  child,
+                  ctx,
+                  blockOut,
+                  depth + 1,
+                  layer,
+                  effectiveInsertColor,
+                  nextMat,
+                  lineType,
+                  effectiveInsertHex,
+                  childInsertLayers,
+                  suppliedTags
+                );
+              }
+              const clipped = applyXClipToEntities(blockOut, clipReg);
+              for (const ce of clipped) out.push(ce);
+            } else {
+              for (const child of blk.entities) {
+                convertDwgEntity(
+                  child,
+                  ctx,
+                  out,
+                  depth + 1,
+                  layer,
+                  effectiveInsertColor,
+                  nextMat,
+                  lineType,
+                  effectiveInsertHex,
+                  childInsertLayers,
+                  suppliedTags
+                );
+              }
+            }
+          }
+        }
+      }
+      if (Array.isArray(e.attribs) && e.attribs.length > 0) {
+        for (const attr of e.attribs) {
+          convertDwgEntity(
+            attr,
+            ctx,
+            out,
+            depth + 1,
+            layer,
+            effectiveInsertColor,
+            mat,
+            lineType,
+            effectiveInsertHex,
+            childInsertLayers
+          );
+        }
+      }
+      // Stamp top-level INSERT + its ATTRIBs with shared blockGroupId so tapping selects the entire Block!
+      if (depth === 0 && out.length > startOutIdx) {
+        const gid = createEntityId();
+        const bName = String(e.name);
+        for (let k = startOutIdx; k < out.length; k++) {
+          out[k].blockGroupId = gid;
+          out[k].blockName = bName;
+        }
+      }
+      break;
+    }
+  }
+  for (let k = __alphaStart; k < out.length; k++) {
+    if (alpha !== undefined && out[k].alpha === undefined) out[k].alpha = alpha;
+    if (ancestorInsertLayers && ancestorInsertLayers.length > 0 && !out[k].insertLayers) {
+      out[k].insertLayers = ancestorInsertLayers;
+    }
+  }
+}
+
+function buildDwgXClipMaps(db: DwgDatabase) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return buildXClipMapsFromObjects((db.objects || {}) as any);
+}
+
+export async function parseDwgBytes(
+  bytes: Uint8Array,
+  fileName: string,
+  isDxf = false,
+  onProgress?: (percent: number, label: string) => void
+): Promise<CadDocument> {
+  onProgress?.(16, 'Đang mở bản vẽ...');
+  const libredwg = await getLibreDwg();
+  onProgress?.(32, 'Đang đọc dữ liệu...');
+  const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  const dwgPtr = libredwg.dwg_read_data(ab, isDxf ? Dwg_File_Type.DXF : Dwg_File_Type.DWG);
+  if (!dwgPtr) {
+    throw new Error('Không thể giải mã tệp DWG này (định dạng không hợp lệ hoặc tệp bị lỗi).');
+  }
+
+  onProgress?.(54, 'Đang dựng hình...');
+  let db: DwgDatabase;
+  try {
+    db = libredwg.convert(dwgPtr);
+  } finally {
+    libredwg.dwg_free(dwgPtr);
+  }
+  onProgress?.(74, 'Đang dựng hình...');
+
+  // Parse LTYPE table dash arrays so custom / ISO / Vietnamese linetypes render accurately
+  const ltypeDashes = new Map<string, number[]>();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ltypeEntries = (db.tables as any)?.LTYPE?.entries;
+  if (Array.isArray(ltypeEntries)) {
+    for (const lt of ltypeEntries) {
+      if (!lt?.name) continue;
+      const rawPat: number[] = Array.isArray(lt.pattern)
+        ? lt.pattern.map((p: { element?: number } | number) => (typeof p === 'number' ? p : Number(p?.element) || 0))
+        : [];
+      const screenDash = ltypePatternToScreenDash(rawPat);
+      if (screenDash) ltypeDashes.set(String(lt.name).toUpperCase(), screenDash);
+    }
+  }
+
+  const layersMap = new Map<string, CadLayer>();
+  const layerNameByHandle = new Map<string, string>();
+  layersMap.set('0', { name: '0', colorIndex: 7, visible: true, off: false, frozen: false, locked: false });
+
+  if (db.tables?.LAYER?.entries) {
+    for (const l of db.tables.LAYER.entries) {
+      if (!l?.name) continue;
+      const ltName = l.lineType || 'CONTINUOUS';
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const lAny = l as any;
+      const lwVal = lAny.lineweight ?? lAny.lineWeight;
+      const lHandle = lAny.handle ? String(lAny.handle).toUpperCase() : undefined;
+      if (lHandle) layerNameByHandle.set(lHandle, l.name);
+      const isOff = !!l.off;
+      const isFrozen = !!l.frozen;
+      const rawAci = typeof l.colorIndex === 'number' ? Math.abs(l.colorIndex) : 0;
+      const hasExplicitAci = rawAci >= 1 && rawAci <= 255;
+      // LibreDWG convertLayer always initializes l.color = 16777215 (#FFFFFF) even for ACI layers!
+      // Only treat l.color as a TrueColor override when colorIndex is 256/0 (TrueColor method 194) and not dummy white.
+      const layerHex =
+        !hasExplicitAci && typeof l.color === 'number' && l.color >= 0 && l.color !== 16777215
+          ? int24ToHex(l.color)
+          : undefined;
+      layersMap.set(l.name, {
+        name: l.name,
+        handle: lHandle,
+        colorIndex: hasExplicitAci ? rawAci : 7,
+        hexColor: layerHex,
+        visible: !isOff && !isFrozen,
+        off: isOff,
+        frozen: isFrozen,
+        locked: !!l.locked,
+        lineType: ltName,
+        dashPattern: ltypeDashes.get(ltName.toUpperCase()),
+        lineWidth: dwgLineWeightToPx(lwVal),
+        alpha: dwgLayerAlphaToOpacity(lAny.transparency),
+      });
+    }
+  }
+
+  const styleFonts = new Map<string, string>();
+  if (db.tables?.STYLE?.entries) {
+    for (const st of db.tables.STYLE.entries) {
+      if (!st?.name) continue;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const stAny = st as any;
+      const font = stAny.font || stAny.fontFile || stAny.bigFont || '';
+      if (font) styleFonts.set(st.name.toUpperCase(), String(font));
+    }
+  }
+
+  const blockMap = new Map<string, { baseX: number; baseY: number; entities: DwgEntity[]; handle?: string }>();
+  const blockByHandle = new Map<string, { name: string; baseX: number; baseY: number; entities: DwgEntity[] }>();
+  if (db.tables?.BLOCK_RECORD?.entries) {
+    for (const b of db.tables.BLOCK_RECORD.entries) {
+      if (!b?.name) continue;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const handle = String((b as any).handle || '');
+      const rec = {
+        name: b.name,
+        baseX: b.basePoint?.x || 0,
+        baseY: b.basePoint?.y || 0,
+        entities: b.entities || [],
+        handle,
+      };
+      const existing = blockMap.get(b.name);
+      if (!existing || (existing.entities.length === 0 && rec.entities.length > 0)) {
+        blockMap.set(b.name, rec);
+        blockMap.set(b.name.toUpperCase(), rec);
+        const trimmed = b.name.trim();
+        if (trimmed && trimmed !== b.name) {
+          blockMap.set(trimmed, rec);
+          blockMap.set(trimmed.toUpperCase(), rec);
+        }
+      }
+      if (handle) blockByHandle.set(handle.toUpperCase(), rec);
+    }
+  }
+
+  const { dictXClipMap, insertXClipMap } = buildDwgXClipMaps(db);
+
+  const modelEntities: CadEntity[] = [];
+  const defaultPaperEntities: CadEntity[] = [];
+  const defaultPaperViewports: import('./types').CadViewport[] = [];
+  const renderedAttribHandles = new Set<string>();
+
+  const modelCtx: ConvertContext = {
+    layersMap,
+    renderedAttribHandles,
+    blockMap,
+    blockByHandle,
+    layerNameByHandle,
+    styleFonts,
+    ltypeDashes,
+    insertXClipMap,
+    dictXClipMap,
+  };
+  const paperCtx: ConvertContext = {
+    layersMap,
+    renderedAttribHandles,
+    blockMap,
+    blockByHandle,
+    layerNameByHandle,
+    styleFonts,
+    ltypeDashes,
+    insertXClipMap,
+    dictXClipMap,
+    viewportsOut: defaultPaperViewports,
+  };
+
+  // Pass 1: convert all non-ATTRIB entities (INSERTs also render their attached attribs and record their handles)
+  const deferredTopAttribs: DwgEntity[] = [];
+  for (const raw of db.entities || []) {
+    if (raw.type === 'ATTRIB') {
+      deferredTopAttribs.push(raw);
+      continue;
+    }
+    if (raw.isInPaperSpace) {
+      convertDwgEntity(raw, paperCtx, defaultPaperEntities, 0);
+    } else {
+      convertDwgEntity(raw, modelCtx, modelEntities, 0);
+    }
+  }
+  // Pass 2: render any top-level ATTRIB whose parent INSERT failed to populate e.attribs (zero duplicates, zero lost ATTs!)
+  for (const raw of deferredTopAttribs) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const h = String((raw as any).handle || '').toUpperCase();
+    if (h && renderedAttribHandles.has(h)) continue;
+    if (raw.isInPaperSpace) {
+      convertDwgEntity(raw, paperCtx, defaultPaperEntities, 0);
+    } else {
+      convertDwgEntity(raw, modelCtx, modelEntities, 0);
+    }
+  }
+
+  // Build full Named Layouts list from db.objects.LAYOUT + *Paper_Space* block records!
+  const layouts: import('./types').CadLayout[] = [
+    { name: 'Model', isModel: true, tabOrder: 0, entities: modelEntities, viewports: [] },
+  ];
+
+  const addedPaperBlockNames = new Set<string>();
+  const dwgLayouts = [...(db.objects?.LAYOUT || [])].sort((a, b) => (a.tabOrder || 0) - (b.tabOrder || 0));
+
+  for (const lo of dwgLayouts) {
+    const lname = (lo.layoutName || '').trim();
+    if (!lname || lname.toUpperCase() === 'MODEL') continue;
+    const handleKey = String(lo.paperSpaceTableId || '').toUpperCase();
+    const blk = handleKey ? blockByHandle.get(handleKey) : undefined;
+    const layoutEnts: CadEntity[] = [];
+    const layoutVps: import('./types').CadViewport[] = [];
+    const loCtx: ConvertContext = {
+      layersMap,
+      renderedAttribHandles: new Set<string>(),
+      blockMap,
+      blockByHandle,
+      layerNameByHandle,
+      styleFonts,
+      ltypeDashes,
+      insertXClipMap,
+      dictXClipMap,
+      viewportsOut: layoutVps,
+    };
+
+    if (blk) {
+      addedPaperBlockNames.add(blk.name.toUpperCase());
+      for (const raw of blk.entities) {
+        convertDwgEntity(raw, loCtx, layoutEnts, 0);
+      }
+      if (layoutEnts.length === 0 && layoutVps.length === 0 && blk.name.toUpperCase() === '*PAPER_SPACE') {
+        layoutEnts.push(...defaultPaperEntities);
+        layoutVps.push(...defaultPaperViewports);
+      }
+    }
+    if (layoutEnts.length > 0 || layoutVps.length > 0) {
+      layouts.push({
+        name: lname,
+        isModel: false,
+        tabOrder: lo.tabOrder || layouts.length,
+        entities: layoutEnts,
+        viewports: layoutVps,
+      });
+    }
+  }
+
+  // Fallback: catch any *Paper_Space* blocks not listed in db.objects.LAYOUT
+  if (db.tables?.BLOCK_RECORD?.entries) {
+    let idxPs = 1;
+    for (const b of db.tables.BLOCK_RECORD.entries) {
+      const up = (b?.name || '').toUpperCase();
+      if (!up.startsWith('*PAPER_SPACE') || addedPaperBlockNames.has(up)) continue;
+      const layoutEnts: CadEntity[] = [];
+      const layoutVps: import('./types').CadViewport[] = [];
+      const loCtx: ConvertContext = {
+        layersMap,
+        renderedAttribHandles: new Set<string>(),
+        blockMap,
+        blockByHandle,
+        layerNameByHandle,
+        styleFonts,
+        ltypeDashes,
+        insertXClipMap,
+        dictXClipMap,
+        viewportsOut: layoutVps,
+      };
+      for (const raw of b.entities || []) {
+        convertDwgEntity(raw, loCtx, layoutEnts, 0);
+      }
+      if (up === '*PAPER_SPACE' && layoutEnts.length === 0 && layoutVps.length === 0) {
+        layoutEnts.push(...defaultPaperEntities);
+        layoutVps.push(...defaultPaperViewports);
+      }
+      if (layoutEnts.length > 0 || layoutVps.length > 0) {
+        layouts.push({
+          name: `Layout${idxPs++}`,
+          isModel: false,
+          tabOrder: layouts.length,
+          entities: layoutEnts,
+          viewports: layoutVps,
+        });
+      }
+    }
+  }
+
+  if (layouts.length === 1 && (defaultPaperEntities.length > 0 || defaultPaperViewports.length > 0)) {
+    layouts.push({
+      name: 'Layout1',
+      isModel: false,
+      tabOrder: 1,
+      entities: defaultPaperEntities,
+      viewports: defaultPaperViewports,
+    });
+  }
+
+  const defaultLayout =
+    modelEntities.length > 0
+      ? layouts[0]
+      : layouts.find((l) => l.entities.length > 0 || l.viewports.length > 0) || layouts[0];
+
+  if (defaultLayout.entities.length === 0 && defaultLayout.viewports.length === 0 && (db.entities?.length || 0) === 0 && !isDxf) {
+    throw new Error('Tệp DWG không chứa đối tượng hình học hợp lệ hoặc phiên bản tệp bị hỏng.');
+  }
+
+  for (const lo of layouts) {
+    for (const ent of lo.entities) {
+      if (!layersMap.has(ent.layer)) {
+        layersMap.set(ent.layer, { name: ent.layer, colorIndex: 7, visible: true, locked: false });
+      }
+    }
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const headerAny = db.header as any;
+  const detectedUnit = insunitsToUnit(headerAny?.INSUNITS);
+
+  return {
+    name: fileName,
+    sourceFormat: isDxf ? 'dxf' : 'dwg',
+    version: db.header?.ACADVER || 'DWG',
+    layers: Array.from(layersMap.values()),
+    entities: defaultLayout.entities,
+    layouts,
+    activeLayoutName: defaultLayout.name,
+    fontEncoding: 'auto',
+    dimSettings: {
+      unit: detectedUnit,
+      scaleFactor: 1,
+      precision: detectedUnit === 'mm' ? 0 : 2,
+      textHeight: 0,
+      colorIndex: 2,
+      arrowStyle: 'tick',
+    },
+  };
+}

@@ -1,0 +1,40 @@
+{
+  "name": "cadfast-pro-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "prebuild": "node scripts/prepare-assets.mjs",
+    "predev": "node scripts/prepare-assets.mjs"
+  },
+  "dependencies": {
+    "@mlightcad/libredwg-web": "^0.9.14",
+    "7z-wasm": "^1.2.0",
+    "docx-preview": "^0.4.1",
+    "fast-formula-parser": "^1.0.19",
+    "jszip": "^3.10.2",
+    "lucide-react": "^1.47.0",
+    "mammoth": "^1.13.1",
+    "node-unrar-js": "^2.0.2",
+    "openskp": "^1.11.0",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5",
+    "three": "^0.184.0",
+    "web-ifc": "^0.0.77",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.2.2",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.184.0",
+    "@vitejs/plugin-react": "^6.0.1",
+    "tailwindcss": "^4.2.2",
+    "typescript": "^6.0.3",
+    "vite": "^8.0.10"
+  }
+}

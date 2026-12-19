@@ -1,0 +1,264 @@
+import React, { useRef } from 'react';
+import {
+  Box,
+  Clock,
+  Compass,
+  FileCode2,
+  FolderOpen,
+  Globe,
+  Layers,
+  PenTool,
+  Plus,
+  Ruler,
+  Trash2,
+} from 'lucide-react';
+import { RecentFileEntry, triggerNativeFileOpen } from '../bridge/androidBridge';
+import { Lang, STRINGS } from '../i18n/strings';
+
+interface HomeScreenProps {
+  lang: Lang;
+  recentFiles: RecentFileEntry[];
+  onToggleLang: () => void;
+  onFilePicked: (file: File) => void;
+  onNewDrawing: () => void;
+  onOpenSample: (sampleId: 'house_dxf' | 'mech_dxf' | 'villa_skp') => void;
+  onOpenRecent: (entry: RecentFileEntry) => void;
+  onDeleteRecent: (id: string) => void;
+}
+
+const FORMAT_PILLS = [
+  { ext: 'DWG / DXF', color: 'bg-sky-500/15 text-sky-300 border-sky-500/30', desc: 'AutoCAD 2D' },
+  { ext: 'SKP / IFC', color: 'bg-rose-500/15 text-rose-300 border-rose-500/30', desc: 'SketchUp · BIM 3D' },
+  { ext: 'PDF', color: 'bg-red-500/15 text-red-300 border-red-500/30', desc: 'CAD PDF · Layer' },
+  { ext: 'OFFICE / ODF', color: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30', desc: 'Word · Excel · PPT · ODT' },
+  { ext: 'ZIP / RAR / 7Z', color: 'bg-violet-500/15 text-violet-300 border-violet-500/30', desc: 'Giải nén & Mở' },
+];
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export const HomeScreen: React.FC<HomeScreenProps> = ({
+  lang,
+  recentFiles,
+  onToggleLang,
+  onFilePicked,
+  onNewDrawing,
+  onOpenSample,
+  onOpenRecent,
+  onDeleteRecent,
+}) => {
+  const t = STRINGS[lang];
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  return (
+    <div className="flex flex-col h-full w-full bg-[#0d1219] text-slate-100 safe-top safe-bottom">
+      {/* Hidden browser fallback file input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".dwg,.dxf,.skp,.ifc,.rvt,.rfa,.glb,.gltf,.obj,.stl,.ply,.dae,.pdf,.docx,.doc,.odt,.rtf,.xlsx,.xls,.csv,.ods,.pptx,.odp,.txt,.md,.zip,.rar,.7z,.tar,.gz,.tgz,*/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onFilePicked(f);
+          e.target.value = '';
+        }}
+      />
+
+      {/* Top App Bar (DWG FastView style) */}
+      <header className="px-4 pt-3 pb-3 bg-gradient-to-b from-[#162233] to-[#111924] border-b border-slate-800/90 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <img
+            src="./logo.png"
+            alt={t.appName}
+            className="w-12 h-12 object-contain shrink-0 drop-shadow-[0_2px_8px_rgba(56,189,248,0.28)]"
+          />
+          <div>
+            <h1 className="text-base font-bold tracking-tight leading-none">{t.appName}</h1>
+            <p className="text-[11px] text-sky-300/85 mt-1 leading-none">{t.appSubtitle}</p>
+          </div>
+        </div>
+        <button
+          onClick={onToggleLang}
+          className="px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs font-semibold flex items-center gap-1 text-slate-200 active:bg-slate-700"
+        >
+          <Globe className="w-3.5 h-3.5 text-sky-400" />
+          {lang.toUpperCase()}
+        </button>
+      </header>
+
+      {/* Main Scrollable Content */}
+      <main className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+        {/* Hero Quick Actions */}
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            onClick={() => triggerNativeFileOpen(fileInputRef.current)}
+            className="flex flex-col items-start justify-between p-4 rounded-2xl bg-gradient-to-br from-sky-600 to-blue-700 text-white shadow-lg shadow-blue-900/30 active:scale-[0.98] transition-transform"
+          >
+            <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center mb-3">
+              <FolderOpen className="w-5 h-5" />
+            </div>
+            <div className="text-left">
+              <div className="font-bold text-sm">{t.openFile}</div>
+              <div className="text-[11px] text-sky-100/85 mt-0.5">CAD, PDF, Office, ODF, ZIP, RAR, 7Z...</div>
+            </div>
+          </button>
+
+          <button
+            onClick={onNewDrawing}
+            className="flex flex-col items-start justify-between p-4 rounded-2xl bg-[#161f2c] border border-slate-700/80 text-slate-100 active:scale-[0.98] transition-transform"
+          >
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center mb-3">
+              <Plus className="w-5 h-5" />
+            </div>
+            <div className="text-left">
+              <div className="font-bold text-sm">{t.newDrawing}</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">Vẽ 2D · Đo Dim · Xuất DXF</div>
+            </div>
+          </button>
+        </div>
+
+        {/* Supported Formats Strip */}
+        <section className="space-y-2">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            {t.supportedFormats}
+          </div>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            {FORMAT_PILLS.map((p) => (
+              <div
+                key={p.ext}
+                className={`px-2.5 py-1.5 rounded-xl border text-[11px] shrink-0 flex items-center gap-1.5 ${p.color}`}
+              >
+                <span className="font-bold">{p.ext}</span>
+                <span className="opacity-80">· {p.desc}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Built-in Samples */}
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">{t.sampleFiles}</h2>
+          </div>
+
+          <div className="grid gap-2.5">
+            <button
+              onClick={() => onOpenSample('house_dxf')}
+              className="flex items-center gap-3 p-3 rounded-2xl bg-[#141c27] border border-slate-800/90 active:bg-slate-800/80 text-left"
+            >
+              <div className="w-11 h-11 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0">
+                <Layers className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-slate-100 truncate">Mặt bằng nhà phố 5×14m</span>
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[9px] font-bold">DXF 2D</span>
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                  Kiến trúc đầy đủ Layer, Trục, Cửa, Nội thất & Dim
+                </div>
+              </div>
+            </button>
+
+            <button
+              onClick={() => onOpenSample('mech_dxf')}
+              className="flex items-center gap-3 p-3 rounded-2xl bg-[#141c27] border border-slate-800/90 active:bg-slate-800/80 text-left"
+            >
+              <div className="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+                <Ruler className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-slate-100 truncate">Chi tiết mặt bích cơ khí Ø160</span>
+                  <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">DXF 2D</span>
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                  Đo đường kính Ø, bán kính R, bắt điểm tâm & 8 lỗ bulong
+                </div>
+              </div>
+            </button>
+
+            <button
+              onClick={() => onOpenSample('villa_skp')}
+              className="flex items-center gap-3 p-3 rounded-2xl bg-[#141c27] border border-slate-800/90 active:bg-slate-800/80 text-left"
+            >
+              <div className="w-11 h-11 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0">
+                <Box className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-slate-100 truncate">Nhà phố 2 tầng 3D (SketchUp)</span>
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] font-bold">SKP 3D</span>
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                  File .skp thật · Xoay 360°, Mặt cắt 3D, Bùng tách, Đo 3D
+                </div>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        {/* Recent Files */}
+        <section className="space-y-2.5 pb-4">
+          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+            <Clock className="w-3.5 h-3.5" />
+            <span>{t.recentFiles}</span>
+          </div>
+
+          {recentFiles.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-800 bg-[#121923]/60 p-5 text-center text-xs text-slate-400 leading-relaxed">
+              {t.noRecent}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {recentFiles.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center gap-3 p-3 rounded-xl bg-[#141c27] border border-slate-800/80"
+                >
+                  <button
+                    onClick={() => onOpenRecent(item)}
+                    className="flex items-center gap-3 flex-1 min-w-0 text-left"
+                  >
+                    <div
+                      className={`w-10 h-10 rounded-lg flex items-center justify-center font-bold text-[10px] uppercase shrink-0 ${
+                        item.kind === '3d'
+                          ? 'bg-rose-500/15 text-rose-300'
+                          : 'bg-sky-500/15 text-sky-300'
+                      }`}
+                    >
+                      {item.ext || 'CAD'}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-slate-100 truncate">{item.name}</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        {formatSize(item.size)} · {new Date(item.openedAt).toLocaleDateString()}
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    onClick={() => onDeleteRecent(item.id)}
+                    className="p-2 text-slate-500 active:text-rose-400"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {/* Subtle Footer Feature Bar */}
+      <footer className="px-4 py-2 bg-[#111822] border-t border-slate-800/80 flex items-center justify-around text-[10px] text-slate-400">
+        <span className="flex items-center gap-1"><FileCode2 className="w-3.5 h-3.5 text-sky-400" /> LibreDWG Offline</span>
+        <span className="flex items-center gap-1"><PenTool className="w-3.5 h-3.5 text-emerald-400" /> Vẽ & Dim Chuẩn</span>
+        <span className="flex items-center gap-1"><Box className="w-3.5 h-3.5 text-rose-400" /> OpenSKP · WebIFC</span>
+      </footer>
+    </div>
+  );
+};

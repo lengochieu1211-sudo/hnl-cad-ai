@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.gradle/
+build/
+local.properties
+android/app/src/main/assets/web/
+web/public/wasm/web-ifc.wasm
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+*.log
+.env*

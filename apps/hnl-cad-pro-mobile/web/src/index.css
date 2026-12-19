@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "CADSans";
+  src: url("./assets/fonts/CADSans.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "CADSerif";
+  src: url("./assets/fonts/CADSerif.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Offline Vietnamese-complete Office font aliases (Word / Excel / CAD Print Layout) */
+@font-face { font-family: "Times New Roman"; src: local("Times New Roman"), url("./assets/fonts/CADSerif.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Cambria"; src: local("Cambria"), url("./assets/fonts/CADSerif.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Georgia"; src: local("Georgia"), url("./assets/fonts/CADSerif.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "VNI-Times"; src: url("./assets/fonts/CADSerif.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: ".VnTime"; src: url("./assets/fonts/CADSerif.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Calibri"; src: local("Calibri"), url("./assets/fonts/CADSans.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Arial"; src: local("Arial"), url("./assets/fonts/CADSans.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Tahoma"; src: local("Tahoma"), url("./assets/fonts/CADSans.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Verdana"; src: local("Verdana"), url("./assets/fonts/CADSans.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Segoe UI"; src: local("Segoe UI"), url("./assets/fonts/CADSans.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "VNI-Helve"; src: url("./assets/fonts/CADSans.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: ".VnArial"; src: url("./assets/fonts/CADSans.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+
+/* Allow text selection inside Office Word/Excel viewers & editors */
+.office-selectable, .office-selectable * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: "CADSans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
