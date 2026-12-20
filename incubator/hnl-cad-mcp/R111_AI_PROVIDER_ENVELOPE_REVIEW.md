@@ -1,0 +1,9 @@
+# R111 DEV follow-up — provider response envelope validation (20/12/2026)
+
+Parent: 7d067ff248a4b28331e8e52d50f73a2ee1d26b27. Exact prior source CI 49933023263 SUCCESS. MAIN unchanged.
+
+Finding: The existing strict inner plan JSON validator did not cover the outer successful provider response. A single permissive struct could silently accept duplicate fields or case variants, and select another adapter's response structure. This could lead to the wrong proposal being shown or marked as verified. This is a source audit, not a reproduction of a real Gemini incident.
+
+Change: reuse the bounded token decoder for provider envelopes with the existing 2 MiB response limit (client config/inner plan remain 1 MiB). Exact field lookup per Ollama, OpenAI-compatible, Claude and Gemini; ignore extra metadata rather than interpreting it as a plan. Reject duplicate keys, malformed Unicode, malformed selected text structure, ambiguous Gemini thought casing/type and cross-adapter-only responses. Ignore Gemini thought parts and Claude non-text blocks as before. Returned diagnostic does not echo the response. Preserve plan normalization and all CAD confirmation gates. 20 synthetic HTTP cases intended to cover success, malformed cases and envelope size. Limits remain conservative: U+FFFD deliberately included in unused metadata is rejected; casing aliases for ordinary fields are ignored, not interpreted; only first choice/candidate considered. Provider error envelopes, finish reasons, model catalogue parsing and live provider behavior not changed or certified.
+
+Local Python synthetic evidence tests 19/19 and staging 13/13 passed. No usable Go compiler in local environment; exact Go and Windows fixture results require GitHub source CI. No true provider calls or real credentials. No native compile/installer release, no security hold modification, no R58 investigation, no Golden. No credential vault integration. Verify exact CI before reporting release status.

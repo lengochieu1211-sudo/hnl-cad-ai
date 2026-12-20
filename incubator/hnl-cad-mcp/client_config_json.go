@@ -33,7 +33,11 @@ func readClientJSON(path string) (M,error) {
 // The standard JSON decoder accepts duplicate keys and replaces malformed
 // Unicode. Refuse ambiguous input before rewriting any existing settings.
 func decodeClientJSON(raw []byte) (M,error) {
- if len(raw)>clientConfigLimit{return nil,errClientConfigSize}
+ return decodeBoundedJSONObject(raw,clientConfigLimit)
+}
+
+func decodeBoundedJSONObject(raw []byte,limit int) (M,error) {
+ if len(raw)>limit{return nil,errClientConfigSize}
  raw=bytes.TrimPrefix(raw,[]byte{0xef,0xbb,0xbf})
  if !utf8.Valid(raw){return nil,errClientConfigJSON}
  d:=json.NewDecoder(bytes.NewReader(raw));d.UseNumber()

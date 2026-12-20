@@ -116,41 +116,9 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 	if e != nil {
 		return nil, fmt.Errorf("Tạo kế hoạch: %w", e)
 	}
-	var r struct {
-		Message    struct{ Content string }
-		Choices    []struct{ Message struct{ Content string } }
-		Content    []struct{ Type, Text string }
-		Candidates []struct {
-			Content struct {
-				Parts []struct {
-					Text    string
-					Thought bool
-				}
-			}
-		}
-	}
-	if json.Unmarshal(raw, &r) != nil {
-		return nil, errors.New("Phản hồi AI không hợp lệ")
-	}
-	s := r.Message.Content
-	if len(r.Choices) > 0 {
-		s = r.Choices[0].Message.Content
-	}
-	if p.Kind == "claude" {
-		s = ""
-		for _, b := range r.Content {
-			if b.Type == "text" {
-				s += b.Text
-			}
-		}
-	}
-	if p.Kind == "gemini" && len(r.Candidates) > 0 {
-		s = ""
-		for _, part := range r.Candidates[0].Content.Parts {
-			if !part.Thought {
-				s += part.Text
-			}
-		}
+	s, e := providerPlanText(p.Kind, raw)
+	if e != nil {
+		return nil, e
 	}
 	s = strings.TrimSpace(s)
 	if strings.HasPrefix(s, "```json") && strings.HasSuffix(s, "```") {
@@ -198,6 +166,88 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
         return checked,nil
 	}
 	return result, err
+}
+
+// Provider envelopes are untrusted, even on HTTP 200. Decode once with
+// bounded, duplicate-key rejecting JSON, then read the exact fields for the
+// selected adapter. Do not fall back to another adapter's response shape or
+// allow Go's case-insensitive struct matching to replace a canonical field.
+func providerPlanText(kind string, raw []byte) (string, error) {
+	invalid := errors.New("Phản hồi AI không hợp lệ hoặc không đúng cấu trúc nhà cung cấp; chưa tạo bản vẽ")
+	root, err := decodeBoundedJSONObject(raw, 2<<20)
+	if err != nil {
+		return "", invalid
+	}
+	first := func(value any) M {
+		items, ok := value.([]any)
+		if !ok || len(items) == 0 {
+			return nil
+		}
+		obj, _ := items[0].(M)
+		return obj
+	}
+	var result string
+	switch kind {
+	case "ollama", "compatible":
+		parent := root
+		if kind == "compatible" {
+			parent = first(root["choices"])
+		}
+		message, _ := parent["message"].(M)
+		result, _ = message["content"].(string)
+	case "claude", "gemini":
+		blocks := root["content"]
+		if kind == "gemini" {
+			content, _ := first(root["candidates"])["content"].(M)
+			blocks = content["parts"]
+		}
+		items, ok := blocks.([]any)
+		if !ok || len(items) == 0 {
+			return "", invalid
+		}
+		var joined strings.Builder
+		for _, item := range items {
+			block, ok := item.(M)
+			if !ok {
+				return "", invalid
+			}
+			if kind == "claude" && block["type"] != "text" {
+				continue
+			}
+			if kind == "gemini" {
+				// Do not mistake an ambiguously cased thought flag for ordinary text.
+				for key := range block {
+					if key != "thought" && strings.EqualFold(key, "thought") {
+						return "", invalid
+					}
+				}
+				if value, exists := block["thought"]; exists {
+					thought, valid := value.(bool)
+					if !valid {
+						return "", invalid
+					}
+					if thought {
+						continue
+					}
+				}
+				if _, exists := block["text"]; !exists {
+					continue // Gemini may include non-text parts.
+				}
+			}
+			part, ok := block["text"].(string)
+			if !ok {
+				return "", invalid
+			}
+			joined.WriteString(part)
+		}
+		result = joined.String()
+	default:
+		return "", invalid
+	}
+	if strings.TrimSpace(result) == "" {
+		return "", invalid
+	}
+	return result, nil
 }
 
 // Do not expose the MCP drawing selector in the AI response schema.
