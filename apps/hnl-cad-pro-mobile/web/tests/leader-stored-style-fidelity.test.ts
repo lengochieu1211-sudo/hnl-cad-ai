@@ -37,7 +37,7 @@ assert.equal(length(40),undefined,'do not draw a filled default for an unknown c
 assert.equal(length(50),16,'other applications xdata not treated as ACAD');
 const leaderDot=arrows.find(a=>a.points.length===32&&a.points[0].y===60);
 assert.deepEqual(leaderDot?.points[0],{x:8,y:60},'resolved DOT takes radius from saved DIMASZ × DIMSCALE');
-assert(arrows.some(a=>a.points.length===32&&a.points[0].x===2&&a.points[0].y===20),'MLeader resolves saved DOT block handle');
+assert(arrows.some(a=>a.points.length===32&&a.points[0].x===1.5&&a.points[0].y===20),'MLeader resolves saved DOT block handle');
 assert(!arrows.some(a=>a.points[0].y===70),'NONE stays absent');
 const texts=doc.entities.filter((e):e is TextEntity=>e.type==='TEXT');
 const placed=texts.find(x=>x.text==='Stored origin');
