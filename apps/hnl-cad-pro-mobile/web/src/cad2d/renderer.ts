@@ -447,7 +447,7 @@ function drawSingleEntity(
     case 'SOLID': {
       if (ent.points.length < 3) break;
       ctx.save();
-      ctx.globalAlpha = 0.32;
+      if (!ent.leaderArrowhead) ctx.globalAlpha = 0.32;
       ctx.beginPath();
       ctx.moveTo(ox + ent.points[0].x * z, oy - ent.points[0].y * z);
       for (let i = 1; i < ent.points.length; i++) {
@@ -455,8 +455,10 @@ function drawSingleEntity(
       }
       ctx.closePath();
       ctx.fill();
-      ctx.globalAlpha = 0.85;
-      ctx.stroke();
+      if (!ent.leaderArrowhead) {
+        ctx.globalAlpha = 0.85;
+        ctx.stroke();
+      }
       ctx.restore();
       break;
     }
@@ -559,8 +561,33 @@ function drawSingleEntity(
       const style = ent.italic ? 'italic ' : '';
       ctx.font = `${style}${weight} ${Math.min(pxHeight, 120)}px ${resolveCanvasFontFamily(ent.fontFamily)}`;
       ctx.textAlign = ent.align || 'left';
-      ctx.textBaseline = 'alphabetic';
-      if (ent.text.includes('\n')) {
+      ctx.textBaseline = ent.attrBaseline ?? 'alphabetic';
+      if (ent.annotationLayout) {
+        const width = (ent.annotationLayout.width ?? 0) * z;
+        const nominal = Math.min(pxHeight, 120);
+        const lines = ent.text.split('\n').flatMap(paragraph => {
+          if (!Number.isFinite(width) || width <= 0 || paragraph.length > 4096 || ctx.measureText(paragraph).width <= width) return [paragraph];
+          const words = paragraph.match(/\S+\s*/g) || [paragraph];
+          const wrapped: string[] = [];
+          let line = '';
+          for (const word of words) {
+            if (line && ctx.measureText(line + word.trimEnd()).width > width) {
+              wrapped.push(line.trimEnd());
+              line = '';
+            }
+            line += word;
+          }
+          if (line) wrapped.push(line.trimEnd());
+          return wrapped;
+        });
+        const factor = ent.annotationLayout.spacing ?? 1;
+        const step = nominal * 1.25 * (Number.isFinite(factor) && factor > 0 ? Math.min(factor, 4) : 1);
+        const attach = ent.annotationLayout.attachment;
+        const height = nominal + (lines.length - 1) * step;
+        const offset = attach >= 7 && attach <= 9 ? -height : attach >= 4 && attach <= 6 ? -height / 2 : 0;
+        ctx.textBaseline = 'top';
+        for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], 0, offset + i * step);
+      } else if (ent.text.includes('\n')) {
         const lines = ent.text.split('\n');
         for (let idx = 0; idx < lines.length; idx++) {
           ctx.fillText(lines[idx], 0, idx * pxHeight * 1.25);

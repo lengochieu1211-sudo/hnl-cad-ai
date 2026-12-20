@@ -182,7 +182,11 @@ export function exportDocumentToSvg(doc: CadDocument, lightTheme = true): string
         if (!validLoop(ent.points)) break;
         const points = ent.points.map(pt => `${q(sx(pt.x))},${q(sy(pt.y))}`).join(' ');
         const alpha = ent.alpha ?? layer?.alpha ?? 1;
-        parts.push(`    <polygon points="${points}" fill="${color}" fill-opacity="${alpha * 0.32}" stroke="${color}" stroke-opacity="${alpha * 0.85}"/>`);
+        if (ent.leaderArrowhead) {
+          parts.push(`    <polygon points="${points}" fill="${color}" fill-opacity="${alpha}"/>`);
+        } else {
+          parts.push(`    <polygon points="${points}" fill="${color}" fill-opacity="${alpha * 0.32}" stroke="${color}" stroke-opacity="${alpha * 0.85}"/>`);
+        }
         break;
       }
 
@@ -231,12 +235,16 @@ export function exportDocumentToSvg(doc: CadDocument, lightTheme = true): string
         const lines = ent.text.split(/\r?\n/);
         const fs = Math.max(ent.height, strokeW * 5);
         const anchor = ent.align === 'center' ? 'middle' : ent.align === 'right' ? 'end' : 'start';
+        const baseline = ent.attrBaseline === 'top' ? 'text-before-edge'
+          : ent.attrBaseline === 'middle' ? 'central'
+          : ent.attrBaseline === 'bottom' ? 'text-after-edge' : '';
+        const baselineAttr = baseline ? ` dominant-baseline="${baseline}"` : '';
         const rotDeg = -(ent.rotation * 180) / Math.PI;
         const tx = sx(ent.x);
         const ty = sy(ent.y);
         lines.forEach((line, idx) => {
           parts.push(
-            `    <text x="${n(tx)}" y="${n(ty + idx * fs * 1.25)}" fill="${color}" font-family="sans-serif" font-size="${n(fs)}" text-anchor="${anchor}" transform="rotate(${n(rotDeg)} ${n(tx)} ${n(ty)})">${escXml(line)}</text>`
+            `    <text x="${n(tx)}" y="${n(ty + idx * fs * 1.25)}" fill="${color}" font-family="sans-serif" font-size="${n(fs)}" text-anchor="${anchor}"${baselineAttr} transform="rotate(${n(rotDeg)} ${n(tx)} ${n(ty)})">${escXml(line)}</text>`
           );
         });
         break;

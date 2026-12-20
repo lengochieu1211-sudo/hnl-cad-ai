@@ -37,6 +37,7 @@ export const PropertiesSheet: React.FC<PropertiesSheetProps> = ({
     !!first.blockGroupId && entities.every((e) => e.blockGroupId === first.blockGroupId);
   const isDimBlock = isWholeBlock && !!first.dimGroupMeta;
   const stats = entities.length === 1 ? entityLengthOrArea(first) : {};
+  const imageRef = entities.length === 1 && first.type === 'LWPOLYLINE' ? first.imageRef : undefined;
 
   return (
     <div className="fixed bottom-16 left-2.5 right-2.5 z-40 max-w-md mx-auto rounded-2xl bg-[#151c26]/98 border border-sky-500/40 p-3.5 space-y-3 shadow-2xl">
@@ -51,6 +52,12 @@ export const PropertiesSheet: React.FC<PropertiesSheetProps> = ({
                   ? `${first.type}`
                   : `${entities.length} ${t.selectedCount}`}
           </div>
+          {imageRef && (
+            <div className="text-[11px] text-amber-300 mt-0.5 break-all" data-testid="cad-image-reference">
+              {lang === 'vi' ? 'Ảnh tham chiếu: chưa hiển thị ảnh gốc' : 'Image reference: original image not shown'}
+              {imageRef.fileName ? ` · ${imageRef.fileName}` : ''}
+            </div>
+          )}
           {isDimBlock && (
             <div className="text-[11px] font-mono text-emerald-300 mt-0.5">
               Khối kích thước CAD ({entities.length} thành phần)

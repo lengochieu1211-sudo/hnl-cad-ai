@@ -1,0 +1,110 @@
+name: HNL CAD Leader and Block ATT isolated TEST9
+on:
+  push:
+    branches: [research/hnl-cad-mobile-leader-test9-20261220]
+permissions:
+  contents: read
+jobs:
+  mobile-debug-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and verify isolated test source
+        working-directory: apps/hnl-cad-pro-mobile/web
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          test "$(git rev-parse HEAD^)" = 'c12ad546ba313426c55c4f114fd504e5e31020fb'
+          test "$GITHUB_REF" = 'refs/heads/research/hnl-cad-mobile-leader-test9-20261220'
+          node tests/sheetjs-workbook.test.mjs
+          for name in leader-arrowheads leader-canvas dwg-mleader-placement dxf-mleader-context attribute-alignment attribute-canvas cad-reference-detection; do
+            node --import ./tests/isolated-ts-test-hook.mjs "tests/$name.test.ts"
+          done
+          npx --yes --package=esbuild@0.25.11 esbuild tests/nested-attrib.test.ts --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/nested-attrib.mjs"
+          node "$RUNNER_TEMP/nested-attrib.mjs"
+          npm run build
+          test -s dist/index.html
+      - name: Build independent Android debug APK
+        working-directory: apps/hnl-cad-pro-mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          url=https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          curl -fsSL --retry 3 "$url" -o "$RUNNER_TEMP/gradle.zip"
+          printf '%s  %s\n' 'd725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab' "$RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          mkdir -p android/app/src/main/assets/web
+          cp -R web/dist/. android/app/src/main/assets/web/
+          "$RUNNER_TEMP/gradle-8.9/bin/gradle" --no-daemon -p android :app:assembleDebug
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.cadfast.pro.cadviewer9trial' versionCode='12' versionName='1.8.0-LEADER-TEST.9'"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk" | tee "$RUNNER_TEMP/apk-sig.txt"
+          grep -q 'Verified using v2 scheme .*: true' "$RUNNER_TEMP/apk-sig.txt"
+          python - "$apk" <<'PY'
+          from pathlib import Path
+          import sys, zipfile
+          src=Path('web/dist')
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              prefix='assets/web/'
+              all_src={p.relative_to(src).as_posix() for p in src.rglob('*') if p.is_file()}
+              all_zip={n[len(prefix):] for n in z.namelist() if n.startswith(prefix) and not n.endswith('/')}
+              assert all_src and all_src == all_zip, (all_src-all_zip, all_zip-all_src)
+              assert all((src/n).read_bytes()==z.read(prefix+n) for n in all_src)
+              print(f'{len(all_src)} matching web assets')
+          PY
+          cp "$apk" "$RUNNER_TEMP/HNL_CAD_PRO_LEADER_TEST9.apk"
+          (cd "$RUNNER_TEMP" && sha256sum HNL_CAD_PRO_LEADER_TEST9.apk > HNL_CAD_PRO_LEADER_TEST9.sha256)
+      - name: Encrypt the debug artifact for private handoff
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/recipient.pem" <<'PEM'
+          -----BEGIN CERTIFICATE-----
+          MIIEPTCCAqWgAwIBAgIUEyQMwqOv6Tal6gVCgKC8kuD44uMwDQYJKoZIhvcNAQEL
+          BQAwLjEsMCoGA1UEAwwjSE5MIENBRCBMZWFkZXIgVEVTVDkgdHJhbnNwb3J0IG9u
+          bHkwHhcNMjYxMjIwMTMwOTEwWhcNMjYxMjIyMTMwOTEwWjAuMSwwKgYDVQQDDCNI
+          TkwgQ0FEIExlYWRlciBURVNUOSB0cmFuc3BvcnQgb25seTCCAaIwDQYJKoZIhvcN
+          AQEBBQADggGPADCCAYoCggGBAKdoP2Yh7Wh2UC8dJWtGtDF/r5ZFgQD+jZlZw1+j
+          IL+utVb8QbC4ocoEuahBVpyjJF44qzKp75/k6XxY2q0n8Fpxeq1JEeWPHyXdIUCN
+          iU19TqZO36TMLeRcecQrWM+niqx1q7JPTIdj7HT47BLSAUG56maiCKMMRPnXiJAm
+          V7bsjYffJZXjTmdZ8KDdFhUW2ERIfd+slSA5nEfzqNX9H/B2kiXokZP2zgtrrRMc
+          qrYYQaHtiSAQ39Qk9Z0607a3SnGXzotNGgqR0fTL10QchPx+OiMIRwLtqEmrL+Tp
+          axDenq8kGt83XUdddS6NntpAjWUL0HAsU+DPyaXkJ6PwlETQec3Ls3WWmbCGTZgI
+          8LorqIZ6+sBZs6u2Gav1/sdB61mVB8r29qVL1jzc8u4eN4x7x6FmhR8LVLA60Vxm
+          LlJlrhT50sWcCVsjXSMATtZFBaW9VJHCVK+7PdmlUyKSP4I+VuZK0BymmUpTSCMB
+          S6nSygXvpmBc251ZT0vYH7+BfwIDAQABo1MwUTAdBgNVHQ4EFgQUir+Z+BenH0Yb
+          oJ6ZKHxtVTQ2VCgwHwYDVR0jBBgwFoAUir+Z+BenH0YboJ6ZKHxtVTQ2VCgwDwYD
+          VR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAgZqV5ZkGkeRQp/UYWJg1
+          tWUTOGbHBHmzRqXACKLdhb95d/pDQQORvEXH+8WQNLMRhZz3zE3/syYb+moHBpo8
+          9tf03VZ4fJchtmVhYhWvJDXS92Qyh2gPSSM9ZrWKP+zeUkzkoir38QX3IoydO01k
+          bi+DlsUMIDNsf8lJgfgBCOieX6Ko+Muh5lqmwIQYukPH3YxBECilQbqQ386i1uOb
+          e+GFNhfMgZUsL/K3lz5rsXNt0VWXefVJGsYPCm92vGIcLKBrC4RPG5ncj+LuILvN
+          L22e+8jnNpSufJOC4kuQBImupgQ8O/mEJU0N/iTSdS3yx4yxzAPev0fIp/ZesLv0
+          9ui+ecjz3M/KQnFv2wif375fct0OUM5a/zo3M1yPDG6EOpUVdwZBFIpu2zbn15CX
+          VFJVhILzvm2jty6nE+h7b7Wo3yxF3FJ4jF0HrPcrUzKaoZQlTK6ZgRM+zUG5ddBL
+          4O5JJY9ZMW6uW4WIvuJuHQzMXGo336dDZ6Wu5mllY9uz
+          -----END CERTIFICATE-----
+          PEM
+          openssl cms -encrypt -aes-256-gcm -binary -in "$RUNNER_TEMP/HNL_CAD_PRO_LEADER_TEST9.apk" -outform DER -out "$RUNNER_TEMP/HNL_CAD_PRO_LEADER_TEST9.apk.cms" -recip "$RUNNER_TEMP/recipient.pem" -keyopt rsa_padding_mode:oaep
+          rm -f "$RUNNER_TEMP/HNL_CAD_PRO_LEADER_TEST9.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNL-CAD-LEADER-TEST9-encrypted
+          path: |
+            ${{ runner.temp }}/HNL_CAD_PRO_LEADER_TEST9.apk.cms
+            ${{ runner.temp }}/HNL_CAD_PRO_LEADER_TEST9.sha256
+          if-no-files-found: error
+          retention-days: 1

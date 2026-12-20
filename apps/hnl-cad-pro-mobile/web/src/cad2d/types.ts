@@ -59,6 +59,7 @@ export interface PolylineEntity extends BaseEntity {
   type: 'LWPOLYLINE';
   points: PolyVertex[];
   closed: boolean;
+  imageRef?: { definitionHandle?: string; fileName?: string };
   constantWidth?: number; // AutoCAD world-unit polyline width (thick walls/arrows)
 }
 
@@ -109,6 +110,8 @@ export interface TextEntity extends BaseEntity {
   height: number;
   rotation: number; // radians
   align?: 'left' | 'center' | 'right';
+  attrBaseline?: 'top' | 'middle' | 'bottom';
+  annotationLayout?: { attachment: number; width?: number; spacing?: number };
 }
 
 export type DimensionKind = 'aligned' | 'linear' | 'radius' | 'diameter' | 'angular';
@@ -140,6 +143,7 @@ export interface SketchEntity extends BaseEntity {
 
 export interface SolidEntity extends BaseEntity {
   type: 'SOLID';
+  leaderArrowhead?: true;
   points: Point2D[];
 }
 
@@ -223,6 +227,8 @@ export interface CadLayout {
 export interface CadDocument {
   name: string;
   sourceFormat: 'dxf' | 'dwg' | 'new';
+  /** ASCII DXF OLE records detected but not rendered or opened. Includes definitions. */
+  unsupportedOleFrames?: number;
   version?: string;
   layers: CadLayer[];
   entities: CadEntity[];

@@ -1541,6 +1541,14 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
           <Save className="w-4 h-4" />
         </button>
       </header>
+      {!!doc.unsupportedOleFrames && (
+        <div role="status" data-testid="cad-unshown-ole" className="shrink-0 border-b border-amber-900/60 bg-amber-950/40 px-3 py-1.5 text-[11px] text-amber-200">
+          {lang === 'vi'
+            ? 'Có đối tượng OLE chưa hiển thị. Hãy giữ file gốc nếu cần nội dung nhúng.'
+            : 'OLE objects are not displayed. Keep the original if you need embedded content.'}
+        </div>
+      )}
+
 
       {/* Multi-Layout Strip (Model / Layout1 / KT-01 / ...) — exact DWG FastView layout switcher */}
       {layouts.length > 1 && (

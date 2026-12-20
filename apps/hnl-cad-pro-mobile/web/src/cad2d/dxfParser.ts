@@ -1,3 +1,4 @@
+import { imageReferenceLabel } from './imageReference';
 import { makePatternLine, MAX_PATTERN_DASHES, MAX_PATTERN_FAMILIES, selectHatchLoops, transformHatchPattern } from './hatchPattern';
 import type { HatchPatternLine } from './types';
 import { int24ToHex } from './aciColors';
@@ -12,6 +13,8 @@ import {
   UnitType,
 } from './types';
 import { decodeCadText } from './vietnameseFonts';
+import { attributeBaseline } from './attributeAlignment';
+import { isClosedFilledLeaderArrow, leaderArrowTriangle } from './leaderArrow';
 import {
   applyXClipToEntities,
   buildXClipMapsFromObjects,
@@ -33,6 +36,11 @@ interface DxfPair {
 function readDxfMLeader(pairs: DxfPair[], from: number, to: number) {
   const context = new Map<number, string>();
   const branches: Point2D[][] = [];
+  const branchIndices: (number | undefined)[] = [];
+  const common = new Map<number, string>();
+  const arrowOverrides = new Map<number, string>();
+  let arrowIndex: number | undefined;
+  let lineIndex: number | undefined;
   let level: 'outer' | 'context' | 'node' | 'line' = 'outer';
   let seen = false;
   let node = new Map<number, string>();
@@ -61,19 +69,29 @@ function readDxfMLeader(pairs: DxfPair[], from: number, to: number) {
         });
       }
     }
-    if (line.length >= 2) branches.push(line);
+    if (line.length >= 2) {
+      branches.push(line);
+      branchIndices.push(lineIndex);
+    }
     line = [];
+    lineIndex = undefined;
     pendingX = undefined;
   };
   for (let i = from; i < to; i++) {
     const { code, value } = pairs[i];
     if (level === 'outer') {
       if (code === 300 && value.trim() === 'CONTEXT_DATA{') {
+        if (seen) break; // Only the first supported annotation context.
         seen = true;
         level = 'context';
-      }
+      } else if (code === 94) {
+        arrowIndex = Number(value);
+      } else if (code === 345 && arrowIndex !== undefined) {
+        arrowOverrides.set(arrowIndex, value);
+        arrowIndex = undefined;
+      } else if (!common.has(code)) common.set(code, value);
     } else if (level === 'context') {
-      if (code === 301) break;
+      if (code === 301) { level = 'outer'; continue; }
       if (code === 302 && value.trim() === 'LEADER{') {
         node = new Map();
         level = 'node';
@@ -88,6 +106,9 @@ function readDxfMLeader(pairs: DxfPair[], from: number, to: number) {
     } else if (code === 305) {
       finishLine();
       level = 'node';
+    } else if (code === 91) {
+      const idx = Number(value);
+      if (Number.isInteger(idx)) lineIndex = idx;
     } else if (code === 10) {
       const x = Number(value);
       pendingX = Number.isFinite(x) ? x : undefined;
@@ -104,11 +125,16 @@ function readDxfMLeader(pairs: DxfPair[], from: number, to: number) {
   const rotation = direction && Math.hypot(direction.x, direction.y) > 1e-8
     ? Math.atan2(direction.y, direction.x)
     : Number.isFinite(explicitAngle) ? explicitAngle : 0;
-  const attachment = Number(context.get(171));
+  const attachment = Number(context.get(171)) || 1;
+  const width = Number(context.get(43));
+  const spacing = Number(context.get(45));
   const align: 'left' | 'center' | 'right' = [2, 5, 8].includes(attachment) ? 'center' : [3, 6, 9].includes(attachment) ? 'right' : 'left';
   const height = Number(context.get(44)) || Number(context.get(41)) || 2.5;
   const raw = context.get(290) === '0' ? undefined : context.get(304);
-  return { branches, raw, anchor, rotation, align, height, styleHandle: context.get(340) };
+  return { branches, branchIndices, raw, anchor, rotation, align, height, attachment, width, spacing,
+    styleHandle: context.get(340), mleaderStyleHandle: common.get(340)?.toUpperCase(),
+    arrowRef: common.get(342), arrowSize: context.has(140) ? Number(context.get(140)) : common.has(42) ? Number(common.get(42)) : undefined,
+    arrowOverrides, hiddenLeaders: common.get(170) === '0' };
 }
 
 interface RawInsert {
@@ -413,6 +439,7 @@ function transformEntity(
         y: p.y,
         height: Math.max(0.5, ent.height * avgScale),
         rotation: ent.rotation + ins.rotation,
+        annotationLayout: ent.annotationLayout && { ...ent.annotationLayout, width: ent.annotationLayout.width === undefined ? undefined : ent.annotationLayout.width * avgScale },
       };
       break;
     }
@@ -604,9 +631,21 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
   const modelEntities: CadEntity[] = [];
   const modelInserts: RawInsert[] = [];
   const paperEntities: CadEntity[] = [];
+  const rasterDefs = new Map<string, string>();
   const paperInserts: RawInsert[] = [];
 
+  let unsupportedOleFrames = 0;
   let insunits = 4;
+  const leaderDimStyles = new Map<string, { size?: number; scale?: number; ref?: string; tick?: number }>();
+  const leaderMStyles = new Map<string, { size?: number; ref?: string; hidden?: boolean }>();
+  const deferredMLeaderHeads: Array<() => void> = [];
+  const leaderMTextHandles = new Set<string>();
+  const mtextByHandle = new Map<string, {
+    entity: import('./types').TextEntity; attachment: number; width: number; spacing: number;
+  }>();
+  let drawingArrowSize = 2.5;
+  let drawingArrowRef: string | undefined;
+  let drawingTickSize = 0;
   let version = 'DXF';
   let idx = 0;
   const len = pairs.length;
@@ -620,6 +659,13 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
     blockMap: Map<string, ParsedBlock>
   ): number => {
     const type = pairs[startIdx].value.toUpperCase();
+    if (type === 'OLEFRAME' || type === 'OLE2FRAME') {
+      unsupportedOleFrames++;
+      // Count the entity only. Do not decode, retain, execute, or resolve group 310 / link data.
+      let end = startIdx + 1;
+      while (end < len && pairs[end].code !== 0) end++;
+      return end;
+    }
     let i = startIdx + 1;
     let handle = '';
     let xdictHandle = '';
@@ -977,7 +1023,9 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
       height: number,
       rotation: number,
       align: 'left' | 'center' | 'right',
-      styleName?: string
+      styleName?: string,
+      attrBaseline?: ReturnType<typeof attributeBaseline>,
+      annotationLayout?: { attachment: number; width?: number; spacing?: number }
     ) => {
       if (!rawTxt) return;
       const fontName = styleName ? styleFonts.get(styleName.toUpperCase()) : undefined;
@@ -1001,6 +1049,8 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
         height: Math.max(0.5, height),
         rotation,
         align,
+        ...(attrBaseline ? { attrBaseline } : {}),
+        annotationLayout,
       });
     };
 
@@ -1240,8 +1290,16 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
             : (props[3] ? props[3].join('') : '') + (props[1] ? props[1].join('') : '');
         if (rawTxt) {
           const halign = num(72, 0);
-          const useAlign = halign > 0 || num(type === 'TEXT' ? 73 : 74, 0) > 0;
-          const hasAlignPt = !!(props[11] && (Math.abs(num(11)) > 1e-6 || Math.abs(num(21)) > 1e-6));
+          const valign = num(type === 'TEXT' ? 73 : 74, 0);
+          const useAlign = halign > 0 || valign > 0;
+          const embeddedMText = props[101]?.some(v => v.trim().toUpperCase() === 'EMBEDDED OBJECT') ||
+            props[100]?.some(v => v.trim().toUpperCase() === 'ACDBMTEXT');
+          const singleAttr = type !== 'TEXT' && !embeddedMText;
+          const attrBaseline = singleAttr ? attributeBaseline(halign, valign) : undefined;
+          const legacyAlign = !!(props[11] && (Math.abs(num(11)) > 1e-6 || Math.abs(num(21)) > 1e-6));
+          const hasAlignPt = singleAttr && halign !== 3 && halign !== 5
+            ? [props[11]?.[0], props[21]?.[0]].every(v => !!v?.trim() && Number.isFinite(Number(v)))
+            : legacyAlign;
           const x = useAlign && hasAlignPt ? num(11) : num(10);
           const y = useAlign && hasAlignPt ? num(21) : num(20);
           const align = halign === 1 || halign === 4 ? 'center' : halign === 2 ? 'right' : 'left';
@@ -1271,14 +1329,15 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
                   height: Math.max(0.5, num(40, 2.5)),
                   rotation: (num(50) * Math.PI) / 180,
                   align,
+                  ...(attrBaseline ? { attrBaseline } : {}),
                 });
                 activeBlockAttdefs.push({ tag: tagKey, isConstant, entity: tempOut[0] });
               }
             } else if (isConstant) {
-              pushDecodedText(rawTxt, ocsFlip ? -x : x, y, num(40, 2.5), (num(50) * Math.PI) / 180, align, str(7, 'STANDARD'));
+              pushDecodedText(rawTxt, ocsFlip ? -x : x, y, num(40, 2.5), (num(50) * Math.PI) / 180, align, str(7, 'STANDARD'), attrBaseline);
             }
           } else {
-            pushDecodedText(rawTxt, ocsFlip ? -x : x, y, num(40, 2.5), (num(50) * Math.PI) / 180, align, str(7, 'STANDARD'));
+            pushDecodedText(rawTxt, ocsFlip ? -x : x, y, num(40, 2.5), (num(50) * Math.PI) / 180, align, str(7, 'STANDARD'), attrBaseline);
           }
         }
         break;
@@ -1301,7 +1360,12 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
           }
           const ap = num(71, 1);
           const align = ap === 2 || ap === 5 || ap === 8 ? 'center' : ap === 3 || ap === 6 || ap === 9 ? 'right' : 'left';
+          const previous = targetEntities.length;
           pushDecodedText(full, num(10), num(20), num(40, 2.5), rot, align, str(7, 'STANDARD'));
+          const entity = targetEntities[previous];
+          if (handle && entity?.type === 'TEXT') mtextByHandle.set(handle, {
+            entity, attachment: ap, width: num(41), spacing: num(44, 1),
+          });
         }
         break;
       }
@@ -1380,6 +1444,7 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
               { x: px0 + vx * h, y: py0 + vy * h },
             ],
             closed: true,
+            imageRef: { definitionHandle: str(340).trim().toUpperCase() || undefined },
           });
         }
         break;
@@ -1462,18 +1527,36 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
       case 'LEADER':
       case 'MULTILEADER':
       case 'MLEADER': {
+        if (type === 'LEADER' && num(73, 3) === 0) {
+          const reference = str(340).trim().toUpperCase();
+          if (reference) leaderMTextHandles.add(reference);
+        }
         const scoped = type === 'LEADER' ? undefined : readDxfMLeader(pairs, entityDataStart, i);
         if (scoped) {
-          for (const points of scoped.branches) {
+          for (let branch = 0; branch < scoped.branches.length; branch++) {
+            const points = scoped.branches[branch];
             targetEntities.push({
               id: createEntityId(), type: 'LWPOLYLINE', layer, colorIndex, hexColor,
               lineType: cleanLt, dashPattern, lineWidth, points, closed: false,
+            });
+            deferredMLeaderHeads.push(() => {
+              const sizeStyle = scoped.mleaderStyleHandle ? leaderMStyles.get(scoped.mleaderStyleHandle) : undefined;
+              const lineIndex = scoped.branchIndices[branch];
+              if (scoped.hiddenLeaders || sizeStyle?.hidden ||
+                  (lineIndex === undefined && scoped.arrowOverrides.size > 0)) return;
+              const override = lineIndex === undefined ? undefined : scoped.arrowOverrides.get(lineIndex);
+              const ref = override ?? (isClosedFilledLeaderArrow(scoped.arrowRef) && sizeStyle?.ref
+                ? sizeStyle.ref : scoped.arrowRef ?? sizeStyle?.ref);
+              if (!isClosedFilledLeaderArrow(ref)) return;
+              const arrow = leaderArrowTriangle(points, scoped.arrowSize ?? sizeStyle?.size ?? 0);
+              if (arrow) targetEntities.push({ id:createEntityId(), type:'SOLID', layer, colorIndex, hexColor, points:arrow, leaderArrowhead:true, ...(entAlpha === undefined ? {} : {alpha:entAlpha}) });
             });
           }
           if (scoped.raw && scoped.anchor) {
             pushDecodedText(scoped.raw, scoped.anchor.x, scoped.anchor.y,
               scoped.height, scoped.rotation, scoped.align,
-              styleHandleToName.get(scoped.styleHandle?.toUpperCase() || ''));
+              styleHandleToName.get(scoped.styleHandle?.toUpperCase() || ''),
+              undefined, { attachment: scoped.attachment, width: scoped.width, spacing: scoped.spacing });
           }
           break;
         }
@@ -1495,6 +1578,13 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
             points: pts,
             closed: false,
           });
+          if (type === 'LEADER' && num(71) === 1 && [xs[0],xs[1],ys[0],ys[1]].every(v=>!!v?.trim() && Number.isFinite(Number(v)))) {
+            const style = leaderDimStyles.get(str(3).trim().toUpperCase());
+            const size = (style?.size ?? drawingArrowSize) * (style?.scale && style.scale > 0 ? style.scale : 1);
+            const arrow = (style?.tick ?? drawingTickSize) > 0 || !isClosedFilledLeaderArrow(style?.ref ?? drawingArrowRef)
+              ? undefined : leaderArrowTriangle(pts, size);
+            if (arrow) targetEntities.push({ id:createEntityId(), type:'SOLID', layer, colorIndex, hexColor, points:arrow, leaderArrowhead:true });
+          }
         }
         if (type !== 'LEADER') {
           const mtxt = str(304);
@@ -1636,6 +1726,9 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
             if (idx < len && pairs[idx].code !== 9 && pairs[idx].code !== 0) {
               if (varName === '$INSUNITS') insunits = parseInt(pairs[idx].value, 10) || 4;
               if (varName === '$ACADVER') version = pairs[idx].value;
+              if (varName === '$DIMASZ' && pairs[idx].code === 40) drawingArrowSize = Number(pairs[idx].value);
+              if (varName === '$DIMLDRBLK') drawingArrowRef = pairs[idx].value;
+              if (varName === '$DIMTSZ' && pairs[idx].code === 40) drawingTickSize = Number(pairs[idx].value);
               idx++;
             }
           } else {
@@ -1645,7 +1738,20 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
       } else if (sectionName === 'TABLES') {
         while (idx < len && !(pairs[idx].code === 0 && pairs[idx].value.toUpperCase() === 'ENDSEC')) {
           const tag = pairs[idx].code === 0 ? pairs[idx].value.toUpperCase() : '';
-          if (tag === 'LTYPE') {
+          if (tag === 'DIMSTYLE') {
+            idx++;
+            let name = '';
+            const style: {size?:number;scale?:number;ref?:string;tick?:number} = {};
+            while (idx < len && pairs[idx].code !== 0) {
+              const { code, value } = pairs[idx++];
+              if (code === 2) name = value.trim().toUpperCase();
+              else if (code === 40) style.scale = Number(value);
+              else if (code === 41) style.size = Number(value);
+              else if (code === 142) style.tick = Number(value);
+              else if (code === 341) style.ref = value;
+            }
+            if (name) leaderDimStyles.set(name,style);
+          } else if (tag === 'LTYPE') {
             idx++;
             let ltName = '';
             const pat: number[] = [];
@@ -1795,6 +1901,28 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
               idx++;
             }
             if (lname) rawDxfLayouts.push({ name: lname, tabOrder, blockHandle });
+          } else if (pairs[idx].code === 0 && pairs[idx].value.toUpperCase() === 'MLEADERSTYLE') {
+            idx++;
+            let handle = '';
+            const style: {size?:number;ref?:string;hidden?:boolean} = {};
+            while (idx < len && pairs[idx].code !== 0) {
+              const { code, value } = pairs[idx++];
+              if (code === 5) handle = value.trim().toUpperCase();
+              else if (code === 44) style.size = Number(value);
+              else if (code === 341) style.ref = value;
+              else if (code === 173) style.hidden = value.trim() === '0';
+            }
+            if (handle) leaderMStyles.set(handle, style);
+          } else if (pairs[idx].code === 0 && pairs[idx].value.toUpperCase() === 'IMAGEDEF') {
+            const first = ++idx;
+            while (idx < len && pairs[idx].code !== 0) idx++;
+            let handle = '';
+            let label: string | undefined;
+            for (let j = first; j < idx; j++) {
+              if (pairs[j].code === 5 && !handle) handle = pairs[j].value.trim().toUpperCase();
+              if (pairs[j].code === 1 && !label) label = imageReferenceLabel(pairs[j].value);
+            }
+            if (handle && label && !rasterDefs.has(handle)) rasterDefs.set(handle, label);
           } else if (pairs[idx].code === 0 && pairs[idx].value.toUpperCase() === 'DICTIONARY') {
             idx++;
             let h = '';
@@ -1881,6 +2009,28 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
     }
   }
 
+  const attachImageLabels = (entities: CadEntity[]) => {
+    for (const e of entities) {
+      const ref = e.type === 'LWPOLYLINE' ? e.imageRef : undefined;
+      if (ref?.definitionHandle) {
+        const name = rasterDefs.get(ref.definitionHandle);
+        if (name) ref.fileName = name;
+      }
+    }
+  };
+  if (rasterDefs.size) {
+    attachImageLabels(modelEntities);
+    attachImageLabels(paperEntities);
+    for (const block of blocks.values()) attachImageLabels(block.entities);
+  }
+
+  for (const handle of leaderMTextHandles) {
+    const annotation = mtextByHandle.get(handle);
+    if (!annotation) continue;
+    const { entity, ...layout } = annotation;
+    entity.annotationLayout = layout;
+  }
+  for (const addArrow of deferredMLeaderHeads) addArrow();
   const xclipLookup: DxfXClipLookup = rawFilters.length
     ? buildXClipMapsFromObjects({ DICTIONARY: rawDicts, SPATIAL_FILTER: rawFilters.map((f) => f.data), XRECORD: rawXrecords })
     : { dictXClipMap: new Map(), insertXClipMap: new Map() };
@@ -1933,6 +2083,7 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
   return {
     name: fileName,
     sourceFormat: 'dxf',
+    ...(unsupportedOleFrames ? { unsupportedOleFrames } : {}),
     version,
     layers: Array.from(layersMap.values()),
     entities: defaultLayout.entities,

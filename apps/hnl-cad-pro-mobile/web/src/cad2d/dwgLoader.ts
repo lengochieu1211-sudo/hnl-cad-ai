@@ -1,11 +1,14 @@
+import { imageReferenceLabel } from './imageReference';
 import { makePatternLine, MAX_PATTERN_DASHES, MAX_PATTERN_FAMILIES, selectHatchLoops, transformHatchPattern } from './hatchPattern';
 import type { HatchPatternLine } from './types';
-import { Dwg_File_Type, LibreDwg } from '@mlightcad/libredwg-web';
+import { Dwg_File_Type, Dwg_Object_Type, LibreDwg } from '@mlightcad/libredwg-web';
 import type { DwgDatabase, DwgEntity } from '@mlightcad/libredwg-web';
 import { int24ToHex } from './aciColors';
 import { evaluateBSpline } from './dxfParser';
 import { CadDocument, CadEntity, CadLayer, createEntityId, Point2D, PolyVertex, UnitType } from './types';
 import { decodeCadText } from './vietnameseFonts';
+import { attributeBaseline } from './attributeAlignment';
+import { isClosedFilledLeaderArrow, leaderArrowTriangle } from './leaderArrow';
 import {
   applyMat2D as applyMat,
   applyXClipToEntities,
@@ -107,6 +110,13 @@ function dwgLayerAlphaToOpacity(alpha?: number): number | undefined {
 }
 
 interface ConvertContext {
+  imageDefs?: ReadonlyMap<string, string>;
+  linkedLeaderText?: ReadonlySet<string>;
+  leaderStyles?: {
+    dim: ReadonlyMap<string, { DIMASZ: number; DIMSCALE: number; DIMLDRBLK?: number; DIMTSZ: number }>;
+    multi: ReadonlyMap<string, { arrowheadSize?: number; arrowheadId?: string; leaderLineType?: number }>;
+    header: { DIMASZ?: number; DIMLDRBLK?: string; DIMTSZ?: number };
+  };
   layersMap: Map<string, CadLayer>;
   renderedAttribHandles: Set<string>;
   blockByHandle?: Map<string, { name: string; baseX: number; baseY: number; entities: DwgEntity[] }>;
@@ -171,7 +181,9 @@ export function convertDwgEntity(
     height: number,
     rotation: number,
     align: 'left' | 'center' | 'right',
-    styleName?: string
+    styleName?: string,
+    attrBaseline?: ReturnType<typeof attributeBaseline>,
+    annotationLayout?: { attachment: number; width?: number; spacing?: number }
   ) => {
     if (!rawStr) return;
     const fontName = styleName ? ctx.styleFonts.get(styleName.toUpperCase()) : undefined;
@@ -195,6 +207,8 @@ export function convertDwgEntity(
       height: Math.max(0.5, height),
       rotation,
       align,
+      ...(attrBaseline ? { attrBaseline } : {}),
+      annotationLayout,
     });
   };
 
@@ -523,6 +537,18 @@ export function convertDwgEntity(
           points: verts.map((v: Point2D) => tp(v.x, v.y)),
           closed: false,
         });
+        if (e.isArrowheadEnabled === true || e.isArrowheadEnabled === 1) {
+          const stamp = ctx.leaderStyles;
+          const style = stamp?.dim.get(String(e.styleName || '').trim().toUpperCase());
+          const size = (style?.DIMASZ ?? stamp?.header.DIMASZ ?? 2.5) * (style?.DIMSCALE && style.DIMSCALE > 0 ? style.DIMSCALE : 1);
+          // The style converter already resolves DIMLDRBLK to an absolute handle;
+          // the raw header can hold an unresolved pointer, not a block handle.
+          const symbol = style ? style.DIMLDRBLK : stamp?.header.DIMLDRBLK;
+          const handle = typeof symbol === 'number' ? symbol.toString(16).toUpperCase() : String(symbol ?? '').toUpperCase();
+          const known = isClosedFilledLeaderArrow(ctx.blockByHandle?.get(handle)?.name ?? symbol);
+          const arrow = known && !((style?.DIMTSZ ?? stamp?.header.DIMTSZ ?? 0) > 0) ? leaderArrowTriangle(verts, size) : undefined;
+          if (arrow) out.push({ id:createEntityId(), type:'SOLID', layer, colorIndex, hexColor, leaderArrowhead:true, points:arrow.map(v=>tp(v.x,v.y)) });
+        }
       }
       break;
     }
@@ -741,12 +767,17 @@ export function convertDwgEntity(
       const useAlign = halign > 0 || valign > 0;
       const valid = (q: { x?: number; y?: number } | undefined) =>
         !!q && Number.isFinite(q.x) && Number.isFinite(q.y) && (Math.abs(q.x || 0) > 1e-6 || Math.abs(q.y || 0) > 1e-6);
+      const singleAttr = e.type !== 'TEXT' && !e.mtextFlag && !mtextStr;
+      const attrBaseline = singleAttr ? attributeBaseline(halign, valign) : undefined;
+      const validAlignment = singleAttr && halign !== 3 && halign !== 5
+        ? (q: { x?: number; y?: number } | undefined) => !!q && Number.isFinite(q.x) && Number.isFinite(q.y)
+        : valid;
       const mtextPt = e.mtextFlag && e.mtext?.insertionPoint && valid(e.mtext.insertionPoint) ? e.mtext.insertionPoint : undefined;
       const pt =
         mtextPt ||
-        (useAlign && valid(tb.endPoint)
+        (useAlign && validAlignment(tb.endPoint)
           ? tb.endPoint
-          : useAlign && valid(e.alignmentPoint)
+          : useAlign && validAlignment(e.alignmentPoint)
             ? e.alignmentPoint
             : valid(tb.startPoint)
               ? tb.startPoint
@@ -757,7 +788,7 @@ export function convertDwgEntity(
       const p = tp(pt.x, pt.y);
       const align = halign === 1 || halign === 4 ? 'center' : halign === 2 ? 'right' : 'left';
       const th = (tb.textHeight || e.mtext?.textHeight || 2.5) * avgScale;
-      pushDecodedText(rawTxt, p.x, p.y, th, (tb.rotation || e.mtext?.rotation || 0) + rot, align, tb.styleName);
+      pushDecodedText(rawTxt, p.x, p.y, th, (tb.rotation || e.mtext?.rotation || 0) + rot, align, tb.styleName, attrBaseline);
       break;
     }
 
@@ -790,7 +821,10 @@ export function convertDwgEntity(
       }
       const ap = e.attachmentPoint || 1;
       const align = ap === 2 || ap === 5 || ap === 8 ? 'center' : ap === 3 || ap === 6 || ap === 9 ? 'right' : 'left';
-      pushDecodedText(rawTxt, p.x, p.y, (e.textHeight || 2.5) * avgScale, mrot + matRotation(mat), align, e.styleName);
+      const leaderLayout = ctx.linkedLeaderText?.has(String(e.handle || '').toUpperCase())
+        ? { attachment: ap, width: (e.rectWidth ?? e.rectangleWidth ?? e.referenceWidth ?? 0) * avgScale, spacing: e.lineSpacingFactor }
+        : undefined;
+      pushDecodedText(rawTxt, p.x, p.y, (e.textHeight || 2.5) * avgScale, mrot + matRotation(mat), align, e.styleName, undefined, leaderLayout);
       break;
     }
 
@@ -825,6 +859,7 @@ export function convertDwgEntity(
           const p1 = applyMat(mat, e.position.x + e.uPixel.x * w, e.position.y + e.uPixel.y * w);
           const p2 = applyMat(mat, e.position.x + e.uPixel.x * w + e.vPixel.x * h, e.position.y + e.uPixel.y * w + e.vPixel.y * h);
           const p3 = applyMat(mat, e.position.x + e.vPixel.x * h, e.position.y + e.vPixel.y * h);
+          const definitionHandle = String(e.imageDefHandle || '').trim().toUpperCase() || undefined;
           out.push({
             id: createEntityId(),
             type: 'LWPOLYLINE',
@@ -834,6 +869,7 @@ export function convertDwgEntity(
             lineType: lineType || 'DASHED',
             points: [p0, p1, p2, p3],
             closed: true,
+            imageRef: { definitionHandle, fileName: definitionHandle ? ctx.imageDefs?.get(definitionHandle) : undefined },
           });
         }
       }
@@ -897,13 +933,18 @@ export function convertDwgEntity(
 
     case 'MULTILEADER': {
       const mlStart = out.length;
+      const mlStyle = ctx.leaderStyles?.multi.get(String(e.leaderStyleId || '').trim().toUpperCase());
+      const arrowSize = e.arrowheadSize ?? mlStyle?.arrowheadSize ?? 0;
+      const arrowOverrides = Array.isArray(e.arrowheadOverrides) ? new Map<number,string>(e.arrowheadOverrides.map(
+        (r: {index:number;handle:string}) => [r.index,r.handle]
+      )) : undefined;
       const sections = Array.isArray(e.leaderSections)
         ? e.leaderSections
         : Array.isArray(e.contextData?.leaders)
           ? e.contextData.leaders
           : [];
       for (const sec of sections) {
-        const lastPt = sec.lastLeaderLinePoint;
+        const lastPt = e.landingEnabled !== false && sec.lastLeaderLinePointSet !== false ? sec.lastLeaderLinePoint : undefined;
         if (Array.isArray(sec.leaderLines)) {
           for (const ln of sec.leaderLines) {
             const verts = Array.isArray(ln.vertices) ? ln.vertices : [];
@@ -924,10 +965,19 @@ export function convertDwgEntity(
                 points: pts,
                 closed: false,
               });
+              const override = arrowOverrides?.get(ln.leaderLineIndex);
+              const ref = override ?? (isClosedFilledLeaderArrow(e.arrowheadId) && mlStyle?.arrowheadId
+                ? mlStyle.arrowheadId : e.arrowheadId ?? mlStyle?.arrowheadId);
+              const blockName = ref ? ctx.blockByHandle?.get(String(ref).toUpperCase())?.name : undefined;
+              const arrow = (e.leaderLineType ?? mlStyle?.leaderLineType) !== 0
+                  && !(ln.leaderLineIndex === undefined && arrowOverrides?.size)
+                  && isClosedFilledLeaderArrow(blockName ?? ref)
+                ? leaderArrowTriangle(verts.length === 1 && lastPt ? [verts[0], lastPt] : verts, arrowSize) : undefined;
+              if (arrow) out.push({ id:createEntityId(), type:'SOLID', layer, colorIndex, hexColor, leaderArrowhead:true, points:arrow.map(v=>applyMat(mat,v.x,v.y)) });
             }
           }
         }
-        if (lastPt && sec.doglegVector && sec.doglegLength) {
+        if (lastPt && e.doglegEnabled !== false && sec.doglegVectorSet !== false && sec.doglegVector && sec.doglegLength) {
           const pA = applyMat(mat, lastPt.x || 0, lastPt.y || 0);
           const pB = applyMat(
             mat,
@@ -952,7 +1002,13 @@ export function convertDwgEntity(
       }
       const mlText = (e.hasMText && e.textContent) || e.contextData?.textLabel || e.text;
       if (mlText) {
-        const anchor = e.textAnchor || e.contentBasePosition || e.contextData?.textLocation || e.contextData?.contentBasePoint || e.planeOrigin;
+        const points = [e.textAnchor, e.contextData?.textLocation, e.contextData?.mtext?.insert];
+        const anchor = points.find(p => Number.isFinite(p?.x) && Number.isFinite(p?.y));
+        const d = e.textDirection || e.contextData?.textDirection;
+        const angle = Number.isFinite(d?.x) && Number.isFinite(d?.y) && Math.hypot(d.x, d.y) > 1e-8
+          ? Math.atan2(d.y, d.x) : (e.textRotation ?? e.contextData?.textRotation ?? 0);
+        const attachment = e.textAttachment ?? e.contextData?.textAttachment ?? 1;
+        const align = [2, 5, 8].includes(attachment) ? 'center' : [3, 6, 9].includes(attachment) ? 'right' : 'left';
         if (anchor) {
           const p = applyMat(mat, anchor.x || 0, anchor.y || 0);
           pushDecodedText(
@@ -960,9 +1016,11 @@ export function convertDwgEntity(
             p.x,
             p.y,
             (e.textHeight || e.contextData?.textHeight || 2.5) * avgScale,
-            (e.textRotation || e.contextData?.textRotation || 0) + rot,
-            'left',
-            e.textStyleName
+            angle + rot,
+            align,
+            e.textStyleName,
+            undefined, { attachment, width: (e.textWidth ?? e.contextData?.textWidth ?? 0) * avgScale,
+              spacing: e.textLineSpacingFactor ?? e.contextData?.textLineSpacingFactor }
           );
         }
       } else if (e.hasBlock && e.blockContent) {
@@ -1285,8 +1343,36 @@ export async function parseDwgBytes(
 
   onProgress?.(54, 'Đang dựng hình...');
   let db: DwgDatabase;
+  const linkedLeaderText = new Set<string>();
   try {
     db = libredwg.convert(dwgPtr);
+    // The pinned converter does not carry LEADER group 340 into its JSON.
+    // Read only verified LEADER objects while the WASM drawing is still alive.
+    const seen = new Set<string>();
+    const collectLeaderText = (raw: DwgEntity[]) => {
+      for (const row of raw) {
+        if (row.type !== 'LEADER') continue;
+        const leader = row as DwgEntity & { leaderCreationFlag?: number; associatedAnnotation?: string };
+        if (leader.leaderCreationFlag !== 0) continue;
+        const handle = String(leader.handle || '').trim().toUpperCase();
+        if (!/^[0-9A-F]{1,16}$/.test(handle) || seen.has(handle)) continue;
+        seen.add(handle);
+        try {
+          const obj = libredwg.dwg_resolve_handle_silent(dwgPtr, BigInt(`0x${handle}`));
+          if (!obj || libredwg.dwg_object_get_fixedtype(obj) !== Dwg_Object_Type.DWG_TYPE_LEADER) continue;
+          const leaderTio = libredwg.dwg_object_to_entity_tio(obj);
+          if (!leaderTio) continue;
+          const annotationRef = libredwg.dwg_dynapi_entity_data<number>(leaderTio, 'associated_annotation');
+          if (!annotationRef) continue;
+          const target = libredwg.dwg_ref_get_id(annotationRef);
+          if (target) linkedLeaderText.add(target.trim().toUpperCase());
+        } catch {
+          // An inaccessible association must never keep the rest of a drawing from opening.
+        }
+      }
+    };
+    for (const b of db.tables?.BLOCK_RECORD?.entries ?? []) collectLeaderText(b.entities ?? []);
+    collectLeaderText(db.entities);
   } finally {
     libredwg.dwg_free(dwgPtr);
   }
@@ -1393,7 +1479,22 @@ export async function parseDwgBytes(
   const defaultPaperViewports: import('./types').CadViewport[] = [];
   const renderedAttribHandles = new Set<string>();
 
+  const imageDefs = new Map<string, string>();
+  for (const def of db.objects?.IMAGEDEF || []) {
+    const handle = String(def.handle || '').trim().toUpperCase();
+    const label = imageReferenceLabel(def.fileName);
+    if (handle && label && !imageDefs.has(handle)) imageDefs.set(handle, label);
+  }
+
+  const leaderStyles = {
+    dim: new Map((db.tables?.DIMSTYLE?.entries ?? []).map(s=>[s.name.trim().toUpperCase(),s])),
+    multi: new Map((db.objects?.MLEADERSTYLE ?? []).map(s=>[String(s.handle || '').trim().toUpperCase(),s])),
+    header: db.header ?? {},
+  };
   const modelCtx: ConvertContext = {
+    leaderStyles,
+    linkedLeaderText,
+    imageDefs,
     layersMap,
     renderedAttribHandles,
     blockMap,
@@ -1405,6 +1506,9 @@ export async function parseDwgBytes(
     dictXClipMap,
   };
   const paperCtx: ConvertContext = {
+    leaderStyles,
+    linkedLeaderText,
+    imageDefs,
     layersMap,
     renderedAttribHandles,
     blockMap,
@@ -1458,6 +1562,9 @@ export async function parseDwgBytes(
     const layoutEnts: CadEntity[] = [];
     const layoutVps: import('./types').CadViewport[] = [];
     const loCtx: ConvertContext = {
+      leaderStyles,
+      linkedLeaderText,
+      imageDefs,
       layersMap,
       renderedAttribHandles: new Set<string>(),
       blockMap,
@@ -1500,6 +1607,9 @@ export async function parseDwgBytes(
       const layoutEnts: CadEntity[] = [];
       const layoutVps: import('./types').CadViewport[] = [];
       const loCtx: ConvertContext = {
+        leaderStyles,
+        linkedLeaderText,
+        imageDefs,
         layersMap,
         renderedAttribHandles: new Set<string>(),
         blockMap,
