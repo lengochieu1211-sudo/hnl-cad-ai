@@ -16,6 +16,19 @@ const declared = (file?: JSZipObject) =>
 const validSize = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const reject = (message: string): never => { throw new Error(message); };
 
+interface ZipByteStream {
+  on(event: 'data', listener: (chunk: Uint8Array) => void): ZipByteStream;
+  on(event: 'error', listener: (error: unknown) => void): ZipByteStream;
+  on(event: 'end', listener: () => void): ZipByteStream;
+  pause(): ZipByteStream;
+  resume(): ZipByteStream;
+}
+function byteStream(file: JSZipObject): ZipByteStream {
+  const source = file as JSZipObject & { internalStream?: (output: 'uint8array') => ZipByteStream };
+  if (typeof source.internalStream !== 'function') return reject('Phiên bản bộ đọc không hỗ trợ XLSX dung lượng lớn.');
+  return source.internalStream('uint8array');
+}
+
 function boundedBytes(file: JSZipObject | null, max: number, signal?: AbortSignal): Promise<Uint8Array> {
   if (!file || !validSize(declared(file), max)) return Promise.reject(new Error('Thành phần XLSX quá lớn hoặc thiếu kích thước.'));
   if (signal?.aborted) return Promise.reject(new Error('Đã chuyển trang tính.'));
@@ -23,7 +36,7 @@ function boundedBytes(file: JSZipObject | null, max: number, signal?: AbortSigna
   return new Promise((resolve, rejectPromise) => {
     const chunks: Uint8Array[] = [];
     let actual = 0;
-    const stream = file.internalStream('uint8array');
+    const stream = byteStream(file);
     const clear = () => signal?.removeEventListener('abort', abort);
     const abort = () => {
       stream.pause(); chunks.length = 0; clear();
@@ -55,7 +68,7 @@ function dimensionsPrefix(file: JSZipObject): Promise<Uint8Array> {
     const header = new Uint8Array(65_536);
     let pending = 0;
     let resolved = false;
-    const stream = file.internalStream('uint8array');
+    const stream = byteStream(file);
     const done = () => {
       if (resolved) return;
       resolved = true;
