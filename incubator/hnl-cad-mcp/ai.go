@@ -65,6 +65,13 @@ func aiPlan(ctx context.Context, c *http.Client, p provider, in AIInput, units a
 		system += " READ-ONLY SELECTION MODE OVERRIDES DRAWING INSTRUCTIONS: analyze only the bounded WCS snapshot in the current user message. Return only JSON with message in Vietnamese (max 4000 characters), never shapes, no claims of CAD modification. Bounds are not exact shape or area. Do not infer omitted data, text, layers or full DWG contents."
 		in.Prompt += "\n\n" + selection
 	}
+	// Never send the current credential as conversation content. Check after
+	// expanding validated text attachments and selection context, before any
+	// provider request (including Gemini retries and refinement calls).
+	// History has its own redaction below. This is an exact-match guard, not DLP.
+	if in.Key != "" && strings.Contains(in.Prompt, in.Key) {
+		return nil, errors.New("Nội dung yêu cầu chứa thông tin xác thực AI; hãy xóa API Key khỏi nội dung và gửi lại. Chưa gửi yêu cầu tới AI.")
+	}
 	if len(in.History) > 0 && !in.NativePalette {
 		return nil, errors.New("Lịch sử chỉ hỗ trợ Palette")
 	}
