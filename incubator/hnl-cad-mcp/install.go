@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 func put(path string, b []byte) error {
@@ -45,10 +46,14 @@ func backed(path string, b []byte) error {
 	return put(path, b)
 }
 func jsonConfig(path, exe string) error {
-	cfg, err := readClientJSON(path)
-	if os.IsNotExist(err) {
-		cfg = M{}
-	} else if err != nil {
+	snapshot, err := readClientConfigSnapshot(path)
+	cfg := M{}
+	if err == nil {
+		cfg, err = decodeClientJSON(snapshot.raw)
+		if err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(err) {
 		return err
 	}
 	servers := M{}
@@ -74,12 +79,16 @@ func jsonConfig(path, exe string) error {
 	if err != nil {
 		return err
 	}
-	return backed(path, append(b, '\n'))
+	return writeClientConfigSnapshot(path, snapshot, append(b, '\n'))
 }
 func tomlConfig(path, exe string) error {
-	b, err := os.ReadFile(path)
+	snapshot, err := readClientConfigSnapshot(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
+	}
+	b := snapshot.raw
+	if !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
+		return errors.New("Existing TOML encoding invalid; unchanged")
 	}
 	q, _ := json.Marshal(exe)
 	section := "[mcp_servers.hnl_cad]\ncommand = " + string(q) + "\nargs = [\"--mcp\"]\n"
@@ -89,7 +98,7 @@ func tomlConfig(path, exe string) error {
 		}
 		return errors.New("hnl_cad already exists; unchanged")
 	}
-	return backed(path, append(append(b, []byte("\n\n# HNL CAD MCP Pro TEST\n")...), []byte(section)...))
+	return writeClientConfigSnapshot(path, snapshot, append(append(append([]byte(nil), b...), []byte("\n\n# HNL CAD MCP Pro TEST\n")...), []byte(section)...))
 }
 
 type optionalConfigError struct{ n int }

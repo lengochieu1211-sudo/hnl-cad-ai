@@ -14,20 +14,43 @@ const clientConfigLimit = 1048576
 var errClientConfigSize = errors.New("Existing client config not a regular file or too large; unchanged")
 var errClientConfigJSON = errors.New("Existing JSON invalid or ambiguous; unchanged")
 
-// Shared read-only validation for optional client configuration and status.
-// No content or parser error containing existing values is returned to logs.
-// Reject direct symbolic links and non-regular files; not a guarantee against
-// concurrent writers, same-user filesystem races or ancestor reparse points.
-func readClientJSON(path string) (M,error) {
+// A bounded snapshot binds the validated bytes to the file observed at read
+// time. The zero snapshot denotes a missing file only when Lstat returned it.
+type clientConfigSnapshot struct {
+ raw []byte
+ info os.FileInfo
+}
+
+var errClientConfigChanged = errors.New("Existing client config changed or could not be verified; unchanged")
+
+func sameClientConfigInfo(a,b os.FileInfo) bool {
+ return a!=nil&&b!=nil&&a.Mode().IsRegular()&&b.Mode().IsRegular()&&os.SameFile(a,b)&&a.Size()==b.Size()&&a.ModTime().Equal(b.ModTime())
+}
+
+// No existing config content or parser error is returned in diagnostics.
+// Direct links and nonregular entries are rejected, and the file is bounded
+// before reading. This is not an OS-level lock or protection against all
+// concurrent writers, same-user races, hard links or ancestor reparse points.
+func readClientConfigSnapshot(path string) (clientConfigSnapshot,error) {
  info,err:=os.Lstat(path)
- if err!=nil{return nil,err}
- if !info.Mode().IsRegular()||info.Size()>clientConfigLimit{return nil,errClientConfigSize}
- f,err:=os.Open(path);if err!=nil{return nil,err};defer f.Close()
+ if err!=nil{return clientConfigSnapshot{},err}
+ if !info.Mode().IsRegular()||info.Size()>clientConfigLimit{return clientConfigSnapshot{},errClientConfigSize}
+ f,err:=os.Open(path);if err!=nil{return clientConfigSnapshot{},errClientConfigChanged};defer f.Close()
  current,err:=f.Stat()
- if err!=nil||!current.Mode().IsRegular()||!os.SameFile(info,current)||current.Size()>clientConfigLimit{return nil,errClientConfigSize}
+ if err!=nil||!sameClientConfigInfo(info,current){return clientConfigSnapshot{},errClientConfigChanged}
  raw,err:=io.ReadAll(io.LimitReader(f,clientConfigLimit+1))
- if err!=nil||len(raw)>clientConfigLimit{return nil,errClientConfigSize}
- return decodeClientJSON(raw)
+ if err!=nil||len(raw)>clientConfigLimit{return clientConfigSnapshot{},errClientConfigSize}
+ after,err:=f.Stat()
+ if err!=nil||!sameClientConfigInfo(info,after)||int64(len(raw))!=info.Size(){return clientConfigSnapshot{},errClientConfigChanged}
+ final,err:=os.Lstat(path)
+ if err!=nil||!sameClientConfigInfo(info,final){return clientConfigSnapshot{},errClientConfigChanged}
+ return clientConfigSnapshot{raw:raw,info:info},nil
+}
+
+func readClientJSON(path string) (M,error) {
+ snapshot,err:=readClientConfigSnapshot(path)
+ if err!=nil{return nil,err}
+ return decodeClientJSON(snapshot.raw)
 }
 
 // The standard JSON decoder accepts duplicate keys and replaces malformed
