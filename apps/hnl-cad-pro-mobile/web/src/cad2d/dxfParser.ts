@@ -15,6 +15,7 @@ import {
 import { decodeCadText } from './vietnameseFonts';
 import { attributeBaseline } from './attributeAlignment';
 import { isClosedFilledLeaderArrow, leaderArrowTriangle } from './leaderArrow';
+import { readLeaderDimOverride } from './leaderDimOverride';
 import {
   applyXClipToEntities,
   buildXClipMapsFromObjects,
@@ -47,7 +48,9 @@ function readDxfMLeader(pairs: DxfPair[], from: number, to: number) {
   let line: Point2D[] = [];
   let pendingX: number | undefined;
   const point = (fields: Map<number, string>, xCode: number, yCode: number) => {
-    const x = Number(fields.get(xCode)), y = Number(fields.get(yCode));
+    const rawX = fields.get(xCode), rawY = fields.get(yCode);
+    if (!rawX?.trim() || !rawY?.trim()) return undefined;
+    const x = Number(rawX), y = Number(rawY);
     return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
   };
   const append = (pts: Point2D[], p: Point2D) => {
@@ -119,17 +122,23 @@ function readDxfMLeader(pairs: DxfPair[], from: number, to: number) {
     }
   }
   if (!seen) return undefined;
-  const anchor = point(context, 12, 22) ?? point(context, 10, 20);
+  const anchor = point(context, 12, 22);
   const direction = point(context, 13, 23);
   const explicitAngle = Number(context.get(42));
   const rotation = direction && Math.hypot(direction.x, direction.y) > 1e-8
     ? Math.atan2(direction.y, direction.x)
     : Number.isFinite(explicitAngle) ? explicitAngle : 0;
   const attachment = Number(context.get(171)) || 1;
-  const width = Number(context.get(43));
+  const rawWidth = Number(context.get(43));
+  const contentScale = Number(context.get(40));
+  const scaledWidth = rawWidth * (Number.isFinite(contentScale) && contentScale > 0 ? contentScale : 1);
+  const width = Number.isFinite(scaledWidth) && scaledWidth > 0 ? scaledWidth : 0;
   const spacing = Number(context.get(45));
   const align: 'left' | 'center' | 'right' = [2, 5, 8].includes(attachment) ? 'center' : [3, 6, 9].includes(attachment) ? 'right' : 'left';
-  const height = Number(context.get(44)) || Number(context.get(41)) || 2.5;
+  const charHeight = Number(context.get(41));
+  const legacyHeight = Number(context.get(44));
+  const height = Number.isFinite(charHeight) && charHeight > 0 ? charHeight
+    : Number.isFinite(legacyHeight) && legacyHeight > 0 ? legacyHeight : 2.5;
   const raw = context.get(290) === '0' ? undefined : context.get(304);
   return { branches, branchIndices, raw, anchor, rotation, align, height, attachment, width, spacing,
     styleHandle: context.get(340), mleaderStyleHandle: common.get(340)?.toUpperCase(),
@@ -1580,8 +1589,11 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
           });
           if (type === 'LEADER' && num(71) === 1 && [xs[0],xs[1],ys[0],ys[1]].every(v=>!!v?.trim() && Number.isFinite(Number(v)))) {
             const style = leaderDimStyles.get(str(3).trim().toUpperCase());
-            const size = (style?.size ?? drawingArrowSize) * (style?.scale && style.scale > 0 ? style.scale : 1);
-            const arrow = (style?.tick ?? drawingTickSize) > 0 || !isClosedFilledLeaderArrow(style?.ref ?? drawingArrowRef)
+            const own = readLeaderDimOverride(pairs, entityDataStart, i);
+            const scale = own.scale ?? style?.scale;
+            const size = (own.size ?? style?.size ?? drawingArrowSize) * (scale && scale > 0 ? scale : 1);
+            const arrow = (own.tick ?? style?.tick ?? drawingTickSize) > 0
+              || !isClosedFilledLeaderArrow(own.ref ?? style?.ref ?? drawingArrowRef)
               ? undefined : leaderArrowTriangle(pts, size);
             if (arrow) targetEntities.push({ id:createEntityId(), type:'SOLID', layer, colorIndex, hexColor, points:arrow, leaderArrowhead:true });
           }

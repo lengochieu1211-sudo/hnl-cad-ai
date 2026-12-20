@@ -563,8 +563,10 @@ function drawSingleEntity(
       ctx.textAlign = ent.align || 'left';
       ctx.textBaseline = ent.attrBaseline ?? 'alphabetic';
       if (ent.annotationLayout) {
-        const width = (ent.annotationLayout.width ?? 0) * z;
         const nominal = Math.min(pxHeight, 120);
+        const localScale = pxHeight / nominal;
+        const width = (ent.annotationLayout.width ?? 0) * z / localScale;
+        ctx.scale(localScale, localScale);
         const lines = ent.text.split('\n').flatMap(paragraph => {
           if (!Number.isFinite(width) || width <= 0 || paragraph.length > 4096 || ctx.measureText(paragraph).width <= width) return [paragraph];
           const words = paragraph.match(/\S+\s*/g) || [paragraph];

@@ -21,8 +21,8 @@ android {
             isMinifyEnabled = false
         }
         debug {
-            applicationIdSuffix = ".cadviewer9trial"
-            versionNameSuffix = "-LEADER-TEST.9"
+            applicationIdSuffix = ".cadviewer10trial"
+            versionNameSuffix = "-LEADER-TEST.10"
         }
     }
 

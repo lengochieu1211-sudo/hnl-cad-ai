@@ -123,10 +123,55 @@ interface ConvertContext {
   layerNameByHandle?: Map<string, string>;
   blockMap: Map<string, { baseX: number; baseY: number; entities: DwgEntity[] }>;
   styleFonts: Map<string, string>;
+  styleNameByHandle?: ReadonlyMap<string, string>;
+  mleaderEffectiveArrowSizes?: ReadonlyMap<string, number>;
   ltypeDashes: Map<string, number[]>;
   insertXClipMap: Map<string, SpatialFilterData>;
   dictXClipMap: Map<string, SpatialFilterData>;
   viewportsOut?: import('./types').CadViewport[];
+}
+
+function emitDwgLeaderArrow(
+  points: readonly Point2D[], size: number, symbol: unknown, ctx: ConvertContext,
+  out: CadEntity[], depth: number, mat: Mat2D, layer: string,
+  colorIndex?: number, hexColor?: string, lineType?: string, ancestorInsertLayers?: string[],
+): boolean {
+  const triangle = leaderArrowTriangle(points, size);
+  if (!triangle) return false;
+  const ref = typeof symbol === 'number' ? symbol.toString(16).toUpperCase() : String(symbol ?? '').trim().toUpperCase();
+  const saved = ref ? ctx.blockByHandle?.get(ref) ?? ctx.blockMap.get(ref) : undefined;
+  const name = (saved && 'name' in saved ? String(saved.name) : ref).trim().toUpperCase();
+  if (name === '_NONE' || name === 'NONE' || name === '.') return false;
+  const tip = points[0], next = points[1];
+  if (saved?.entities.length) {
+    // Render the authored block, not a guessed triangle. This first pass
+    // covers bounded primitive symbols, not recursive or editable blocks.
+    const supported = new Set(['LINE','ARC','CIRCLE','ELLIPSE','LWPOLYLINE','POLYLINE_2D','POLYLINE2D','SOLID','TRACE','HATCH','SPLINE','POINT','3DFACE']);
+    if (depth >= 8 || saved.entities.length > 256 || saved.entities.some(e=>!supported.has(e.type))) return false;
+    const theta = Math.atan2(next.y-tip.y, next.x-tip.x)+Math.PI;
+    const arrowMatrix = mulMat(mat,makeInsertMat(tip.x,tip.y,theta,size,size,saved.baseX,saved.baseY));
+    const oldLength = out.length;
+    for (const child of saved.entities) {
+      convertDwgEntity(child,ctx,out,depth+1,layer,colorIndex,arrowMatrix,lineType,hexColor,ancestorInsertLayers);
+    }
+    for (let i=oldLength;i<out.length;i++) {
+      const part=out[i];
+      if (part.type==='SOLID') part.leaderArrowhead=true;
+    }
+    return out.length>oldLength;
+  }
+  if (name==='DOT' || name==='_DOT') {
+    const radius = size/2;
+    const round = Array.from({length:32},(_,i)=>{
+      const angle=i*Math.PI/16;
+      return applyMat(mat,tip.x+radius*Math.cos(angle),tip.y+radius*Math.sin(angle));
+    });
+    out.push({ id:createEntityId(),type:'SOLID',layer,colorIndex,hexColor,leaderArrowhead:true,points:round });
+    return true;
+  }
+  if (!isClosedFilledLeaderArrow(name)) return false;
+  out.push({ id:createEntityId(),type:'SOLID',layer,colorIndex,hexColor,leaderArrowhead:true,points:triangle.map(v=>applyMat(mat,v.x,v.y)) });
+  return true;
 }
 
 export function convertDwgEntity(
@@ -544,10 +589,9 @@ export function convertDwgEntity(
           // The style converter already resolves DIMLDRBLK to an absolute handle;
           // the raw header can hold an unresolved pointer, not a block handle.
           const symbol = style ? style.DIMLDRBLK : stamp?.header.DIMLDRBLK;
-          const handle = typeof symbol === 'number' ? symbol.toString(16).toUpperCase() : String(symbol ?? '').toUpperCase();
-          const known = isClosedFilledLeaderArrow(ctx.blockByHandle?.get(handle)?.name ?? symbol);
-          const arrow = known && !((style?.DIMTSZ ?? stamp?.header.DIMTSZ ?? 0) > 0) ? leaderArrowTriangle(verts, size) : undefined;
-          if (arrow) out.push({ id:createEntityId(), type:'SOLID', layer, colorIndex, hexColor, leaderArrowhead:true, points:arrow.map(v=>tp(v.x,v.y)) });
+          if (!((style?.DIMTSZ ?? stamp?.header.DIMTSZ ?? 0) > 0)) {
+            emitDwgLeaderArrow(verts,size,symbol,ctx,out,depth,effectiveMat,layer,colorIndex,hexColor,lineType,ancestorInsertLayers);
+          }
         }
       }
       break;
@@ -934,7 +978,8 @@ export function convertDwgEntity(
     case 'MULTILEADER': {
       const mlStart = out.length;
       const mlStyle = ctx.leaderStyles?.multi.get(String(e.leaderStyleId || '').trim().toUpperCase());
-      const arrowSize = e.arrowheadSize ?? mlStyle?.arrowheadSize ?? 0;
+      const underContext = ctx.mleaderEffectiveArrowSizes?.get(String(e.handle || '').trim().toUpperCase());
+      const arrowSize = underContext ?? e.arrowheadSize ?? mlStyle?.arrowheadSize ?? 0;
       const arrowOverrides = Array.isArray(e.arrowheadOverrides) ? new Map<number,string>(e.arrowheadOverrides.map(
         (r: {index:number;handle:string}) => [r.index,r.handle]
       )) : undefined;
@@ -966,14 +1011,16 @@ export function convertDwgEntity(
                 closed: false,
               });
               const override = arrowOverrides?.get(ln.leaderLineIndex);
-              const ref = override ?? (isClosedFilledLeaderArrow(e.arrowheadId) && mlStyle?.arrowheadId
-                ? mlStyle.arrowheadId : e.arrowheadId ?? mlStyle?.arrowheadId);
-              const blockName = ref ? ctx.blockByHandle?.get(String(ref).toUpperCase())?.name : undefined;
-              const arrow = (e.leaderLineType ?? mlStyle?.leaderLineType) !== 0
-                  && !(ln.leaderLineIndex === undefined && arrowOverrides?.size)
-                  && isClosedFilledLeaderArrow(blockName ?? ref)
-                ? leaderArrowTriangle(verts.length === 1 && lastPt ? [verts[0], lastPt] : verts, arrowSize) : undefined;
-              if (arrow) out.push({ id:createEntityId(), type:'SOLID', layer, colorIndex, hexColor, leaderArrowhead:true, points:arrow.map(v=>applyMat(mat,v.x,v.y)) });
+              const hasFlags = Number.isInteger(e.propertyOverrideFlag);
+              const ownArrowSymbol = hasFlags && (e.propertyOverrideFlag & (1 << 8)) !== 0;
+              const ref = override ?? (ownArrowSymbol ? e.arrowheadId ?? '0' :
+                (hasFlags || isClosedFilledLeaderArrow(e.arrowheadId)) && mlStyle?.arrowheadId !== undefined
+                  ? mlStyle.arrowheadId : e.arrowheadId ?? mlStyle?.arrowheadId);
+              if ((e.leaderLineType ?? mlStyle?.leaderLineType) !== 0
+                  && !(ln.leaderLineIndex === undefined && arrowOverrides?.size)) {
+                const arrowPoints = verts.length === 1 && lastPt ? [verts[0],lastPt] : verts;
+                emitDwgLeaderArrow(arrowPoints,arrowSize,ref,ctx,out,depth,mat,layer,colorIndex,hexColor,lineType,ancestorInsertLayers);
+              }
             }
           }
         }
@@ -1008,6 +1055,9 @@ export function convertDwgEntity(
         const angle = Number.isFinite(d?.x) && Number.isFinite(d?.y) && Math.hypot(d.x, d.y) > 1e-8
           ? Math.atan2(d.y, d.x) : (e.textRotation ?? e.contextData?.textRotation ?? 0);
         const attachment = e.textAttachment ?? e.contextData?.textAttachment ?? 1;
+        const storedScale = Number(e.contentScale ?? e.contextData?.contentScale);
+        const contextScale = Number.isFinite(storedScale) && storedScale > 0 ? storedScale : 1;
+        const textBoxWidth = (e.textWidth ?? e.contextData?.textWidth ?? 0) * contextScale * avgScale;
         const align = [2, 5, 8].includes(attachment) ? 'center' : [3, 6, 9].includes(attachment) ? 'right' : 'left';
         if (anchor) {
           const p = applyMat(mat, anchor.x || 0, anchor.y || 0);
@@ -1018,8 +1068,8 @@ export function convertDwgEntity(
             (e.textHeight || e.contextData?.textHeight || 2.5) * avgScale,
             angle + rot,
             align,
-            e.textStyleName,
-            undefined, { attachment, width: (e.textWidth ?? e.contextData?.textWidth ?? 0) * avgScale,
+            ctx.styleNameByHandle?.get(String(e.textStyleId || '').trim().toUpperCase()) ?? e.textStyleName,
+            undefined, { attachment, width: Number.isFinite(textBoxWidth) && textBoxWidth > 0 ? textBoxWidth : 0,
               spacing: e.textLineSpacingFactor ?? e.contextData?.textLineSpacingFactor }
           );
         }
@@ -1344,6 +1394,7 @@ export async function parseDwgBytes(
   onProgress?.(54, 'Đang dựng hình...');
   let db: DwgDatabase;
   const linkedLeaderText = new Set<string>();
+  const mleaderEffectiveArrowSizes = new Map<string, number>();
   try {
     db = libredwg.convert(dwgPtr);
     // The pinned converter does not carry LEADER group 340 into its JSON.
@@ -1351,17 +1402,30 @@ export async function parseDwgBytes(
     const seen = new Set<string>();
     const collectLeaderText = (raw: DwgEntity[]) => {
       for (const row of raw) {
-        if (row.type !== 'LEADER') continue;
+        if (row.type !== 'LEADER' && row.type !== 'MULTILEADER') continue;
         const leader = row as DwgEntity & { leaderCreationFlag?: number; associatedAnnotation?: string };
-        if (leader.leaderCreationFlag !== 0) continue;
+        if (row.type === 'LEADER' && leader.leaderCreationFlag !== 0) continue;
         const handle = String(leader.handle || '').trim().toUpperCase();
         if (!/^[0-9A-F]{1,16}$/.test(handle) || seen.has(handle)) continue;
         seen.add(handle);
         try {
           const obj = libredwg.dwg_resolve_handle_silent(dwgPtr, BigInt(`0x${handle}`));
-          if (!obj || libredwg.dwg_object_get_fixedtype(obj) !== Dwg_Object_Type.DWG_TYPE_LEADER) continue;
+          if (!obj) continue;
+          const fixedType = libredwg.dwg_object_get_fixedtype(obj);
+          const foundType = row.type === 'LEADER' ? Dwg_Object_Type.DWG_TYPE_LEADER : Dwg_Object_Type.DWG_TYPE_MULTILEADER;
+          if (fixedType !== foundType) continue;
           const leaderTio = libredwg.dwg_object_to_entity_tio(obj);
           if (!leaderTio) continue;
+          if (row.type === 'MULTILEADER') {
+            // Match the pinned LibreDWG converter's context lookup; its JSON
+            // conflates entity-level and effective context arrow sizes.
+            const offset = libredwg.dwg_dynapi_entity_field_offset(leaderTio, 'ctx');
+            if (Number.isSafeInteger(offset) && offset > 0) {
+              const size = libredwg.dwg_dynapi_subclass_data<number>(leaderTio+offset,'MLEADER_AnnotContext','arrow_size');
+              if (typeof size === 'number' && Number.isFinite(size) && size >= 0) mleaderEffectiveArrowSizes.set(handle, size);
+            }
+            continue;
+          }
           const annotationRef = libredwg.dwg_dynapi_entity_data<number>(leaderTio, 'associated_annotation');
           if (!annotationRef) continue;
           const target = libredwg.dwg_ref_get_id(annotationRef);
@@ -1434,6 +1498,7 @@ export async function parseDwgBytes(
   }
 
   const styleFonts = new Map<string, string>();
+  const styleNameByHandle = new Map<string, string>();
   if (db.tables?.STYLE?.entries) {
     for (const st of db.tables.STYLE.entries) {
       if (!st?.name) continue;
@@ -1441,6 +1506,7 @@ export async function parseDwgBytes(
       const stAny = st as any;
       const font = stAny.font || stAny.fontFile || stAny.bigFont || '';
       if (font) styleFonts.set(st.name.toUpperCase(), String(font));
+      if (st.handle) styleNameByHandle.set(String(st.handle).trim().toUpperCase(), st.name);
     }
   }
 
@@ -1501,6 +1567,8 @@ export async function parseDwgBytes(
     blockByHandle,
     layerNameByHandle,
     styleFonts,
+    styleNameByHandle,
+    mleaderEffectiveArrowSizes,
     ltypeDashes,
     insertXClipMap,
     dictXClipMap,
@@ -1515,6 +1583,8 @@ export async function parseDwgBytes(
     blockByHandle,
     layerNameByHandle,
     styleFonts,
+    styleNameByHandle,
+    mleaderEffectiveArrowSizes,
     ltypeDashes,
     insertXClipMap,
     dictXClipMap,
@@ -1571,6 +1641,8 @@ export async function parseDwgBytes(
       blockByHandle,
       layerNameByHandle,
       styleFonts,
+      styleNameByHandle,
+      mleaderEffectiveArrowSizes,
       ltypeDashes,
       insertXClipMap,
       dictXClipMap,
@@ -1616,6 +1688,8 @@ export async function parseDwgBytes(
         blockByHandle,
         layerNameByHandle,
         styleFonts,
+        styleNameByHandle,
+        mleaderEffectiveArrowSizes,
         ltypeDashes,
         insertXClipMap,
         dictXClipMap,
