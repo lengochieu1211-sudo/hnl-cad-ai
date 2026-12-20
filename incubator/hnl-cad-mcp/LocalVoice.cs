@@ -14,8 +14,42 @@ namespace Hnl.CadMcp {
   internal static string Root {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","CAD MCP Pro","Voice-R52");}}
   const string WhisperModel="ggml-base.bin",PiperModel="vi_VN-vais1000-medium.onnx";
   const string WhisperHash="60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",PiperHash="ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab";
+  const string PiperConfigHash="fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",ModelCardHash="302db8a930ffc2b1c2181db26deaf8272116eca2b08b8f80da6375b0a994af7b";
+  const long VoiceFileLimit=500L*1024*1024;
+  const int ManifestLimit=1048576;
   internal static bool HasPack(){return File.Exists(Path.Combine(Root,"manifest.sha256"));}
-  internal static string Hash(string file){using(var sha=SHA256.Create())using(var f=File.OpenRead(file))return BitConverter.ToString(sha.ComputeHash(f)).Replace("-","").ToLowerInvariant();}
+  // The local manifest is not a trust anchor. Hash only bounded regular files,
+  // keep cancellation responsive, and deny detected read/length changes.
+  internal static string BoundedHash(string file,long limit,CancellationToken cancel){
+   cancel.ThrowIfCancellationRequested();NoLink(file);
+   using(var sha=SHA256.Create())using(var f=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read)){
+    long length=f.Length;if(length<0||length>limit)throw new InvalidDataException("Tệp giọng nói vượt giới hạn.");
+    byte[] buffer=new byte[65536];long total=0;int n;
+    while((n=f.Read(buffer,0,buffer.Length))!=0){cancel.ThrowIfCancellationRequested();total+=n;if(total>length||total>limit)throw new InvalidDataException("Tệp giọng nói đã thay đổi.");sha.TransformBlock(buffer,0,n,buffer,0);}
+    cancel.ThrowIfCancellationRequested();if(total!=length||f.Length!=length)throw new InvalidDataException("Tệp giọng nói đã thay đổi.");
+    sha.TransformFinalBlock(buffer,0,0);return BitConverter.ToString(sha.Hash).Replace("-","").ToLowerInvariant();
+   }
+  }
+  internal static string[] ReadVoiceManifest(string file,CancellationToken cancel){
+   cancel.ThrowIfCancellationRequested();NoLink(file);
+   using(var f=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read)){
+    long length=f.Length;if(length<1||length>ManifestLimit)throw new InvalidDataException("Manifest giọng nói vượt giới hạn.");
+    var data=new byte[(int)length];int offset=0;
+    while(offset<data.Length){cancel.ThrowIfCancellationRequested();int n=f.Read(data,offset,data.Length-offset);if(n==0)throw new InvalidDataException("Manifest giọng nói đã thay đổi.");offset+=n;}
+    if(f.ReadByte()!=-1||f.Length!=length)throw new InvalidDataException("Manifest giọng nói đã thay đổi.");
+    cancel.ThrowIfCancellationRequested();
+    string text;try{text=new UTF8Encoding(false,true).GetString(data);}catch(DecoderFallbackException){throw new InvalidDataException("Manifest giọng nói phải là UTF-8.");}
+    if(text.StartsWith("\uFEFF",StringComparison.Ordinal))text=text.Substring(1);
+    var lines=new List<string>();using(var reader=new StringReader(text)){string line;while((line=reader.ReadLine())!=null){cancel.ThrowIfCancellationRequested();if(lines.Count>=6000)throw new InvalidDataException("Manifest giọng nói quá nhiều dòng.");lines.Add(line);}}
+    return lines.ToArray();
+   }
+  }
+  // Match the four independently pinned model assets in voice_setup.go. These
+  // checks do not establish executable/DLL provenance from a local manifest.
+  internal static void VerifyPinnedVoiceFiles(string root,Dictionary<string,string> files){
+   var expected=new Dictionary<string,string>{{"models\\"+WhisperModel,WhisperHash},{"models\\"+PiperModel,PiperHash},{"models\\"+PiperModel+".json",PiperConfigHash},{"models\\MODEL_CARD",ModelCardHash}};
+   foreach(var item in expected){string actual;if(!files.TryGetValue(SafePath(root,item.Key),out actual)||!String.Equals(actual,item.Value,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Model hoặc cấu hình giọng nói không đúng phiên bản.");}
+  }
   internal static string SafePath(string root,string relative){
    if(String.IsNullOrWhiteSpace(relative)||Path.IsPathRooted(relative)||relative.IndexOfAny(new[]{':','\r','\n','\t'})>=0)throw new InvalidDataException("Đường dẫn gói giọng nói không hợp lệ.");
    var path=Path.GetFullPath(Path.Combine(root,relative));var prefix=Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
@@ -29,21 +63,21 @@ namespace Hnl.CadMcp {
    NoLink(root);string manifest=Path.Combine(root,"manifest.sha256");
    if(!File.Exists(manifest)||new FileInfo(manifest).Length>1048576)throw new InvalidOperationException("Thiếu manifest HNL Voice. Cài lại gói giọng nói.");
    NoLink(manifest);
-   var lines=File.ReadAllLines(manifest,Encoding.UTF8);
+   var lines=ReadVoiceManifest(manifest,cancel);
    if(lines.Length<2||lines.Length>6000||lines[0]!="HNL-VOICE-R52")throw new InvalidDataException("Manifest giọng nói không hợp lệ.");
    var files=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
    for(int i=1;i<lines.Length;i++){
     cancel.ThrowIfCancellationRequested();var parts=lines[i].Split('\t');if(parts.Length!=2||parts[0].Length!=64)throw new InvalidDataException("Manifest giọng nói lỗi.");
     string path=SafePath(root,parts[1]);if(files.ContainsKey(path)||!File.Exists(path))throw new InvalidDataException("Thiếu hoặc trùng tệp giọng nói.");
     NoLink(path);for(string dir=Path.GetDirectoryName(path);!String.Equals(dir,root,StringComparison.OrdinalIgnoreCase);dir=Path.GetDirectoryName(dir)){NoLink(dir);}
-    if(!String.Equals(Hash(path),parts[0],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("SHA256 gói giọng nói không khớp. Cài lại HNL Voice.");
+    if(!String.Equals(BoundedHash(path,VoiceFileLimit,cancel),parts[0],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("SHA256 gói giọng nói không khớp. Cài lại HNL Voice.");
     files.Add(path,parts[0]);
    }
    // Reject unexpected DLLs and files, including alternate directories and junctions.
    var stack=new Stack<string>();stack.Push(root);int scanned=0;
    while(stack.Count>0){cancel.ThrowIfCancellationRequested();var dir=stack.Pop();foreach(var sub in Directory.GetDirectories(dir)){NoLink(sub);if(++scanned>7000)throw new InvalidDataException("Gói giọng nói vượt giới hạn.");stack.Push(sub);}foreach(var path in Directory.GetFiles(dir)){NoLink(path);if(++scanned>7000)throw new InvalidDataException("Gói giọng nói vượt giới hạn.");if(!String.Equals(path,manifest,StringComparison.OrdinalIgnoreCase)&&!files.ContainsKey(path))throw new InvalidDataException("Gói giọng nói có tệp ngoài manifest.");}}
    foreach(var required in new[]{"whisper\\whisper-cli.exe","piper\\piper.exe","models\\"+WhisperModel,"models\\"+PiperModel,"models\\"+PiperModel+".json"})if(!files.ContainsKey(SafePath(root,required)))throw new InvalidDataException("Gói giọng nói chưa đủ engine/model.");
-   if(!String.Equals(files[SafePath(root,"models\\"+WhisperModel)],WhisperHash,StringComparison.OrdinalIgnoreCase)||!String.Equals(files[SafePath(root,"models\\"+PiperModel)],PiperHash,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Model tiếng Việt không đúng phiên bản.");
+   VerifyPinnedVoiceFiles(root,files);
   }
   internal static string Quote(string path){if(path.IndexOfAny(new[]{'"','\r','\n'})>=0)throw new InvalidDataException("Tên tệp âm thanh không hợp lệ.");return "\""+path+"\"";}
   internal static void Run(string exe,string args,string cwd,byte[] input,int timeoutMs,CancellationToken cancel){
