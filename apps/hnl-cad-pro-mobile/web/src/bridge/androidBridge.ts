@@ -16,11 +16,14 @@ export interface RecentFileEntry {
 declare global {
   interface Window {
     AndroidBridge?: {
+      getAppVersionName?: () => string;
+      copyPdfText?: (text: string) => boolean;
       openFilePicker: () => void;
       saveFileBase64: (filename: string, mimeType: string, base64Data: string) => void;
+      extractArchiveFolder?: (archiveName: string, payloadJson: string) => void;
       shareFileBase64: (filename: string, mimeType: string, base64Data: string) => void;
       showToast: (msg: string) => void;
-      checkPendingIntentFile: () => void;
+      checkPendingIntentFile: () => boolean | void;
       exitApp?: () => void;
     };
     __onAndroidFileUrl?: (name: string, url: string) => void;
@@ -75,11 +78,12 @@ export function registerAndroidBackHandler(handler: () => boolean): () => void {
   };
 }
 
-export function registerNativeFileReceiver(cb: (file: IncomingFile) => void) {
+export function registerNativeFileReceiver(cb: (file: IncomingFile) => void, onStart: () => void = () => {}) {
   fileCallback = cb;
 
   // Zero-copy binary streaming directly from Android ContentResolver InputStream
   window.__onAndroidFileUrl = async (name: string, url: string) => {
+    onStart();
     try {
       const resp = await fetch(url, { cache: 'no-store' });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -132,9 +136,8 @@ export function registerNativeFileReceiver(cb: (file: IncomingFile) => void) {
     }
   };
 
-  if (window.AndroidBridge?.checkPendingIntentFile) {
-    setTimeout(() => window.AndroidBridge?.checkPendingIntentFile(), 150);
-  }
+  try { return window.AndroidBridge?.checkPendingIntentFile?.() === true; }
+  catch { return false; }
 }
 
 export function triggerNativeFileOpen(fallbackInput?: HTMLInputElement | null) {
@@ -212,9 +215,8 @@ export function getRecentFilesList(): RecentFileEntry[] {
   }
 }
 
-export async function recordRecentFile(name: string, bytes: Uint8Array, kind: '2d' | '3d' | 'pdf' | 'office' | 'archive'): Promise<RecentFileEntry[]> {
+export async function recordRecentFile(name: string, bytes: Uint8Array, kind: '2d' | '3d' | 'pdf' | 'office' | 'archive', id = `${name}__${bytes.length}`): Promise<RecentFileEntry[]> {
   const ext = (name.split('.').pop() || '').toLowerCase();
-  const id = `${name}__${bytes.length}`;
   const entry: RecentFileEntry = {
     id,
     name,
@@ -232,9 +234,11 @@ export async function recordRecentFile(name: string, bytes: Uint8Array, kind: '2
       const db = await openDb();
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put(bytes, id);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
+        const store = tx.objectStore(STORE_NAME);
+        store.put(bytes, id);
+        for (const old of existing.slice(14)) store.delete(old.id);
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
       });
     }
   } catch (e) {

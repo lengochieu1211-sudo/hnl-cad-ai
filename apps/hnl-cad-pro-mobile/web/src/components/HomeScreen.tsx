@@ -1,19 +1,20 @@
 import React, { useRef } from 'react';
 import {
   Box,
+  ChevronRight,
   Clock,
   Compass,
-  FileCode2,
   FolderOpen,
   Globe,
   Layers,
-  PenTool,
   Plus,
   Ruler,
   Trash2,
 } from 'lucide-react';
 import { RecentFileEntry, triggerNativeFileOpen } from '../bridge/androidBridge';
 import { Lang, STRINGS } from '../i18n/strings';
+
+declare const __CAD_BUILD__: { version: string; versionCode: string; builtAt: string | null };
 
 interface HomeScreenProps {
   lang: Lang;
@@ -25,6 +26,39 @@ interface HomeScreenProps {
   onOpenRecent: (entry: RecentFileEntry) => void;
   onDeleteRecent: (id: string) => void;
 }
+
+const HOME_COPY = {
+  vi: {
+    sampleHeading: 'Bản vẽ mẫu',
+    samples: [
+      ['Nhà phố 5×14 m', 'Mặt bằng kiến trúc'],
+      ['Mặt bích Ø160', 'Chi tiết cơ khí'],
+      ['Nhà phố 2 tầng', 'Mô hình SketchUp'],
+    ],
+    about: 'Giới thiệu',
+    version: 'Phiên bản',
+    builtAt: 'Thời điểm build',
+    devBuild: 'Đang chạy DEV',
+    modules: 'Thư viện đọc tệp: LibreDWG, OpenSKP và WebIFC.',
+    openHint: 'CAD, PDF, Office, tệp nén',
+    newHint: 'Vẽ 2D, đo và xuất DXF',
+  },
+  en: {
+    sampleHeading: 'Sample files',
+    samples: [
+      ['Townhouse 5×14 m', 'Architectural plan'],
+      ['Flange Ø160', 'Mechanical detail'],
+      ['Two-storey townhouse', 'SketchUp model'],
+    ],
+    about: 'About',
+    version: 'Version',
+    builtAt: 'Built at',
+    devBuild: 'Development server',
+    modules: 'File readers: LibreDWG, OpenSKP, and WebIFC.',
+    openHint: 'CAD, PDF, Office, archives',
+    newHint: 'Draw, measure, export DXF',
+  },
+} as const;
 
 const FORMAT_PILLS = [
   { ext: 'DWG / DXF', color: 'bg-sky-500/15 text-sky-300 border-sky-500/30', desc: 'AutoCAD 2D' },
@@ -51,6 +85,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onDeleteRecent,
 }) => {
   const t = STRINGS[lang];
+  const copy = HOME_COPY[lang];
+  const build = __CAD_BUILD__;
+  const version = window.AndroidBridge?.getAppVersionName?.() || build.version;
+  const buildTime = build.builtAt ? new Intl.DateTimeFormat(lang === 'vi' ? 'vi-VN' : 'en-GB', {
+    dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh',
+  }).format(new Date(build.builtAt)) : null;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   return (
@@ -91,7 +131,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       </header>
 
       {/* Main Scrollable Content */}
-      <main className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+      <main className="min-w-0 flex-1 overflow-y-auto px-4 py-4 space-y-5">
         {/* Hero Quick Actions */}
         <div className="grid grid-cols-2 gap-3">
           <button
@@ -103,7 +143,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
             <div className="text-left">
               <div className="font-bold text-sm">{t.openFile}</div>
-              <div className="text-[11px] text-sky-100/85 mt-0.5">CAD, PDF, Office, ODF, ZIP, RAR, 7Z...</div>
+              <div className="text-[11px] text-sky-100/85 mt-0.5">{copy.openHint}</div>
             </div>
           </button>
 
@@ -116,7 +156,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
             <div className="text-left">
               <div className="font-bold text-sm">{t.newDrawing}</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Vẽ 2D · Đo Dim · Xuất DXF</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">{copy.newHint}</div>
             </div>
           </button>
         </div>
@@ -142,60 +182,60 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* Built-in Samples */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">{t.sampleFiles}</h2>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">{copy.sampleHeading}</h2>
           </div>
 
-          <div className="grid gap-2.5">
+          <div data-cad-samples className="grid min-w-0 grid-cols-1 gap-2.5">
             <button
               onClick={() => onOpenSample('house_dxf')}
-              className="flex items-center gap-3 p-3 rounded-2xl bg-[#141c27] border border-slate-800/90 active:bg-slate-800/80 text-left"
+              className="flex w-full min-w-0 items-center gap-3 p-3 rounded-2xl bg-[#141c27] border border-slate-800/90 active:bg-slate-800/80 text-left"
             >
               <div className="w-11 h-11 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0">
                 <Layers className="w-5 h-5" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-slate-100 truncate">Mặt bằng nhà phố 5×14m</span>
-                  <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[9px] font-bold">DXF 2D</span>
+                  <span className="min-w-0 truncate text-xs font-bold text-slate-100">{copy.samples[0][0]}</span>
+                  <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[9px] font-bold">DXF 2D</span>
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5 truncate">
-                  Kiến trúc đầy đủ Layer, Trục, Cửa, Nội thất & Dim
+                  {copy.samples[0][1]}
                 </div>
               </div>
             </button>
 
             <button
               onClick={() => onOpenSample('mech_dxf')}
-              className="flex items-center gap-3 p-3 rounded-2xl bg-[#141c27] border border-slate-800/90 active:bg-slate-800/80 text-left"
+              className="flex w-full min-w-0 items-center gap-3 p-3 rounded-2xl bg-[#141c27] border border-slate-800/90 active:bg-slate-800/80 text-left"
             >
               <div className="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
                 <Ruler className="w-5 h-5" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-slate-100 truncate">Chi tiết mặt bích cơ khí Ø160</span>
-                  <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">DXF 2D</span>
+                  <span className="min-w-0 truncate text-xs font-bold text-slate-100">{copy.samples[1][0]}</span>
+                  <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">DXF 2D</span>
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5 truncate">
-                  Đo đường kính Ø, bán kính R, bắt điểm tâm & 8 lỗ bulong
+                  {copy.samples[1][1]}
                 </div>
               </div>
             </button>
 
             <button
               onClick={() => onOpenSample('villa_skp')}
-              className="flex items-center gap-3 p-3 rounded-2xl bg-[#141c27] border border-slate-800/90 active:bg-slate-800/80 text-left"
+              className="flex w-full min-w-0 items-center gap-3 p-3 rounded-2xl bg-[#141c27] border border-slate-800/90 active:bg-slate-800/80 text-left"
             >
               <div className="w-11 h-11 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0">
                 <Box className="w-5 h-5" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-slate-100 truncate">Nhà phố 2 tầng 3D (SketchUp)</span>
-                  <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] font-bold">SKP 3D</span>
+                  <span className="min-w-0 truncate text-xs font-bold text-slate-100">{copy.samples[2][0]}</span>
+                  <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] font-bold">SKP 3D</span>
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5 truncate">
-                  File .skp thật · Xoay 360°, Mặt cắt 3D, Bùng tách, Đo 3D
+                  {copy.samples[2][1]}
                 </div>
               </div>
             </button>
@@ -251,14 +291,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           )}
         </section>
+        <details className="group rounded-2xl border border-slate-800/90 bg-[#141c27] text-xs text-slate-400">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-3 font-medium text-slate-300 active:bg-slate-800/80 [&::-webkit-details-marker]:hidden">
+            {copy.about}
+            <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400 group-open:rotate-90" />
+          </summary>
+          <div className="space-y-2 border-t border-slate-800/80 px-3 py-3">
+            <dl className="space-y-1">
+              <div className="flex flex-wrap gap-x-2"><dt>{copy.version}:</dt><dd className="text-slate-200">{version} ({build.versionCode})</dd></div>
+              <div className="flex flex-wrap gap-x-2">
+                <dt>{copy.builtAt}:</dt>
+                <dd className="text-slate-200">{buildTime && build.builtAt
+                  ? <time dateTime={build.builtAt}>{buildTime} (UTC+7)</time> : copy.devBuild}</dd>
+              </div>
+            </dl>
+            <p className="leading-relaxed">{copy.modules}</p>
+          </div>
+        </details>
       </main>
-
-      {/* Subtle Footer Feature Bar */}
-      <footer className="px-4 py-2 bg-[#111822] border-t border-slate-800/80 flex items-center justify-around text-[10px] text-slate-400">
-        <span className="flex items-center gap-1"><FileCode2 className="w-3.5 h-3.5 text-sky-400" /> LibreDWG Offline</span>
-        <span className="flex items-center gap-1"><PenTool className="w-3.5 h-3.5 text-emerald-400" /> Vẽ & Dim Chuẩn</span>
-        <span className="flex items-center gap-1"><Box className="w-3.5 h-3.5 text-rose-400" /> OpenSKP · WebIFC</span>
-      </footer>
     </div>
   );
 };

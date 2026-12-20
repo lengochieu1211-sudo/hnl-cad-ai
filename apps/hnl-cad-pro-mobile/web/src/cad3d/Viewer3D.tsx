@@ -1,3 +1,4 @@
+import { readViewerState, useViewerCheckpoint } from '../bridge/viewerResume';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -30,6 +31,7 @@ interface Viewer3DProps {
   model: Loaded3DModel;
   lang: Lang;
   onBack: () => void;
+  resumeId?: string;
 }
 
 interface MeshNodeItem {
@@ -40,7 +42,8 @@ interface MeshNodeItem {
   visible: boolean;
 }
 
-export const Viewer3D: React.FC<Viewer3DProps> = ({ model, lang, onBack }) => {
+export const Viewer3D: React.FC<Viewer3DProps> = ({ model, lang, onBack, resumeId }) => {
+  const [saved] = useState(() => readViewerState(resumeId, '3d'));
   const t = STRINGS[lang];
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [visualStyle, setVisualStyle] = useState<VisualStyle>('edges');
@@ -96,6 +99,11 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({ model, lang, onBack }) => {
 
   const measureModeRef = useRef(measureMode);
   measureModeRef.current = measureMode;
+
+  useViewerCheckpoint(resumeId, '3d', () => {
+    const scene = sceneRef.current;
+    return scene ? { position: scene.camera.position.toArray(), target: scene.controls.target.toArray() } : undefined;
+  });
 
   useEffect(() => {
     if (!model.group || !mountRef.current) return;
@@ -178,6 +186,12 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({ model, lang, onBack }) => {
     );
     camera.updateProjectionMatrix();
     controls.target.copy(normCenter);
+    const validVector = (point: unknown): point is [number, number, number] =>
+      Array.isArray(point) && point.length === 3 && point.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e10);
+    if (validVector(saved?.position) && validVector(saved?.target)) {
+      camera.position.set(...saved.position);
+      controls.target.set(...saved.target);
+    }
     controls.update();
 
     const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), normBox.max.y + radius);

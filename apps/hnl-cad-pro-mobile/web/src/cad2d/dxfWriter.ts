@@ -1,5 +1,5 @@
 import { documentBounds } from './geometry';
-import { CadDocument, CadEntity, UnitType } from './types';
+import { CadDocument, CadEntity, HatchEntity, UnitType } from './types';
 
 function unitToInsunits(unit: UnitType): number {
   switch (unit) {
@@ -32,6 +32,19 @@ function escapeDxfUnicode(s: string): string {
     }
   }
   return out;
+}
+
+/** Only emit hatch geometry actually retained by the importer; do not invent a pattern or fill a lost hole. */
+export function canWriteDxfHatch(hatch: HatchEntity): boolean {
+  if (!hatch.loops.length || !hatch.loops.every(loop => loop.length >= 3 &&
+    loop.every(pt => Number.isFinite(pt.x) && Number.isFinite(pt.y)) &&
+    new Set(loop.map(pt => `${pt.x},${pt.y}`)).size >= 3)) return false;
+  if (hatch.solid) return true;
+  const lines = hatch.patternLines;
+  return !!lines?.length && lines.every(line =>
+    [line.base.x, line.base.y, line.offset.x, line.offset.y, line.direction.x, line.direction.y,
+      ...line.dashes].every(Number.isFinite) && Math.hypot(line.direction.x, line.direction.y) > 0
+  );
 }
 
 export function exportDocumentToDxf(doc: CadDocument): string {
@@ -199,6 +212,51 @@ export function exportDocumentToDxf(doc: CadDocument): string {
         p(13, fmt((ent.points[3] || ent.points[2]).x));
         p(23, fmt((ent.points[3] || ent.points[2]).y));
         break;
+
+      case 'HATCH': {
+        if (!canWriteDxfHatch(ent)) break;
+        const solid = !!ent.solid;
+        const patternName = solid ? 'SOLID' :
+          (/^[A-Za-z0-9_.$-]{1,64}$/.test(ent.patternName || '') && ent.patternName?.toUpperCase() !== 'SOLID'
+            ? ent.patternName! : 'HNL_PATTERN');
+        p(0, 'HATCH');
+        p(100, 'AcDbEntity');
+        writeCommon(ent);
+        p(100, 'AcDbHatch');
+        p(10, 0); p(20, 0); p(30, 0);
+        p(210, 0); p(220, 0); p(230, 1);
+        p(2, patternName);
+        p(70, solid ? 1 : 0);
+        // Boundary paths are the flattened, already world-transformed polygon loops.
+        // No associative source handles are valid in this exported copy.
+        p(71, 0);
+        p(91, ent.loops.length);
+        for (const loop of ent.loops) {
+          p(92, 2); // polyline
+          p(72, 0); // no bulges in retained polygon vertices
+          p(73, 1); // closed
+          p(93, loop.length);
+          for (const point of loop) { p(10, point.x); p(20, point.y); }
+          p(97, 0);
+        }
+        p(75, 0); // normal island detection; nested loops remain holes
+        p(76, solid ? 1 : 2);
+        if (!solid) {
+          const families = ent.patternLines!;
+          // The definition lines are already positioned, angled and scaled in drawing units.
+          p(52, 0); p(41, 1); p(77, 0); p(78, families.length);
+          for (const line of families) {
+            const angle = Math.atan2(line.direction.y, line.direction.x) * 180 / Math.PI;
+            p(53, angle < 0 ? angle + 360 : angle);
+            p(43, line.base.x); p(44, line.base.y);
+            p(45, line.offset.x); p(46, line.offset.y);
+            p(79, line.dashes.length);
+            for (const dash of line.dashes) p(49, dash);
+          }
+        }
+        p(98, 0);
+        break;
+      }
 
       case 'POINT':
         p(0, 'POINT');

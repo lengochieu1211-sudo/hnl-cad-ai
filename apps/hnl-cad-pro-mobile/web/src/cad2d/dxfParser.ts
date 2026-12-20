@@ -1,3 +1,5 @@
+import { makePatternLine, MAX_PATTERN_DASHES, MAX_PATTERN_FAMILIES, selectHatchLoops, transformHatchPattern } from './hatchPattern';
+import type { HatchPatternLine } from './types';
 import { int24ToHex } from './aciColors';
 import {
   CadDocument,
@@ -24,6 +26,89 @@ import {
 interface DxfPair {
   code: number;
   value: string;
+}
+
+// Read only scoped DXF MLEADER context: identical group codes have unrelated
+// meanings at the context, leader-node, and leader-line levels.
+function readDxfMLeader(pairs: DxfPair[], from: number, to: number) {
+  const context = new Map<number, string>();
+  const branches: Point2D[][] = [];
+  let level: 'outer' | 'context' | 'node' | 'line' = 'outer';
+  let seen = false;
+  let node = new Map<number, string>();
+  let line: Point2D[] = [];
+  let pendingX: number | undefined;
+  const point = (fields: Map<number, string>, xCode: number, yCode: number) => {
+    const x = Number(fields.get(xCode)), y = Number(fields.get(yCode));
+    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
+  };
+  const append = (pts: Point2D[], p: Point2D) => {
+    const last = pts.at(-1);
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 1e-8) pts.push(p);
+  };
+  const finishLine = () => {
+    if (line.length === 0) return;
+    const landing = node.get(290) !== '0' ? point(node, 10, 20) : undefined;
+    if (landing) {
+      append(line, landing);
+      const direction = node.get(291) === '1' ? point(node, 11, 21) : undefined;
+      const length = Number(node.get(40));
+      if (direction && Number.isFinite(length) && length > 0) {
+        const size = Math.hypot(direction.x, direction.y);
+        if (size > 1e-8) append(line, {
+          x: landing.x + length * direction.x / size,
+          y: landing.y + length * direction.y / size,
+        });
+      }
+    }
+    if (line.length >= 2) branches.push(line);
+    line = [];
+    pendingX = undefined;
+  };
+  for (let i = from; i < to; i++) {
+    const { code, value } = pairs[i];
+    if (level === 'outer') {
+      if (code === 300 && value.trim() === 'CONTEXT_DATA{') {
+        seen = true;
+        level = 'context';
+      }
+    } else if (level === 'context') {
+      if (code === 301) break;
+      if (code === 302 && value.trim() === 'LEADER{') {
+        node = new Map();
+        level = 'node';
+      } else if (!context.has(code)) context.set(code, value);
+    } else if (level === 'node') {
+      if (code === 303) level = 'context';
+      else if (code === 304 && value.trim() === 'LEADER_LINE{') {
+        line = [];
+        pendingX = undefined;
+        level = 'line';
+      } else if (!node.has(code)) node.set(code, value);
+    } else if (code === 305) {
+      finishLine();
+      level = 'node';
+    } else if (code === 10) {
+      const x = Number(value);
+      pendingX = Number.isFinite(x) ? x : undefined;
+    } else if (code === 20 && pendingX !== undefined) {
+      const y = Number(value);
+      if (Number.isFinite(y)) append(line, { x: pendingX, y });
+      pendingX = undefined;
+    }
+  }
+  if (!seen) return undefined;
+  const anchor = point(context, 12, 22) ?? point(context, 10, 20);
+  const direction = point(context, 13, 23);
+  const explicitAngle = Number(context.get(42));
+  const rotation = direction && Math.hypot(direction.x, direction.y) > 1e-8
+    ? Math.atan2(direction.y, direction.x)
+    : Number.isFinite(explicitAngle) ? explicitAngle : 0;
+  const attachment = Number(context.get(171));
+  const align: 'left' | 'center' | 'right' = [2, 5, 8].includes(attachment) ? 'center' : [3, 6, 9].includes(attachment) ? 'right' : 'left';
+  const height = Number(context.get(44)) || Number(context.get(41)) || 2.5;
+  const raw = context.get(290) === '0' ? undefined : context.get(304);
+  return { branches, raw, anchor, rotation, align, height, styleHandle: context.get(340) };
 }
 
 interface RawInsert {
@@ -312,6 +397,8 @@ function transformEntity(
         colorIndex,
         hexColor,
         loops: ent.loops.map((loop) => loop.map((p) => tp(p.x, p.y))),
+        patternLines: transformHatchPattern(ent.patternLines, tp, (x, y) =>
+          transformPoint({ x, y }, 0, 0, 0, 0, ins.sx, ins.sy, ins.rotation, ins.extrusionZ)),
       };
       break;
     case 'TEXT': {
@@ -510,6 +597,7 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
 
   // STYLE table -> fontName lookup for accurate Vietnamese decoding
   const styleFonts = new Map<string, string>();
+  const styleHandleToName = new Map<string, string>();
   // LTYPE table -> screen dash patterns
   const ltypeDashes = new Map<string, number[]>();
   const blocks = new Map<string, ParsedBlock>();
@@ -667,13 +755,57 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
 
     // For HATCH (both polyline boundaries AND edge-based Line/Arc/Ellipse/Spline boundaries!)
     const hatchLoops: Point2D[][] = [];
+    const hatchFlags: number[] = [];
+    let hatchDefinition = -1;
     let activeHatchLoop: Point2D[] | null = null;
     let hatchPathFlags = 0;
     let hatchEdgeType = 0;
     let inHatchBoundary = false;
     let hTempX = 0, hTempY = 0, hTempX2 = 0, hTempY2 = 0, hRad = 0, hStartA = 0, hEndA = 360, hCcw = 1;
     let hHasStart = false;
-    let hPrevBulge = 0;
+    let hatchPolylineClosed = true;
+    let invalidHatchPolyline = false;
+    let expectedHatchVertices: number | undefined;
+    let hatchVertices: PolyVertex[] | null = null;
+
+    const flushHatchPolyline = () => {
+      if (!activeHatchLoop || !hatchVertices) return;
+      const vertices = hatchVertices;
+      hatchVertices = null;
+      if (!hatchPolylineClosed || vertices.length < 2 ||
+        (expectedHatchVertices !== undefined && expectedHatchVertices !== vertices.length) ||
+        vertices.some(v => !Number.isFinite(v.x) || !Number.isFinite(v.y) ||
+          (v.bulge !== undefined && !Number.isFinite(v.bulge)))) {
+        invalidHatchPolyline = true;
+        return;
+      }
+      for (let j = 0; j < vertices.length; j++) {
+        const a = vertices[j], b = vertices[(j + 1) % vertices.length];
+        activeHatchLoop.push({ x: a.x, y: a.y });
+        const bulge = a.bulge || 0;
+        if (Math.abs(bulge) < 1e-8) continue;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        if (Math.hypot(dx, dy) < 1e-9) continue;
+        const sweep = 4 * Math.atan(bulge);
+        const offset = (1 / bulge - bulge) / 4;
+        const cx = a.x + dx / 2 - dy * offset, cy = a.y + dy / 2 + dx * offset;
+        const radius = Math.hypot(a.x - cx, a.y - cy);
+        if (!Number.isFinite(radius)) {
+          invalidHatchPolyline = true;
+          return;
+        }
+        const start = Math.atan2(a.y - cy, a.x - cx);
+        const steps = Math.max(4, Math.ceil(Math.abs(sweep) / (Math.PI / 24)));
+        for (let k = 1; k < steps; k++) {
+          const angle = start + sweep * k / steps;
+          activeHatchLoop.push({ x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) });
+        }
+      }
+      if (new Set(activeHatchLoop.map(p => p.x + ',' + p.y)).size < 3 ||
+        activeHatchLoop.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) {
+        invalidHatchPolyline = true;
+      }
+    };
 
     const flushHatchEdge = () => {
       if (!activeHatchLoop || hatchEdgeType === 0) return;
@@ -713,6 +845,7 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
       hHasStart = false;
     };
 
+    const entityDataStart = i;
     while (i < len && pairs[i].code !== 0) {
       const { code, value } = pairs[i];
       if (code === 5 && !handle) handle = value.toUpperCase();
@@ -756,28 +889,30 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
       } else if (type === 'HATCH') {
         if (code === 92) {
           flushHatchEdge();
+          flushHatchPolyline();
           hatchPathFlags = parseInt(value, 10) || 0;
           inHatchBoundary = true;
           activeHatchLoop = [];
           hatchLoops.push(activeHatchLoop);
+          hatchFlags.push(hatchPathFlags);
           hatchEdgeType = 0;
-          hPrevBulge = 0;
+          hatchPolylineClosed = true;
+          expectedHatchVertices = undefined;
+          hatchVertices = (hatchPathFlags & 2) !== 0 ? [] : null;
         } else if (code === 75 || code === 97 || code === 78) {
+          if (code === 78) hatchDefinition = i;
           flushHatchEdge();
+          flushHatchPolyline();
           inHatchBoundary = false;
           activeHatchLoop = null;
         } else if (inHatchBoundary && activeHatchLoop) {
           const isPolyPath = (hatchPathFlags & 2) === 2;
           if (isPolyPath) {
-            if (code === 10) {
-              activeHatchLoop.push({ x: parseFloat(value) || 0, y: 0 });
-              hPrevBulge = 0;
-            } else if (code === 20 && activeHatchLoop.length > 0) {
-              activeHatchLoop[activeHatchLoop.length - 1].y = parseFloat(value) || 0;
-            } else if (code === 42) {
-              hPrevBulge = parseFloat(value) || 0;
-              void hPrevBulge;
-            }
+            if (code === 73) hatchPolylineClosed = Number(value) === 1;
+            else if (code === 93) expectedHatchVertices = Number(value);
+            else if (code === 10 && hatchVertices) hatchVertices.push({ x: Number.parseFloat(value), y: NaN });
+            else if (code === 20 && hatchVertices?.length) hatchVertices[hatchVertices.length - 1].y = Number.parseFloat(value);
+            else if (code === 42 && hatchVertices?.length) hatchVertices[hatchVertices.length - 1].bulge = Number.parseFloat(value);
           } else {
             // Edge-based boundary path (Line=1, Circular Arc=2, Elliptic Arc=3, Spline=4)
             if (code === 72) {
@@ -812,7 +947,10 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
       props[code].push(value);
       i++;
     }
-    if (type === 'HATCH') flushHatchEdge();
+    if (type === 'HATCH') {
+      flushHatchEdge();
+      flushHatchPolyline();
+    }
     // Invisible entities (DXF 60=1) = hidden Dynamic Block visibility-state members
     if (invisible) return i;
 
@@ -953,11 +1091,34 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
       }
 
       case 'HATCH': {
+        // Dropping only a bad inner loop would fill over the hole.
+        if (invalidHatchPolyline) break;
         const isSolid = num(70, 0) === 1 || str(2).toUpperCase() === 'SOLID';
-        const validLoops = hatchLoops
+        const validLoops = selectHatchLoops(hatchLoops, hatchFlags, num(75))
           .filter((lp) => lp.length >= 3)
           .map((lp) => (ocsFlip ? lp.map((p) => ({ x: -p.x, y: p.y })) : lp));
         if (validLoops.length > 0) {
+          const lines: HatchPatternLine[] = [];
+          let j = hatchDefinition + 1;
+          const read = (expected: number) => {
+            const pair = j < i ? pairs[j++] : undefined;
+            return pair?.code === expected && pair.value.trim() ? Number(pair.value) : NaN;
+          };
+          const n = hatchDefinition >= 0 ? Number(pairs[hatchDefinition].value) : 0;
+          if (!isSolid && Number.isSafeInteger(n) && n > 0 && n <= MAX_PATTERN_FAMILIES) {
+            for (let k = 0; k < n; k++) {
+              const a = read(53) * Math.PI / 180;
+              const base = { x: read(43), y: read(44) };
+              const offset = { x: read(45), y: read(46) };
+              const count = read(79);
+              if (!Number.isSafeInteger(count) || count < 0 || count > MAX_PATTERN_DASHES) break;
+              const dashes = Array.from({ length: count }, () => read(49));
+              const line = makePatternLine(a, base, offset, dashes);
+              if (!line) break;
+              lines.push(line);
+            }
+            if (lines.length !== n) lines.length = 0;
+          }
           targetEntities.push({
             id: createEntityId(),
             type: 'HATCH',
@@ -966,7 +1127,8 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
             hexColor,
             loops: validLoops,
             solid: isSolid,
-            patternName: str(2) || (isSolid ? 'SOLID' : 'ANSI31'),
+            patternName: str(2) || (isSolid ? 'SOLID' : undefined),
+            patternLines: ocsFlip ? transformHatchPattern(lines, (x, y) => ({ x: -x, y })) : lines,
             opacity: isSolid ? 0.45 : 0.16,
           });
         }
@@ -1300,6 +1462,21 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
       case 'LEADER':
       case 'MULTILEADER':
       case 'MLEADER': {
+        const scoped = type === 'LEADER' ? undefined : readDxfMLeader(pairs, entityDataStart, i);
+        if (scoped) {
+          for (const points of scoped.branches) {
+            targetEntities.push({
+              id: createEntityId(), type: 'LWPOLYLINE', layer, colorIndex, hexColor,
+              lineType: cleanLt, dashPattern, lineWidth, points, closed: false,
+            });
+          }
+          if (scoped.raw && scoped.anchor) {
+            pushDecodedText(scoped.raw, scoped.anchor.x, scoped.anchor.y,
+              scoped.height, scoped.rotation, scoped.align,
+              styleHandleToName.get(scoped.styleHandle?.toUpperCase() || ''));
+          }
+          break;
+        }
         const xs = props[10] || [];
         const ys = props[20] || [];
         const count = Math.min(xs.length, ys.length);
@@ -1526,17 +1703,20 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
           } else if (tag === 'STYLE') {
             idx++;
             let sname = '';
+            let styleHandle = '';
             let primaryFont = '';
             let bigFont = '';
             while (idx < len && pairs[idx].code !== 0) {
               const { code, value } = pairs[idx];
               if (code === 2) sname = value;
+              else if (code === 5) styleHandle = value.toUpperCase();
               else if (code === 3) primaryFont = value;
               else if (code === 4) bigFont = value;
               idx++;
             }
             if (sname && (primaryFont || bigFont)) {
               styleFonts.set(sname.toUpperCase(), primaryFont || bigFont);
+              if (styleHandle) styleHandleToName.set(styleHandle, sname);
             }
           } else if (tag === 'BLOCK_RECORD') {
             idx++;

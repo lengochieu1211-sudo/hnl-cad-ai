@@ -307,6 +307,11 @@ export function decodeCadText(
   if (fontInfo.encoding === 'vni') {
     return { text: convertVniToUnicode(s), fontFamily: fontInfo.family, bold, italic };
   }
+  // Named Unicode styles must not enter legacy auto-detection.
+  if (fontInfo.encoding === 'unicode') {
+    return { text: s, fontFamily: fontInfo.family, bold, italic };
+  }
+
   // 3. Heuristic detection for legacy drawings whose STYLE table says "STANDARD" or "simplex.shx"
   if (looksLikeVni(s)) {
     return { text: convertVniToUnicode(s), fontFamily: fontInfo.family, bold, italic };

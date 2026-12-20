@@ -1,3 +1,5 @@
+import { makePatternLine, MAX_PATTERN_DASHES, MAX_PATTERN_FAMILIES, selectHatchLoops, transformHatchPattern } from './hatchPattern';
+import type { HatchPatternLine } from './types';
 import { Dwg_File_Type, LibreDwg } from '@mlightcad/libredwg-web';
 import type { DwgDatabase, DwgEntity } from '@mlightcad/libredwg-web';
 import { int24ToHex } from './aciColors';
@@ -117,7 +119,7 @@ interface ConvertContext {
   viewportsOut?: import('./types').CadViewport[];
 }
 
-function convertDwgEntity(
+export function convertDwgEntity(
   raw: DwgEntity,
   ctx: ConvertContext,
   out: CadEntity[],
@@ -572,46 +574,49 @@ function convertDwgEntity(
       const paths = Array.isArray(e.boundaryPaths) ? e.boundaryPaths : [];
       const isSolid = e.solidFill === 1 || (e.patternName || '').toUpperCase() === 'SOLID';
       const hatchLoops: Point2D[][] = [];
+      const hatchFlags: number[] = [];
+
+      const hatchSweep = (start: number, end: number, edge: { isCCW?: boolean; isCounterClockwise?: boolean }) => {
+        const turn = Math.PI * 2;
+        const delta = (end - start) % turn;
+        return (edge.isCCW ?? edge.isCounterClockwise ?? true)
+          ? (delta > 0 ? delta : delta + turn)
+          : (delta < 0 ? delta : delta - turn);
+      };
 
       for (const path of paths) {
-        if (Array.isArray(path.vertices) && path.vertices.length >= 2) {
+        if (Array.isArray(path.vertices)) {
           const loopPts: Point2D[] = [];
           const verts = path.vertices;
-          const n = verts.length;
-          for (let vi = 0; vi < n; vi++) {
-            const v = verts[vi];
-            const p = tp(v.x, v.y);
-            loopPts.push(p);
-            if (v.bulge && Math.abs(v.bulge) > 1e-4 && n >= 2) {
-              const vn = verts[(vi + 1) % n];
-              const pn = tp(vn.x, vn.y);
-              const b = mirrored ? -v.bulge : v.bulge;
-              const dx = pn.x - p.x;
-              const dy = pn.y - p.y;
-              const chord = Math.hypot(dx, dy);
-              if (chord > 1e-6) {
-                const theta = 4 * Math.atan(Math.abs(b));
-                const r = chord / (2 * Math.sin(theta / 2));
-                const sag = Math.abs(b) * (chord / 2);
-                const h = r - sag;
-                const mx = (p.x + pn.x) / 2;
-                const my = (p.y + pn.y) / 2;
-                const sgn = b > 0 ? 1 : -1;
-                const nx = (-dy / chord) * sgn;
-                const ny = (dx / chord) * sgn;
-                const cx = mx + nx * h;
-                const cy = my + ny * h;
-                const a1 = Math.atan2(p.y - cy, p.x - cx);
-                let sweep = b > 0 ? theta : -theta;
-                const steps = Math.max(4, Math.min(16, Math.ceil(Math.abs(sweep) / (Math.PI / 8))));
-                for (let s = 1; s < steps; s++) {
-                  const ang = a1 + (sweep * s) / steps;
-                  loopPts.push({ x: cx + Math.cos(ang) * r, y: cy + Math.sin(ang) * r });
-                }
-              }
+          if (path.isClosed === false || path.isClosed === 0 ||
+            (path.numberOfVertices !== undefined && path.numberOfVertices !== verts.length) ||
+            verts.length < 2 || verts.some((v: Point2D & { bulge?: number }) =>
+              !Number.isFinite(v.x) || !Number.isFinite(v.y) ||
+              (v.bulge !== undefined && !Number.isFinite(v.bulge)))) return;
+          for (let vi = 0; vi < verts.length; vi++) {
+            const p = verts[vi], pn = verts[(vi + 1) % verts.length];
+            loopPts.push(tp(p.x, p.y));
+            const b = p.bulge || 0;
+            if (Math.abs(b) < 1e-8) continue;
+            const dx = pn.x - p.x, dy = pn.y - p.y;
+            if (Math.hypot(dx, dy) < 1e-9) continue;
+            // Sample in local CAD coordinates before any nonuniform INSERT scaling.
+            const sweep = 4 * Math.atan(b), offset = (1 / b - b) / 4;
+            const cx = p.x + dx / 2 - dy * offset, cy = p.y + dy / 2 + dx * offset;
+            const radius = Math.hypot(p.x - cx, p.y - cy);
+            if (!Number.isFinite(radius)) return;
+            const start = Math.atan2(p.y - cy, p.x - cx);
+            const steps = Math.max(4, Math.ceil(Math.abs(sweep) / (Math.PI / 24)));
+            for (let k = 1; k < steps; k++) {
+              const t = start + sweep * k / steps;
+              loopPts.push(tp(cx + Math.cos(t) * radius, cy + Math.sin(t) * radius));
             }
           }
-          if (loopPts.length >= 3) hatchLoops.push(loopPts);
+          // Reject a bad inner loop as well as a bad exterior; don't fill over a hole.
+          if (new Set(loopPts.map(p => p.x + ',' + p.y)).size < 3 ||
+            loopPts.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return;
+          hatchLoops.push(loopPts);
+          hatchFlags.push(path.boundaryPathTypeFlag);
         } else if (Array.isArray(path.edges) && path.edges.length > 0) {
           const edgeLoop: Point2D[] = [];
           for (const edge of path.edges) {
@@ -623,27 +628,22 @@ function convertDwgEntity(
             } else if (edge.center && edge.radius) {
               const sa = edge.startAngle ?? 0;
               const ea = edge.endAngle ?? Math.PI * 2;
-              let sweep = ea - sa;
-              if (edge.isCounterClockwise === false) {
-                if (sweep > 0) sweep -= Math.PI * 2;
-              } else {
-                if (sweep <= 0) sweep += Math.PI * 2;
-              }
+              const sweep = hatchSweep(sa, ea, edge);
               const steps = Math.max(6, Math.min(24, Math.ceil(Math.abs(sweep) / (Math.PI / 8))));
               for (let s = 0; s <= steps; s++) {
                 const ang = sa + (sweep * s) / steps;
                 const pt = tp(edge.center.x + Math.cos(ang) * edge.radius, edge.center.y + Math.sin(ang) * edge.radius);
                 if (s > 0 || edgeLoop.length === 0) edgeLoop.push(pt);
               }
-            } else if (edge.center && edge.endPointOfMajorAxis) {
-              const mx = edge.endPointOfMajorAxis.x;
-              const my = edge.endPointOfMajorAxis.y;
+            } else if (edge.center && (edge.endPointOfMajorAxis || edge.end)) {
+              const major = edge.endPointOfMajorAxis || edge.end;
+              const mx = major.x;
+              const my = major.y;
               const ratio = edge.lengthOfMinorAxis || 1;
               const sa = edge.startAngle ?? 0;
               const ea = edge.endAngle ?? Math.PI * 2;
-              let sweep = ea - sa;
-              if (sweep <= 0) sweep += Math.PI * 2;
-              const steps = 16;
+              const sweep = hatchSweep(sa, ea, edge);
+              const steps = Math.max(6, Math.ceil(Math.abs(sweep) / (Math.PI / 24)));
               for (let s = 0; s <= steps; s++) {
                 const t = sa + (sweep * s) / steps;
                 const lx = edge.center.x + mx * Math.cos(t) - my * ratio * Math.sin(t);
@@ -661,6 +661,7 @@ function convertDwgEntity(
           }
           if (edgeLoop.length >= 3) {
             hatchLoops.push(edgeLoop);
+            hatchFlags.push(path.boundaryPathTypeFlag);
           } else if (edgeLoop.length === 2) {
             out.push({
               id: createEntityId(),
@@ -680,15 +681,30 @@ function convertDwgEntity(
       }
 
       if (hatchLoops.length > 0) {
+        const lines: HatchPatternLine[] = [];
+        const rawLines = e.definitionLines;
+        if (!isSolid && Array.isArray(rawLines) && rawLines.length <= MAX_PATTERN_FAMILIES) {
+          for (const d of rawLines) {
+            if (!Array.isArray(d?.dashLengths) || d.dashLengths.length > MAX_PATTERN_DASHES) break;
+            const line = makePatternLine(d.angle, d.base, d.offset, d.dashLengths);
+            if (!line) break;
+            lines.push(line);
+          }
+          if (lines.length !== rawLines.length) lines.length = 0;
+        }
         out.push({
           id: createEntityId(),
           type: 'HATCH',
           layer,
           colorIndex,
           hexColor,
-          loops: hatchLoops,
+          loops: selectHatchLoops(hatchLoops, hatchFlags, e.hatchStyle),
           solid: isSolid,
-          patternName: e.patternName || (isSolid ? 'SOLID' : 'ANSI31'),
+          patternName: e.patternName || (isSolid ? 'SOLID' : undefined),
+          patternLines: transformHatchPattern(lines, tp, (x, y) => ({
+            x: effectiveMat[0] * x + effectiveMat[2] * y,
+            y: effectiveMat[1] * x + effectiveMat[3] * y,
+          })),
           opacity: isSolid ? 0.45 : 0.16,
         });
       }
@@ -1257,7 +1273,11 @@ export async function parseDwgBytes(
   onProgress?.(16, 'Đang mở bản vẽ...');
   const libredwg = await getLibreDwg();
   onProgress?.(32, 'Đang đọc dữ liệu...');
-  const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  // The normal worker input already owns an exact-length ArrayBuffer. LibreDWG
+  // copies it into its private WASM filesystem; don't allocate a second JS copy.
+  const ab = bytes.buffer instanceof ArrayBuffer && bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+    ? bytes.buffer
+    : Uint8Array.from(bytes).buffer;
   const dwgPtr = libredwg.dwg_read_data(ab, isDxf ? Dwg_File_Type.DXF : Dwg_File_Type.DWG);
   if (!dwgPtr) {
     throw new Error('Không thể giải mã tệp DWG này (định dạng không hợp lệ hoặc tệp bị lỗi).');

@@ -1,3 +1,4 @@
+import { plotHatchPattern, type HatchBudget } from './hatchPattern';
 import { aciToHex, adaptHexForTheme } from './aciColors';
 import { bulgeToArc, dist2D, entityBounds, formatDimValue, isEntityVisibleOnLayers, polygonAreaAndPerimeter } from './geometry';
 import { getSpatialIndex } from './spatialIndex';
@@ -325,7 +326,8 @@ function drawSingleEntity(
   isHighlighted: boolean,
   minTextPx: number,
   canvasW: number,
-  canvasH: number
+  canvasH: number,
+  hatchBudget: HatchBudget = { remaining: 7200 }
 ) {
   const entLayer = layerMap.get(ent.layer);
   const entAlpha = ent.alpha ?? entLayer?.alpha ?? 1;
@@ -460,26 +462,55 @@ function drawSingleEntity(
     }
 
     case 'HATCH': {
-      if (!ent.loops || ent.loops.length === 0) break;
-      ctx.save();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      let hasLoop = false;
+      if (!ent.loops?.length) break;
+      const boundary = new Path2D();
+      let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
       for (const loop of ent.loops) {
         if (loop.length < 3) continue;
-        hasLoop = true;
-        ctx.moveTo(ox + loop[0].x * z, oy - loop[0].y * z);
-        for (let i = 1; i < loop.length; i++) {
-          ctx.lineTo(ox + loop[i].x * z, oy - loop[i].y * z);
+        for (let i = 0; i < loop.length; i++) {
+          const x = ox + loop[i].x * z, y = oy - loop[i].y * z;
+          if (i === 0) boundary.moveTo(x, y);
+          else boundary.lineTo(x, y);
+          left = Math.min(left, x); top = Math.min(top, y);
+          right = Math.max(right, x); bottom = Math.max(bottom, y);
         }
-        ctx.closePath();
+        boundary.closePath();
       }
-      if (hasLoop) {
+      if (!Number.isFinite(left)) break;
+      ctx.save();
+      ctx.setLineDash([]);
+      const patterned = !ent.solid && !!ent.patternLines?.length;
+      const bounds = {
+        left: Math.max(-1, left - 1), top: Math.max(-1, top - 1),
+        right: Math.min(canvasW + 1, right + 1), bottom: Math.min(canvasH + 1, bottom + 1),
+      };
+      let detailed = false;
+      if (patterned && hatchBudget.remaining > 0) {
+        const strokes = new Path2D();
+        const dots = new Path2D();
+        detailed = plotHatchPattern(ent.patternLines!, bounds, ox, oy, z, hatchBudget, {
+          line(x1, y1, x2, y2) { strokes.moveTo(x1, y1); strokes.lineTo(x2, y2); },
+          dot(x, y) { dots.moveTo(x + 0.66, y); dots.arc(x, y, 0.66, 0, Math.PI * 2); },
+        });
+        if (detailed) {
+          ctx.save();
+          ctx.clip(boundary, 'evenodd');
+          ctx.globalAlpha = entAlpha;
+          ctx.lineWidth = 0.9;
+          ctx.lineCap = 'butt';
+          ctx.stroke(strokes);
+          ctx.fill(dots);
+          ctx.restore();
+        }
+      }
+      if (!detailed) {
         ctx.globalAlpha = (ent.opacity ?? (ent.solid ? 0.36 : 0.16)) * entAlpha;
-        ctx.fill('evenodd');
-        ctx.globalAlpha = isSelected || isHighlighted ? 0.9 : 0.42;
+        ctx.fill(boundary, 'evenodd');
+      }
+      if (!detailed || isSelected || isHighlighted) {
+        ctx.globalAlpha = (isSelected || isHighlighted ? 0.9 : 0.42) * entAlpha;
         ctx.lineWidth = isSelected || isHighlighted ? 2 : 0.85;
-        ctx.stroke();
+        ctx.stroke(boundary);
       }
       ctx.restore();
       break;
@@ -599,6 +630,10 @@ function renderEntityListBatched(
   // Spatial Grid Query: on huge 30,000+ entity drawings when zoomed in, only iterates visible cells!
   const visibleCandidates = getSpatialIndex(entities).query(cull);
 
+  // The fast gesture blit can still reuse the last detailed frame. When the
+  // camera leaves that bitmap, never regenerate dash/dot paths mid-gesture:
+  // draw clipped boundaries with a tinted preview and rebuild at rest.
+  const hatchBudget: HatchBudget = { remaining: overlay.isInteracting ? 0 : 42000 };
   const lineBatches = new Map<string, { color: string; dash: number[]; width: number; alpha: number; coords: number[] }>();
   const deferred: { ent: CadEntity; color: string; dash: number[]; sel: boolean; hl: boolean }[] = [];
 
@@ -608,7 +643,7 @@ function renderEntityListBatched(
       for (let j = 0; j < deferred.length; j++) {
         const item = deferred[j];
         if (item.ent.type !== 'HATCH') continue;
-        drawSingleEntity(ctx, item.ent, cam, doc, layerMap, item.color, item.dash, overlay.lightTheme, item.sel, item.hl, minTextPx, canvasW, canvasH);
+        drawSingleEntity(ctx, item.ent, cam, doc, layerMap, item.color, item.dash, overlay.lightTheme, item.sel, item.hl, minTextPx, canvasW, canvasH, hatchBudget);
       }
     }
     for (const batch of lineBatches.values()) {
@@ -631,12 +666,12 @@ function renderEntityListBatched(
       for (let j = 0; j < deferred.length; j++) {
         const item = deferred[j];
         if (item.ent.type === 'HATCH' || item.ent.type === 'TEXT' || item.ent.type === 'DIMENSION') continue;
-        drawSingleEntity(ctx, item.ent, cam, doc, layerMap, item.color, item.dash, overlay.lightTheme, item.sel, item.hl, minTextPx, canvasW, canvasH);
+        drawSingleEntity(ctx, item.ent, cam, doc, layerMap, item.color, item.dash, overlay.lightTheme, item.sel, item.hl, minTextPx, canvasW, canvasH, hatchBudget);
       }
       for (let j = 0; j < deferred.length; j++) {
         const item = deferred[j];
         if (item.ent.type !== 'TEXT' && item.ent.type !== 'DIMENSION') continue;
-        drawSingleEntity(ctx, item.ent, cam, doc, layerMap, item.color, item.dash, overlay.lightTheme, item.sel, item.hl, minTextPx, canvasW, canvasH);
+        drawSingleEntity(ctx, item.ent, cam, doc, layerMap, item.color, item.dash, overlay.lightTheme, item.sel, item.hl, minTextPx, canvasW, canvasH, hatchBudget);
       }
       deferred.length = 0;
     }

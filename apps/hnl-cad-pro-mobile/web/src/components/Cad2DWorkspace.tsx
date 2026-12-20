@@ -1,3 +1,4 @@
+import { readViewerState, resumeNumber, useViewerCheckpoint } from '../bridge/viewerResume';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -43,7 +44,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { notifyUser, registerAndroidBackHandler, saveOrDownloadFile, shareFileNative } from '../bridge/androidBridge';
-import { exportDocumentToDxf } from '../cad2d/dxfWriter';
+import { canWriteDxfHatch, exportDocumentToDxf } from '../cad2d/dxfWriter';
 import {
   applyOrtho,
   buildLayerMap,
@@ -89,6 +90,7 @@ interface Cad2DWorkspaceProps {
   initialDoc: CadDocument;
   lang: Lang;
   onBack: () => void;
+  resumeId?: string;
 }
 
 function circleFrom3Points(a: Point2D, b: Point2D, c: Point2D) {
@@ -117,11 +119,24 @@ function redecodeEntities(entities: CadEntity[], mode: FontEncodingMode): CadEnt
   });
 }
 
-export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang, onBack }) => {
+export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang, onBack, resumeId }) => {
+  const [saved] = useState(() => readViewerState(resumeId, '2d'));
   const t = STRINGS[lang];
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const [doc, setDoc] = useState<CadDocument>(initialDoc);
+  const [doc, setDoc] = useState<CadDocument>(() => {
+    const layout = initialDoc.layouts?.find(l => l.name === saved?.layout);
+    const visibility = new Map<string, boolean>();
+    if (Array.isArray(saved?.layerOverrides)) for (const item of saved.layerOverrides) {
+      if (Array.isArray(item) && typeof item[0] === 'string' && typeof item[1] === 'boolean') visibility.set(item[0], item[1]);
+    }
+    return {
+      ...initialDoc,
+      layers: visibility.size ? initialDoc.layers.map(l => visibility.has(l.name)
+        ? { ...l, visible: visibility.get(l.name)! } : l) : initialDoc.layers,
+      ...(layout ? { activeLayoutName: layout.name, entities: layout.entities } : {}),
+    };
+  });
   const [undoStack, setUndoStack] = useState<CadEntity[][]>([]);
   const [redoStack, setRedoStack] = useState<CadEntity[][]>([]);
 
@@ -131,8 +146,8 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   // CAD drafting toggles
-  const [lightTheme, setLightTheme] = useState(false);
-  const [showGrid, setShowGrid] = useState(true);
+  const [lightTheme, setLightTheme] = useState(saved?.lightTheme === true);
+  const [showGrid, setShowGrid] = useState(saved?.showGrid !== false);
   const [osnap, setOsnap] = useState(true);
   const [ortho, setOrtho] = useState(false);
   const [showLoupe, setShowLoupe] = useState(true);
@@ -151,6 +166,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
   const [showDimSettings, setShowDimSettings] = useState(false);
   const [showFindText, setShowFindText] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [exportRisk, setExportRisk] = useState<{ format: 'DXF' | 'SVG'; share: boolean; warnings: string[] } | null>(null);
   const [pendingTextPos, setPendingTextPos] = useState<Point2D | null>(null);
   const [textDraftValue, setTextDraftValue] = useState('');
   const [textDraftHeight, setTextDraftHeight] = useState('200');
@@ -163,6 +179,17 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
   // =========================================================================
   const cameraRef = useRef<Camera2D>({ offsetX: 180, offsetY: 360, zoom: 0.05 });
   const canvasSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
+  const initialViewReady = useRef(false);
+  useViewerCheckpoint(resumeId, '2d', () => {
+    const { width, height } = canvasSizeRef.current;
+    if (!initialViewReady.current || !width || !height) return;
+    const { zoom, offsetX, offsetY } = cameraRef.current;
+    const originalVisibility = new Map(initialDoc.layers.map(l => [l.name, l.visible]));
+    const layerOverrides = doc.layers.filter(l => originalVisibility.has(l.name) && originalVisibility.get(l.name) !== l.visible)
+      .slice(0, 256).map(l => [l.name, l.visible]);
+    return { zoom, worldX: (width / 2 - offsetX) / zoom, worldY: (offsetY - height / 2) / zoom,
+      layout: doc.activeLayoutName, layerOverrides, lightTheme, showGrid };
+  });
   const cursorWorldRef = useRef<Point2D | null>(null);
   const touchScreenRef = useRef<Point2D | null>(null);
   const snapRef = useRef<SnapResult | null>(null);
@@ -241,11 +268,15 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
     requestAnimationFrame(flushRender);
   }, [flushRender]);
 
-  const markInteracting = useCallback(() => {
+  const markInteracting = useCallback((pointerHeld = false) => {
     isInteractingRef.current = true;
     if (interactEndTimerRef.current !== null) {
       window.clearTimeout(interactEndTimerRef.current);
+      interactEndTimerRef.current = null;
     }
+    // A held pointer may pause between moves. Only wheel zoom should settle by
+    // timeout; pan/pinch settle on pointerup or pointercancel.
+    if (pointerHeld) return;
     interactEndTimerRef.current = window.setTimeout(() => {
       isInteractingRef.current = false;
       interactEndTimerRef.current = null;
@@ -310,6 +341,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
         setPendingTextPos(null);
         return true;
       }
+      if (exportRisk) { setExportRisk(null); return true; }
       if (showExportMenu) {
         setShowExportMenu(false);
         return true;
@@ -347,6 +379,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
   }, [
     pendingTextPos,
     showExportMenu,
+    exportRisk,
     showLayers,
     showDimSettings,
     showFindText,
@@ -423,9 +456,17 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
   );
 
   useEffect(() => {
-    const id = setTimeout(() => zoomExtents(initialDoc), 40);
+    const id = setTimeout(() => {
+      const { width, height } = canvasSizeRef.current;
+      const zoom = resumeNumber(saved?.zoom, 1e-10, 1e8, 0);
+      if (zoom > 0 && width && height && typeof saved?.worldX === 'number' && typeof saved?.worldY === 'number') {
+        cameraRef.current = { zoom, offsetX: width / 2 - saved.worldX * zoom, offsetY: height / 2 + saved.worldY * zoom };
+        scheduleDraw();
+      } else zoomExtents();
+      initialViewReady.current = true;
+    }, 40);
     return () => clearTimeout(id);
-  }, [initialDoc, zoomExtents]);
+  }, [initialDoc, saved, scheduleDraw, zoomExtents]);
 
   // Switch Named Layout (Model <-> Layout1 / KT-01 / ...)
   const handleSwitchLayout = (layoutName: string) => {
@@ -925,7 +966,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
       marqueeRef.current = null;
       isDrawingSketchRef.current = false;
       liveSketchRef.current = null;
-      markInteracting();
+      markInteracting(true);
       scheduleDraw();
       return;
     }
@@ -985,7 +1026,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
         offsetX: curCenter.x - worldCenterX * newZoom,
         offsetY: curCenter.y + worldCenterY * newZoom,
       };
-      markInteracting();
+      markInteracting(true);
       scheduleDraw();
       return;
     }
@@ -1001,7 +1042,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
           offsetX: panStartRef.current.cam.offsetX + dx,
           offsetY: panStartRef.current.cam.offsetY + dy,
         };
-        markInteracting();
+        markInteracting(true);
         scheduleDraw();
         return;
       }
@@ -1249,13 +1290,24 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
   };
 
   // Export actions
-  const handleSaveDxf = (share = false) => {
+  const handleSaveDxf = (share = false, approved = false) => {
+    const warnings: string[] = [];
+    if (doc.entities.some(e => e.type === 'HATCH' && !canWriteDxfHatch(e))) warnings.push('Hatch thiếu mẫu hoặc đường bao hợp lệ sẽ không có trong DXF.');
+    if (doc.entities.some(e => e.type === 'WIPEOUT')) warnings.push('Bản DXF xuất ra không giữ WIPEOUT.');
+    if (doc.entities.some(e => e.clipRegions?.length)) warnings.push('Đường cắt XCLIP không được lưu trong bản DXF giản lược.');
+    if (doc.sourceFormat === 'dwg' || (doc.layouts?.length ?? 0) > 1) warnings.push('Chỉ xuất hình 2D ở bố cục đang xem; không giữ đầy đủ cấu trúc bản gốc.');
+    if (doc.entities.some(e => e.type === 'SPLINE' || e.type === 'TEXT' && /[\r\n]/.test(e.text))) warnings.push('Spline có thể thành đường gấp khúc; chữ nhiều dòng bị gộp.');
+    if (!approved && warnings.length) {
+      setShowExportMenu(false);
+      setExportRisk({ format: 'DXF', share, warnings });
+      return;
+    }
     const dxfContent = exportDocumentToDxf(doc);
     const bytes = new TextEncoder().encode(dxfContent);
-    const outName = doc.name.replace(/\.(dwg|dxf)$/i, '') + '.dxf';
+    const outName = doc.name.replace(/\.(dwg|dxf)$/i, '') + '_export.dxf';
     if (share) shareFileNative(outName, bytes, 'application/dxf');
     else saveOrDownloadFile(outName, bytes, 'application/dxf');
-    notifyUser(share ? `Đang chia sẻ ${outName}` : `Đã lưu ${outName}`);
+
     setShowExportMenu(false);
   };
 
@@ -1267,20 +1319,25 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
       blob.arrayBuffer().then((ab) => {
         const outName = doc.name.replace(/\.(dwg|dxf)$/i, '') + '.png';
         saveOrDownloadFile(outName, new Uint8Array(ab), 'image/png');
-        notifyUser(`Đã xuất ảnh ${outName}`);
+
       });
     }, 'image/png');
     setShowExportMenu(false);
   };
 
-  const handleExportSvg = async () => {
+  const handleExportSvg = async (approved = false) => {
     setShowExportMenu(false);
     const { exportDocumentToSvg } = await import('../cad2d/svgExporter');
     const svg = exportDocumentToSvg(doc, lightTheme);
+    if (!approved && /data-(?:hatch|clip)-preview=/.test(svg)) {
+      setExportRisk({ format: 'SVG', share: false,
+        warnings: ['Một số hatch quá dày, thiếu mẫu hoặc đường bao, hoặc có clip không hợp lệ. Bản SVG sẽ hiển thị giản lược.'] });
+      return;
+    }
     const bytes = new TextEncoder().encode(svg);
     const outName = doc.name.replace(/\.(dwg|dxf)$/i, '') + '.svg';
     saveOrDownloadFile(outName, bytes, 'image/svg+xml');
-    notifyUser(`Đã xuất vector ${outName}`);
+
   };
 
   const handleIsolateLayer = (layerName: string) => {
@@ -1509,6 +1566,27 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
         </div>
       )}
 
+      {exportRisk && (
+        <div role="alertdialog" aria-labelledby="cad-export-warning" aria-modal="true" className="absolute inset-0 z-[80] flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-sm rounded-xl bg-[#161f2c] p-4 text-sm text-slate-100">
+            <h2 id="cad-export-warning" className="font-semibold">Bản xuất {exportRisk.format} sẽ khác file gốc</h2>
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-300">
+              {exportRisk.warnings.map(warning => <li key={warning}>{warning}</li>)}
+            </ul>
+            <p className="mt-2 text-xs text-slate-300">Nếu cần đúng hình đang nhìn thấy, hãy chụp ảnh PNG.</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button autoFocus onClick={() => setExportRisk(null)} className="rounded-lg bg-slate-700 px-3 py-2 text-xs">Hủy</button>
+              <button className="rounded-lg bg-sky-700 px-3 py-2 text-xs" onClick={() => {
+                const current = exportRisk;
+                setExportRisk(null);
+                if (current.format === 'DXF') handleSaveDxf(current.share, true);
+                else void handleExportSvg(true);
+              }}>Xuất bản giản lược</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Export dropdown */}
       {showExportMenu && (
         <div className="absolute top-12 right-2 z-50 w-52 rounded-xl bg-[#161f2c] border border-slate-700 shadow-2xl overflow-hidden text-xs">
@@ -1519,7 +1597,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
             <Download className="w-4 h-4 text-sky-400" /> {t.save} (.dxf)
           </button>
           <button
-            onClick={handleExportSvg}
+            onClick={() => void handleExportSvg()}
             className="w-full px-3.5 py-2.5 flex items-center gap-2.5 hover:bg-slate-800 active:bg-sky-600/20 border-t border-slate-800"
           >
             <FileCode2 className="w-4 h-4 text-violet-400" /> Xuất Vector (.svg)
@@ -1528,7 +1606,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
             onClick={handleExportPng}
             className="w-full px-3.5 py-2.5 flex items-center gap-2.5 hover:bg-slate-800 active:bg-sky-600/20 border-t border-slate-800"
           >
-            <ImageIcon className="w-4 h-4 text-emerald-400" /> {t.exportImg}
+            <ImageIcon className="w-4 h-4 text-emerald-400" /> Chụp khung đang xem (.png)
           </button>
           <button
             onClick={() => handleSaveDxf(true)}

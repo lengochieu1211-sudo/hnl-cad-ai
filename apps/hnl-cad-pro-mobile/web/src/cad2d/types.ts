@@ -143,11 +143,19 @@ export interface SolidEntity extends BaseEntity {
   points: Point2D[];
 }
 
+export interface HatchPatternLine {
+  base: Point2D;
+  direction: Point2D;
+  offset: Point2D;
+  dashes: number[];
+}
+
 export interface HatchEntity extends BaseEntity {
   type: 'HATCH';
   loops: Point2D[][];
   solid?: boolean;
   patternName?: string;
+  patternLines?: HatchPatternLine[];
   opacity?: number;
 }
 

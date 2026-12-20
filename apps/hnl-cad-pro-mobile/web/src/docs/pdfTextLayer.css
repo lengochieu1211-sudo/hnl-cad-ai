@@ -1,0 +1,37 @@
+/* Selectable, transparent PDF.js text layered over the already-rendered page. */
+.hnl-pdf-text {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  overflow: hidden;
+  line-height: 1;
+  text-align: start;
+  letter-spacing: normal;
+  word-spacing: normal;
+  transform-origin: 0 0;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+  --min-font-size: 1;
+}
+.hnl-pdf-text[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.hnl-pdf-text[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.hnl-pdf-text[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+.hnl-pdf-text :is(span:not(.markedContent), br) {
+  pointer-events: auto;
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.hnl-pdf-text ::selection { background: rgb(14 165 233 / 36%); color: transparent; }

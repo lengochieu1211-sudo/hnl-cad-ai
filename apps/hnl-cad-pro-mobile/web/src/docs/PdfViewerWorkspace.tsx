@@ -1,4 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import PdfNativeTextLayer from './PdfNativeTextLayer';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { readViewerState, resumeNumber, useViewerCheckpoint } from '../bridge/viewerResume';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -10,6 +13,7 @@ import {
   Highlighter,
   Layers,
   Maximize2,
+  Minimize2,
   PenTool,
   RotateCw,
   Type,
@@ -20,13 +24,19 @@ import {
 } from 'lucide-react';
 import { notifyUser, registerAndroidBackHandler, saveOrDownloadFile } from '../bridge/androidBridge';
 
+const PdfContinuousView = React.lazy(() => import('./PdfContinuousView'));
+
 interface PdfViewerWorkspaceProps {
   fileName: string;
   bytes: Uint8Array;
   onBack: () => void;
+  resumeId?: string;
 }
 
 type PdfTool = 'pan' | 'pen' | 'highlight' | 'text';
+interface PdfTextBox { page: number; rotation: number; fitScale: number; }
+const isPdfTextTarget = (target: EventTarget | null) =>
+  target instanceof Element && Boolean(target.closest('.hnl-pdf-text span'));
 
 interface StrokeAnnot {
   kind: 'pen' | 'highlight';
@@ -51,7 +61,7 @@ interface OcgLayerItem {
   visible: boolean;
 }
 
-interface CachedPage {
+interface CachedPage extends PdfTextBox {
   canvas: HTMLCanvasElement;
   cssW: number;
   cssH: number;
@@ -68,15 +78,44 @@ const TILE_MAX_SIDE = 1600;
 const SHARPEN_DEBOUNCE_MS = 85;
 const ZOOM_PRESETS = [1, 2.5, 5, 10, 16];
 
-export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName, bytes, onBack }) => {
+export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName, bytes, onBack, resumeId }) => {
+  const [saved] = useState(() => readViewerState(resumeId, 'pdf'));
   const [numPages, setNumPages] = useState(0);
-  const [pageNum, setPageNum] = useState(1);
-  const [rotation, setRotation] = useState(0);
-  const [zoomUi, setZoomUi] = useState(1);
+  const [pageNum, setPageNum] = useState(Math.round(resumeNumber(saved?.page, 1, 100000, 1)));
+  const [rotation, setRotation] = useState([0,90,180,270].includes(Number(saved?.rotation)) ? Number(saved?.rotation) : 0);
+  const [zoomUi, setZoomUi] = useState(resumeNumber(saved?.zoom, MIN_ZOOM, MAX_ZOOM, 1));
   const [pageLoading, setPageLoading] = useState(true);
   const [sharpening, setSharpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tool, setTool] = useState<PdfTool>('pan');
+  const [readingFullscreen, setReadingFullscreen] = useState(false);
+  const fullscreenEntry = useRef<HTMLButtonElement>(null);
+  const fullscreenExit = useRef<HTMLButtonElement>(null);
+  const shouldRestoreFullscreenFocus = useRef(false);
+  const continuousViewport = useRef<HTMLDivElement>(null);
+  const normalReadingTop = useRef<number | null>(null);
+  const restoreContinuousTop = useRef<number | null>(null);
+  const enterReadingFullscreen = () => {
+    const scrolling = continuousViewport.current?.querySelector<HTMLElement>('[data-hnl-pdf-continuous]');
+    normalReadingTop.current = scrolling?.scrollTop ?? null;
+    setReadingFullscreen(true);
+  };
+  const closeReadingFullscreen = useCallback(() => {
+    const scrolling = continuousViewport.current?.querySelector<HTMLElement>('[data-hnl-pdf-continuous]');
+    const before = normalReadingTop.current;
+    // A taller viewport can clamp scrollTop at the end. Restore the prior
+    // anchor only if still at that clamp, not after browsing elsewhere.
+    if (scrolling && before != null && before > scrolling.scrollTop &&
+        scrolling.scrollHeight - scrolling.clientHeight - scrolling.scrollTop <= 2) {
+      restoreContinuousTop.current = before;
+    }
+    normalReadingTop.current = null;
+    shouldRestoreFullscreenFocus.current = true;
+    setReadingFullscreen(false);
+  }, []);
+  const [viewMode, setViewMode] = useState<'single' | 'continuous'>('single');
+  const [continuousJump, setContinuousJump] = useState(0);
+  const [textBox, setTextBox] = useState<PdfTextBox | null>(null);
   const [penColor, setPenColor] = useState('#EF4444');
   const [annotsByPage, setAnnotsByPage] = useState<Record<number, PageAnnot[]>>({});
   const [ocgLayers, setOcgLayers] = useState<OcgLayerItem[]>([]);
@@ -113,11 +152,18 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
   const sharpenTimerRef = useRef<number | null>(null);
   const sharpenBadgeTimerRef = useRef<number | null>(null);
   const prefetchTimerRef = useRef<number | null>(null);
+  const prefetchGenerationRef = useRef(0);
+  const prefetchSuspendedRef = useRef(false);
 
   // Direct mutable 60 FPS GPU transform state (zero React re-renders during pinch/pan!)
-  const transformRef = useRef({ x: 0, y: 0, zoom: 1 });
-  const toolRef = useRef<PdfTool>(tool);
-  toolRef.current = tool;
+  const transformRef = useRef({ x: resumeNumber(saved?.x, -1e7, 1e7, 0),
+    y: resumeNumber(saved?.y, -1e7, 1e7, 0), zoom: resumeNumber(saved?.zoom, MIN_ZOOM, MAX_ZOOM, 1) });
+  useViewerCheckpoint(resumeId, 'pdf', () => numPages && !error ? {
+    ...transformRef.current, page: pageNum, rotation,
+  } : undefined);
+  const activeTool = readingFullscreen ? 'pan' : tool;
+  const toolRef = useRef<PdfTool>(activeTool);
+  toolRef.current = activeTool;
   const pageNumRef = useRef(pageNum);
   pageNumRef.current = pageNum;
   const numPagesRef = useRef(numPages);
@@ -162,6 +208,8 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     stage.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${zoom})`;
   }, []);
 
+  useEffect(() => { applyStageTransform(); }, [applyStageTransform]);
+
   const resetViewTransform = useCallback(() => {
     cancelDetailTask();
     hideDetailTile();
@@ -188,6 +236,27 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
   }, []);
 
   useEffect(() => {
+    if (!readingFullscreen) {
+      if (restoreContinuousTop.current != null) {
+        const scrolling = continuousViewport.current?.querySelector<HTMLElement>('[data-hnl-pdf-continuous]');
+        if (scrolling) scrolling.scrollTop = restoreContinuousTop.current;
+        restoreContinuousTop.current = null;
+      }
+      if (shouldRestoreFullscreenFocus.current) fullscreenEntry.current?.focus({ preventScroll: true });
+      shouldRestoreFullscreenFocus.current = false;
+      return;
+    }
+    fullscreenExit.current?.focus({ preventScroll: true });
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || textModal || jumpModalOpen || layersOpen) return;
+      event.preventDefault();
+      closeReadingFullscreen();
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [readingFullscreen, closeReadingFullscreen, textModal, jumpModalOpen, layersOpen]);
+
+  useEffect(() => {
     return registerAndroidBackHandler(() => {
       if (textModal) {
         setTextModal(null);
@@ -201,10 +270,14 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
         setLayersOpen(false);
         return true;
       }
+      if (readingFullscreen) {
+        closeReadingFullscreen();
+        return true;
+      }
       onBack();
       return true;
     });
-  }, [textModal, jumpModalOpen, layersOpen, onBack]);
+  }, [textModal, jumpModalOpen, layersOpen, readingFullscreen, closeReadingFullscreen, onBack]);
 
   // Load PDF document once via PDF.js Worker with fast CAD-optimized options
   useEffect(() => {
@@ -221,6 +294,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     setOcgLayers([]);
     setLayersOpen(false);
     setNumPages(0);
+    setTextBox(null);
     hideDetailTile();
 
     const safeDestroyPdf = () => {
@@ -260,7 +334,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
         }
         pdfDocRef.current = loadedPdf;
         setNumPages(loadedPdf.numPages || 1);
-        setPageNum(1);
+        setPageNum(Math.round(resumeNumber(saved?.page, 1, loadedPdf.numPages || 1, 1)));
         setRenderInputsRevision(revision => revision + 1);
 
         // Extract CAD Optional Content Groups (PDF Layers exported by AutoCAD/Revit)
@@ -269,14 +343,9 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
           if (cancelled) return;
           ocgConfigRef.current = ocg;
           if (ocg) {
-            const groups = ocg.getGroups?.() || {};
             const items: OcgLayerItem[] = [];
-            for (const [id, g] of Object.entries(groups)) {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const info = g as any;
-              if (info?.name) {
-                items.push({ id, name: String(info.name), visible: info.visible !== false });
-              }
+            for (const [id, info] of ocg as Iterable<[string, { name?: string; visible: boolean }]>) {
+              if (info?.name) items.push({ id, name: info.name, visible: info.visible !== false });
             }
             if (!cancelled) setOcgLayers(items);
           }
@@ -306,7 +375,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
       pdfDocRef.current = null;
       pageProxyCacheRef.current.clear();
     };
-  }, [bytes, cancelDetailTask, hideDetailTile]);
+  }, [bytes, cancelDetailTask, hideDetailTile, saved]);
 
   // Draw annotations overlay for current page
   const redrawAnnotations = useCallback(
@@ -360,11 +429,13 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     async (
       targetPage: number,
       maxSideLimit: number,
-      isPrefetch: boolean
+      isPrefetch: boolean,
+      generation?: number
     ): Promise<CachedPage | null> => {
       const container = containerRef.current;
       const page = await getPageCached(targetPage);
-      if (!page || !container) return null;
+      if (!page || !container || (isPrefetch && (document.hidden ||
+          generation !== prefetchGenerationRef.current))) return null;
 
       const rot = rotationRef.current;
       const baseVp = page.getViewport({ scale: 1, rotation: rot });
@@ -401,11 +472,15 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
       if (isPrefetch) prefetchTaskRef.current = task;
       else renderTaskRef.current = task;
 
-      await task.promise;
-      if (isPrefetch) prefetchTaskRef.current = null;
-      else renderTaskRef.current = null;
+      try {
+        await task.promise;
+      } finally {
+        // A cancelled older request must not clear the currently running task.
+        if (isPrefetch && prefetchTaskRef.current === task) prefetchTaskRef.current = null;
+        if (!isPrefetch && renderTaskRef.current === task) renderTaskRef.current = null;
+      }
 
-      return { canvas: off, cssW, cssH, fitScale, baseScale: finalScale, limitedByPreviewSize: finalScale + 1e-6 < desiredScale };
+      return { canvas: off, cssW, cssH, fitScale, page: targetPage, rotation: rot, baseScale: finalScale, limitedByPreviewSize: finalScale + 1e-6 < desiredScale };
     },
     [getPageCached]
   );
@@ -432,9 +507,18 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
         fitScale: item.fitScale,
         baseScale: item.baseScale,
       };
+      setTextBox(previous =>
+        previous?.page === item.page && previous.rotation === item.rotation && previous.fitScale === item.fitScale
+          ? previous : { page: item.page, rotation: item.rotation, fitScale: item.fitScale });
       redrawAnnotations();
     },
     [redrawAnnotations]
+  );
+
+  const someOcgHidden = ocgLayers.some(layer => !layer.visible);
+  const continuousContentConfig = React.useMemo(
+    () => ocgConfigRef.current ? Promise.resolve(ocgConfigRef.current) : undefined,
+    [ocgLayers, renderInputsRevision],
   );
 
   // Layer 2: Ultra-fast Viewport-Cropped Hi-DPI Detail Tile Renderer (vector-sharp up to 1600% zoom, <10MB RAM!)
@@ -580,9 +664,39 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     [cancelDetailTask, hideDetailTile, renderViewportDetailTile]
   );
 
+  // App switching must not trigger a PDF reload. Keep the visible canvas, but
+  // evict other pre-rendered pages and cancel speculative work in background.
+  useEffect(() => {
+    const suspendPrefetch = () => {
+      prefetchSuspendedRef.current = true;
+      prefetchGenerationRef.current++;
+      if (prefetchTimerRef.current !== null) clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+      prefetchTaskRef.current?.cancel();
+      const activeKey = `${pageNumRef.current}_${rotationRef.current}_${ocgVersionRef.current}`;
+      for (const key of pageCacheRef.current.keys()) {
+        if (key !== activeKey) pageCacheRef.current.delete(key);
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) suspendPrefetch();
+      else prefetchSuspendedRef.current = false;
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('hnl-native-background', suspendPrefetch);
+    window.addEventListener('hnl-native-foreground', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('hnl-native-background', suspendPrefetch);
+      window.removeEventListener('hnl-native-foreground', onVisibility);
+    };
+  }, []);
+
   // Silently prefetch adjacent pages (page+1, page-1, page+2) so flipping pages is 0ms instant!
   const scheduleAdjacentPrefetch = useCallback(
     (centerPage: number) => {
+      if (document.hidden || prefetchSuspendedRef.current) return;
+      const generation = ++prefetchGenerationRef.current;
       if (prefetchTimerRef.current) clearTimeout(prefetchTimerRef.current);
       prefetchTimerRef.current = window.setTimeout(async () => {
         const total = numPagesRef.current;
@@ -590,14 +704,15 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
           (p) => p >= 1 && p <= total
         );
         for (const p of candidates) {
-          if (pageNumRef.current !== centerPage) return;
+          if (document.hidden || generation !== prefetchGenerationRef.current || pageNumRef.current !== centerPage) return;
           const key = `${p}_${rotationRef.current}_${ocgVersionRef.current}`;
           if (pageCacheRef.current.has(key)) continue;
           try {
-            const res = await rasterizeBaseOffscreen(p, 1350, true);
+            const res = await rasterizeBaseOffscreen(p, 1350, true, generation);
+            if (document.hidden || generation !== prefetchGenerationRef.current) return;
             if (res) {
               pageCacheRef.current.set(key, res);
-              if (pageCacheRef.current.size > 12) {
+              if (pageCacheRef.current.size > 4) {
                 const oldest = pageCacheRef.current.keys().next().value;
                 if (oldest) pageCacheRef.current.delete(oldest);
               }
@@ -620,6 +735,8 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     if (!pdf || !canvas) return;
 
     const mySeq = ++renderSeqRef.current;
+    setTextBox(null);
+    prefetchGenerationRef.current++;
     cancelDetailTask();
     hideDetailTile();
     if (prefetchTimerRef.current) clearTimeout(prefetchTimerRef.current);
@@ -666,7 +783,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
       if (mySeq !== renderSeqRef.current || !sharpBase) return;
       if (sharpBase !== draft) blitBaseToVisible(sharpBase);
       pageCacheRef.current.set(key, sharpBase);
-      if (pageCacheRef.current.size > 12) {
+      if (pageCacheRef.current.size > 4) {
         const oldest = pageCacheRef.current.keys().next().value;
         if (oldest) pageCacheRef.current.delete(oldest);
       }
@@ -691,13 +808,37 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     scheduleDetailSharpen,
   ]);
 
-  // Loaded document and explicit OCG visibility changes invalidate the render.
-  // Merely displaying discovered layer names must not cancel/restart the preview.
+  // Only one viewer renders at a time. Existing single-page rendering remains the default.
   useEffect(() => {
-    if (numPages <= 0) return;
+    if (numPages <= 0 || viewMode !== 'single') return;
     void renderCurrentBasePage();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageNum, rotation, renderInputsRevision]);
+  }, [pageNum, rotation, renderInputsRevision, viewMode]);
+
+  const switchPdfView = (mode: 'single' | 'continuous') => {
+    if (viewMode === mode) return;
+    if (mode === 'continuous') {
+      setTool('pan');
+      renderSeqRef.current++;
+      prefetchGenerationRef.current++;
+      if (prefetchTimerRef.current !== null) clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+      renderTaskRef.current?.cancel();
+      prefetchTaskRef.current?.cancel();
+      cancelDetailTask();
+      hideDetailTile();
+      pageCacheRef.current.clear();
+      pageMetricsRef.current = null;
+      setTextBox(null);
+      for (const canvas of [pdfCanvasRef.current, annotCanvasRef.current, detailCanvasRef.current]) {
+        if (canvas) canvas.width = canvas.height = 0;
+      }
+    } else {
+      // Continuous pages have their own fit width. Start the foreground page centered.
+      resetViewTransform();
+    }
+    setViewMode(mode);
+  };
 
   useEffect(() => {
     redrawAnnotations();
@@ -729,8 +870,10 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     let startMidY = 0;
     let lastTapTime = 0;
     let movedDuringPan = false;
+    let textTouchAt = 0;
 
     const onTouchStart = (e: TouchEvent) => {
+      textTouchAt = 0;
       if (e.touches.length === 2) {
         e.preventDefault();
         cancelDetailTask();
@@ -798,7 +941,8 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
         }
         lastTapTime = now;
 
-        e.preventDefault();
+        if (isPdfTextTarget(e.target)) textTouchAt = performance.now();
+        else e.preventDefault();
         cancelDetailTask();
         mode = 'pan';
         movedDuringPan = false;
@@ -848,9 +992,15 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
       }
 
       if (e.touches.length === 1 && mode === 'pan') {
-        e.preventDefault();
         const dx = e.touches[0].clientX - startX;
         const dy = e.touches[0].clientY - startY;
+        if (textTouchAt) {
+          // Keep a stationary touch native. Only a prompt drag becomes PDF panning.
+          if (performance.now() - textTouchAt > 350 || !window.getSelection()?.isCollapsed) { mode = 'none'; return; }
+          if (Math.hypot(dx, dy) < 8) return;
+          textTouchAt = 0;
+        }
+        e.preventDefault();
         if (Math.abs(dx) > 3 || Math.abs(dy) > 3) movedDuringPan = true;
         transformRef.current = { ...transformRef.current, x: startPanX + dx, y: startPanY + dy };
         applyStageTransform();
@@ -914,17 +1064,18 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
   });
 
   const onMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (tool === 'text') {
+    if (activeTool === 'pan' && isPdfTextTarget(e.target)) return;
+    if (activeTool === 'text') {
       const pt = clientToNormPage(e.clientX, e.clientY);
       setTextModal({ x: pt.x, y: pt.y, value: '' });
       return;
     }
-    if (tool === 'pen' || tool === 'highlight') {
+    if (activeTool === 'pen' || activeTool === 'highlight') {
       const pt = clientToNormPage(e.clientX, e.clientY);
       activeStrokeRef.current = {
-        kind: tool,
-        color: tool === 'highlight' ? '#FACC15' : penColor,
-        width: tool === 'highlight' ? 18 : 3.2,
+        kind: activeTool,
+        color: activeTool === 'highlight' ? '#FACC15' : penColor,
+        width: activeTool === 'highlight' ? 18 : 3.2,
         points: [pt],
       };
       return;
@@ -982,6 +1133,11 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
   const goToPage = (target: number) => {
     const clamped = Math.max(1, Math.min(numPages || 1, Math.round(target)));
     if (clamped === pageNum) return;
+    if (viewMode === 'continuous') {
+      setPageNum(clamped);
+      setContinuousJump(value => value + 1);
+      return;
+    }
     cancelDetailTask();
     hideDetailTile();
     transformRef.current = { x: 0, y: 0, zoom: transformRef.current.zoom };
@@ -1040,10 +1196,12 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     );
   };
 
+  const canExportPng = viewMode === 'single' && !pageLoading && !error &&
+    textBox?.page === pageNum && textBox?.rotation === rotation;
   const handleExportPng = () => {
     const base = pdfCanvasRef.current;
     const overlay = annotCanvasRef.current;
-    if (!base || !overlay) return;
+    if (!canExportPng || !base?.width || !base.height || !overlay) return;
     const out = document.createElement('canvas');
     out.width = base.width;
     out.height = base.height;
@@ -1051,20 +1209,25 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     if (!ctx) return;
     ctx.drawImage(base, 0, 0);
     ctx.drawImage(overlay, 0, 0);
-    const dataUrl = out.toDataURL('image/png');
-    const b64 = dataUrl.split(',')[1] || '';
-    const bin = atob(b64);
-    const arr = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
     const outName = `${fileName.replace(/\.pdf$/i, '')}_trang_${pageNum}.png`;
-    saveOrDownloadFile(outName, arr, 'image/png');
-    notifyUser(`Đã xuất ${outName}`);
+    out.toBlob(blob => {
+      if (!blob) { notifyUser('Không tạo được ảnh PNG của trang.'); return; }
+      void blob.arrayBuffer().then(buffer => saveOrDownloadFile(outName, new Uint8Array(buffer), 'image/png'));
+    }, 'image/png');
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#0d1219] text-slate-100 select-none safe-top safe-bottom">
+    <div data-pdf-reading-fullscreen={readingFullscreen} className="relative flex flex-col h-full w-full bg-[#0d1219] text-slate-100 select-none safe-top safe-bottom">
+      {readingFullscreen && (
+        <button ref={fullscreenExit} type="button" onClick={closeReadingFullscreen}
+          aria-label="Thoát toàn màn hình PDF" title="Thoát toàn màn hình PDF (Esc)"
+          className="absolute z-30 right-2 grid h-10 w-10 place-items-center rounded-lg border border-slate-600 bg-slate-950/90 text-white shadow-lg focus-visible:outline-2 focus-visible:outline-sky-300"
+          style={{ top: 'max(0.5rem, env(safe-area-inset-top, 0px))' }}>
+          <Minimize2 className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
       {/* Top Bar */}
-      <header className="h-12 px-2 bg-[#141d2b] border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <header hidden={readingFullscreen} className="h-12 px-2 bg-[#141d2b] border-b border-slate-800 flex items-center justify-between gap-2 shrink-0" style={readingFullscreen ? {display: 'none'} : undefined}>
         <div className="flex items-center gap-1.5 min-w-0">
           <button
             onClick={onBack}
@@ -1075,7 +1238,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
           <div className="min-w-0">
             <div className="text-xs font-bold truncate">{fileName}</div>
             <div className="text-[10px] text-sky-400">
-              PDF · Trang {pageNum}/{numPages || 1} · {Math.round(zoomUi * 100)}%
+              PDF · Trang {pageNum}/{numPages || 1} · {viewMode === 'continuous' ? 'Cuộn' : `${Math.round(zoomUi * 100)}%`}
             </div>
           </div>
         </div>
@@ -1098,19 +1261,50 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
           </button>
           <button
             onClick={resetViewTransform}
-            className="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center text-slate-200"
+            disabled={viewMode === 'continuous'}
+            className="w-8 h-8 rounded-lg bg-slate-800 disabled:opacity-40 flex items-center justify-center text-slate-200"
             title="Vừa màn hình (100%)"
           >
             <Maximize2 className="w-4 h-4" />
           </button>
           <button
             onClick={handleExportPng}
-            className="px-2.5 h-8 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold flex items-center gap-1"
+            disabled={!canExportPng}
+            title={viewMode === 'continuous' ? 'Chuyển về Một trang để lưu ảnh' : 'Lưu ảnh trang'}
+            className="px-2.5 h-8 rounded-lg bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-semibold flex items-center gap-1"
           >
             <Download className="w-3.5 h-3.5" /> Lưu
           </button>
         </div>
       </header>
+
+      <div hidden={readingFullscreen} style={readingFullscreen ? {display: 'none'} : undefined} className="flex flex-wrap shrink-0 items-center gap-1 px-2 py-1 bg-[#141d2b] border-b border-slate-800">
+        {(['single', 'continuous'] as const).map(mode => (
+          <button key={mode} type="button" aria-pressed={viewMode === mode}
+            disabled={!numPages || !!error}
+            onClick={() => switchPdfView(mode)}
+            className={`h-8 shrink-0 rounded-lg px-2 text-[11px] font-semibold disabled:opacity-40 ${viewMode === mode ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-200'}`}
+          >
+            {mode === 'single' ? 'Một trang' : 'Nhiều trang'}
+          </button>
+        ))}
+        <button ref={fullscreenEntry} type="button" aria-label="Toàn màn hình PDF" title="Toàn màn hình PDF"
+          disabled={!numPages || !!error} onClick={enterReadingFullscreen}
+          className="grid h-8 w-8 place-items-center rounded-lg bg-slate-800 text-slate-200 disabled:opacity-40">
+          <Maximize2 className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      {viewMode === 'continuous' && pdfDocRef.current && (
+        <div ref={continuousViewport} className="min-h-0 flex-1">
+          <Suspense fallback={<div className="p-4 text-xs text-slate-300">Đang mở chế độ nhiều trang…</div>}>
+            <PdfContinuousView key={continuousJump} pdf={pdfDocRef.current} numPages={numPages}
+              initialPage={pageNum} onVisiblePage={setPageNum} rotation={rotation}
+              contentConfig={continuousContentConfig}
+              revision={renderInputsRevision} allowText={!someOcgHidden} />
+          </Suspense>
+        </div>
+      )}
 
       {/* Main Viewport: 2-Layer (Base Cache + Viewport-Cropped Hi-DPI Detail Tile up to 1600%) */}
       <div
@@ -1122,7 +1316,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
         onWheel={(e) => {
           adjustZoom(e.deltaY < 0 ? 1.25 : 0.8, { x: e.clientX, y: e.clientY });
         }}
-        className="relative flex-1 overflow-hidden flex items-center justify-center touch-none bg-[#161e2b]"
+        className={`relative min-h-0 flex-1 overflow-hidden items-center justify-center bg-[#161e2b] ${viewMode === 'single' ? 'flex' : 'hidden'} touch-none`}
       >
         {error ? (
           <div className="p-5 text-center text-rose-400 text-xs max-w-xs">{error}</div>
@@ -1144,6 +1338,11 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
               className="absolute pointer-events-none"
             />
             <canvas ref={annotCanvasRef} className="absolute inset-0 pointer-events-none" />
+            {activeTool === 'pan' && viewMode === 'single' && !someOcgHidden && pdfDocRef.current &&
+              textBox?.page === pageNum && textBox.rotation === rotation && (
+                <PdfNativeTextLayer key={`${pageNum}:${rotation}:${renderInputsRevision}`} pdf={pdfDocRef.current}
+                  pageNumber={pageNum} rotation={rotation} scale={textBox.fitScale} contentConfig={continuousContentConfig} />
+            )}
           </div>
         )}
 
@@ -1162,7 +1361,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
         )}
 
         {/* Quick Deep Zoom Controls (up to 1600%) */}
-        <div className="absolute right-3 bottom-3 flex flex-col gap-1.5">
+        <div hidden={readingFullscreen} style={readingFullscreen ? {display: 'none'} : undefined} className="absolute right-3 bottom-3 flex flex-col gap-1.5">
           <button
             data-testid="pdf-zoom-in-btn"
             onClick={() => adjustZoom(1.5)}
@@ -1191,8 +1390,8 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
       </div>
 
       {/* Bottom Annotation & Quick Page Jump Bar */}
-      <footer className="px-2 py-2 bg-[#141d2b] border-t border-slate-800 flex items-center justify-between gap-2 shrink-0 overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-1">
+      <footer hidden={readingFullscreen} style={readingFullscreen ? {display: 'none'} : undefined} className="px-2 py-2 bg-[#141d2b] border-t border-slate-800 flex items-center justify-between gap-2 shrink-0 overflow-x-auto no-scrollbar">
+        <div className={viewMode === 'single' ? 'flex items-center gap-1' : 'hidden'}>
           <button
             onClick={() => setTool('pan')}
             className={`px-2.5 h-8 rounded-lg text-[11px] font-semibold ${tool === 'pan' ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-300'}`}

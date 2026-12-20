@@ -1,3 +1,4 @@
+import { readViewerState, useRestoreScroll, useViewerCheckpoint } from '../bridge/viewerResume';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
@@ -23,15 +24,39 @@ interface ArchiveWorkspaceProps {
   bytes: Uint8Array;
   onOpenExtractedFile: (name: string, fileBytes: Uint8Array) => void;
   onBack: () => void;
+  resumeId?: string;
 }
 
 interface ArchiveEntry {
   path: string;
+  originalPath?: string;
   name: string;
   dir: string;
   size: number;
   isDir: boolean;
   getBytes: () => Promise<Uint8Array>;
+}
+
+const FOLDER_MAX_BYTES = 24 * 1024 * 1024;
+const FOLDER_MAX_ENTRIES = 150;
+
+function safeFolderPath(raw: string, directory: boolean): string {
+  const path = raw.replace(/\\/g, '/').replace(directory ? /\/$/ : /$^/, '');
+  if (path.length > 512 || path.split('/').length > 24 ||
+      path.split('/').some(part => !part || part === '.' || part === '..' ||
+        part.length > 128 || /[\u0000-\u001f\u007f:*?"<>|]/u.test(part) || part !== part.trim() || part.endsWith('.'))) {
+    throw new Error('Gói nén có đường dẫn không an toàn hoặc không được hỗ trợ.');
+  }
+  return path;
+}
+function archiveBase64(bytes: Uint8Array): string {
+  const nativeBytes = bytes as Uint8Array & { toBase64?: () => string };
+  if (typeof nativeBytes.toBase64 === 'function') return nativeBytes.toBase64();
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += 24576) {
+    chunks.push(btoa(String.fromCharCode(...bytes.subarray(i, i + 24576))));
+  }
+  return chunks.join('');
 }
 
 function formatSize(b: number): string {
@@ -76,7 +101,9 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
   bytes,
   onOpenExtractedFile,
   onBack,
+  resumeId,
 }) => {
+  const [saved] = useState(() => readViewerState(resumeId, 'archive'));
   const ext = (fileName.split('.').pop() || '').toLowerCase();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -84,8 +111,31 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
   const [password, setPassword] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [entries, setEntries] = useState<ArchiveEntry[]>([]);
-  const [currentDir, setCurrentDir] = useState('');
+  const [currentDir, setCurrentDir] = useState(typeof saved?.directory === 'string' ? saved.directory : '');
   const [searchQuery, setSearchQuery] = useState('');
+  const folderBusyRef = React.useRef(false);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderStatus, setFolderStatus] = useState('');
+  useEffect(() => {
+    const complete = (event: Event) => {
+      if (!folderBusyRef.current) return;
+      const detail = (event as CustomEvent<{state?: string; message?: string}>).detail;
+      if (!detail || !['success', 'error', 'cancelled'].includes(detail.state || '')) return;
+      folderBusyRef.current = false;
+      setFolderBusy(false);
+      setFolderStatus(detail.message || (detail.state === 'success' ? 'Đã giải nén.' :
+        detail.state === 'cancelled' ? 'Đã hủy chọn thư mục.' : 'Không thể giải nén.'));
+    };
+    window.addEventListener('hnl-archive-folder-status', complete);
+    return () => window.removeEventListener('hnl-archive-folder-status', complete);
+  }, []);
+  const bulkSupported = ['zip', 'rar', '7z'].includes(ext);
+  const resumeScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const scrollReady = useRestoreScroll(resumeScrollRef, saved, !loading && !error && !needsPassword);
+  useViewerCheckpoint(resumeId, 'archive', () => !loading && !error && !needsPassword && scrollReady.current ? {
+    directory: currentDir, scrollX: resumeScrollRef.current?.scrollLeft || 0,
+    scrollY: resumeScrollRef.current?.scrollTop || 0,
+  } : undefined);
   const [previewImg, setPreviewImg] = useState<{ name: string; url: string } | null>(null);
 
   useEffect(() => {
@@ -125,10 +175,17 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
             const parts = clean.split('/');
             const name = parts[parts.length - 1];
             const dir = parts.slice(0, -1).join('/');
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const size = (zObj as any)?._data?.uncompressedSize || 0;
+            const source = (zObj as unknown as { _data?: { uncompressedSize?: number } | Promise<unknown> })._data;
+            let size = zObj.dir ? 0 : source && 'uncompressedSize' in source ? source.uncompressedSize ?? NaN : NaN;
+            // JSZip turns compressed empty entries into an already-resolved empty payload.
+            // Don't call .async() (which can inflate data) just to guess a missing length.
+            if (!zObj.dir && Number.isNaN(size) && source instanceof Promise) {
+              const prepared = await source;
+              if (prepared === '' || (prepared instanceof Uint8Array && prepared.length === 0)) size = 0;
+            }
             list.push({
               path: clean,
+              originalPath: zObj.unsafeOriginalName ?? rawPath,
               name,
               dir,
               size,
@@ -154,14 +211,20 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
             const name = parts[parts.length - 1];
             const dir = parts.slice(0, -1).join('/');
             const isDir = f.fileHeader.flags.directory;
-            const data = f.extraction ? new Uint8Array(f.extraction) : new Uint8Array(0);
+            const data = f.extraction == null ? null : new Uint8Array(f.extraction);
             list.push({
               path: clean,
+              originalPath: f.fileHeader.name,
               name,
               dir,
-              size: f.fileHeader.unpSize || data.length,
+              size: isDir ? 0 : f.fileHeader.unpSize ?? NaN,
               isDir,
-              getBytes: async () => data,
+              getBytes: async () => {
+                if (!data || (Number.isFinite(f.fileHeader.unpSize) && data.length !== f.fileHeader.unpSize)) {
+                  throw new Error('Không lấy được đầy đủ dữ liệu của tệp RAR.');
+                }
+                return data;
+              },
             });
           }
         } else {
@@ -234,7 +297,10 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
         }
       } catch (err) {
         if (!cancelled) {
-          const msg = err instanceof Error ? err.message : String(err);
+          const originalMessage = err instanceof Error ? err.message : String(err);
+          const msg = ext === 'rar' && /reading ['"]file['"]|archive header or data are damaged/i.test(originalMessage)
+            ? 'Không đọc được đầy đủ gói RAR này. Có thể gói bị lỗi hoặc có mục chưa hỗ trợ. App không xuất tệp bị thiếu.'
+            : originalMessage;
           if (/password|encrypt|mật khẩu/i.test(msg)) {
             setNeedsPassword(true);
           }
@@ -315,9 +381,67 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
     try {
       const data = await item.getBytes();
       saveOrDownloadFile(item.name, data, guessMime(item.name));
-      notifyUser(`Đã giải nén ${item.name}`);
+
     } catch (err) {
       notifyUser(err instanceof Error ? err.message : 'Lỗi giải nén tệp');
+    }
+  };
+
+  const handleExtractFolder = async () => {
+    if (folderBusyRef.current || loading || !bulkSupported) return;
+    const bridge = window.AndroidBridge as (NonNullable<typeof window.AndroidBridge> & {
+      extractArchiveFolder?: (archiveName: string, payloadJson: string) => void;
+    }) | undefined;
+    if (!bridge?.extractArchiveFolder) {
+      setFolderStatus('Giải nén cả thư mục chỉ có trên ứng dụng Android hỗ trợ tính năng này. Trên web, tải từng tệp.');
+      return;
+    }
+    folderBusyRef.current = true;
+    setFolderBusy(true);
+    setFolderStatus('Đang kiểm tra nội dung gói nén…');
+    try {
+      if (!entries.length || entries.length > FOLDER_MAX_ENTRIES) throw new Error('Chỉ hỗ trợ từ 1 đến 150 mục trong một lần giải nén.');
+      let declared = 0;
+      let actual = 0;
+      const occupied = new Map<string, boolean>();
+      const keyOf = (path: string) => path.normalize('NFC').toLowerCase();
+      const prepared = entries.map(entry => {
+        const path = safeFolderPath(entry.originalPath ?? entry.path, entry.isDir);
+        if (path !== safeFolderPath(entry.path, entry.isDir)) throw new Error('Đường dẫn trong gói nén đã bị thay đổi; không thể giải nén cả thư mục.');
+        const key = keyOf(path);
+        if (occupied.has(key)) throw new Error('Gói nén có đường dẫn trùng.');
+        occupied.set(key, entry.isDir);
+        if (!entry.isDir) {
+          if (!Number.isSafeInteger(entry.size) || entry.size < 0) throw new Error('Không xác định được kích thước tệp trong gói nén.');
+          declared += entry.size;
+          if (declared > FOLDER_MAX_BYTES) throw new Error('Tổng dữ liệu giải nén vượt quá 24 MiB.');
+        }
+        return { path, entry };
+      });
+      for (const {path} of prepared) {
+        const segments = keyOf(path).split('/');
+        while (segments.length > 1) {
+          segments.pop();
+          if (occupied.get(segments.join('/')) === false) throw new Error('Một đường dẫn tệp bị dùng làm thư mục.');
+        }
+      }
+      const payload: Array<{path: string; directory: boolean; base64?: string}> = [];
+      for (const {path, entry} of prepared) {
+        if (entry.isDir) {
+          payload.push({path, directory: true});
+          continue;
+        }
+        const data = await entry.getBytes();
+        actual += data.byteLength;
+        if (actual > FOLDER_MAX_BYTES || data.byteLength !== entry.size) throw new Error('Kích thước giải nén không khớp hoặc vượt quá 24 MiB.');
+        payload.push({path, directory: false, base64: archiveBase64(data)});
+      }
+      setFolderStatus('Chọn thư mục đích trên Android. Kết quả sẽ hiện sau khi ứng dụng ghi tệp.');
+      bridge.extractArchiveFolder(fileName, JSON.stringify(payload));
+    } catch (err) {
+      folderBusyRef.current = false;
+      setFolderBusy(false);
+      setFolderStatus(err instanceof Error ? err.message : 'Không thể chuẩn bị giải nén thư mục.');
     }
   };
 
@@ -344,6 +468,16 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
           </div>
         </div>
       </header>
+
+      {bulkSupported && (
+        <div className="px-3 py-2 shrink-0 border-b border-slate-800 text-xs">
+          <button type="button" onClick={handleExtractFolder} disabled={loading || !!error || needsPassword || folderBusy || !entries.length}
+            className="rounded-lg bg-violet-800 px-3 py-2 font-semibold disabled:opacity-50">
+            {folderBusy ? 'Đang giải nén…' : 'Giải nén ra thư mục'}
+          </button>
+          {folderStatus && <p role="status" className="mt-1 text-slate-300">{folderStatus}</p>}
+        </div>
+      )}
 
       {/* Search + Breadcrumbs */}
       <div className="px-3 py-2 bg-[#101824] border-b border-slate-800 space-y-2 shrink-0">
@@ -378,7 +512,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
       </div>
 
       {/* Content List */}
-      <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+      <div ref={resumeScrollRef} className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
         {loading ? (
           <div className="h-full flex items-center justify-center text-xs text-slate-400">
             Đang đọc danh sách tệp nén...

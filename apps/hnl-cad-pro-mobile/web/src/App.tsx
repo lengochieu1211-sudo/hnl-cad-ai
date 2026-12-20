@@ -11,7 +11,7 @@ import {
   registerNativeFileReceiver,
   saveActiveSession,
 } from './bridge/androidBridge';
-import { parseCadFileOffThread, prewarmCadWorker } from './cad2d/cadParserClient';
+import { parseCadFileOffThread, prewarmCadWorker, terminateCadParserWorker } from './cad2d/cadParserClient';
 import type { CadDocument } from './cad2d/types';
 import type { Loaded3DModel } from './cad3d/modelLoaders';
 import { HomeScreen } from './components/HomeScreen';
@@ -58,11 +58,11 @@ const SUPPORTED_ARCHIVE_EXTS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 
 
 type ActiveScreen =
   | { kind: 'home' }
-  | { kind: '2d'; sessionId: number; doc: CadDocument }
-  | { kind: '3d'; sessionId: number; model: Loaded3DModel }
-  | { kind: 'pdf'; sessionId: number; fileName: string; bytes: Uint8Array }
-  | { kind: 'office'; sessionId: number; fileName: string; bytes: Uint8Array }
-  | { kind: 'archive'; sessionId: number; fileName: string; bytes: Uint8Array };
+  | { kind: '2d'; sessionId: number; resumeId?: string; doc: CadDocument }
+  | { kind: '3d'; sessionId: number; resumeId?: string; model: Loaded3DModel }
+  | { kind: 'pdf'; sessionId: number; resumeId?: string; fileName: string; bytes: Uint8Array }
+  | { kind: 'office'; sessionId: number; resumeId?: string; fileName: string; bytes: Uint8Array }
+  | { kind: 'archive'; sessionId: number; resumeId?: string; fileName: string; bytes: Uint8Array };
 
 interface LoadingProgress {
   percent: number;
@@ -84,9 +84,20 @@ export const App: React.FC = () => {
   // Quietly pre-warm LibreDWG WASM inside the background Web Worker once Home is idle
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      prewarmCadWorker();
+      if (!document.hidden && openTokenRef.current === 0) prewarmCadWorker();
     }, 1200);
-    return () => clearTimeout(timer);
+    const releaseIdleParser = () => {
+      // Keep the drawing, canvas and camera. Only drop the idle DWG parser/WASM.
+      if (!openAbortRef.current) terminateCadParserWorker();
+    };
+    const onVisibility = () => { if (document.hidden) releaseIdleParser(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('hnl-native-background', releaseIdleParser);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('hnl-native-background', releaseIdleParser);
+    };
   }, []);
 
   const cancelPendingOpen = useCallback(() => {
@@ -97,11 +108,12 @@ export const App: React.FC = () => {
   }, []);
 
   const openBytes = useCallback(
-    async (name: string, bytes: Uint8Array, saveToRecent = true) => {
+    async (name: string, bytes: Uint8Array, saveToRecent = true, existingId?: string) => {
       openAbortRef.current?.abort();
       const ctrl = new AbortController();
       openAbortRef.current = ctrl;
       const myToken = ++openTokenRef.current;
+      const resumeId = existingId || crypto.randomUUID();
 
       const ext = (name.split('.').pop() || '').toLowerCase();
       setErrorMsg(null);
@@ -112,11 +124,10 @@ export const App: React.FC = () => {
       };
 
       const saveRecentAsync = (kind: RecentFileEntry['kind']) => {
-        const sessionId = `${name}__${bytes.length}`;
-        saveActiveSession({ id: sessionId, name, kind });
+        saveActiveSession({ id: resumeId, name, kind });
         if (!saveToRecent) return;
-        recordRecentFile(name, bytes, kind)
-          .then((list) => setRecentFiles(list))
+        recordRecentFile(name, bytes, kind, resumeId)
+          .then(() => setRecentFiles(getRecentFilesList()))
           .catch(() => {});
       };
 
@@ -124,7 +135,7 @@ export const App: React.FC = () => {
         // Archives (ZIP, RAR, 7Z, TAR, GZ, ISO)
         if (SUPPORTED_ARCHIVE_EXTS.has(ext)) {
           updateProgress(100, 'Đang mở tệp nén...');
-          setScreen({ kind: 'archive', sessionId: Date.now(), fileName: name, bytes });
+          setScreen({ kind: 'archive', sessionId: Date.now(), resumeId, fileName: name, bytes });
           saveRecentAsync('archive');
           return;
         }
@@ -132,7 +143,7 @@ export const App: React.FC = () => {
         // PDF (CAD-optimized progressive viewer + OCG layers + markup)
         if (ext === 'pdf') {
           updateProgress(100, 'Đang mở PDF...');
-          setScreen({ kind: 'pdf', sessionId: Date.now(), fileName: name, bytes });
+          setScreen({ kind: 'pdf', sessionId: Date.now(), resumeId, fileName: name, bytes });
           saveRecentAsync('pdf');
           return;
         }
@@ -140,7 +151,7 @@ export const App: React.FC = () => {
         // Office (Word, Excel, CSV, Text)
         if (SUPPORTED_OFFICE_EXTS.has(ext)) {
           updateProgress(100, 'Đang mở tài liệu...');
-          setScreen({ kind: 'office', sessionId: Date.now(), fileName: name, bytes });
+          setScreen({ kind: 'office', sessionId: Date.now(), resumeId, fileName: name, bytes });
           saveRecentAsync('office');
           return;
         }
@@ -153,7 +164,7 @@ export const App: React.FC = () => {
           const model = await load3DModelBytes(bytes, name, updateProgress);
           if (ctrl.signal.aborted || myToken !== openTokenRef.current) return;
           updateProgress(100, 'Hoàn tất');
-          setScreen({ kind: '3d', sessionId: Date.now(), model });
+          setScreen({ kind: '3d', sessionId: Date.now(), resumeId, model });
           saveRecentAsync('3d');
           return;
         }
@@ -167,7 +178,7 @@ export const App: React.FC = () => {
           onProgress: updateProgress,
         });
         if (ctrl.signal.aborted || myToken !== openTokenRef.current) return;
-        setScreen({ kind: '2d', sessionId: Date.now(), doc });
+        setScreen({ kind: '2d', sessionId: Date.now(), resumeId, doc });
         // Cache to IndexedDB asynchronously AFTER displaying the drawing so opening feels instant!
         saveRecentAsync('2d');
       } catch (err) {
@@ -194,20 +205,28 @@ export const App: React.FC = () => {
   const restoredOnceRef = useRef(false);
   useEffect(() => {
     let incomingIntentReceived = false;
-    registerNativeFileReceiver(({ name, bytes }) => {
+    const pending = registerNativeFileReceiver(({ name, bytes }) => {
       incomingIntentReceived = true;
       openBytes(name, bytes, true);
-    });
+    }, () => { incomingIntentReceived = true; });
+    incomingIntentReceived ||= pending;
 
     if (!restoredOnceRef.current) {
       restoredOnceRef.current = true;
       const saved = getActiveSession();
-      if (saved) {
+      const rendererCrashed = new URLSearchParams(window.location.search).get('viewer-recovery') === 'crash';
+      if (rendererCrashed && saved && !incomingIntentReceived) {
+        clearActiveSession();
+        setErrorMsg('Trình xem vừa gặp lỗi. Mở lại tệp từ Tệp gần đây khi cần.');
+      } else if (saved) {
         window.setTimeout(async () => {
           if (incomingIntentReceived || openTokenRef.current > 0) return;
           const cachedBytes = await loadRecentFileBytes(saved.id);
           if (cachedBytes && !incomingIntentReceived && openTokenRef.current === 0) {
-            openBytes(saved.name, cachedBytes, false);
+            openBytes(saved.name, cachedBytes, false, saved.id);
+          } else if (!cachedBytes && !incomingIntentReceived && openTokenRef.current === 0) {
+            clearActiveSession();
+            setErrorMsg('Không còn bản lưu cục bộ của tệp đang xem. Hãy mở lại tệp từ máy.');
           }
         }, 120);
       }
@@ -215,9 +234,10 @@ export const App: React.FC = () => {
   }, [openBytes]);
 
   const handleBackToHome = useCallback(() => {
+    cancelPendingOpen();
     clearActiveSession();
     setScreen({ kind: 'home' });
-  }, []);
+  }, [cancelPendingOpen]);
 
   const handleBrowserFilePicked = async (file: File) => {
     const ab = await file.arrayBuffer();
@@ -225,11 +245,15 @@ export const App: React.FC = () => {
   };
 
   const handleNewDrawing = async () => {
+    cancelPendingOpen();
+    clearActiveSession();
     const { createBlankDocument } = await import('./cad2d/samples');
     setScreen({ kind: '2d', sessionId: Date.now(), doc: createBlankDocument() });
   };
 
   const handleOpenSample = async (sampleId: 'house_dxf' | 'mech_dxf' | 'villa_skp') => {
+    cancelPendingOpen();
+    clearActiveSession();
     if (sampleId === 'house_dxf') {
       const { createSampleHousePlan } = await import('./cad2d/samples');
       setScreen({ kind: '2d', sessionId: Date.now(), doc: createSampleHousePlan() });
@@ -263,7 +287,7 @@ export const App: React.FC = () => {
       setErrorMsg('Tệp này quá lớn để lưu bộ đệm, vui lòng chọn lại từ bộ nhớ máy.');
       return;
     }
-    openBytes(entry.name, bytes, false);
+    openBytes(entry.name, bytes, false, entry.id);
   };
 
   const handleDeleteRecent = async (id: string) => {
@@ -295,7 +319,7 @@ export const App: React.FC = () => {
       {screen.kind === '2d' && (
         <Suspense fallback={workspaceFallback}>
           <Cad2DWorkspace
-            key={screen.sessionId}
+            key={screen.sessionId} resumeId={screen.resumeId}
             initialDoc={screen.doc}
             lang={lang}
             onBack={handleBackToHome}
@@ -305,14 +329,14 @@ export const App: React.FC = () => {
 
       {screen.kind === '3d' && (
         <Suspense fallback={workspaceFallback}>
-          <Viewer3D key={screen.sessionId} model={screen.model} lang={lang} onBack={handleBackToHome} />
+          <Viewer3D key={screen.sessionId} resumeId={screen.resumeId} model={screen.model} lang={lang} onBack={handleBackToHome} />
         </Suspense>
       )}
 
       {screen.kind === 'pdf' && (
         <Suspense fallback={workspaceFallback}>
           <PdfViewerWorkspace
-            key={screen.sessionId}
+            key={screen.sessionId} resumeId={screen.resumeId}
             fileName={screen.fileName}
             bytes={screen.bytes}
             onBack={handleBackToHome}
@@ -323,7 +347,7 @@ export const App: React.FC = () => {
       {screen.kind === 'office' && (
         <Suspense fallback={workspaceFallback}>
           <OfficeWorkspace
-            key={screen.sessionId}
+            key={screen.sessionId} resumeId={screen.resumeId}
             fileName={screen.fileName}
             bytes={screen.bytes}
             onBack={handleBackToHome}
@@ -334,10 +358,10 @@ export const App: React.FC = () => {
       {screen.kind === 'archive' && (
         <Suspense fallback={workspaceFallback}>
           <ArchiveWorkspace
-            key={screen.sessionId}
+            key={screen.sessionId} resumeId={screen.resumeId}
             fileName={screen.fileName}
             bytes={screen.bytes}
-            onOpenExtractedFile={(extractedName, extractedBytes) => openBytes(extractedName, extractedBytes, false)}
+            onOpenExtractedFile={(extractedName, extractedBytes) => openBytes(extractedName, extractedBytes, true)}
             onBack={handleBackToHome}
           />
         </Suspense>

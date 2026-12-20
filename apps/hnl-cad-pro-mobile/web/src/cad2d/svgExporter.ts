@@ -1,6 +1,7 @@
+import { plotHatchPattern } from './hatchPattern';
 import { aciToHex, adaptHexForTheme } from './aciColors';
 import { bulgeToArc, documentBounds, formatDimValue, isEntityVisibleOnLayers } from './geometry';
-import { CadDocument, CadEntity, CadLayer } from './types';
+import { CadDocument, CadEntity, CadLayer, Point2D } from './types';
 
 function escXml(s: string): string {
   return s
@@ -49,6 +50,18 @@ export function exportDocumentToSvg(doc: CadDocument, lightTheme = true): string
 
   const defs: string[] = [];
   let clipSeq = 1;
+  const hatchBudget = { remaining: 42000 };
+  const hatchZoom = 1600 / Math.max(vbW, vbH);
+  const q = (v: number) => v.toFixed(6);
+  const validLoop = (loop: readonly Point2D[]) =>
+    loop.length >= 3 && loop.every(pt => Number.isFinite(pt.x) && Number.isFinite(pt.y));
+  const pathOf = (loop: readonly Point2D[]) =>
+    `M ${loop.map(pt => `${q(sx(pt.x))} ${q(sy(pt.y))}`).join(' L ')} Z`;
+  const outerFrame = `M -1 -1 H ${q(vbW + 1)} V ${q(vbH + 1)} H -1 Z `;
+  const openEvenOddClip = (id: string, path: string) => {
+    defs.push(`    <clipPath id="${id}"><path d="${path}" clip-rule="evenodd"/></clipPath>`);
+    parts.push(`    <g clip-path="url(#${id})">`);
+  };
 
   const parts: string[] = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
@@ -82,17 +95,11 @@ export function exportDocumentToSvg(doc: CadDocument, lightTheme = true): string
         : strokeW * lwFactor;
     const widthAttr = Math.abs(entStrokeW - strokeW) > strokeW * 0.08 ? ` stroke-width="${n(entStrokeW)}"` : '';
 
-    let clipAttr = '';
-    if (ent.clipRegions && ent.clipRegions.length > 0) {
-      const reg = ent.clipRegions[0];
-      if (!reg.inverted && reg.polygon.length >= 3) {
-        const cid = `xc${clipSeq++}`;
-        const pts = reg.polygon.map((p) => `${n(sx(p.x))},${n(sy(p.y))}`).join(' ');
-        defs.push(`    <clipPath id="${cid}"><polygon points="${pts}"/></clipPath>`);
-        clipAttr = ` clip-path="url(#${cid})"`;
-      }
-    }
-    const styleAttrs = `${dashAttr}${widthAttr}${clipAttr}`;
+    const regions = ent.clipRegions ?? [];
+    const clips = regions.filter(region => validLoop(region.polygon));
+    if (clips.length !== regions.length) parts.push('    <desc data-clip-preview="simplified">Unsupported clip boundary</desc>');
+    for (const reg of clips) openEvenOddClip(`xc${clipSeq++}`, (reg.inverted ? outerFrame : '') + pathOf(reg.polygon));
+    const styleAttrs = `${dashAttr}${widthAttr}`;
 
     switch (ent.type) {
       case 'LINE':
@@ -166,24 +173,56 @@ export function exportDocumentToSvg(doc: CadDocument, lightTheme = true): string
       case 'WIPEOUT': {
         if (ent.points.length >= 3) {
           const ptsStr = ent.points.map((p) => `${n(sx(p.x))},${n(sy(p.y))}`).join(' ');
-          parts.push(`    <polygon points="${ptsStr}" fill="${bg}" stroke="none"${clipAttr}/>`);
+          parts.push(`    <polygon points="${ptsStr}" fill="${bg}" stroke="none"/>`);
         }
         break;
       }
 
+      case 'SOLID': {
+        if (!validLoop(ent.points)) break;
+        const points = ent.points.map(pt => `${q(sx(pt.x))},${q(sy(pt.y))}`).join(' ');
+        const alpha = ent.alpha ?? layer?.alpha ?? 1;
+        parts.push(`    <polygon points="${points}" fill="${color}" fill-opacity="${alpha * 0.32}" stroke="${color}" stroke-opacity="${alpha * 0.85}"/>`);
+        break;
+      }
+
       case 'HATCH': {
-        const dLoops: string[] = [];
-        for (const loop of ent.loops) {
-          if (loop.length < 3) continue;
-          dLoops.push(
-            `M ${loop.map((p) => `${n(sx(p.x))} ${n(sy(p.y))}`).join(' L ')} Z`
-          );
+        if (!ent.loops.length || !ent.loops.every(validLoop)) {
+          parts.push('    <desc data-hatch-preview="omitted">Unsupported hatch boundary</desc>');
+          break;
         }
-        if (dLoops.length > 0) {
-          const op = ent.opacity ?? (ent.solid ? 0.35 : 0.14);
-          parts.push(
-            `    <path d="${dLoops.join(' ')}" fill="${color}" fill-opacity="${op}" fill-rule="evenodd" stroke="${color}" stroke-opacity="0.45" stroke-width="${n(strokeW * 0.6)}"${clipAttr}/>`
-          );
+        const boundary = ent.loops.map(pathOf).join(' ');
+        const alpha = ent.alpha ?? layer?.alpha ?? 1;
+        let detailed = false;
+        if (!ent.solid && ent.patternLines?.length && hatchBudget.remaining > 0) {
+          let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+          for (const loop of ent.loops) for (const pt of loop) {
+            const x = sx(pt.x) * hatchZoom, y = sy(pt.y) * hatchZoom;
+            left = Math.min(left, x); right = Math.max(right, x);
+            top = Math.min(top, y); bottom = Math.max(bottom, y);
+          }
+          const bounds = {
+            left: Math.max(-1, left - 1), top: Math.max(-1, top - 1),
+            right: Math.min(vbW * hatchZoom + 1, right + 1), bottom: Math.min(vbH * hatchZoom + 1, bottom + 1),
+          };
+          const lines: string[] = [], dots: string[] = [];
+          const u = (v: number) => q(v / hatchZoom);
+          detailed = plotHatchPattern(ent.patternLines, bounds, -minX * hatchZoom, maxY * hatchZoom,
+            hatchZoom, hatchBudget, {
+              line(x1, y1, x2, y2) { lines.push(`M ${u(x1)} ${u(y1)} L ${u(x2)} ${u(y2)}`); },
+              dot(x, y) { dots.push(`<circle cx="${u(x)}" cy="${u(y)}" r="${u(0.66)}"/>`); },
+            });
+          if (detailed) {
+            openEvenOddClip(`hc${clipSeq++}`, boundary);
+            if (lines.length) parts.push(`    <path d="${lines.join(' ')}" fill="none" stroke="${color}" stroke-width="${u(0.9)}" stroke-opacity="${alpha}" stroke-linecap="butt"/>`);
+            if (dots.length) parts.push(`    <g fill="${color}" fill-opacity="${alpha}" stroke="none">${dots.join('')}</g>`);
+            parts.push('    </g>');
+          }
+        }
+        if (!detailed) {
+          const marker = ent.solid ? '' : ' data-hatch-preview="simplified"';
+          const op = (ent.opacity ?? (ent.solid ? 0.36 : 0.16)) * alpha;
+          parts.push(`    <path d="${boundary}" fill="${color}" fill-opacity="${op}" fill-rule="evenodd" stroke="${color}" stroke-opacity="${0.42 * alpha}" stroke-width="${q(0.85 / hatchZoom)}"${marker}/>`);
         }
         break;
       }
@@ -197,7 +236,7 @@ export function exportDocumentToSvg(doc: CadDocument, lightTheme = true): string
         const ty = sy(ent.y);
         lines.forEach((line, idx) => {
           parts.push(
-            `    <text x="${n(tx)}" y="${n(ty + idx * fs * 1.25)}" fill="${color}" font-family="sans-serif" font-size="${n(fs)}" text-anchor="${anchor}" transform="rotate(${n(rotDeg)} ${n(tx)} ${n(ty)})"${clipAttr}>${escXml(line)}</text>`
+            `    <text x="${n(tx)}" y="${n(ty + idx * fs * 1.25)}" fill="${color}" font-family="sans-serif" font-size="${n(fs)}" text-anchor="${anchor}" transform="rotate(${n(rotDeg)} ${n(tx)} ${n(ty)})">${escXml(line)}</text>`
           );
         });
         break;
@@ -215,19 +254,20 @@ export function exportDocumentToSvg(doc: CadDocument, lightTheme = true): string
                 : formatDimValue(ent.value, doc.dimSettings));
         const fs = Math.max(ent.textHeight || doc.dimSettings.textHeight || strokeW * 10, strokeW * 6);
         parts.push(
-          `    <line x1="${n(sx(ent.p1.x))}" y1="${n(sy(ent.p1.y))}" x2="${n(sx(ent.textPos.x))}" y2="${n(sy(ent.textPos.y))}" stroke="${color}" stroke-opacity="0.7"${clipAttr}/>`,
-          `    <line x1="${n(sx(ent.p2.x))}" y1="${n(sy(ent.p2.y))}" x2="${n(sx(ent.textPos.x))}" y2="${n(sy(ent.textPos.y))}" stroke="${color}" stroke-opacity="0.7"${clipAttr}/>`,
-          `    <text x="${n(sx(ent.textPos.x))}" y="${n(sy(ent.textPos.y))}" fill="${color}" font-family="sans-serif" font-size="${n(fs)}" font-weight="600" text-anchor="middle"${clipAttr}>${escXml(label)}</text>`
+          `    <line x1="${n(sx(ent.p1.x))}" y1="${n(sy(ent.p1.y))}" x2="${n(sx(ent.textPos.x))}" y2="${n(sy(ent.textPos.y))}" stroke="${color}" stroke-opacity="0.7"/>`,
+          `    <line x1="${n(sx(ent.p2.x))}" y1="${n(sy(ent.p2.y))}" x2="${n(sx(ent.textPos.x))}" y2="${n(sy(ent.textPos.y))}" stroke="${color}" stroke-opacity="0.7"/>`,
+          `    <text x="${n(sx(ent.textPos.x))}" y="${n(sy(ent.textPos.y))}" fill="${color}" font-family="sans-serif" font-size="${n(fs)}" font-weight="600" text-anchor="middle">${escXml(label)}</text>`
         );
         break;
       }
 
       case 'POINT':
         parts.push(
-          `    <circle cx="${n(sx(ent.x))}" cy="${n(sy(ent.y))}" r="${n(strokeW * 2)}" fill="${color}" stroke="none"${clipAttr}/>`
+          `    <circle cx="${n(sx(ent.x))}" cy="${n(sy(ent.y))}" r="${n(strokeW * 2)}" fill="${color}" stroke="none"/>`
         );
         break;
     }
+    for (const _region of clips) parts.push('    </g>');
   }
 
   parts.push('  </g>', '</svg>');

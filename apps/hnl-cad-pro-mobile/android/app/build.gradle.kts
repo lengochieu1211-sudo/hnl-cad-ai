@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.cadfast.pro"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "com.cadfast.pro"
@@ -20,8 +21,8 @@ android {
             isMinifyEnabled = false
         }
         debug {
-            applicationIdSuffix = ".test"
-            versionNameSuffix = "-TEST"
+            applicationIdSuffix = ".cadviewer8trial"
+            versionNameSuffix = "-EXCEL-TEST.8"
         }
     }
 

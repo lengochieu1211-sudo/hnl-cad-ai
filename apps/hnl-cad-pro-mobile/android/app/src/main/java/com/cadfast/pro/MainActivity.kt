@@ -1,15 +1,21 @@
 package com.cadfast.pro
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ClipDescription
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import android.util.Base64
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -28,18 +34,163 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
-    private var pendingIncomingUri: Uri? = null
+    @Volatile private var pendingIncomingUri: Uri? = null
+    @Volatile private var webReady = false
+    private val assetUrl = "https://appassets.androidplatform.net/assets/web/index.html"
     private var pendingSaveBytes: ByteArray? = null
     private var lastBackExitTap: Long = 0L
+    private data class FolderEntry(val parts: List<String>, val data: ByteArray?)
+    private data class PendingArchiveFolder(val name: String, val entries: List<FolderEntry>)
+    private var pendingArchiveFolder: PendingArchiveFolder? = null
+    private var writingArchiveFolder = false
+    private val maxFolderBytes = 24 * 1024 * 1024
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        val archive = pendingArchiveFolder
+        pendingArchiveFolder = null
+        when {
+            tree == null -> archiveStatus("cancelled", "Đã hủy chọn thư mục.")
+            archive == null -> archiveStatus("error", "Vui lòng chọn lại gói nén.")
+            else -> {
+                writingArchiveFolder = true
+                Thread { writeArchiveFolder(tree, archive) }.start()
+            }
+        }
+    }
+
+    private fun archiveStatus(state: String, message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        if (::webView.isInitialized && webReady && !isDestroyed) {
+            val detail = JSONObject().put("state", state).put("message", message)
+            webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('hnl-archive-folder-status',{detail:$detail}));", null)
+        }
+    }
+
+    private fun parseArchiveFolder(archiveName: String, payload: String): PendingArchiveFolder {
+        require(payload.length <= (maxFolderBytes * 4 / 3) + 350_000) { "Gói vượt giới hạn 24 MiB." }
+        val items = JSONArray(payload)
+        require(items.length() in 1..150) { "Chỉ hỗ trợ tối đa 150 mục mỗi lần." }
+        var total = 0L
+        val explicit = mutableSetOf<String>()
+        val allPaths = mutableSetOf<String>()
+        val files = mutableSetOf<String>()
+        val parentNames = mutableMapOf<String, String>()
+        val invalid = charArrayOf(':', '*', '?', '"', '<', '>', '|', '\\')
+        val entries = (0 until items.length()).map { i ->
+            val item = items.getJSONObject(i)
+            val path = item.getString("path")
+            require(path.length in 1..650) { "Đường dẫn trong gói nén không hợp lệ." }
+            val parts = path.split("/")
+            require(parts.size <= 24 && parts.all { p ->
+                p.length in 1..128 && p != "." && p != ".." && p == p.trim() &&
+                    p.none { c -> c.isISOControl() || c in invalid }
+            }) { "Tên tệp hoặc thư mục trong gói nén không hợp lệ." }
+            val folded = parts.map { it.lowercase(Locale.ROOT) }
+            for (end in 1..folded.size) {
+                val key = folded.take(end).joinToString("/")
+                val spelling = parts.take(end).joinToString("/")
+                val previous = parentNames.putIfAbsent(key, spelling)
+                require(previous == null || previous == spelling) { "Gói nén có đường dẫn trùng tên." }
+                allPaths.add(key)
+            }
+            val relative = folded.joinToString("/")
+            require(explicit.add(relative)) { "Gói nén có tên tệp trùng nhau." }
+            val dir = item.getBoolean("directory")
+            val data = if (dir) null else {
+                files.add(relative)
+                val encoded = item.getString("base64")
+                val body = encoded.trimEnd('=')
+                require(encoded.length % 4 == 0 && encoded.length - body.length <= 2 &&
+                    body.all { c -> c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '+' || c == '/' }) {
+                    "Dữ liệu tệp trong gói nén không hợp lệ."
+                }
+                val length = encoded.length / 4L * 3L - (encoded.length - body.length)
+                total += length
+                require(total <= maxFolderBytes) { "Gói vượt giới hạn 24 MiB." }
+                Base64.decode(encoded, Base64.NO_WRAP).also { require(it.size.toLong() == length) }
+            }
+            FolderEntry(parts, data)
+        }
+        require(allPaths.size <= 250) { "Gói nén có quá nhiều thư mục lồng nhau." }
+        for (path in allPaths) {
+            var slash = path.indexOf('/')
+            while (slash >= 0) {
+                require(path.substring(0, slash) !in files) { "Tên tệp trùng đường dẫn thư mục trong gói nén." }
+                slash = path.indexOf('/', slash + 1)
+            }
+        }
+        val name = archiveName.substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("(?i)\\.(tar\\.(gz|bz2|xz)|zip|rar|7z|tar|gz|tgz|bz2|xz|cab|iso|jar|epub)$"), "")
+            .map { if (it.isISOControl() || it in invalid || it == '/') '_' else it }.joinToString("")
+            .trim().trim('.').take(80).ifEmpty { "Giai nen" }
+        return PendingArchiveFolder(name, entries)
+    }
+
+    private fun writeArchiveFolder(tree: Uri, archive: PendingArchiveFolder) {
+        var createdRoot: Uri? = null
+        try {
+            val selected = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            val childUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(selected))
+            val existing = mutableSetOf<String>()
+            requireNotNull(contentResolver.query(childUri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)) {
+                "Không đọc được thư mục đích."
+            }.use { cursor ->
+                while (cursor.moveToNext()) cursor.getString(0)?.let { existing.add(it.lowercase(Locale.ROOT)) }
+            }
+            var name = archive.name
+            var counter = 2
+            while (name.lowercase(Locale.ROOT) in existing && counter <= 1000) name = "${archive.name} (${counter++})"
+            require(name.lowercase(Locale.ROOT) !in existing)
+            fun create(parent: Uri, type: String, filename: String): Uri =
+                requireNotNull(DocumentsContract.createDocument(contentResolver, parent, type, filename))
+            val root = create(selected, DocumentsContract.Document.MIME_TYPE_DIR, name)
+            createdRoot = root
+            val dirs = mutableMapOf("" to root)
+            fun directory(parts: List<String>): Uri {
+                var prefix = ""
+                var parent = root
+                for (part in parts) {
+                    prefix = if (prefix.isEmpty()) part else "$prefix/$part"
+                    parent = dirs[prefix] ?: create(parent, DocumentsContract.Document.MIME_TYPE_DIR, part).also { dirs[prefix] = it }
+                }
+                return parent
+            }
+            var count = 0
+            for (entry in archive.entries) {
+                val data = entry.data
+                if (data == null) {
+                    directory(entry.parts)
+                } else {
+                    val filename = entry.parts.last()
+                    val extension = filename.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+                    val output = create(directory(entry.parts.dropLast(1)), mime, filename)
+                    requireNotNull(contentResolver.openOutputStream(output)).use { it.write(data); it.flush() }
+                    count++
+                }
+            }
+            runOnUiThread {
+                writingArchiveFolder = false
+                archiveStatus("success", "Đã giải nén $count tệp vào thư mục «$name».")
+            }
+        } catch (_: Exception) {
+            runOnUiThread {
+                writingArchiveFolder = false
+                archiveStatus("error", if (createdRoot == null) "Không tạo được thư mục giải nén." else "Giải nén chưa hoàn tất. Thư mục mới có thể chỉ chứa một phần tệp.")
+            }
+        }
+    }
+
     // Zero-copy binary file streaming registry (token -> ContentResolver Uri)
     private val streamedUris = ConcurrentHashMap<String, Uri>()
 
@@ -51,13 +202,14 @@ class MainActivity : AppCompatActivity() {
         }
 
     private val createFileLauncher =
-        registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val uri = if (result.resultCode == android.app.Activity.RESULT_OK) result.data?.data else null
             val bytes = pendingSaveBytes
             pendingSaveBytes = null
             if (uri != null && bytes != null) {
                 Thread {
                     try {
-                        contentResolver.openOutputStream(uri)?.use { out ->
+                        requireNotNull(contentResolver.openOutputStream(uri)) { "Không mở được tệp đích" }.use { out ->
                             out.write(bytes)
                             out.flush()
                         }
@@ -112,8 +264,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupWebView()
-        handleIntent(intent)
-        webView.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
+        if (savedInstanceState == null) handleIntent(intent)
+        else pendingIncomingUri = savedInstanceState.getString("pending-open-uri")?.let(Uri::parse)
+        webView.loadUrl(assetUrl)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -135,6 +288,7 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
+        webReady = false
         val bgColor = Color.parseColor("#0F141B")
         webView = WebView(this).apply {
             setBackgroundColor(bgColor)
@@ -219,15 +373,13 @@ class MainActivity : AppCompatActivity() {
                 view: WebView,
                 detail: RenderProcessGoneDetail
             ): Boolean {
-                // Gracefully recover WebView if Android kills GPU process under low memory
-                runOnUiThread {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Bộ nhớ đồ họa vừa được làm mới, đang khôi phục bản vẽ...",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                val crashed = detail.didCrash()
+                rootContainer.removeView(view)
+                view.destroy()
+                if (view === webView && !isFinishing && !isDestroyed) {
                     setupWebView()
-                    webView.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
+                    // A crashed document can crash the next renderer again. Avoid an automatic loop.
+                    webView.loadUrl(if (crashed) "$assetUrl?viewer-recovery=crash" else assetUrl)
                 }
                 return true
             }
@@ -242,11 +394,36 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntent(intent)
-        pendingIncomingUri?.let { uri ->
-            pendingIncomingUri = null
-            deliverUriToWeb(uri)
+        if (webReady) takePendingIncoming()?.let(::deliverUriToWeb)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized && webReady) {
+            webView.evaluateJavascript("window.dispatchEvent(new Event('hnl-native-foreground'));", null)
         }
+    }
+
+    override fun onPause() {
+        if (::webView.isInitialized && webReady) {
+            webView.evaluateJavascript("window.dispatchEvent(new Event('hnl-native-background'));", null)
+        }
+        // Intentionally do not reload or recreate the WebView when switching apps.
+        super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        pendingIncomingUri?.let { outState.putString("pending-open-uri", it.toString()) }
+        super.onSaveInstanceState(outState)
+    }
+
+    @Synchronized
+    private fun takePendingIncoming(): Uri? {
+        val uri = pendingIncomingUri
+        pendingIncomingUri = null
+        return uri
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -312,6 +489,53 @@ class MainActivity : AppCompatActivity() {
 
     inner class NativeBridge {
         @JavascriptInterface
+        fun extractArchiveFolder(archiveName: String, payloadJson: String) {
+            val archive = try {
+                parseArchiveFolder(archiveName, payloadJson)
+            } catch (e: Exception) {
+                runOnUiThread { archiveStatus("error", e.message ?: "Gói nén không hợp lệ.") }
+                return
+            }
+            runOnUiThread {
+                if (pendingArchiveFolder != null || writingArchiveFolder) {
+                    archiveStatus("error", "Đang xử lý một lượt giải nén khác.")
+                    return@runOnUiThread
+                }
+                pendingArchiveFolder = archive
+                try {
+                    folderPicker.launch(null)
+                } catch (_: Exception) {
+                    pendingArchiveFolder = null
+                    archiveStatus("error", "Không mở được trình chọn thư mục.")
+                }
+            }
+        }
+
+        // Write only the text explicitly selected in our local PDF viewer; never read clipboard content.
+        @JavascriptInterface
+        fun copyPdfText(text: String): Boolean {
+            if (text.isBlank() || text.length > 200_000) return false
+            return try {
+                val clipboard = getSystemService(ClipboardManager::class.java) ?: return false
+                val clip = ClipData.newPlainText("PDF", text)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    clip.description.extras = PersistableBundle().apply {
+                        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    }
+                }
+                clipboard.setPrimaryClip(clip)
+                true
+            } catch (_: RuntimeException) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        @Suppress("DEPRECATION")
+        fun getAppVersionName(): String =
+            packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+
+        @JavascriptInterface
         fun openFilePicker() {
             runOnUiThread {
                 openFileLauncher.launch(arrayOf("*/*"))
@@ -319,22 +543,38 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun checkPendingIntentFile() {
-            val uri = pendingIncomingUri
-            if (uri != null) {
-                pendingIncomingUri = null
-                deliverUriToWeb(uri)
-            }
+        fun checkPendingIntentFile(): Boolean {
+            webReady = true
+            val uri = takePendingIncoming() ?: return false
+            deliverUriToWeb(uri)
+            return true
         }
 
         @JavascriptInterface
-        @Suppress("UNUSED_PARAMETER")
         fun saveFileBase64(filename: String, mimeType: String, base64Data: String) {
             try {
                 val bytes = Base64.decode(base64Data, Base64.DEFAULT)
-                pendingSaveBytes = bytes
                 runOnUiThread {
-                    createFileLauncher.launch(filename)
+                    if (pendingSaveBytes != null) {
+                        Toast.makeText(this@MainActivity, "Hãy hoàn tất lượt lưu đang mở.", Toast.LENGTH_SHORT).show()
+                        return@runOnUiThread
+                    }
+                    val fileType = when (mimeType) {
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> mimeType
+                        else -> "*/*"
+                    }
+                    val request = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType(fileType)
+                        .putExtra(Intent.EXTRA_TITLE, filename.substringAfterLast('/').substringAfterLast('\\'))
+                    pendingSaveBytes = bytes
+                    try {
+                        createFileLauncher.launch(request)
+                    } catch (e: Exception) {
+                        pendingSaveBytes = null
+                        Toast.makeText(this@MainActivity, "Không mở được nơi lưu tệp.", Toast.LENGTH_LONG).show()
+                    }
                 }
             } catch (e: Exception) {
                 runOnUiThread {

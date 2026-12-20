@@ -1,3 +1,5 @@
+import type { DocxEditSession } from './docxSafeSave';
+import { readViewerState, resumeNumber, useRestoreScroll, useViewerCheckpoint } from '../bridge/viewerResume';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignCenter,
@@ -40,6 +42,7 @@ interface OfficeWorkspaceProps {
   fileName: string;
   bytes: Uint8Array;
   onBack: () => void;
+  resumeId?: string;
 }
 
 type OfficeMode = 'word' | 'excel' | 'slides' | 'text';
@@ -266,6 +269,95 @@ interface SheetModel {
   frozenCols: number;
 }
 
+function makeExcelModel(XLSX: typeof import('xlsx'), ws: import('xlsx').WorkSheet, name: string,
+  styleBundle: WorkbookStyleBundle, budget: number): Omit<SheetModel, 'displayRows'> {
+  const ref = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : {s:{r:0,c:0}, e:{r:19,c:7}};
+  const totalRows = Math.max(20, ref.e.r + 1), totalCols = Math.max(8, ref.e.c + 1);
+  if (!Number.isSafeInteger(totalRows * totalCols) || totalRows * totalCols > budget)
+    throw new Error(`Trang “${name}” (${totalRows} dòng × ${totalCols} cột) vượt giới hạn 180.000 ô dùng để xem an toàn. File gốc không bị cắt hoặc thay đổi.`);
+  const sStyle = styleBundle.sheets.get(name);
+  const rawRows: string[][] = [];
+  const cachedValues: Record<string, string> = {};
+  for (let r = 0; r < totalRows; r++) {
+    const rRow: string[] = [];
+    for (let c = 0; c < totalCols; c++) {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      const cell = ws[addr];
+      let rawStr = '';
+      if (cell) {
+        if (cell.f) {
+          rawStr = `=${cell.f}`;
+          if (cell.v !== undefined && cell.v !== null) {
+            cachedValues[`${r},${c}`] = String(cell.v);
+          }
+        } else if (cell.v !== undefined && cell.v !== null) {
+          rawStr = String(cell.v);
+        }
+      }
+      rRow.push(rawStr);
+    }
+    rawRows.push(rRow);
+  }
+
+  const merges: MergeRange[] = (ws['!merges'] || []).map((m) => ({
+    sr: m.s.r,
+    sc: m.s.c,
+    er: m.e.r,
+    ec: m.e.c,
+  }));
+
+  const hiddenRows = new Set<number>(sStyle?.hiddenRows || []);
+  const hiddenCols = new Set<number>(sStyle?.hiddenCols || []);
+  const rowOutlineLevels: Record<number, number> = { ...(sStyle?.rowOutlineLevels || {}) };
+  const colOutlineLevels: Record<number, number> = { ...(sStyle?.colOutlineLevels || {}) };
+  const rowHeights: Record<number, number> = { ...(sStyle?.rowHeights || {}) };
+
+  // Also merge SheetJS !rows / !cols metadata (supports .xls, .ods, and fallback .xlsx)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const wsRows = ws['!rows'] as any[] | undefined;
+  if (Array.isArray(wsRows)) {
+    wsRows.forEach((ri, rIdx) => {
+      if (!ri || rIdx >= totalRows) return;
+      if (ri.hidden) hiddenRows.add(rIdx);
+      if (ri.level && ri.level > 0 && !rowOutlineLevels[rIdx]) rowOutlineLevels[rIdx] = Math.min(7, ri.level);
+      if (ri.hpx && !rowHeights[rIdx]) rowHeights[rIdx] = Math.max(18, Math.min(260, Math.round(ri.hpx)));
+      else if (ri.hpt && !rowHeights[rIdx]) rowHeights[rIdx] = Math.max(18, Math.min(260, Math.round(ri.hpt * 1.333)));
+    });
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const wsCols = ws['!cols'] as any[] | undefined;
+  const colWidths: number[] = Array.from({ length: totalCols }, (_, ci) => {
+    const cw = wsCols?.[ci];
+    if (cw?.hidden) hiddenCols.add(ci);
+    if (cw?.level && cw.level > 0 && !colOutlineLevels[ci]) colOutlineLevels[ci] = Math.min(7, cw.level);
+    if (sStyle?.colWidths[ci] !== undefined && sStyle.colWidths[ci] > 0) return sStyle.colWidths[ci];
+    if (Number.isFinite(cw?.wpx) && cw.wpx > 0) return Math.max(1, Math.round(cw.wpx));
+    if (Number.isFinite(cw?.wch) && cw.wch > 0) return Math.round(cw.wch * 7 + 5);
+    return sStyle?.defaultColWidth ?? 96;
+  });
+
+  return {
+    name,
+    rawRows,
+    cachedValues,
+    editedCells: new Set<string>(),
+    merges,
+    colWidths,
+    rowHeights,
+    cellStyles: sStyle?.cells || {},
+    showGridLines: sStyle?.showGridLines ?? true,
+    hiddenRows,
+    hiddenCols,
+    rowOutlineLevels,
+    colOutlineLevels,
+    outlineSummaryBelow: sStyle?.outlineSummaryBelow ?? true,
+    outlineSummaryRight: sStyle?.outlineSummaryRight ?? true,
+    frozenRows: sStyle?.frozenRows ?? 0,
+    frozenCols: sStyle?.frozenCols ?? 0,
+    };
+}
+
 interface OutlineGroupRange {
   level: number;
   start: number;
@@ -336,7 +428,8 @@ function colIndexToLetter(idx: number): string {
   return out;
 }
 
-export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, bytes, onBack }) => {
+export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, bytes, onBack, resumeId }) => {
+  const [saved] = useState(() => readViewerState(resumeId, 'office'));
   const ext = (fileName.split('.').pop() || '').toLowerCase();
   const mode: OfficeMode =
     ext === 'xlsx' || ext === 'xls' || ext === 'csv' || ext === 'ods'
@@ -351,8 +444,8 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
   const [error, setError] = useState<string | null>(null);
 
   // Shared Print Layout vs Normal/Simple mode + Zoom
-  const [viewMode, setViewMode] = useState<'print' | 'edit'>(mode === 'word' ? 'print' : 'edit');
-  const [zoom, setZoom] = useState(1);
+  const [viewMode, setViewMode] = useState<'print' | 'edit'>(saved?.viewMode === 'print' || saved?.viewMode === 'edit' ? saved.viewMode : mode === 'word' ? 'print' : 'edit');
+  const [zoom, setZoom] = useState(resumeNumber(saved?.zoom, 0.45, 3, 1));
   const zoomRef = useRef(1);
   zoomRef.current = zoom;
 
@@ -362,9 +455,19 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
   const docxHostRef = useRef<HTMLDivElement | null>(null);
   const docxViewportRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const docxSession = useRef<DocxEditSession | null>(null);
+  const [wordSafe, setWordSafe] = useState(false);
+  const [wordDirty, setWordDirty] = useState(false);
+  const [wordNotice, setWordNotice] = useState('');
+  const [saveMessage, setSaveMessage] = useState('');
+  const [saving, setSaving] = useState(false);
+  const excelSourceRows = useRef<Map<string, string[][]>>(new Map());
 
   // Excel state (fast-formula-parser + OOXML Styles + Merges + Inline Editing + Images/Shapes)
   const [sheets, setSheets] = useState<SheetModel[]>([]);
+  const [lazyExcel, setLazyExcel] = useState<Awaited<ReturnType<typeof import('./lazyXlsx').inspectXlsx>> | null>(null);
+  const [lazyExcelError, setLazyExcelError] = useState('');
+  const excelReadOnly = ext !== 'xlsx' || !!lazyExcel;
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
   const [selectedCell, setSelectedCell] = useState<{ r: number; c: number }>({ r: 0, c: 0 });
   const [inlineEditingCell, setInlineEditingCell] = useState<{ r: number; c: number } | null>(null);
@@ -377,8 +480,16 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
   const [slides, setSlides] = useState<SlideItem[]>([]);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
 
+  const scrollReady = useRestoreScroll(docxViewportRef, saved, !loading && !error);
+  useViewerCheckpoint(resumeId, 'office', () => !loading && !error && scrollReady.current ? {
+    scrollX: docxViewportRef.current?.scrollLeft || 0, scrollY: docxViewportRef.current?.scrollTop || 0,
+    viewMode, zoom, sheet: activeSheetIdx, slide: activeSlideIdx,
+  } : undefined);
+
   // Plain text state
   const [plainText, setPlainText] = useState('');
+  const originalText = useRef('');
+  const [plainEncodingNotice, setPlainEncodingNotice] = useState('');
 
   useEffect(() => {
     return registerAndroidBackHandler(() => {
@@ -458,6 +569,10 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
         setLoading(true);
         const host = docxHostRef.current;
         if (!host) return;
+        docxSession.current = null;
+        setWordDirty(false);
+        setWordSafe(false);
+        setWordNotice('');
         host.innerHTML = '';
         const docxPreview = await import('docx-preview');
         const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -475,28 +590,29 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
           useBase64URL: true,
         });
         if (!cancelled) {
-          // Make every rendered A4 page directly editable inline!
-          const pages = host.querySelectorAll('section.hnl-docx, .hnl-docx-wrapper > section');
-          if (pages.length > 0) {
-            pages.forEach((sec) => {
-              const el = sec as HTMLElement;
-              el.contentEditable = 'true';
-              el.spellcheck = false;
-              el.style.outline = 'none';
-              el.style.caretColor = '#0284c7';
-              el.setAttribute('data-hnl-word-editable', 'true');
-            });
-          } else {
-            host.contentEditable = 'true';
-            host.spellcheck = false;
-            host.style.outline = 'none';
-            host.setAttribute('data-hnl-word-editable', 'true');
+          try {
+            const { createDocxEditSession } = await import('./docxSafeSave');
+            const session = await createDocxEditSession(bytes, host);
+            if (cancelled) return;
+            docxSession.current = session;
+            for (const { element } of session.paragraphs) {
+              element.contentEditable = 'plaintext-only';
+              element.spellcheck = false;
+              element.style.outline = 'none';
+              element.style.caretColor = '#0284c7';
+              element.dataset.hnlWordEditable = 'true';
+            }
+            setWordSafe(true);
+          } catch (err) {
+            if (!cancelled) setWordNotice(err instanceof Error ? err.message : 'Không thể bật sửa an toàn cho tài liệu này.');
           }
+          if (cancelled) return;
           setLoading(false);
         }
       } catch (err) {
         if (!cancelled) {
           console.warn('docx-preview fallback:', err);
+          setWordNotice('Không dựng được bản in để đối chiếu. Chỉ xem chữ, không lưu lại.');
           setViewMode('edit');
           setLoading(false);
         }
@@ -522,7 +638,7 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
           const deck = await parseSlidesDeck(ab, ext, createdUrls);
           if (!cancelled) {
             setSlides(deck);
-            setActiveSlideIdx(0);
+            setActiveSlideIdx(Math.round(resumeNumber(saved?.slide, 0, Math.max(0, deck.length - 1), 0)));
             setLoading(false);
           }
           return;
@@ -532,7 +648,10 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
           if (ext === 'docx') {
             const mammoth = await import('mammoth');
             const res = await mammoth.convertToHtml({ arrayBuffer: ab });
-            if (!cancelled) setWordHtml(res.value || '<p></p>');
+            if (!cancelled) {
+              setWordHtml(res.value || '<p></p>');
+              if (saved?.viewMode === 'edit') setLoading(false);
+            }
           } else if (ext === 'odt') {
             const html = await parseOdtToHtml(ab, createdUrls);
             if (!cancelled) {
@@ -550,11 +669,18 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
           } else {
             const txt = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
             if (!cancelled) {
-              setWordHtml(
-                ext === 'html' || ext === 'htm'
-                  ? txt
-                  : `<pre style="white-space:pre-wrap;font-family:CADSans,sans-serif">${txt.replace(/</g, '&lt;')}</pre>`
-              );
+              // Some previous builds called HTML a .doc file. Read its text without
+              // executing markup; do not offer another misleading .doc export.
+              const htmlFile = ext === 'html' || ext === 'htm' || /^(?:\uFEFF)?\s*<(?:!doctype\s+html|html[\s>])/i.test(txt);
+              const template = htmlFile ? document.createElement('template') : null;
+              if (template) template.innerHTML = txt;
+              const parsed = template?.content;
+              parsed?.querySelectorAll('script,style,iframe,object,embed,link,head,title').forEach(el => el.remove());
+              const paragraphs = parsed && Array.from(parsed.querySelectorAll('p'));
+              const view = paragraphs?.length ? paragraphs.map(x => x.textContent || '').join('\n') : parsed?.textContent ?? txt;
+              const plain = view.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+              setWordHtml(`<pre style="white-space:pre-wrap;font-family:CADSans,sans-serif">${plain}</pre>`);
+              if (htmlFile && ext === 'doc') setWordNotice('Bản .doc này chứa HTML do bản cũ lưu ra. Chỉ xem chữ; dùng .docx để sửa và lưu.');
               setViewMode('edit');
               setLoading(false);
             }
@@ -565,16 +691,33 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
         if (mode === 'excel') {
           setLoading(true);
           setSheets([]);
+          excelSourceRows.current.clear();
+          setLazyExcel(null);
+          setLazyExcelError('');
+          let workbookBytes = ab;
+          if (ext === 'xlsx') {
+            const { inspectXlsx } = await import('./lazyXlsx');
+            const index = await inspectXlsx(bytes);
+            if (cancelled) return;
+            if (!index.normal) {
+              setEmbeddedAssets([]);
+              setActiveSheetIdx(Math.round(resumeNumber(saved?.sheet, 0, index.names.length - 1, 0)));
+              setLazyExcel(index);
+              return;
+            }
+            workbookBytes = await index.boundedNormal();
+            if (cancelled) return;
+          }
           const emptyBundle: WorkbookStyleBundle = { sheets: new Map(), definedNames: {} };
           const [XLSX, styleBundle] = await Promise.all([
             import('xlsx'),
-            ext === 'xlsx' ? extractXlsxStyles(ab) : Promise.resolve(emptyBundle),
+            ext === 'xlsx' ? extractXlsxStyles(workbookBytes) : Promise.resolve(emptyBundle),
           ]);
 
           const wb =
             ext === 'csv'
               ? XLSX.read(new TextDecoder('utf-8', { fatal: false }).decode(bytes), { type: 'string' })
-              : XLSX.read(ab, { type: 'array', cellFormula: true, cellStyles: true });
+              : XLSX.read(workbookBytes, { type: 'array', cellFormula: true, cellStyles: true });
 
           const mergedNames: Record<string, string> = { ...styleBundle.definedNames };
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -596,95 +739,9 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
 
           for (const name of wb.SheetNames) {
             const ws = wb.Sheets[name];
-            const sStyle = styleBundle.sheets.get(name);
-            const ref = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : { s: { r: 0, c: 0 }, e: { r: 19, c: 7 } };
-            const totalRows = Math.max(20, ref.e.r + 1);
-            const totalCols = Math.max(8, ref.e.c + 1);
-            modelCells += totalRows * totalCols;
-            if (!Number.isSafeInteger(modelCells) || modelCells > maxModelCells) {
-              throw new Error(`Trang “${name}” (${totalRows} dòng × ${totalCols} cột) làm sổ vượt giới hạn 180.000 ô để mở an toàn trên thiết bị. Tệp gốc không bị cắt hoặc thay đổi.`);
-            }
-
-            const rawRows: string[][] = [];
-            const cachedValues: Record<string, string> = {};
-            for (let r = 0; r < totalRows; r++) {
-              const rRow: string[] = [];
-              for (let c = 0; c < totalCols; c++) {
-                const addr = XLSX.utils.encode_cell({ r, c });
-                const cell = ws[addr];
-                let rawStr = '';
-                if (cell) {
-                  if (cell.f) {
-                    rawStr = `=${cell.f}`;
-                    if (cell.v !== undefined && cell.v !== null) {
-                      cachedValues[`${r},${c}`] = String(cell.v);
-                    }
-                  } else if (cell.v !== undefined && cell.v !== null) {
-                    rawStr = String(cell.v);
-                  }
-                }
-                rRow.push(rawStr);
-              }
-              rawRows.push(rRow);
-            }
-
-            const merges: MergeRange[] = (ws['!merges'] || []).map((m) => ({
-              sr: m.s.r,
-              sc: m.s.c,
-              er: m.e.r,
-              ec: m.e.c,
-            }));
-
-            const hiddenRows = new Set<number>(sStyle?.hiddenRows || []);
-            const hiddenCols = new Set<number>(sStyle?.hiddenCols || []);
-            const rowOutlineLevels: Record<number, number> = { ...(sStyle?.rowOutlineLevels || {}) };
-            const colOutlineLevels: Record<number, number> = { ...(sStyle?.colOutlineLevels || {}) };
-            const rowHeights: Record<number, number> = { ...(sStyle?.rowHeights || {}) };
-
-            // Also merge SheetJS !rows / !cols metadata (supports .xls, .ods, and fallback .xlsx)
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const wsRows = ws['!rows'] as any[] | undefined;
-            if (Array.isArray(wsRows)) {
-              wsRows.forEach((ri, rIdx) => {
-                if (!ri || rIdx >= totalRows) return;
-                if (ri.hidden) hiddenRows.add(rIdx);
-                if (ri.level && ri.level > 0 && !rowOutlineLevels[rIdx]) rowOutlineLevels[rIdx] = Math.min(7, ri.level);
-                if (ri.hpx && !rowHeights[rIdx]) rowHeights[rIdx] = Math.max(18, Math.min(260, Math.round(ri.hpx)));
-                else if (ri.hpt && !rowHeights[rIdx]) rowHeights[rIdx] = Math.max(18, Math.min(260, Math.round(ri.hpt * 1.333)));
-              });
-            }
-
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const wsCols = ws['!cols'] as any[] | undefined;
-            const colWidths: number[] = Array.from({ length: totalCols }, (_, ci) => {
-              const cw = wsCols?.[ci];
-              if (cw?.hidden) hiddenCols.add(ci);
-              if (cw?.level && cw.level > 0 && !colOutlineLevels[ci]) colOutlineLevels[ci] = Math.min(7, cw.level);
-              if (sStyle?.colWidths[ci] !== undefined && sStyle.colWidths[ci] > 0) return sStyle.colWidths[ci];
-              if (Number.isFinite(cw?.wpx) && cw.wpx > 0) return Math.max(1, Math.round(cw.wpx));
-              if (Number.isFinite(cw?.wch) && cw.wch > 0) return Math.round(cw.wch * 7 + 5);
-              return sStyle?.defaultColWidth ?? 96;
-            });
-
-            rawModels.push({
-              name,
-              rawRows,
-              cachedValues,
-              editedCells: new Set<string>(),
-              merges,
-              colWidths,
-              rowHeights,
-              cellStyles: sStyle?.cells || {},
-              showGridLines: sStyle?.showGridLines ?? true,
-              hiddenRows,
-              hiddenCols,
-              rowOutlineLevels,
-              colOutlineLevels,
-              outlineSummaryBelow: sStyle?.outlineSummaryBelow ?? true,
-              outlineSummaryRight: sStyle?.outlineSummaryRight ?? true,
-              frozenRows: sStyle?.frozenRows ?? 0,
-              frozenCols: sStyle?.frozenCols ?? 0,
-            });
+            const model = makeExcelModel(XLSX, ws, name, styleBundle, maxModelCells - modelCells);
+            modelCells += model.rawRows.length * model.rawRows[0].length;
+            rawModels.push(model);
           }
 
           const allDisplay = await evaluateWorkbookSheets(rawModels, definedNamesRef.current);
@@ -698,7 +755,7 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
           if (ext === 'xlsx') {
             try {
               const JSZip = (await import('jszip')).default;
-              const zip = await JSZip.loadAsync(ab);
+              const zip = await JSZip.loadAsync(workbookBytes);
               const mediaFiles = Object.keys(zip.files).filter((k) => /^xl\/media\/.+\.(png|jpe?g|gif|webp|bmp)$/i.test(k));
               for (const mf of mediaFiles) {
                 const blob = await zip.files[mf].async('blob');
@@ -720,6 +777,7 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
           }
 
           if (!cancelled) {
+            excelSourceRows.current = new Map(evaluatedSheets.map(sheet => [sheet.name, sheet.rawRows]));
             setSheets(
               evaluatedSheets.length > 0
                 ? evaluatedSheets
@@ -747,15 +805,23 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
                   ]
             );
             setEmbeddedAssets(foundAssets);
-            setActiveSheetIdx(0);
+            setActiveSheetIdx(Math.round(resumeNumber(saved?.sheet, 0, Math.max(0, evaluatedSheets.length - 1), 0)));
             setLoading(false);
           }
           return;
         }
 
         // Plain text / Markdown / JSON
-        const txt = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+        let txt: string, notice = '';
+        try {
+          txt = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        } catch {
+          txt = new TextDecoder('utf-8').decode(bytes);
+          notice = 'File không phải UTF-8. Chỉ xem để tránh lưu hỏng chữ.';
+        }
         if (!cancelled) {
+          originalText.current = txt;
+          setPlainEncodingNotice(notice);
           setPlainText(txt);
           setLoading(false);
         }
@@ -773,16 +839,47 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
     };
   }, [bytes, ext, fileName, mode]);
 
-  const execWordFormat = (cmd: string) => {
-    document.execCommand(cmd, false);
-    if (viewMode === 'edit') editorRef.current?.focus();
-  };
+  useEffect(() => {
+    if (!lazyExcel) return;
+    const controller = new AbortController();
+    let cancelled = false;
+    const name = lazyExcel.names[activeSheetIdx];
+    setSheets([]);
+    setLoading(true);
+    setLazyExcelError('');
+    // Let the loading indication paint before potentially expensive decoding.
+    const timer = window.setTimeout(() => void (async () => {
+      try {
+        if (!name) throw new Error('Không tìm thấy trang tính.');
+        const payload = await lazyExcel.single(name,controller.signal);
+        if (cancelled) return;
+        const [XLSX, styles] = await Promise.all([
+          import('xlsx'), extractXlsxStyles(payload.slice().buffer as ArrayBuffer),
+        ]);
+        if (cancelled) return;
+        const workbook = XLSX.read(payload, {type:'array', sheets:[name], cellFormula:true, cellStyles:true, sheetStubs:true});
+        const ws = workbook.Sheets[name];
+        if (!ws) throw new Error('Không đọc được trang tính.');
+        const model = makeExcelModel(XLSX, ws, name, styles, 180_000);
+        const displayRows = model.rawRows.map((row,r) => row.map((raw,c) => {
+          const cell = raw ? ws[XLSX.utils.encode_cell({r,c})] : undefined;
+          return cell?.v == null ? raw : cell.w ?? String(cell.v);
+        }));
+        if (!cancelled) setSheets([{ ...model, displayRows }]);
+      } catch (err) {
+        if (!cancelled) setLazyExcelError(err instanceof Error ? err.message : 'Không đọc được trang tính.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })(), 30);
+    return () => { cancelled = true; controller.abort(); window.clearTimeout(timer); };
+  }, [lazyExcel, activeSheetIdx]);
 
   // Helper to update active sheet and asynchronously recalculate formulas (incl. SUBTOTAL 101..111!)
   const mutateActiveSheet = (updater: (sh: SheetModel) => SheetModel, recalc = false) => {
     setSheets((prev) => {
-      const nextModels = prev.map((sh, sIdx) => (sIdx === activeSheetIdx ? updater(sh) : sh));
-      if (recalc) {
+      const nextModels = prev.map((sh, sIdx) => (sIdx === (lazyExcel ? 0 : activeSheetIdx) ? updater(sh) : sh));
+      if (recalc && !lazyExcel) {
         evaluateWorkbookSheets(nextModels, definedNamesRef.current)
           .then((allDisplay) => {
             setSheets((cur) => cur.map((sh, i) => ({ ...sh, displayRows: allDisplay[i] || sh.displayRows })));
@@ -795,6 +892,8 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
 
   // Update a cell value and recalculate all Excel formulas across the workbook!
   const updateCell = (r: number, c: number, val: string) => {
+    if (excelReadOnly) return;
+    setSaveMessage('');
     mutateActiveSheet((sh) => {
       const nextRaw = sh.rawRows.map((row, ri) => (ri === r ? row.map((v, ci) => (ci === c ? val : v)) : row));
       const nextDisp = sh.displayRows.map((row, ri) => (ri === r ? row.map((v, ci) => (ci === c ? val : v)) : row));
@@ -920,123 +1019,72 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
     }, false);
   };
 
-  // Update active Excel cell visual style (Bold, Italic, Underline, Align, Fill, Color)
-  const patchSelectedCellStyle = (updater: (cur: ExcelCellStyle) => ExcelCellStyle) => {
-    const key = `${selectedCell.r},${selectedCell.c}`;
-    mutateActiveSheet((sh) => ({
-      ...sh,
-      cellStyles: {
-        ...sh.cellStyles,
-        [key]: updater(sh.cellStyles[key] || {}),
-      },
-    }));
+  const reportOfficeSave = (message: string) => {
+    setSaveMessage(message);
+    notifyUser(message);
   };
-
-  const addExcelRow = () => {
-    mutateActiveSheet((sh) => {
-      const cols = sh.rawRows[0]?.length || 8;
-      return {
-        ...sh,
-        rawRows: [...sh.rawRows, Array(cols).fill('')],
-        displayRows: [...sh.displayRows, Array(cols).fill('')],
-      };
-    });
-  };
-
-  const addExcelCol = () => {
-    mutateActiveSheet((sh) => ({
-      ...sh,
-      rawRows: sh.rawRows.map((row) => [...row, '']),
-      displayRows: sh.displayRows.map((row) => [...row, '']),
-      colWidths: [...sh.colWidths, 96],
-    }));
-  };
+  const cellOnly = () => reportOfficeSave('Bản này chỉ lưu nội dung ô. Dùng Excel để đổi định dạng hoặc thêm dòng, cột.');
+  const patchSelectedCellStyle = (_updater: (cur: ExcelCellStyle) => ExcelCellStyle) => cellOnly();
+  const addExcelRow = cellOnly;
+  const addExcelCol = cellOnly;
 
   const handleSave = async () => {
+    if (saving || loading || error) return;
+    setSaving(true);
+    setSaveMessage('');
     try {
       if (mode === 'word') {
-        let bodyHtml = editorRef.current?.innerHTML ?? wordHtml;
-        let extraStyles = '';
-        if (viewMode === 'print' && ext === 'docx' && docxHostRef.current) {
-          const styleTags = Array.from(docxHostRef.current.querySelectorAll('style'))
-            .map((s) => s.innerHTML)
-            .join('\n');
-          extraStyles = styleTags;
-          const pages = Array.from(docxHostRef.current.querySelectorAll('section.hnl-docx, .hnl-docx-wrapper > section'));
-          bodyHtml =
-            pages.length > 0
-              ? pages.map((p) => `<div style="page-break-after:always">${p.innerHTML}</div>`).join('')
-              : docxHostRef.current.innerHTML;
+        if (ext !== 'docx' || viewMode !== 'print' || !docxSession.current) {
+          return reportOfficeSave('Chỉ lưu được DOCX có thể đối chiếu trong Bố cục in.');
         }
-        const docContent = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${fileName}</title><style>body{font-family:"Times New Roman",Calibri,Arial,sans-serif;font-size:12pt;line-height:1.5;}${extraStyles}</style></head><body>${bodyHtml}</body></html>`;
-        const outName = fileName.replace(/\.(docx|doc|odt|rtf|html|htm)$/i, '') + '_edited.doc';
-        saveOrDownloadFile(outName, new TextEncoder().encode(docContent), 'application/msword');
-        notifyUser(`Đã lưu ${outName}`);
+        const edited = await docxSession.current.save();
+        if (!edited.edits) return reportOfficeSave('Chưa có thay đổi cần lưu.');
+        saveOrDownloadFile(fileName.replace(/\.docx$/i, '') + '_edited.docx', edited.bytes,
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        setSaveMessage(window.AndroidBridge?.saveFileBase64 ? 'Chọn nơi lưu bản sao DOCX.' : 'Đã tạo bản tải xuống DOCX.');
         return;
       }
-
       if (mode === 'excel') {
-        if (loading || error || sheets.length === 0) return;
-        const XLSX = await import('xlsx');
-        const wb = XLSX.utils.book_new();
-        for (const sh of sheets) {
-          const ws: Record<string, unknown> = {};
-          const maxR = sh.rawRows.length;
-          const maxC = sh.rawRows[0]?.length || 1;
-          for (let r = 0; r < maxR; r++) {
-            for (let c = 0; c < maxC; c++) {
-              const raw = sh.rawRows[r][c];
-              if (!raw) continue;
-              const addr = XLSX.utils.encode_cell({ r, c });
-              if (raw.startsWith('=')) {
-                const disp = sh.displayRows[r][c];
-                const numVal = Number(disp.replace(/,/g, '').replace(/[^\d.-]/g, ''));
-                ws[addr] = Number.isFinite(numVal)
-                  ? { t: 'n', f: raw.slice(1), v: numVal }
-                  : { t: 's', f: raw.slice(1), v: disp };
-              } else if (!Number.isNaN(Number(raw.trim())) && raw.trim() !== '') {
-                ws[addr] = { t: 'n', v: Number(raw.trim()) };
-              } else {
-                ws[addr] = { t: 's', v: raw };
-              }
-            }
-          }
-          ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxR - 1, c: maxC - 1 } });
-          if (sh.merges.length > 0) {
-            ws['!merges'] = sh.merges.map((m) => ({ s: { r: m.sr, c: m.sc }, e: { r: m.er, c: m.ec } }));
-          }
-          ws['!cols'] = sh.colWidths.map((w, ci) => ({
-            wpx: w,
-            hidden: sh.hiddenCols.has(ci) || undefined,
-            level: sh.colOutlineLevels[ci] || undefined,
-          }));
-          ws['!rows'] = Array.from({ length: maxR }, (_, ri) => ({
-            hpx: sh.rowHeights[ri] || undefined,
-            hidden: sh.hiddenRows.has(ri) || undefined,
-            level: sh.rowOutlineLevels[ri] || undefined,
-          }));
-          XLSX.utils.book_append_sheet(wb, ws, sh.name.slice(0, 31));
-        }
-        const outBuf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
-        const outName = fileName.replace(/\.(xlsx|xls|csv|ods)$/i, '') + '_edited.xlsx';
-        saveOrDownloadFile(
-          outName,
-          new Uint8Array(outBuf),
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        );
-        notifyUser(`Đã lưu ${outName}`);
+        if (excelReadOnly || sheets.length === 0) return reportOfficeSave('Chỉ lưu được file .xlsx.');
+        const changes = sheets.map(sh => {
+          const before = excelSourceRows.current.get(sh.name);
+          if (!before) throw new Error('Không xác định được bảng tính gốc.');
+          const edits = Array.from(sh.editedCells).flatMap(key => {
+            const [row, column] = key.split(',').map(Number);
+            const raw = sh.rawRows[row]?.[column] ?? '';
+            return raw === (before[row]?.[column] ?? '') ? [] : [{ row, column, raw }];
+          });
+          return { name: sh.name, edits };
+        });
+        if (!changes.some(sh => sh.edits.length)) return reportOfficeSave('Chưa có ô nào thay đổi.');
+        const { saveEditedXlsx } = await import('./xlsxSafeSave');
+        const output = await saveEditedXlsx(bytes, changes);
+        saveOrDownloadFile(fileName.replace(/\.xlsx$/i, '') + '_edited.xlsx', output,
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        setSaveMessage(window.AndroidBridge?.saveFileBase64 ? 'Chọn nơi lưu bản sao XLSX.' : 'Đã tạo bản tải xuống XLSX. Excel sẽ tính lại theo chế độ của file.');
         return;
       }
-
+      if (mode !== 'text' || plainEncodingNotice) return;
+      const changed = plainText !== originalText.current;
+      if (changed && ext === 'json') {
+        try { JSON.parse(plainText); } catch { return reportOfficeSave('JSON chưa hợp lệ. Kiểm tra lại rồi lưu.'); }
+      }
       const outName = fileName.includes('.') ? fileName.replace(/(\.[^.]+)$/, '_edited$1') : `${fileName}.txt`;
-      saveOrDownloadFile(outName, new TextEncoder().encode(plainText), 'text/plain;charset=utf-8');
-      notifyUser(`Đã lưu ${outName}`);
+      const hasBom = bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191;
+      const old = originalText.current;
+      const keepCrlf = old.includes('\r\n') && !/(?<!\r)\n|\r(?!\n)/.test(old);
+      const updatedText = keepCrlf ? plainText.replace(/(?<!\r)\n/g, '\r\n') : plainText;
+      const output = changed ? new TextEncoder().encode((hasBom ? '\uFEFF' : '') + updatedText) : bytes;
+      saveOrDownloadFile(outName, output, ext === 'json' ? 'application/json' : 'text/plain;charset=utf-8');
+      setSaveMessage(window.AndroidBridge?.saveFileBase64 ? 'Chọn nơi lưu bản sao.' : 'Đã tạo bản tải xuống.');
     } catch (err) {
-      notifyUser(err instanceof Error ? err.message : 'Lỗi lưu tệp');
+      reportOfficeSave(err instanceof Error ? err.message : 'Lỗi lưu tệp');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const activeSheet = sheets[activeSheetIdx];
+  const activeSheet = lazyExcel ? (sheets[0]?.name === lazyExcel.names[activeSheetIdx] ? sheets[0] : undefined) : sheets[activeSheetIdx];
   const selectedStyle = activeSheet?.cellStyles[`${selectedCell.r},${selectedCell.c}`] || {};
 
   // Build fast merge lookup that dynamically adapts spans when rows/columns inside a merge are hidden!
@@ -1178,7 +1226,7 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
             <div className="text-[10px] text-slate-400">
               {mode === 'word'
                 ? isPrint
-                  ? `Word · In A4 (Chỉnh sửa trực tiếp) · ${Math.round(zoom * 100)}%`
+                  ? `Word · In A4${wordSafe ? ' (Sửa chữ)' : ''} · ${Math.round(zoom * 100)}%`
                   : `Word · Bố cục giản lược · ${Math.round(zoom * 100)}%`
                 : mode === 'excel'
                   ? isPrint
@@ -1192,8 +1240,9 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          {(mode === 'word' || mode === 'excel') && (
+          {((mode === 'word' && ext === 'docx') || mode === 'excel') && (
             <button
+              disabled={mode === 'word' && (wordDirty || loading)}
               onClick={() => {
                 setInlineEditingCell(null);
                 setViewMode((v) => (v === 'print' ? 'edit' : 'print'));
@@ -1217,86 +1266,48 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
             </button>
           )}
 
-          <button
-            onClick={handleSave}
-            className="px-2.5 h-8 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold flex items-center gap-1 active:bg-emerald-500"
-          >
-            <Download className="w-3.5 h-3.5" /> Lưu
-          </button>
+          {mode !== 'slides' && (
+            <button onClick={handleSave}
+              disabled={saving || loading || !!error || (mode === 'word' && (!wordSafe || !isPrint)) || (mode === 'excel' && excelReadOnly) || (mode === 'text' && !!plainEncodingNotice)}
+              className="px-2 h-8 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold flex items-center gap-1 active:bg-emerald-500 disabled:opacity-40"
+            >
+              <Download className="w-3.5 h-3.5" /> {saving ? 'Đang lưu' : 'Lưu bản sao'}
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Word Formatting Toolbar — ACTIVE IN BOTH A4 PRINT LAYOUT & SIMPLE EDIT MODE! */}
+      {mode === 'text' && plainEncodingNotice && <p className="shrink-0 px-2 py-1 text-[11px] text-amber-200">{plainEncodingNotice}</p>}
+      {saveMessage && <p role="status" className="shrink-0 px-2 py-1 text-[11px] text-amber-200">{saveMessage}</p>}
       {mode === 'word' && !loading && !error && (
-        <div className="px-2 py-1.5 bg-[#101824] border-b border-slate-800 flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
-          <button
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => execWordFormat('bold')}
-            className="w-8 h-8 rounded-lg bg-slate-800 active:bg-sky-600 flex items-center justify-center"
-            title="In đậm"
-          >
-            <Bold className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => execWordFormat('italic')}
-            className="w-8 h-8 rounded-lg bg-slate-800 active:bg-sky-600 flex items-center justify-center"
-            title="In nghiêng"
-          >
-            <Italic className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => execWordFormat('underline')}
-            className="w-8 h-8 rounded-lg bg-slate-800 active:bg-sky-600 flex items-center justify-center"
-            title="Gạch chân"
-          >
-            <Underline className="w-3.5 h-3.5" />
-          </button>
-          <div className="w-px h-5 bg-slate-700 mx-1" />
-          <button
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => execWordFormat('justifyLeft')}
-            className="w-8 h-8 rounded-lg bg-slate-800 active:bg-sky-600 flex items-center justify-center"
-            title="Căn trái"
-          >
-            <AlignLeft className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => execWordFormat('justifyCenter')}
-            className="w-8 h-8 rounded-lg bg-slate-800 active:bg-sky-600 flex items-center justify-center"
-            title="Căn giữa"
-          >
-            <AlignCenter className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => execWordFormat('justifyRight')}
-            className="w-8 h-8 rounded-lg bg-slate-800 active:bg-sky-600 flex items-center justify-center"
-            title="Căn phải"
-          >
-            <AlignRight className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => execWordFormat('insertUnorderedList')}
-            className="w-8 h-8 rounded-lg bg-slate-800 active:bg-sky-600 flex items-center justify-center"
-            title="Danh sách"
-          >
-            <List className="w-3.5 h-3.5" />
-          </button>
-          {isPrint && (
-            <span className="ml-auto pl-2 text-[10px] text-sky-400 whitespace-nowrap">
-              Chạm vào trang A4 để sửa
-            </span>
-          )}
+        <p className="shrink-0 px-2 py-1 text-[11px] text-slate-300">
+          {wordNotice || (wordSafe && isPrint
+            ? 'Chạm đoạn chữ để sửa. Lưu bản sao giữ nguyên định dạng gốc; không chèn đoạn hoặc đổi kiểu chữ.'
+            : ext === 'docx' ? 'Chuyển sang Bố cục in để sửa chữ.' : 'Chỉ xem. Lưu bản sao hỗ trợ .docx.')}
+        </p>
+      )}
+
+      {lazyExcel && (
+        <div className="shrink-0 px-2 py-1 bg-[#141d2b] text-[11px] text-slate-200">
+          <p>File lớn · Mở từng trang, chỉ xem. Giá trị công thức lấy từ lần lưu gần nhất; dùng Excel để tính lại hoặc chỉnh sửa.</p>
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-1">
+            {lazyExcel.names.map((name, idx) => (
+              <button key={name} type="button" aria-pressed={idx===activeSheetIdx}
+                className={`shrink-0 rounded px-2 py-1 ${idx===activeSheetIdx ? 'bg-white text-emerald-800' : 'bg-slate-800'}`}
+                onClick={() => { setActiveSheetIdx(idx); setSelectedCell({r:0,c:0}); setInlineEditingCell(null); }}>
+                {name}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
       {/* Excel Formula Bar & Formatting Ribbon — ACTIVE IN BOTH NORMAL & PRINT PREVIEW MODES! */}
       {mode === 'excel' && activeSheet && !loading && !error && (
         <div className="bg-[#101824] border-b border-slate-800 shrink-0">
+          <p className="px-2 pt-1 text-[10px] text-slate-400">
+            {!excelReadOnly ? 'Chỉ lưu ô đã sửa. Ẩn, nhóm và cố định chỉ ảnh hưởng lúc xem.' : 'Chỉ xem. Lưu bản sao hỗ trợ .xlsx.'}
+          </p>
           {/* Row 1: Address + fx Formula Input */}
           <div className="px-2 py-1.5 flex items-center gap-1.5">
             <span className="px-2 py-1 rounded bg-emerald-600/20 border border-emerald-500/40 text-[11px] font-bold text-emerald-300 tabular-nums shrink-0">
@@ -1306,6 +1317,7 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
             <span className="text-[11px] font-serif italic text-slate-400 shrink-0">fx</span>
             <input
               data-testid="excel-formula-input"
+              readOnly={excelReadOnly}
               value={activeSheet.rawRows[selectedCell.r]?.[selectedCell.c] ?? ''}
               onChange={(e) => updateCell(selectedCell.r, selectedCell.c, e.target.value)}
               placeholder="Giá trị hoặc công thức (=SUM, =IF, =VLOOKUP)..."
@@ -1572,7 +1584,7 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
       )}
 
       {/* Main Content */}
-      <div ref={docxViewportRef} className="relative flex-1 overflow-auto bg-[#161e2b] office-selectable">
+      <div ref={docxViewportRef} data-testid="office-view-scroll" className="relative flex-1 overflow-auto bg-[#161e2b] office-selectable">
         {error ? (
           <div className="p-6 text-center text-xs text-rose-400">{error}</div>
         ) : mode === 'word' ? (
@@ -1585,7 +1597,15 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
                   width: '820px',
                 }}
               >
-                <div ref={docxHostRef} className="bg-transparent" />
+                <div ref={docxHostRef} className="bg-transparent"
+                  onBeforeInput={e => {
+                    const kind = (e.nativeEvent as InputEvent).inputType;
+                    if (kind && /Paragraph|LineBreak|^format|insertFromDrop/.test(kind)) e.preventDefault();
+                  }}
+                  onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
+                  onPaste={e => { if (/[\r\n\t]/.test(e.clipboardData.getData('text/plain'))) e.preventDefault(); }}
+                  onInput={() => { if (docxSession.current) { setWordDirty(true); setSaveMessage(''); } }}
+                />
               </div>
               {loading && (
                 <div className="fixed top-24 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-xs text-sky-300">
@@ -1597,14 +1617,16 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
             <div className="p-3 sm:p-6 flex justify-center">
               <div
                 ref={editorRef}
-                contentEditable
-                suppressContentEditableWarning
                 dangerouslySetInnerHTML={{ __html: wordHtml }}
                 style={{ fontSize: `${Math.round(14 * zoom)}px` }}
                 className="w-full max-w-3xl min-h-[75vh] bg-white text-slate-900 rounded-xl shadow-xl p-5 sm:p-8 leading-relaxed outline-none"
               />
             </div>
           )
+        ) : mode === 'excel' && lazyExcel && (loading || lazyExcelError || !activeSheet) ? (
+          <p role="status" className="p-6 text-center text-xs text-slate-200">
+            {lazyExcelError || 'Đang đọc trang tính…'}
+          </p>
         ) : mode === 'excel' && activeSheet ? (
           loading ? (
             <div className="h-full flex items-center justify-center text-xs text-slate-400">
@@ -1925,7 +1947,7 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
                                   colSpan={span?.colSpan}
                                   style={cellInlineStyle}
                                   onClick={() => {
-                                    if (isSel) {
+                                    if (isSel && !excelReadOnly) {
                                       setInlineEditingCell({ r: rIdx, c: cIdx });
                                     } else {
                                       setInlineEditingCell(null);
@@ -1933,11 +1955,12 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
                                     }
                                   }}
                                   onDoubleClick={() => {
+                                    if (excelReadOnly) return;
                                     setSelectedCell({ r: rIdx, c: cIdx });
                                     setInlineEditingCell({ r: rIdx, c: cIdx });
                                   }}
                                 >
-                                  {isInlineEdit ? (
+                                  {!excelReadOnly && isInlineEdit ? (
                                     <input
                                       autoFocus
                                       data-testid="excel-inline-input"
@@ -1996,7 +2019,7 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
               </div>
 
               {/* Sheet tabs (Excel desktop-style bottom tabs) */}
-              <div className="px-2 py-1.5 bg-[#141d2b] border-t border-slate-800 flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
+              {!lazyExcel && <div className="px-2 py-1.5 bg-[#141d2b] border-t border-slate-800 flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
                 {sheets.map((sh, idx) => (
                   <button
                     key={sh.name + idx}
@@ -2014,7 +2037,7 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
                     {sh.name}
                   </button>
                 ))}
-              </div>
+              </div>}
             </div>
           )
         ) : mode === 'slides' ? (
@@ -2080,6 +2103,7 @@ export const OfficeWorkspace: React.FC<OfficeWorkspaceProps> = ({ fileName, byte
         ) : (
           <textarea
             value={plainText}
+            readOnly={!!plainEncodingNotice}
             onChange={(e) => setPlainText(e.target.value)}
             style={{ fontSize: `${Math.round(13 * zoom)}px` }}
             className="w-full h-full p-4 bg-[#0f1622] text-slate-100 font-mono leading-relaxed outline-none resize-none"

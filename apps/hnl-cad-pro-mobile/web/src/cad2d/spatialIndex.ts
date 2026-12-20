@@ -14,6 +14,7 @@ export class SpatialIndex2D {
   private readonly cells: Map<number, CadEntity[]>;
   private readonly largeEntities: CadEntity[]; // entities spanning > 16 cells (e.g., long grid axes, XLINEs)
   private readonly allEntities: CadEntity[];
+  private populated = false;
 
   constructor(entities: CadEntity[], gridRes = 48) {
     this.allEntities = entities;
@@ -55,6 +56,12 @@ export class SpatialIndex2D {
     this.minY = minY;
     this.invCellW = gridRes / spanX;
     this.invCellH = gridRes / spanY;
+  }
+
+  private populateCells() {
+    if (this.populated) return;
+    const entities = this.allEntities;
+    const { minX, minY, gridRes } = this;
 
     for (let i = 0; i < entities.length; i++) {
       const ent = entities[i];
@@ -83,6 +90,7 @@ export class SpatialIndex2D {
         }
       }
     }
+    this.populated = true;
   }
 
   private clampCell(v: number): number {
@@ -109,6 +117,8 @@ export class SpatialIndex2D {
       return this.allEntities;
     }
 
+    // Initial Zoom Fit already returns all entities; build only for a narrow query.
+    this.populateCells();
     const seen = new Set<CadEntity>();
     const out: CadEntity[] = [];
 

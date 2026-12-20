@@ -1,3 +1,4 @@
+import { transformHatchPattern } from './hatchPattern';
 import { getSpatialIndex } from './spatialIndex';
 import { isPointClippedVisible, pointInPolygon, polygonBounds } from './xclipUtils';
 import {
@@ -539,7 +540,7 @@ export function translateEntity(ent: CadEntity, dx: number, dy: number, clone = 
     case 'REVCLOUD':
       return { ...ent, id, points: ent.points.map((p) => ({ x: p.x + dx, y: p.y + dy })) };
     case 'HATCH':
-      return { ...ent, id, clipRegions: undefined, loops: ent.loops.map((l) => l.map((p) => ({ x: p.x + dx, y: p.y + dy }))) };
+      return { ...ent, id, clipRegions: undefined, loops: ent.loops.map((l) => l.map((p) => ({ x: p.x + dx, y: p.y + dy }))), patternLines: transformHatchPattern(ent.patternLines, (x, y) => ({ x: x + dx, y: y + dy }), (x, y) => ({ x, y })) };
     case 'DIMENSION':
       return {
         ...ent,
@@ -595,7 +596,7 @@ export function rotateEntity(ent: CadEntity, origin: Point2D, angleRad: number):
     case 'REVCLOUD':
       return { ...ent, points: ent.points.map(rp) };
     case 'HATCH':
-      return { ...ent, loops: ent.loops.map((l) => l.map(rp)) };
+      return { ...ent, loops: ent.loops.map((l) => l.map(rp)), patternLines: transformHatchPattern(ent.patternLines, (x, y) => rp({ x, y })) };
     case 'DIMENSION':
       return {
         ...ent,
@@ -646,7 +647,7 @@ export function scaleEntity(ent: CadEntity, origin: Point2D, factor: number): Ca
     case 'REVCLOUD':
       return { ...ent, points: ent.points.map(sp) };
     case 'HATCH':
-      return { ...ent, loops: ent.loops.map((l) => l.map(sp)) };
+      return { ...ent, loops: ent.loops.map((l) => l.map(sp)), patternLines: transformHatchPattern(ent.patternLines, (x, y) => sp({ x, y })) };
     case 'DIMENSION':
       return {
         ...ent,
@@ -715,7 +716,7 @@ export function mirrorEntity(ent: CadEntity, a: Point2D, b: Point2D): CadEntity 
     case 'REVCLOUD':
       return { ...ent, id, points: ent.points.map(mp) };
     case 'HATCH':
-      return { ...ent, id, loops: ent.loops.map((l) => l.map(mp)) };
+      return { ...ent, id, loops: ent.loops.map((l) => l.map(mp)), patternLines: transformHatchPattern(ent.patternLines, (x, y) => mp({ x, y })) };
     case 'ELLIPSE': {
       const c = mp({ x: ent.cx, y: ent.cy });
       const axisAngle = Math.atan2(dy, dx);
