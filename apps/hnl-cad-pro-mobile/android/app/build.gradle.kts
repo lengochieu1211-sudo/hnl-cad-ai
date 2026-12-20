@@ -12,8 +12,8 @@ android {
         applicationId = "com.cadfast.pro"
         minSdk = 24
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.8.0"
+        versionCode = 13
+        versionName = "1.8.1"
     }
 
     buildTypes {

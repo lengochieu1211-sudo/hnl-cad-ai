@@ -24,3 +24,16 @@ export function leaderArrowTriangle(points: readonly Point2D[], size: number): P
     {x:cx+uy*half, y:cy-ux*half},
   ];
 }
+
+/** Standard saved leader symbol. An unknown or suppressed head stays absent. */
+export function standardLeaderArrow(points: readonly Point2D[], size: number, symbol: unknown): Point2D[] | undefined {
+  const ref = String(symbol ?? '').trim().toUpperCase();
+  if (isClosedFilledLeaderArrow(ref)) return leaderArrowTriangle(points, size);
+  if (ref !== '_DOT' && ref !== 'DOT') return undefined;
+  if (!leaderArrowTriangle(points, size)) return undefined;
+  const tip = points[0];
+  return Array.from({ length: 32 }, (_, i) => {
+    const angle = i * Math.PI / 16;
+    return { x: tip.x + size / 2 * Math.cos(angle), y: tip.y + size / 2 * Math.sin(angle) };
+  });
+}

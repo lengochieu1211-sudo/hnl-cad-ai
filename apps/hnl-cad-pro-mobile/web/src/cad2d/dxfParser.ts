@@ -14,7 +14,7 @@ import {
 } from './types';
 import { decodeCadText } from './vietnameseFonts';
 import { attributeBaseline } from './attributeAlignment';
-import { isClosedFilledLeaderArrow, leaderArrowTriangle } from './leaderArrow';
+import { isClosedFilledLeaderArrow, standardLeaderArrow } from './leaderArrow';
 import { readLeaderDimOverride } from './leaderDimOverride';
 import {
   applyXClipToEntities,
@@ -1556,8 +1556,8 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
               const override = lineIndex === undefined ? undefined : scoped.arrowOverrides.get(lineIndex);
               const ref = override ?? (isClosedFilledLeaderArrow(scoped.arrowRef) && sizeStyle?.ref
                 ? sizeStyle.ref : scoped.arrowRef ?? sizeStyle?.ref);
-              if (!isClosedFilledLeaderArrow(ref)) return;
-              const arrow = leaderArrowTriangle(points, scoped.arrowSize ?? sizeStyle?.size ?? 0);
+              const arrow = standardLeaderArrow(points, scoped.arrowSize ?? sizeStyle?.size ?? 0,
+                blockHandleToName.get(String(ref ?? '').trim().toUpperCase()) ?? ref);
               if (arrow) targetEntities.push({ id:createEntityId(), type:'SOLID', layer, colorIndex, hexColor, points:arrow, leaderArrowhead:true, ...(entAlpha === undefined ? {} : {alpha:entAlpha}) });
             });
           }
@@ -1592,9 +1592,9 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
             const own = readLeaderDimOverride(pairs, entityDataStart, i);
             const scale = own.scale ?? style?.scale;
             const size = (own.size ?? style?.size ?? drawingArrowSize) * (scale && scale > 0 ? scale : 1);
+            const ref = own.ref ?? style?.ref ?? drawingArrowRef;
             const arrow = (own.tick ?? style?.tick ?? drawingTickSize) > 0
-              || !isClosedFilledLeaderArrow(own.ref ?? style?.ref ?? drawingArrowRef)
-              ? undefined : leaderArrowTriangle(pts, size);
+              ? undefined : standardLeaderArrow(pts, size, blockHandleToName.get(String(ref ?? '').trim().toUpperCase()) ?? ref);
             if (arrow) targetEntities.push({ id:createEntityId(), type:'SOLID', layer, colorIndex, hexColor, points:arrow, leaderArrowhead:true });
           }
         }
