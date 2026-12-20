@@ -2,6 +2,8 @@
 #define MyAppVersion "0.4.6 TEST R58"
 #define MyPublisher "HNL Tool"
 #define MySetupBaseName "HNL_CAD_MCP_Pro_Setup_0.4.6_R58_TEST"
+; Pin the exact staged engine when the approved installer is compiled.
+#define HnlEngineSHA256 GetSHA256OfFile(AddBackslash(SourcePath) + "..\stage\HNL-CAD-MCP.exe")
 
 [Setup]
 AppId={{C784A51B-D120-4E11-8CB9-672DD7ED0E3B}
@@ -87,6 +89,29 @@ Name: "{app}\sessions"; Flags: uninsneveruninstall
 [Code]
 var CadSummary: String;
 
+// Compare the packaged engine bytes before every launch. Never expose file
+// contents or a raw parser exception. This integrity check is not signature
+// validation or malware clearance, and cannot eliminate a replacement race.
+function EngineHashMatches(EnginePath: String): Boolean;
+begin
+  Result := False;
+  try
+    if not FileExists(EnginePath) then Exit;
+    Result := CompareText(GetSHA256OfFile(EnginePath), '{#HnlEngineSHA256}') = 0;
+  except
+    Result := False;
+  end;
+  if not Result then Log('HNL Engine file integrity check failed.');
+end;
+
+function ExecVerifiedEngine(EnginePath, Params, WorkingDir: String; var Code: Integer): Boolean;
+begin
+  Code := -1;
+  Result := False;
+  if not EngineHashMatches(EnginePath) then Exit;
+  Result := Exec(EnginePath, Params, WorkingDir, SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
 function AutoCADDetected(ReleaseKey: String): Boolean;
 begin
   Result := RegKeyExists(HKLM64, 'SOFTWARE\Autodesk\AutoCAD\' + ReleaseKey) or
@@ -113,7 +138,11 @@ begin
   Result := 'Không thể kiểm tra điều kiện cài đặt. Đóng AutoCAD và HNL MCP rồi thử lại.';
   if not FileExists(ExpandConstant('{tmp}\HNL-CAD-MCP.exe')) then
     ExtractTemporaryFile('HNL-CAD-MCP.exe');
-  if Exec(ExpandConstant('{tmp}\HNL-CAD-MCP.exe'), '--setup-preflight', '', SW_HIDE, ewWaitUntilTerminated, Code) then begin
+  if not EngineHashMatches(ExpandConstant('{tmp}\HNL-CAD-MCP.exe')) then begin
+    Result := 'AI Engine không khớp bộ cài. Dừng cài đặt; không chạy Engine.';
+    Exit;
+  end;
+  if ExecVerifiedEngine(ExpandConstant('{tmp}\HNL-CAD-MCP.exe'), '--setup-preflight', '', Code) then begin
     Log(Format('HNL preflight exit code: %d', [Code]));
     if Code = 0 then Result := ''
     else if Code = 2 then Result := 'AutoCAD hoặc HNL MCP đang chạy, hoặc không kiểm tra được tiến trình. Hãy đóng các ứng dụng rồi thử lại.'
@@ -125,7 +154,12 @@ function InitializeUninstall: Boolean;
 var Code: Integer;
 begin
   Result := False;
-  if Exec(ExpandConstant('{app}\HNL-CAD-MCP.exe'), '--setup-uninstall-check', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+  if not EngineHashMatches(ExpandConstant('{app}\HNL-CAD-MCP.exe')) then begin
+    if not UninstallSilent then
+      MsgBox('AI Engine thiếu hoặc không khớp bộ cài. Không chạy Engine; cần kiểm tra hoặc dùng quy trình gỡ an toàn.', mbError, MB_OK);
+    Exit;
+  end;
+  if ExecVerifiedEngine(ExpandConstant('{app}\HNL-CAD-MCP.exe'), '--setup-uninstall-check', '', Code) then
     Result := Code = 0;
   if not Result then
     MsgBox('Hãy đóng AutoCAD và HNL MCP trước khi gỡ. Nếu thiếu AI Engine, hãy cài sửa chữa trước.', mbError, MB_OK);
@@ -136,11 +170,17 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var Mask, Code: Integer;
 begin
   if CurStep <> ssPostInstall then Exit;
+  if not EngineHashMatches(ExpandConstant('{app}\HNL-CAD-MCP.exe')) then begin
+    Log('HNL Engine integrity failure after file copy; optional setup not started.');
+    if not WizardSilent then
+      MsgBox('AI Engine không khớp bộ cài. Không chạy Engine hoặc cấu hình Voice/MCP. Cần kiểm tra bộ cài.', mbError, MB_OK);
+    Exit;
+  end;
   if WizardIsTaskSelected('voicepack') then begin
     Log('HNL Voice task selected: yes');
     WizardForm.StatusLabel.Caption := 'Đang tải và xác minh HNL Voice tiếng Việt...';
     Code := -1;
-    if Exec(ExpandConstant('{app}\HNL-CAD-MCP.exe'), '--setup-voice', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
+    if ExecVerifiedEngine(ExpandConstant('{app}\HNL-CAD-MCP.exe'), '--setup-voice', ExpandConstant('{app}'), Code) then
       Log(Format('HNL Voice setup exit code: %d', [Code]));
     if Code <> 0 then begin
       Log('HNL Voice not ready; see voice-setup.log. CAD installation preserved.');
@@ -153,7 +193,7 @@ begin
   if WizardIsTaskSelected('codexmcp') then Mask := Mask + 4;
   if Mask = 0 then Exit;
   Code := -1;
-  if Exec(ExpandConstant('{app}\HNL-CAD-MCP.exe'), '--configure-mcp ' + IntToStr(Mask), '', SW_HIDE, ewWaitUntilTerminated, Code) then
+  if ExecVerifiedEngine(ExpandConstant('{app}\HNL-CAD-MCP.exe'), '--configure-mcp ' + IntToStr(Mask), '', Code) then
     Log(Format('HNL optional MCP configuration exit code: %d', [Code]));
   if Code <> 0 then begin
     Log('HNL optional MCP configuration incomplete; native Palette installation unchanged.');
