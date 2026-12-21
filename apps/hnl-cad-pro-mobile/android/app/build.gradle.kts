@@ -22,7 +22,7 @@ android {
         }
         debug {
             applicationIdSuffix = ".audit182trial"
-            versionNameSuffix = "-AUDIT-DEV.1"
+            versionNameSuffix = "-AUDIT-DEV.2"
         }
     }
 

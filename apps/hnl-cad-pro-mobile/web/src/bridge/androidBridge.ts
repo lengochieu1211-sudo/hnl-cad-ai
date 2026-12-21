@@ -59,8 +59,26 @@ export function bytesToBase64(bytes: Uint8Array): string {
 
 export const isAndroidNative = () => typeof window.AndroidBridge !== 'undefined';
 
-let fileCallback: ((file: IncomingFile) => void) | null = null;
-const chunkBuffers = new Map<string, { total: number; parts: string[]; received: number }>();
+let nativeTransfer: AbortController | null = null;
+let nativeEpoch = 0;
+let clearLegacyChunks: (() => void) | null = null;
+
+export function cancelNativeFileTransfer() {
+  nativeEpoch++;
+  nativeTransfer?.abort();
+  nativeTransfer = null;
+  clearLegacyChunks?.();
+}
+
+// Native reads are capabilities for exactly the local appassets endpoint.
+export function isNativeFileUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.origin === 'https://appassets.androidplatform.net' &&
+      !u.username && !u.password && !u.search && !u.hash &&
+      /^\/native-file\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(u.pathname);
+  } catch { return false; }
+}
 
 const backHandlers: (() => boolean)[] = [];
 
@@ -78,61 +96,73 @@ export function registerAndroidBackHandler(handler: () => boolean): () => void {
   };
 }
 
-export function registerNativeFileReceiver(cb: (file: IncomingFile) => void, onStart: () => void = () => {}) {
-  fileCallback = cb;
+export function registerNativeFileReceiver<T>(
+  cb: (file: IncomingFile, ticket: T) => void,
+  onStart: (name: string) => T,
+  onError: (name: string, ticket: T) => void,
+) {
+  // Keep legacy base64/chunk callbacks for old native clients, but only one active transfer.
+  let chunks: { epoch: number; key: string; name: string; total: number; parts: string[]; length: number; ticket: T } | null = null;
+  clearLegacyChunks = () => { chunks = null; };
+  const start = (name: string) => {
+    cancelNativeFileTransfer();
+    chunks = null;
+    // The app also cancels a preceding open in onStart.
+    const ticket = onStart(name);
+    return { ticket, epoch: nativeEpoch };
+  };
+  const fail = (name: string, ticket: T, epoch: number) => {
+    if (epoch !== nativeEpoch) return;
+    onError(name, ticket);
+  };
 
-  // Zero-copy binary streaming directly from Android ContentResolver InputStream
   window.__onAndroidFileUrl = async (name: string, url: string) => {
-    onStart();
+    const { ticket, epoch } = start(name);
+    if (!isNativeFileUrl(url)) { fail(name, ticket, epoch); return; }
+    const controller = new AbortController();
+    nativeTransfer = controller;
     try {
-      const resp = await fetch(url, { cache: 'no-store' });
+      const resp = await fetch(url, { cache: 'no-store', signal: controller.signal, credentials: 'omit' });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const ab = await resp.arrayBuffer();
-      const bytes = new Uint8Array(ab);
-      fileCallback?.({ name, bytes, size: bytes.length });
+      const bytes = new Uint8Array(await resp.arrayBuffer());
+      if (epoch === nativeEpoch && !controller.signal.aborted) cb({ name, bytes, size: bytes.length }, ticket);
     } catch (err) {
-      console.error('Failed streaming Android file:', err);
-      notifyUser(`Không thể nạp tệp ${name}`);
+      if (!controller.signal.aborted) fail(name, ticket, epoch);
+    } finally {
+      if (nativeTransfer === controller) nativeTransfer = null;
     }
   };
 
   window.__onAndroidFileSelected = (name: string, base64Data: string) => {
+    const { ticket, epoch } = start(name);
     try {
       const bytes = base64ToBytes(base64Data);
-      fileCallback?.({ name, bytes, size: bytes.length });
-    } catch (err) {
-      console.error('Failed decoding Android file:', err);
-    }
+      if (epoch === nativeEpoch) cb({ name, bytes, size: bytes.length }, ticket);
+    } catch { fail(name, ticket, epoch); }
   };
 
-  window.__onAndroidFileChunk = (
-    name: string,
-    chunkIndex: number,
-    totalChunks: number,
-    chunkBase64: string,
-    transferId?: string
-  ) => {
+  window.__onAndroidFileChunk = (name, index, total, base64, transferId) => {
     const key = transferId || name;
-    let entry = chunkBuffers.get(key);
-    if (!entry || entry.total !== totalChunks || chunkIndex === 0) {
-      if (!entry || entry.total !== totalChunks) {
-        entry = { total: totalChunks, parts: new Array(totalChunks).fill(''), received: 0 };
-        chunkBuffers.set(key, entry);
-      }
+    if (!Number.isInteger(index) || !Number.isInteger(total) || total < 1 || total > 4096 || index < 0 || index >= total) return;
+    if (index === 0) {
+      const { ticket, epoch } = start(name);
+      chunks = { epoch, key, name, total, parts: [], length: 0, ticket };
     }
-    if (!entry.parts[chunkIndex]) {
-      entry.received++;
+    const entry = chunks;
+    if (!entry || entry.epoch !== nativeEpoch || entry.key !== key || entry.name !== name || entry.total !== total) return;
+    // Native chunks are ordered; ignore duplicate/obsolete chunks and cap legacy buffered base64.
+    if (index !== entry.parts.length) return;
+    entry.length += base64.length;
+    if (entry.length > 256 * 1024 * 1024) {
+      chunks = null; fail(name, entry.ticket, entry.epoch); return;
     }
-    entry.parts[chunkIndex] = chunkBase64;
-    if (entry.received >= totalChunks) {
-      const fullB64 = entry.parts.join('');
-      chunkBuffers.delete(key);
+    entry.parts.push(base64);
+    if (entry.parts.length === total) {
+      chunks = null;
       try {
-        const bytes = base64ToBytes(fullB64);
-        fileCallback?.({ name, bytes, size: bytes.length });
-      } catch (err) {
-        console.error('Failed assembling chunked Android file:', err);
-      }
+        const bytes = base64ToBytes(entry.parts.join(''));
+        if (entry.epoch === nativeEpoch) cb({ name, bytes, size: bytes.length }, entry.ticket);
+      } catch { fail(name, entry.ticket, entry.epoch); }
     }
   };
 

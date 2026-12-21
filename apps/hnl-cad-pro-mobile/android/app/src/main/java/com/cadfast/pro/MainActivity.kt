@@ -39,12 +39,22 @@ import org.json.JSONArray
 import java.util.UUID
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import java.io.ByteArrayInputStream
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
-    @Volatile private var pendingIncomingUri: Uri? = null
+    private data class IncomingRequest(val sequence: Long, val uri: Uri)
+    private val deliverySequence = AtomicLong()
+    private val pendingIncoming = AtomicReference<IncomingRequest?>(null)
+    private fun acceptedIncoming(uri: Uri): IncomingRequest {
+        val request = IncomingRequest(deliverySequence.incrementAndGet(), uri)
+        streamedUris.clear()
+        return request
+    }
     @Volatile private var webReady = false
     private val assetUrl = "https://appassets.androidplatform.net/assets/web/index.html"
     private var pendingSaveBytes: ByteArray? = null
@@ -196,7 +206,8 @@ class MainActivity : AppCompatActivity() {
     private val openFileLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
-                deliverUriToWeb(uri)
+                val request = acceptedIncoming(uri)
+                if (webReady) deliverUriToWeb(request) else pendingIncoming.set(request)
             }
         }
 
@@ -264,7 +275,9 @@ class MainActivity : AppCompatActivity() {
 
         setupWebView()
         if (savedInstanceState == null) handleIntent(intent)
-        else pendingIncomingUri = savedInstanceState.getString("pending-open-uri")?.let(Uri::parse)
+        else savedInstanceState.getString("pending-open-uri")?.let(Uri::parse)?.let {
+            if (LocalWebPolicy.allowIncomingContent(it.toString())) pendingIncoming.set(acceptedIncoming(it))
+        }
         webView.loadUrl(assetUrl)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -288,6 +301,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         webReady = false
+        streamedUris.clear()
         val bgColor = Color.parseColor("#0F141B")
         webView = WebView(this).apply {
             setBackgroundColor(bgColor)
@@ -323,7 +337,7 @@ class MainActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             allowFileAccess = false
-            allowContentAccess = true
+            allowContentAccess = false
             useWideViewPort = true
             loadWithOverviewMode = true
             setSupportZoom(false)
@@ -334,38 +348,46 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                return request.method != "GET" ||
+                    !LocalWebPolicy.allowNavigation(request.url.toString(), request.isForMainFrame)
+            }
+
+            private fun denied(status: Int, reason: String) = WebResourceResponse(
+                "text/plain", "UTF-8", status, reason,
+                mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"),
+                ByteArrayInputStream(ByteArray(0))
+            )
+
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: WebResourceRequest
             ): WebResourceResponse? {
+                if (request.method != "GET") return denied(403, "Forbidden")
                 val url = request.url
-                if (url.host == "appassets.androidplatform.net") {
-                    val path = url.path ?: ""
-                    if (path.startsWith("/native-file/")) {
-                        val token = path.removePrefix("/native-file/")
-                        val targetUri = streamedUris[token]
-                        if (targetUri != null) {
-                            try {
-                                val inputStream = contentResolver.openInputStream(targetUri)
-                                if (inputStream != null) {
-                                    return WebResourceResponse(
-                                        "application/octet-stream",
-                                        null,
-                                        200,
-                                        "OK",
-                                        mapOf(
-                                            "Access-Control-Allow-Origin" to "*",
-                                            "Cache-Control" to "no-store"
-                                        ),
-                                        inputStream
-                                    )
-                                }
-                            } catch (_: Exception) {
-                            }
-                        }
-                    }
+                if (!request.isForMainFrame && LocalWebPolicy.isInlineResource(url.toString())) return null
+                val token = LocalWebPolicy.nativeFileToken(url.toString())
+                if (token != null) {
+                    // Native file capabilities are one-time reads, never pages or cross-origin resources.
+                    if (request.isForMainFrame) return denied(403, "Forbidden")
+                    val targetUri = streamedUris.remove(token) ?: return denied(404, "Not Found")
+                    try {
+                        val inputStream = contentResolver.openInputStream(targetUri)
+                        if (inputStream != null) return WebResourceResponse(
+                            "application/octet-stream", null, 200, "OK",
+                            mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"),
+                            inputStream
+                        )
+                    } catch (_: Exception) { }
+                    return denied(404, "Not Found")
                 }
-                return assetLoader.shouldInterceptRequest(url)
+                if (LocalWebPolicy.isBundledAsset(url.toString())) {
+                    if (request.isForMainFrame && !LocalWebPolicy.allowNavigation(url.toString(), true)) {
+                        return denied(403, "Forbidden")
+                    }
+                    return assetLoader.shouldInterceptRequest(url) ?: denied(404, "Not Found")
+                }
+                return denied(403, "Forbidden")
             }
 
             @RequiresApi(Build.VERSION_CODES.O)
@@ -416,33 +438,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        pendingIncomingUri?.let { outState.putString("pending-open-uri", it.toString()) }
+        pendingIncoming.get()?.let { outState.putString("pending-open-uri", it.uri.toString()) }
         super.onSaveInstanceState(outState)
     }
 
-    @Synchronized
-    private fun takePendingIncoming(): Uri? {
-        val uri = pendingIncomingUri
-        pendingIncomingUri = null
-        return uri
-    }
+    private fun takePendingIncoming(): IncomingRequest? = pendingIncoming.getAndSet(null)
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
-        val uri: Uri? = when (intent.action) {
-            Intent.ACTION_VIEW -> intent.data
-            Intent.ACTION_SEND -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        val uri: Uri? = try {
+            when (intent.action) {
+                Intent.ACTION_VIEW -> intent.data ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                Intent.ACTION_SEND -> {
+                    val stream: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                    }
+                    stream ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
                 }
+                else -> null
             }
-            else -> null
-        }
+        } catch (_: RuntimeException) { null }
         if (uri != null) {
-            pendingIncomingUri = uri
+            if (LocalWebPolicy.allowIncomingContent(uri.toString())) pendingIncoming.set(acceptedIncoming(uri))
+            else Toast.makeText(this, "Hãy chọn tệp qua bộ chọn tài liệu Android.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -462,27 +483,32 @@ class MainActivity : AppCompatActivity() {
         return uri.lastPathSegment?.substringAfterLast('/') ?: "drawing.dwg"
     }
 
-    private fun deliverUriToWeb(uri: Uri) {
+    private fun deliverUriToWeb(request: IncomingRequest) {
+        val targetView = webView
+        if (!LocalWebPolicy.allowIncomingContent(request.uri.toString())) return
         Thread {
             try {
-                val fileName = resolveDisplayName(uri)
-                // Keep registry bounded to the latest 3 URIs
-                if (streamedUris.size >= 3) {
-                    streamedUris.clear()
-                }
+                val fileName = resolveDisplayName(request.uri)
                 val token = UUID.randomUUID().toString()
-                streamedUris[token] = uri
-
                 val fileUrl = "https://appassets.androidplatform.net/native-file/$token"
                 val escapedName = JSONObject.quote(fileName)
                 val escapedUrl = JSONObject.quote(fileUrl)
                 val js = "window.__onAndroidFileUrl && window.__onAndroidFileUrl($escapedName, $escapedUrl);"
                 runOnUiThread {
-                    webView.evaluateJavascript(js, null)
+                    if (request.sequence != deliverySequence.get() || isFinishing || isDestroyed) return@runOnUiThread
+                    if (targetView !== webView || !webReady) {
+                        // A renderer replacement during provider I/O must not lose a still-pending new file.
+                        if (webReady) deliverUriToWeb(request) else pendingIncoming.set(request)
+                        return@runOnUiThread
+                    }
+                    streamedUris.clear()
+                    streamedUris[token] = request.uri
+                    targetView.evaluateJavascript(js, null)
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 runOnUiThread {
-                    Toast.makeText(this, "Lỗi mở tệp: ${e.message}", Toast.LENGTH_LONG).show()
+                    if (request.sequence == deliverySequence.get() && targetView === webView)
+                        Toast.makeText(this, "Không thể mở tệp đã chọn.", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()

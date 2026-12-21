@@ -2,6 +2,7 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react
 import { Loader2, AlertCircle, X } from 'lucide-react';
 import {
   clearActiveSession,
+  cancelNativeFileTransfer,
   deleteRecentFile,
   getActiveSession,
   getRecentFilesList,
@@ -11,6 +12,7 @@ import {
   registerNativeFileReceiver,
   saveActiveSession,
 } from './bridge/androidBridge';
+import { OpenRequestGate, type OpenTicket } from './bridge/openRequestGate';
 import { parseCadFileOffThread, prewarmCadWorker, terminateCadParserWorker } from './cad2d/cadParserClient';
 import type { CadDocument } from './cad2d/types';
 import type { Loaded3DModel } from './cad3d/modelLoaders';
@@ -73,22 +75,23 @@ interface LoadingProgress {
 export const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>('vi');
   const [screen, setScreen] = useState<ActiveScreen>({ kind: 'home' });
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
   const [recentFiles, setRecentFiles] = useState<RecentFileEntry[]>(() => getRecentFilesList());
   const [loading, setLoading] = useState<LoadingProgress | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const openAbortRef = useRef<AbortController | null>(null);
-  const openTokenRef = useRef(0);
+  const openGate = useRef(new OpenRequestGate()).current;
 
   const t = STRINGS[lang];
 
   // Quietly pre-warm LibreDWG WASM inside the background Web Worker once Home is idle
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (!document.hidden && openTokenRef.current === 0) prewarmCadWorker();
+      if (!document.hidden && !openGate.hasStarted) prewarmCadWorker();
     }, 1200);
     const releaseIdleParser = () => {
       // Keep the drawing, canvas and camera. Only drop the idle DWG parser/WASM.
-      if (!openAbortRef.current) terminateCadParserWorker();
+      if (!openGate.busy) terminateCadParserWorker();
     };
     const onVisibility = () => { if (document.hidden) releaseIdleParser(); };
     document.addEventListener('visibilitychange', onVisibility);
@@ -98,28 +101,43 @@ export const App: React.FC = () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('hnl-native-background', releaseIdleParser);
     };
-  }, []);
+  }, [openGate]);
 
   const cancelPendingOpen = useCallback(() => {
-    openAbortRef.current?.abort();
-    openAbortRef.current = null;
-    openTokenRef.current++;
+    cancelNativeFileTransfer();
+    openGate.cancel();
     setLoading(null);
-  }, []);
+  }, [openGate]);
+
+  const beginPendingOpen = useCallback((name: string, label = 'Đang đọc tệp...') => {
+    cancelNativeFileTransfer();
+    const ticket = openGate.begin();
+    setErrorMsg(null);
+    setLoading({ percent: 5, label, fileName: name });
+    return ticket;
+  }, [openGate]);
+
+  const finishPendingOpen = useCallback((ticket: OpenTicket) => {
+    if (openGate.finish(ticket)) setLoading(null);
+  }, [openGate]);
+
+  const failPendingOpen = useCallback((ticket: OpenTicket, message: string) => {
+    if (!openGate.isCurrent(ticket)) return;
+    setErrorMsg(message);
+    finishPendingOpen(ticket);
+  }, [openGate, finishPendingOpen]);
 
   const openBytes = useCallback(
-    async (name: string, bytes: Uint8Array, saveToRecent = true, existingId?: string) => {
-      openAbortRef.current?.abort();
-      const ctrl = new AbortController();
-      openAbortRef.current = ctrl;
-      const myToken = ++openTokenRef.current;
+    async (ticket: OpenTicket, name: string, bytes: Uint8Array, saveToRecent = true, existingId?: string) => {
+      if (!openGate.isCurrent(ticket)) return;
+      const mySignal = ticket.signal;
       const resumeId = existingId || crypto.randomUUID();
 
       const ext = (name.split('.').pop() || '').toLowerCase();
       setErrorMsg(null);
 
       const updateProgress = (percent: number, label: string) => {
-        if (myToken !== openTokenRef.current || ctrl.signal.aborted) return;
+        if (!openGate.isCurrent(ticket)) return;
         setLoading({ percent: Math.max(0, Math.min(100, Math.round(percent))), label, fileName: name });
       };
 
@@ -135,7 +153,7 @@ export const App: React.FC = () => {
         // Archives (ZIP, RAR, 7Z, TAR, GZ, ISO)
         if (SUPPORTED_ARCHIVE_EXTS.has(ext)) {
           updateProgress(100, 'Đang mở tệp nén...');
-          setScreen({ kind: 'archive', sessionId: Date.now(), resumeId, fileName: name, bytes });
+          setScreen({ kind: 'archive', sessionId: ticket.generation, resumeId, fileName: name, bytes });
           saveRecentAsync('archive');
           return;
         }
@@ -143,7 +161,7 @@ export const App: React.FC = () => {
         // PDF (CAD-optimized progressive viewer + OCG layers + markup)
         if (ext === 'pdf') {
           updateProgress(100, 'Đang mở PDF...');
-          setScreen({ kind: 'pdf', sessionId: Date.now(), resumeId, fileName: name, bytes });
+          setScreen({ kind: 'pdf', sessionId: ticket.generation, resumeId, fileName: name, bytes });
           saveRecentAsync('pdf');
           return;
         }
@@ -151,7 +169,7 @@ export const App: React.FC = () => {
         // Office (Word, Excel, CSV, Text)
         if (SUPPORTED_OFFICE_EXTS.has(ext)) {
           updateProgress(100, 'Đang mở tài liệu...');
-          setScreen({ kind: 'office', sessionId: Date.now(), resumeId, fileName: name, bytes });
+          setScreen({ kind: 'office', sessionId: ticket.generation, resumeId, fileName: name, bytes });
           saveRecentAsync('office');
           return;
         }
@@ -161,10 +179,11 @@ export const App: React.FC = () => {
           updateProgress(12, ext === 'skp' ? t.loadingSkp : ext === 'ifc' ? t.loadingIfc : t.loadingFile);
           await new Promise((r) => setTimeout(r, 16));
           const { load3DModelBytes } = await import('./cad3d/modelLoaders');
+          if (!openGate.isCurrent(ticket)) return;
           const model = await load3DModelBytes(bytes, name, updateProgress);
-          if (ctrl.signal.aborted || myToken !== openTokenRef.current) return;
+          if (!openGate.isCurrent(ticket)) return;
           updateProgress(100, 'Hoàn tất');
-          setScreen({ kind: '3d', sessionId: Date.now(), resumeId, model });
+          setScreen({ kind: '3d', sessionId: ticket.generation, resumeId, model });
           saveRecentAsync('3d');
           return;
         }
@@ -174,15 +193,15 @@ export const App: React.FC = () => {
         updateProgress(8, t.loadingFile);
         const doc = await parseCadFileOffThread(bytes, name, {
           forceDwg: isDwg,
-          signal: ctrl.signal,
+          signal: mySignal,
           onProgress: updateProgress,
         });
-        if (ctrl.signal.aborted || myToken !== openTokenRef.current) return;
-        setScreen({ kind: '2d', sessionId: Date.now(), resumeId, doc });
+        if (!openGate.isCurrent(ticket)) return;
+        setScreen({ kind: '2d', sessionId: ticket.generation, resumeId, doc });
         // Cache to IndexedDB asynchronously AFTER displaying the drawing so opening feels instant!
         saveRecentAsync('2d');
       } catch (err) {
-        if ((err instanceof DOMException && err.name === 'AbortError') || ctrl.signal.aborted) {
+        if (!openGate.isCurrent(ticket) || (err instanceof DOMException && err.name === 'AbortError')) {
           return;
         }
         console.error('Failed opening file:', err);
@@ -192,23 +211,21 @@ export const App: React.FC = () => {
             : `Không thể mở tệp "${name}". Vui lòng kiểm tra định dạng tệp.`
         );
       } finally {
-        if (myToken === openTokenRef.current) {
-          setLoading(null);
-          openAbortRef.current = null;
-        }
+        finishPendingOpen(ticket);
       }
     },
-    [t]
+    [t, openGate, finishPendingOpen]
   );
 
   // Hook Android native file picker & incoming ACTION_VIEW intents + auto-restore last active file if WebView was killed in background
   const restoredOnceRef = useRef(false);
   useEffect(() => {
     let incomingIntentReceived = false;
-    const pending = registerNativeFileReceiver(({ name, bytes }) => {
-      incomingIntentReceived = true;
-      openBytes(name, bytes, true);
-    }, () => { incomingIntentReceived = true; });
+    const pending = registerNativeFileReceiver<OpenTicket>(
+      ({ name, bytes }, ticket) => openBytes(ticket, name, bytes, true),
+      (name) => { incomingIntentReceived = true; return beginPendingOpen(name); },
+      (name, ticket) => failPendingOpen(ticket, `Không thể nạp tệp "${name}".`),
+    );
     incomingIntentReceived ||= pending;
 
     if (!restoredOnceRef.current) {
@@ -220,18 +237,19 @@ export const App: React.FC = () => {
         setErrorMsg('Trình xem vừa gặp lỗi. Mở lại tệp từ Tệp gần đây khi cần.');
       } else if (saved) {
         window.setTimeout(async () => {
-          if (incomingIntentReceived || openTokenRef.current > 0) return;
+          if (incomingIntentReceived || openGate.hasStarted) return;
+          const ticket = beginPendingOpen(saved.name, 'Đang khôi phục phiên xem...');
           const cachedBytes = await loadRecentFileBytes(saved.id);
-          if (cachedBytes && !incomingIntentReceived && openTokenRef.current === 0) {
-            openBytes(saved.name, cachedBytes, false, saved.id);
-          } else if (!cachedBytes && !incomingIntentReceived && openTokenRef.current === 0) {
+          if (!openGate.isCurrent(ticket)) return;
+          if (cachedBytes) openBytes(ticket, saved.name, cachedBytes, false, saved.id);
+          else {
             clearActiveSession();
-            setErrorMsg('Không còn bản lưu cục bộ của tệp đang xem. Hãy mở lại tệp từ máy.');
+            failPendingOpen(ticket, 'Không còn bản lưu cục bộ của tệp đang xem. Hãy mở lại tệp từ máy.');
           }
         }, 120);
       }
     }
-  }, [openBytes]);
+  }, [openBytes, beginPendingOpen, failPendingOpen, openGate]);
 
   const handleBackToHome = useCallback(() => {
     cancelPendingOpen();
@@ -240,54 +258,57 @@ export const App: React.FC = () => {
   }, [cancelPendingOpen]);
 
   const handleBrowserFilePicked = async (file: File) => {
-    const ab = await file.arrayBuffer();
-    openBytes(file.name, new Uint8Array(ab), true);
+    const ticket = beginPendingOpen(file.name);
+    try {
+      const ab = await file.arrayBuffer();
+      if (openGate.isCurrent(ticket)) openBytes(ticket, file.name, new Uint8Array(ab), true);
+    } catch { failPendingOpen(ticket, 'Không thể đọc tệp đã chọn.'); }
   };
 
   const handleNewDrawing = async () => {
-    cancelPendingOpen();
-    clearActiveSession();
-    const { createBlankDocument } = await import('./cad2d/samples');
-    setScreen({ kind: '2d', sessionId: Date.now(), doc: createBlankDocument() });
+    const ticket = beginPendingOpen('Bản vẽ mới', 'Đang tạo bản vẽ...');
+    try {
+      const { createBlankDocument } = await import('./cad2d/samples');
+      if (!openGate.isCurrent(ticket)) return;
+      clearActiveSession();
+      setScreen({ kind: '2d', sessionId: ticket.generation, doc: createBlankDocument() });
+    } catch (err) { failPendingOpen(ticket, err instanceof Error ? err.message : 'Không thể tạo bản vẽ.'); }
+    finally { finishPendingOpen(ticket); }
   };
 
   const handleOpenSample = async (sampleId: 'house_dxf' | 'mech_dxf' | 'villa_skp') => {
-    cancelPendingOpen();
-    clearActiveSession();
-    if (sampleId === 'house_dxf') {
-      const { createSampleHousePlan } = await import('./cad2d/samples');
-      setScreen({ kind: '2d', sessionId: Date.now(), doc: createSampleHousePlan() });
-    } else if (sampleId === 'mech_dxf') {
-      const { createSampleMechanicalPart } = await import('./cad2d/samples');
-      setScreen({ kind: '2d', sessionId: Date.now(), doc: createSampleMechanicalPart() });
-    } else if (sampleId === 'villa_skp') {
-      setLoading({ percent: 15, label: t.loadingSkp, fileName: 'Nha_Pho_2_Tang_3D.skp' });
-      await new Promise((r) => setTimeout(r, 16));
-      try {
+    const ticket = beginPendingOpen(sampleId === 'villa_skp' ? 'Nha_Pho_2_Tang_3D.skp' : 'Bản vẽ mẫu');
+    try {
+      if (sampleId === 'villa_skp') {
         const [{ generateSampleSkpBytes }, { load3DModelBytes }] = await Promise.all([
-          import('./cad3d/skpLoader'),
-          import('./cad3d/modelLoaders'),
+          import('./cad3d/skpLoader'), import('./cad3d/modelLoaders'),
         ]);
-        const skpBytes = generateSampleSkpBytes();
-        const model = await load3DModelBytes(skpBytes, 'Nha_Pho_2_Tang_3D.skp', (percent, label) =>
-          setLoading({ percent, label, fileName: 'Nha_Pho_2_Tang_3D.skp' })
-        );
-        setScreen({ kind: '3d', sessionId: Date.now(), model });
-      } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Lỗi tạo mô hình mẫu SketchUp');
-      } finally {
-        setLoading(null);
+        if (!openGate.isCurrent(ticket)) return;
+        const model = await load3DModelBytes(generateSampleSkpBytes(), 'Nha_Pho_2_Tang_3D.skp', (percent, label) => {
+          if (openGate.isCurrent(ticket)) setLoading({ percent, label, fileName: 'Nha_Pho_2_Tang_3D.skp' });
+        });
+        if (!openGate.isCurrent(ticket)) return;
+        clearActiveSession();
+        setScreen({ kind: '3d', sessionId: ticket.generation, model });
+      } else {
+        const { createSampleHousePlan, createSampleMechanicalPart } = await import('./cad2d/samples');
+        if (!openGate.isCurrent(ticket)) return;
+        clearActiveSession();
+        setScreen({ kind: '2d', sessionId: ticket.generation, doc: sampleId === 'house_dxf' ? createSampleHousePlan() : createSampleMechanicalPart() });
       }
-    }
+    } catch (err) { failPendingOpen(ticket, err instanceof Error ? err.message : 'Lỗi tạo bản vẽ mẫu.'); }
+    finally { finishPendingOpen(ticket); }
   };
 
   const handleOpenRecent = async (entry: RecentFileEntry) => {
+    const ticket = beginPendingOpen(entry.name);
     const bytes = await loadRecentFileBytes(entry.id);
+    if (!openGate.isCurrent(ticket)) return;
     if (!bytes) {
-      setErrorMsg('Không còn bản lưu cục bộ của tệp này. Vui lòng mở lại từ bộ nhớ máy.');
+      failPendingOpen(ticket, 'Không còn bản lưu cục bộ của tệp này. Vui lòng mở lại từ bộ nhớ máy.');
       return;
     }
-    openBytes(entry.name, bytes, false, entry.id);
+    openBytes(ticket, entry.name, bytes, false, entry.id);
   };
 
   const handleDeleteRecent = async (id: string) => {
@@ -366,7 +387,10 @@ export const App: React.FC = () => {
             key={screen.sessionId} resumeId={screen.resumeId}
             fileName={screen.fileName}
             bytes={screen.bytes}
-            onOpenExtractedFile={(extractedName, extractedBytes) => openBytes(extractedName, extractedBytes, true)}
+            onOpenExtractedFile={(extractedName, extractedBytes) => {
+              if (screenRef.current !== screen || openGate.busy) return;
+              openBytes(beginPendingOpen(extractedName), extractedName, extractedBytes, true);
+            }}
             onBack={handleBackToHome}
           />
         </Suspense>
