@@ -49,7 +49,19 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
           mkdir -p android/app/src/main/assets/web
           cp -R web/dist/. android/app/src/main/assets/web/
-          "$RUNNER_TEMP/gradle-8.9/bin/gradle" --no-daemon -p android :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+          if ! "$RUNNER_TEMP/gradle-8.9/bin/gradle" --no-daemon -p android :app:testDebugUnitTest :app:assembleDebug :app:lintDebug; then
+            find android/app/build -name 'lint-results-debug.txt' -type f -print -exec cat {} \;
+            exit 1
+          fi
+          python - <<'PYTEST'
+          import pathlib, xml.etree.ElementTree as ET
+          reports = list(pathlib.Path("android/app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+          suites = [ET.parse(p).getroot() for p in reports]
+          total = sum(int(s.attrib["tests"]) for s in suites)
+          failures = sum(int(s.get("failures", "0")) + int(s.get("errors", "0")) for s in suites)
+          assert total >= 4 and failures == 0, (total, failures)
+          print(f"Android JVM regression: {total}/{total} PASS")
+          PYTEST
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.cadfast.pro.audit182trial' versionCode='14' versionName='1.8.2-AUDIT-DEV.1'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"

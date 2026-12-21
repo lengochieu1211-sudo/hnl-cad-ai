@@ -28,6 +28,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -367,10 +368,12 @@ class MainActivity : AppCompatActivity() {
                 return assetLoader.shouldInterceptRequest(url)
             }
 
+            @RequiresApi(Build.VERSION_CODES.O)
             override fun onRenderProcessGone(
                 view: WebView,
                 detail: RenderProcessGoneDetail
             ): Boolean {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
                 val crashed = detail.didCrash()
                 rootContainer.removeView(view)
                 view.destroy()
