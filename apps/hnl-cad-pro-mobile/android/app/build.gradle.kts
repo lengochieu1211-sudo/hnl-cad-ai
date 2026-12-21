@@ -12,8 +12,8 @@ android {
         applicationId = "com.cadfast.pro"
         minSdk = 24
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.8.1"
+        versionCode = 14
+        versionName = "1.8.2"
     }
 
     buildTypes {
@@ -21,8 +21,8 @@ android {
             isMinifyEnabled = false
         }
         debug {
-            applicationIdSuffix = ".cadviewer10trial"
-            versionNameSuffix = "-LEADER-TEST.10"
+            applicationIdSuffix = ".audit182trial"
+            versionNameSuffix = "-AUDIT-DEV.1"
         }
     }
 
@@ -41,6 +41,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.2")

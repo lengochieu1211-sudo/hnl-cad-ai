@@ -284,14 +284,19 @@ export const App: React.FC = () => {
   const handleOpenRecent = async (entry: RecentFileEntry) => {
     const bytes = await loadRecentFileBytes(entry.id);
     if (!bytes) {
-      setErrorMsg('Tệp này quá lớn để lưu bộ đệm, vui lòng chọn lại từ bộ nhớ máy.');
+      setErrorMsg('Không còn bản lưu cục bộ của tệp này. Vui lòng mở lại từ bộ nhớ máy.');
       return;
     }
     openBytes(entry.name, bytes, false, entry.id);
   };
 
   const handleDeleteRecent = async (id: string) => {
-    setRecentFiles(await deleteRecentFile(id));
+    try {
+      setRecentFiles(await deleteRecentFile(id));
+    } catch {
+      setRecentFiles(getRecentFilesList());
+      setErrorMsg('Chưa xóa được bản lưu cục bộ. Vui lòng thử lại.');
+    }
   };
 
   const workspaceFallback = (

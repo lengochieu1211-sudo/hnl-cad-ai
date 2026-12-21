@@ -1,0 +1,58 @@
+name: HNL CAD Pro 1.8.2 isolated audit DEV
+on:
+  push:
+    branches: [research/hnl-cad-pro-mobile-v1-8-2-audit-20261221]
+permissions:
+  contents: read
+jobs:
+  audit-dev:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Recent history transactional regression
+        working-directory: apps/hnl-cad-pro-mobile/web
+        run: node --experimental-strip-types tests/recent-cache.test.mjs
+      - name: Install locked dependencies and full existing release CAD regression
+        working-directory: apps/hnl-cad-pro-mobile/web
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          node tests/sheetjs-workbook.test.mjs
+          node tests/vietnamese-fonts.test.mjs
+          for name in dwg-stored-leader-symbol leader-stored-style-fidelity leader-arrowheads leader-canvas dwg-mleader-placement dxf-mleader-context attribute-alignment attribute-canvas cad-reference-detection dwg-hatch-converter dxf-hatch-polyline; do
+            node --import ./tests/isolated-ts-test-hook.mjs "tests/$name.test.ts"
+          done
+          npx --yes --package=esbuild@0.25.11 esbuild tests/nested-attrib.test.ts --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/nested-attrib.mjs"
+          node "$RUNNER_TEMP/nested-attrib.mjs"
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD) npm run build
+          test -s dist/index.html
+      - name: Android share unit tests, independent debug build and lint
+        working-directory: apps/hnl-cad-pro-mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          url=https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          curl -fsSL --retry 3 "$url" -o "$RUNNER_TEMP/gradle.zip"
+          printf '%s  %s\n' 'd725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab' "$RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          mkdir -p android/app/src/main/assets/web
+          cp -R web/dist/. android/app/src/main/assets/web/
+          "$RUNNER_TEMP/gradle-8.9/bin/gradle" --no-daemon -p android :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.cadfast.pro.audit182trial' versionCode='14' versionName='1.8.2-AUDIT-DEV.1'"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          unzip -Z1 "$apk" | grep -Fx 'assets/web/index.html'
+          sha256sum "$apk"
+          echo 'DEV only: no APK artifact, no release, no deployment.'

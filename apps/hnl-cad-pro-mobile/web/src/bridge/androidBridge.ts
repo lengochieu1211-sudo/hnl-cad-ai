@@ -191,6 +191,17 @@ export function notifyUser(msg: string) {
 const DB_NAME = 'cadfast_recent_db';
 const STORE_NAME = 'files';
 const RECENT_META_KEY = 'cadfast_recent_meta_v1';
+const MAX_RECENT_FILES = 15;
+const MAX_RECENT_BYTES = 40 * 1024 * 1024;
+let recentQueue: Promise<unknown> = Promise.resolve();
+
+// Serialize cache edits/reads from the same WebView, including async opens and deletes.
+function enqueueRecent<T>(work: () => Promise<T>): Promise<T> {
+  const result = recentQueue.then(work);
+  recentQueue = result.catch(() => {});
+  return result;
+}
+
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -205,46 +216,66 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
+// Resolve only on the IndexedDB transaction's commit, not when an individual request succeeds.
+async function withRecentStore<T>(
+  mode: IDBTransactionMode, initial: T,
+  operation: (store: IDBObjectStore, setValue: (value: T) => void) => void,
+): Promise<T> {
+  const db = await openDb();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, mode);
+      let value = initial;
+      tx.oncomplete = () => resolve(value);
+      tx.onabort = () => reject(tx.error ?? new Error('Recent cache transaction aborted'));
+      try {
+        operation(tx.objectStore(STORE_NAME), next => { value = next; });
+      } catch (error) {
+        try { tx.abort(); } catch { /* transaction already closed */ }
+        reject(error);
+      }
+    });
+  } finally {
+    db.close();
+  }
+}
+
 export function getRecentFilesList(): RecentFileEntry[] {
   try {
     const raw = localStorage.getItem(RECENT_META_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as RecentFileEntry[];
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((entry): entry is RecentFileEntry =>
+      !!entry && typeof entry.id === 'string' && typeof entry.name === 'string' &&
+      typeof entry.ext === 'string' && typeof entry.size === 'number' &&
+      typeof entry.openedAt === 'number' && ['2d', '3d', 'pdf', 'office', 'archive'].includes(entry.kind));
   } catch {
     return [];
   }
 }
 
-export async function recordRecentFile(name: string, bytes: Uint8Array, kind: '2d' | '3d' | 'pdf' | 'office' | 'archive', id = `${name}__${bytes.length}`): Promise<RecentFileEntry[]> {
-  const ext = (name.split('.').pop() || '').toLowerCase();
-  const entry: RecentFileEntry = {
-    id,
-    name,
-    ext,
-    size: bytes.length,
-    openedAt: Date.now(),
-    kind,
-  };
-  const existing = getRecentFilesList().filter((r) => r.id !== id);
-  const next = [entry, ...existing].slice(0, 15);
-  try {
-    localStorage.setItem(RECENT_META_KEY, JSON.stringify(next));
-    // Cache files up to 40MB in IndexedDB so background WebView recovery can restore them
-    if (bytes.length <= 40 * 1024 * 1024) {
-      const db = await openDb();
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        const store = tx.objectStore(STORE_NAME);
-        store.put(bytes, id);
-        for (const old of existing.slice(14)) store.delete(old.id);
-        tx.oncomplete = () => { db.close(); resolve(); };
-        tx.onabort = () => { db.close(); reject(tx.error); };
+export async function recordRecentFile(name: string, bytes: Uint8Array, kind: RecentFileEntry['kind'], id = `${name}__${bytes.length}`): Promise<RecentFileEntry[]> {
+  return enqueueRecent(async () => {
+    const existing = getRecentFilesList().filter(r => r.id !== id);
+    const entry: RecentFileEntry = {
+      id, name, ext: (name.split('.').pop() || '').toLowerCase(),
+      size: bytes.length, openedAt: Date.now(), kind,
+    };
+    const next = [entry, ...existing].slice(0, MAX_RECENT_FILES);
+    try {
+      await withRecentStore('readwrite', undefined, store => {
+        // Always evict bytes, including when the incoming file exceeds the cache limit.
+        for (const old of existing.slice(MAX_RECENT_FILES - 1)) store.delete(old.id);
+        if (bytes.length <= MAX_RECENT_BYTES) store.put(bytes, id);
+        else store.delete(id); // no stale cached bytes for this identifier
       });
+      localStorage.setItem(RECENT_META_KEY, JSON.stringify(next));
+      return next;
+    } catch (error) {
+      console.warn('Recent cache skipped:', error);
+      return getRecentFilesList();
     }
-  } catch (e) {
-    console.warn('Recent cache skipped:', e);
-  }
-  return next;
+  });
 }
 
 const ACTIVE_SESSION_KEY = 'hnl_active_session_v1';
@@ -283,28 +314,31 @@ export function clearActiveSession() {
 }
 
 export async function loadRecentFileBytes(id: string): Promise<Uint8Array | null> {
-  try {
-    const db = await openDb();
-    return await new Promise<Uint8Array | null>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const req = tx.objectStore(STORE_NAME).get(id);
-      req.onsuccess = () => resolve((req.result as Uint8Array) || null);
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return null;
-  }
+  return enqueueRecent(async () => {
+    try {
+      return await withRecentStore<Uint8Array | null>('readonly', null, (store, setValue) => {
+        const req = store.get(id);
+        req.onsuccess = () => setValue(req.result instanceof Uint8Array ? req.result : null);
+      });
+    } catch {
+      return null;
+    }
+  });
 }
 
 export async function deleteRecentFile(id: string): Promise<RecentFileEntry[]> {
-  const next = getRecentFilesList().filter((r) => r.id !== id);
-  localStorage.setItem(RECENT_META_KEY, JSON.stringify(next));
-  try {
-    const db = await openDb();
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).delete(id);
-  } catch {
-    // ignore
-  }
-  return next;
+  return enqueueRecent(async () => {
+    // Do not hide a file from the UI unless its cached bytes have been deleted successfully.
+    await withRecentStore('readwrite', undefined, store => { store.delete(id); });
+    const next = getRecentFilesList().filter(r => r.id !== id);
+    localStorage.setItem(RECENT_META_KEY, JSON.stringify(next));
+    if (getActiveSession()?.id === id) clearActiveSession();
+    // Remove the saved viewport only for the deleted entry; preserve other sessions.
+    try {
+      const key = 'hnl_viewer_checkpoint_v1';
+      const checkpoint = JSON.parse(localStorage.getItem(key) || 'null');
+      if (checkpoint?.id === id) localStorage.removeItem(key);
+    } catch { /* the file cache has already been removed */ }
+    return next;
+  });
 }

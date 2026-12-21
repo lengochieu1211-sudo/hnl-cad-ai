@@ -35,8 +35,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 import org.json.JSONArray
-import java.io.File
-import java.io.FileOutputStream
 import java.util.UUID
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -588,14 +586,8 @@ class MainActivity : AppCompatActivity() {
             Thread {
                 try {
                     val bytes = Base64.decode(base64Data, Base64.DEFAULT)
-                    val shareDir = File(cacheDir, "shared_cad")
-                    shareDir.mkdirs()
-                    // Clean up previous temporary share files so cache doesn't grow indefinitely
-                    shareDir.listFiles()?.forEach { old ->
-                        if (System.currentTimeMillis() - old.lastModified() > 3600_000L) old.delete()
-                    }
-                    val outFile = File(shareDir, filename)
-                    FileOutputStream(outFile).use { it.write(bytes) }
+                    // Each share owns an independent temporary file; never overwrite a previous share.
+                    val outFile = stageShareFile(cacheDir, filename, bytes)
                     val contentUri = FileProvider.getUriForFile(
                         this@MainActivity,
                         "$packageName.fileprovider",
