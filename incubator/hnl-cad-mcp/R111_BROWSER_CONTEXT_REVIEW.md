@@ -1,0 +1,6 @@
+# R111 DEV — browser plan context guard — 22/12/2026
+
+Parent 071531ff14476e2f6d03fefa7d54b515d1de3ede.
+Earlier browser flow only compared DWG name and units at apply. It could accept a preview after a ModelSpace change during AI generation. Add a private, read-only COM context action for the browser, capture DWG/INSUNITS/current layer/count/DBMOD/TILEMODE and require idle ModelSpace. Recheck before issuing the preview ID, before applying, and in the same COM write invocation before StartUndoMark. The ID is consumed on attempted application. Public cad_info, MCP schemas and write authorization preserved; no new advertised tool. Test with mocked bridge and isolated PowerShell fake documents. Additional read calls may add latency; fail closed if context unavailable. This is not a full DWG revision: DBMOD is a dirty bitmask, equal counts/settings do not prove object geometry is unchanged, and COM snapshots are not atomic or a lock. Native Palette event-backed revision remains preferable. No real AutoCAD/AI/EXE runtime test. SECURITY_RELEASE_HOLD, workflows and build script unchanged.
+
+The existing 28,000-character Windows bridge limit remains unchanged. BestCompression is used because the extra context helper approaches that existing bound; source round-trip and length tests remain active.

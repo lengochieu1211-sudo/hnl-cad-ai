@@ -67,14 +67,15 @@ func TestRejectAIOutput(t *testing.T) {
 }
 func TestUIFlow(t *testing.T) {
 	drawing := "a.dwg"
-	units := 4
+	units := 4.0
 	draws := 0
 	s := &uiSession{call: func(name string, a M) (any, error) {
-		if name == "cad_info" {
-			return M{"drawing": drawing, "insunits": units}, nil
+		if name == "cad_ui_context" {
+			return M{"drawing": drawing, "insunits": units, "current_layer": "0", "model_entities": 0.0, "dbmod": 0.0, "tilemode": 1.0}, nil
 		}
 		draws++
-		if a["drawing"] != drawing || a["expected_units"] != units {
+		snapshot, ok := a["expected_ui_context"].(uiCADContext)
+		if a["drawing"] != drawing || a["expected_units"] != units || !ok || snapshot.Drawing != drawing || snapshot.Units != units || snapshot.Layer != "0" {
 			t.Error("unexpected target")
 		}
 		return M{"created": 2}, nil

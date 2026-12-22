@@ -8,7 +8,7 @@ const bridgeLoaderStart="$ErrorActionPreference='Stop';$b=[Convert]::FromBase64S
 const bridgeLoaderEnd="');$m=New-Object IO.MemoryStream(,$b);$g=New-Object IO.Compression.GZipStream($m,[IO.Compression.CompressionMode]::Decompress);$s=New-Object IO.StreamReader($g,[Text.Encoding]::UTF8);$code=$s.ReadToEnd();$s.Dispose();& ([ScriptBlock]::Create($code))"
 func encodedBridgeCommand(script []byte)(string,error){
  var zipped bytes.Buffer
- w:=gzip.NewWriter(&zipped);if _,e:=w.Write(script);e!=nil{return "",e};if e:=w.Close();e!=nil{return "",e}
+ w,e:=gzip.NewWriterLevel(&zipped,gzip.BestCompression);if e!=nil{return "",e};if _,e:=w.Write(script);e!=nil{return "",e};if e:=w.Close();e!=nil{return "",e}
  code:=bridgeLoaderStart+base64.StdEncoding.EncodeToString(zipped.Bytes())+bridgeLoaderEnd
  u:=utf16.Encode([]rune(code));raw:=make([]byte,len(u)*2)
  for i,v:=range u{binary.LittleEndian.PutUint16(raw[i*2:],v)}

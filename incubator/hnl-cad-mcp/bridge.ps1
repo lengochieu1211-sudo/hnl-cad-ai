@@ -25,6 +25,24 @@ try {
     if ($null -ne $a.expected_units -and [int]$doc.GetVariable('INSUNITS') -ne [int]$a.expected_units) { throw 'Drawing units changed. Create a new plan.' }
     if ([int]$doc.GetVariable('TILEMODE') -ne 1) { throw 'Switch to Model space before editing.' }
   }
+  # Private browser context; DBMOD is a bitmask, not a revision.
+  function ReadUIContext($app,$target){
+    if(!$app.GetAcadState().IsQuiescent){throw 'AutoCAD is busy.'}
+    $drawing=[string]$target.FullName
+    if(!$drawing){$drawing=[string]$target.Name}
+    $c=@{drawing=$drawing;insunits=$target.GetVariable('INSUNITS');tilemode=$target.GetVariable('TILEMODE');dbmod=$target.GetVariable('DBMOD');model_entities=$target.ModelSpace.Count;current_layer=[string]$target.ActiveLayer.Name}
+    $active=$app.ActiveDocument
+    $activeKey=[string]$active.FullName
+    if(!$activeKey){$activeKey=[string]$active.Name}
+    if($activeKey -cne $drawing -or $c.tilemode -ne 1 -or !$app.GetAcadState().IsQuiescent){throw 'Drawing context changed or not in ModelSpace.'}
+    return $c
+  }
+  function CheckUIContext($app,$target,$expected){
+    $actual=ReadUIContext $app $target
+    foreach($field in $actual.Keys){
+      if($null -eq $actual[$field] -or $null -eq $expected.$field -or $actual[$field] -cne $expected.$field){throw 'Drawing context changed. Create a new plan.'}
+    }
+  }
   # Shared read-only COM measurement property contract. Null is inapplicable;
   # missing/invalid applicable values are failures, never silently zero.
   function ReadMeasureValue($e,[string]$kind,[string]$measure) {
@@ -338,6 +356,7 @@ try {
     return @{preview_only=$true;applied=$false;write_authorized=$false;revision_snapshot=$false;requested=$targets.Count;would_change=$changed;rows=$rows.ToArray();insunits=$units;warning='Advisory live preview only; revalidate exact identities, layers and revision before any future transaction. No DWG change.'}
   }
   switch ($r.name) {
+    'cad_ui_context' { $result=ReadUIContext $acad $doc }
     'cad_info' {
       $result = @{drawing=$key;version=[string]$acad.Version;model_entities=[int]$doc.ModelSpace.Count;current_layer=[string]$doc.ActiveLayer.Name;insunits=[int]$doc.GetVariable('INSUNITS');space='ModelSpace';coordinates='WCS drawing units'}
     }
@@ -390,6 +409,7 @@ try {
       $layer = $doc.ActiveLayer
       if ($a.layer) { $layer = $doc.Layers.Item([string]$a.layer) }
       if ($layer.Lock -or !$layer.LayerOn -or $layer.Freeze) { throw 'Target layer is locked, off or frozen.' }
+      if ($null -ne $a.expected_ui_context) { CheckUIContext $acad $doc $a.expected_ui_context }
       # Preflight all geometry in Go; rollback newly-created entities on COM failure.
       $made = New-Object 'System.Collections.Generic.List[object]'
       $handles = @(); $mark = $false

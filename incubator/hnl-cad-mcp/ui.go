@@ -27,7 +27,7 @@ var logoPNG []byte
 type uiSession struct {
 	mu       sync.Mutex
 	plan     M
-	units    any
+	snapshot uiCADContext
 	expires  time.Time
 	id       string
 	call     func(string, M) (any, error)
@@ -41,16 +41,43 @@ func token() string {
 	}
 	return hex.EncodeToString(b[:])
 }
-func (s *uiSession) info() (M, error) {
-	v, e := s.call("cad_info", M{})
+// A bounded COM context check, not an event-backed DWG revision. The native
+// Palette remains the recommended choice for revision-sensitive editing.
+type uiCADContext struct {
+	Drawing string `json:"drawing"`
+	Units float64 `json:"insunits"`
+	Layer string `json:"current_layer"`
+	Entities float64 `json:"model_entities"`
+	DBMod float64 `json:"dbmod"`
+	TileMode float64 `json:"tilemode"`
+}
+
+func uiContextInt(v any, max float64) (float64, bool) {
+	n, ok := v.(float64) // real bridge JSON numbers are float64
+	return n, ok && n >= 0 && n <= max && n == float64(int64(n))
+}
+
+func parseUIContext(v any) (uiCADContext, error) {
+	m, ok := v.(M)
+	if !ok || !str(m["drawing"], 4096) || !str(m["current_layer"], 1024) {
+		return uiCADContext{}, errors.New("CAD không trả về DWG/layer hợp lệ")
+	}
+	units, u := uiContextInt(m["insunits"], 24)
+	entities, n := uiContextInt(m["model_entities"], 2147483647)
+	dbmod, d := uiContextInt(m["dbmod"], 32767)
+	tile, t := uiContextInt(m["tilemode"], 1)
+	if !u || !n || !d || !t || tile != 1 {
+		return uiCADContext{}, errors.New("Chuyển CAD sang Model và kiểm tra ngữ cảnh trước khi lập kế hoạch")
+	}
+	return uiCADContext{m["drawing"].(string), units, m["current_layer"].(string), entities, dbmod, tile}, nil
+}
+
+func (s *uiSession) info() (uiCADContext, error) {
+	v, e := s.call("cad_ui_context", M{})
 	if e != nil {
-		return nil, e
+		return uiCADContext{}, e
 	}
-	m, ok := v.(map[string]any)
-	if !ok || !str(m["drawing"], 4096) || m["insunits"] == nil {
-		return nil, errors.New("CAD không trả về DWG/đơn vị hợp lệ")
-	}
-	return m, nil
+	return parseUIContext(v)
 }
 func (s *uiSession) handler(host, secret string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -88,7 +115,11 @@ func (s *uiSession) handler(host, secret string) http.Handler {
 		defer s.mu.Unlock()
 		switch r.URL.Path {
 		case "/info":
-			v, e := s.info()
+			// Keep the public read-only information contract and display fields.
+			v, e := s.call("cad_info", M{})
+			if m, ok := v.(M); e == nil && (!ok || !str(m["drawing"], 4096) || m["insunits"] == nil) {
+				e = errors.New("CAD không trả về DWG/đơn vị hợp lệ")
+			}
 			send(v, e)
 		case "/plan":
 			s.plan = nil
@@ -104,7 +135,7 @@ func (s *uiSession) handler(host, secret string) http.Handler {
 				send(nil, e)
 				return
 			}
-			p, e := s.generate(r.Context(), in, info["insunits"])
+			p, e := s.generate(r.Context(), in, info.Units)
 			if e != nil {
 				send(nil, e)
 				return
@@ -113,16 +144,26 @@ func (s *uiSession) handler(host, secret string) http.Handler {
 				send(p, nil)
 				return
 			}
-			p["drawing"] = info["drawing"]
+			p["drawing"] = info.Drawing
 			if e = validate("cad_draw", p); e != nil {
 				send(nil, e)
 				return
 			}
+			// Recheck after AI latency, before exposing a writable plan.
+			current, e := s.info()
+			if e != nil {
+				send(nil, e)
+				return
+			}
+			if info != current {
+				send(nil, errors.New("Ngữ cảnh DWG đã thay đổi trong khi AI xử lý. Tạo kế hoạch mới."))
+				return
+			}
 			s.plan = p
-			s.units = info["insunits"]
+			s.snapshot = info
 			s.id = token()
 			s.expires = time.Now().Add(5 * time.Minute)
-			send(M{"id": s.id, "plan": p, "units": s.units}, nil)
+			send(M{"id": s.id, "plan": p, "units": s.snapshot.Units}, nil)
 		case "/apply":
 			var in struct{ ID string }
 			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil || s.plan == nil || in.ID != s.id || time.Now().After(s.expires) {
@@ -137,11 +178,12 @@ func (s *uiSession) handler(host, secret string) http.Handler {
 				send(nil, e)
 				return
 			}
-			if info["drawing"] != p["drawing"] || fmt.Sprint(info["insunits"]) != fmt.Sprint(s.units) {
-				send(nil, errors.New("DWG hoặc đơn vị đã thay đổi. Tạo kế hoạch mới."))
+			if info != s.snapshot {
+				send(nil, errors.New("DWG, đơn vị, layer hoặc trạng thái Model đã thay đổi. Tạo kế hoạch mới."))
 				return
 			}
-			p["expected_units"] = s.units
+			p["expected_units"] = s.snapshot.Units
+			p["expected_ui_context"] = s.snapshot
 			v, e := s.call("cad_draw", p)
 			send(v, e)
 		default:

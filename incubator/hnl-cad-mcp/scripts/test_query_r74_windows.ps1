@@ -44,3 +44,38 @@ $denied=$false
 try{$null=QueryEntities (FakeSpace $many) @{aggregate='count';group_by='layer'} 4}catch{if($_.Exception.Message -like '*200 groups*'){$denied=$true}else{throw}}
 Check $denied 'group limit rejects partial totals'
 Write-Host 'R74 mock entity grouping PASS; no AutoCAD COM or production engine executed'
+
+# Browser context uses only fake documents; no whole bridge execution.
+foreach($name in @('ReadUIContext','CheckUIContext')){
+ $defs=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true))
+ if($defs.Count -ne 1){throw ('Missing/duplicate helper '+$name)}
+ . ([scriptblock]::Create($defs[0].Extent.Text))
+}
+$fakeDoc=[pscustomobject]@{FullName='C:\fixture\a.dwg';Name='a.dwg';ModelSpace=@{Count=10};ActiveLayer=@{Name='0'};Vars=@{TILEMODE=1;INSUNITS=4;DBMOD=1}}
+$fakeDoc | Add-Member ScriptMethod GetVariable {param($name) $this.Vars[$name]}
+$fakeApp=[pscustomobject]@{ActiveDocument=$fakeDoc;Idle=$true}
+$fakeApp | Add-Member ScriptMethod GetAcadState {return @{IsQuiescent=$this.Idle}}
+$before=ReadUIContext $fakeApp $fakeDoc
+Check ($before.drawing -eq $fakeDoc.FullName -and $before.model_entities -eq 10 -and $before.dbmod -eq 1) 'browser context fields'
+CheckUIContext $fakeApp $fakeDoc $before
+foreach($field in @('drawing','insunits','tilemode','dbmod','model_entities','current_layer')){
+ $changed=$before.Clone();$changed[$field]=$null
+ $denied=$false;try{CheckUIContext $fakeApp $fakeDoc $changed}catch{$denied=$true}
+ Check $denied ('missing browser expected '+$field)
+}
+$fakeDoc.ActiveLayer.Name='NEW'
+$denied=$false;try{CheckUIContext $fakeApp $fakeDoc $before}catch{$denied=$true}
+Check $denied 'changed browser layer'
+$fakeDoc.ActiveLayer.Name='0';$fakeDoc.ModelSpace.Count=11
+$denied=$false;try{CheckUIContext $fakeApp $fakeDoc $before}catch{$denied=$true}
+Check $denied 'changed browser model count'
+$fakeDoc.ModelSpace.Count=10;$fakeDoc.Vars.DBMOD=5
+$denied=$false;try{CheckUIContext $fakeApp $fakeDoc $before}catch{$denied=$true}
+Check $denied 'changed browser dirty bitmask'
+$fakeDoc.Vars.DBMOD=1;$fakeDoc.Vars.TILEMODE=0
+$denied=$false;try{$null=ReadUIContext $fakeApp $fakeDoc}catch{$denied=$true}
+Check $denied 'browser paper space rejected'
+$fakeDoc.Vars.TILEMODE=1;$fakeApp.Idle=$false
+$denied=$false;try{$null=ReadUIContext $fakeApp $fakeDoc}catch{$denied=$true}
+Check $denied 'busy browser CAD rejected'
+Write-Host 'Browser context isolated mock PASS; no AutoCAD COM or product engine executed'
