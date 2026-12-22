@@ -17,8 +17,8 @@ jobs:
       run:
         working-directory: incubator/hnl-cad-mcp
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: incubator/hnl-cad-mcp/go.mod
           cache: false
@@ -51,6 +51,12 @@ jobs:
           for path in ("incubator/hnl-cad-mcp/**", ".github/workflows/hnl-cad-mcp-pro.yml", ".github/workflows/hnl-cad-mcp-source-regression.yml"):
               if f"            {path}\n" not in snapshot:
                   raise SystemExit("Incomplete source snapshot contract: " + path)
+          for file in ("hnl-cad-mcp-pro.yml", "hnl-cad-mcp-source-regression.yml"):
+              raw = Path("../../.github/workflows", file).read_text(encoding="utf-8")
+              refs = re.findall(r"(?m)^\s*-?\s*uses:\s*([^\s#]+)", raw)
+              if not refs or any(not re.fullmatch(r"actions/[a-z-]+@[0-9a-f]{40}", ref) for ref in refs):
+                  raise SystemExit("Unpinned or unreviewed action reference: " + file)
+          print("Direct GitHub Actions immutable ref contract PASS (source only)")
           print("Active installer dependency and source snapshot contract PASS (source only)")
           PY
       - name: Go static vet
@@ -63,8 +69,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: incubator/hnl-cad-mcp/go.mod
           cache: false
