@@ -9,7 +9,7 @@ const poly=(r:number,isClosed=true)=>({
 });
 const arcs={
   boundaryPathTypeFlag:1,numberOfEdges:2, edges:[
-    {type:2,center:pt(0,0),radius:10,startAngle:0,endAngle:-Math.PI/2,isCCW:false},
+    {type:2,center:pt(0,0),radius:10,startAngle:0,endAngle:Math.PI/2,isCCW:false},
     {type:1,start:pt(0,-10),end:pt(10,0)},
   ],
 };
@@ -43,3 +43,23 @@ for(const [i,r] of [10,3].entries()){
 }
 assert.equal(read([poly(10),poly(3,false)]),undefined);
 console.log('PASS DWG converter synthetic: LibreDWG ellipse fields, clockwise arc, nonuniform transform and invalid hole');
+
+// Reproduce the short CW edge with huge radius using a synthetic translated,
+// rescaled equivalent (no customer drawing data is stored in the repository).
+const radius=1e7, theta=Math.PI+0.0002, delta=0.00002;
+const center=pt(-radius*Math.cos(-theta),-radius*Math.sin(-theta));
+const end=pt(center.x+radius*Math.cos(-(theta+delta)), center.y+radius*Math.sin(-(theta+delta)));
+const giant=read([{boundaryPathTypeFlag:1,edges:[
+  {type:2,center,radius,startAngle:theta,endAngle:theta+delta,isCCW:0},
+  {type:1,start:end,end:pt(50,end.y)},
+  {type:1,start:pt(50,end.y),end:pt(0,0)}
+]}]);
+assert(giant?.type==='HATCH');
+assert(giant.loops.every(loop=>loop.every(p=>Math.abs(p.x)<51&&Math.abs(p.y)<201)), 'Short clockwise hatch arc cannot expand to a full giant circle');
+const reverseEllipse=read([{boundaryPathTypeFlag:1,edges:[
+  {type:3,center:pt(0,0),end:pt(10,0),lengthOfMinorAxis:.5,startAngle:0,endAngle:Math.PI/2,isCCW:0},
+  {type:1,start:pt(0,-5),end:pt(10,0)}
+]}]);
+assert(reverseEllipse?.type==='HATCH');
+assert(reverseEllipse.loops.every(loop=>loop.every(p=>p.x>=-1e-7&&p.y<=1e-7)));
+console.log('PASS short clockwise arcs, numeric flag, huge radius and clockwise elliptical boundary');

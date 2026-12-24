@@ -646,12 +646,19 @@ export function convertDwgEntity(
       const hatchLoops: Point2D[][] = [];
       const hatchFlags: number[] = [];
 
-      const hatchSweep = (start: number, end: number, edge: { isCCW?: boolean; isCounterClockwise?: boolean }) => {
+      // LibreDWG exposes the stored HATCH angles, measured in the edge's
+      // traversal direction, not ordinary CCW OCS angles for clockwise edges.
+      // Normalize both start and sweep before sampling. Merely selecting a
+      // negative sweep with unreflected angles makes near-straight CW edges
+      // with huge radii wrap almost a full circle, corrupting drawing extents.
+      const hatchArc = (edge: { startAngle?: number; endAngle?: number; isCCW?: boolean | number; isCounterClockwise?: boolean | number }) => {
         const turn = Math.PI * 2;
+        const sign = (edge.isCCW ?? edge.isCounterClockwise ?? true) ? 1 : -1;
+        const start = edge.startAngle ?? 0;
+        const end = edge.endAngle ?? turn;
+        if (!Number.isFinite(start) || !Number.isFinite(end)) return undefined;
         const delta = (end - start) % turn;
-        return (edge.isCCW ?? edge.isCounterClockwise ?? true)
-          ? (delta > 0 ? delta : delta + turn)
-          : (delta < 0 ? delta : delta - turn);
+        return { start: sign * start, sweep: sign * (delta > 0 ? delta : delta + turn) };
       };
 
       for (const path of paths) {
@@ -696,10 +703,10 @@ export function convertDwgEntity(
               if (edgeLoop.length === 0) edgeLoop.push(a);
               edgeLoop.push(b);
             } else if (edge.center && edge.radius) {
-              const sa = edge.startAngle ?? 0;
-              const ea = edge.endAngle ?? Math.PI * 2;
-              const sweep = hatchSweep(sa, ea, edge);
-              const steps = Math.max(6, Math.min(24, Math.ceil(Math.abs(sweep) / (Math.PI / 8))));
+              const arc = hatchArc(edge);
+              if (!arc || !Number.isFinite(edge.radius) || edge.radius <= 0) return;
+              const {start:sa,sweep} = arc;
+              const steps = Math.max(1, Math.min(48, Math.ceil(Math.abs(sweep) / (Math.PI / 24))));
               for (let s = 0; s <= steps; s++) {
                 const ang = sa + (sweep * s) / steps;
                 const pt = tp(edge.center.x + Math.cos(ang) * edge.radius, edge.center.y + Math.sin(ang) * edge.radius);
@@ -710,10 +717,10 @@ export function convertDwgEntity(
               const mx = major.x;
               const my = major.y;
               const ratio = edge.lengthOfMinorAxis || 1;
-              const sa = edge.startAngle ?? 0;
-              const ea = edge.endAngle ?? Math.PI * 2;
-              const sweep = hatchSweep(sa, ea, edge);
-              const steps = Math.max(6, Math.ceil(Math.abs(sweep) / (Math.PI / 24)));
+              const arc = hatchArc(edge);
+              if (!arc || !Number.isFinite(mx) || !Number.isFinite(my) || !Number.isFinite(ratio) || ratio <= 0) return;
+              const {start:sa,sweep} = arc;
+              const steps = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 24)));
               for (let s = 0; s <= steps; s++) {
                 const t = sa + (sweep * s) / steps;
                 const lx = edge.center.x + mx * Math.cos(t) - my * ratio * Math.sin(t);

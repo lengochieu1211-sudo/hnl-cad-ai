@@ -11,12 +11,12 @@ export class SpatialIndex2D {
   private readonly minY: number;
   private readonly invCellW: number;
   private readonly invCellH: number;
-  private readonly cells: Map<number, CadEntity[]>;
-  private readonly largeEntities: CadEntity[]; // entities spanning > 16 cells (e.g., long grid axes, XLINEs)
+  private readonly cells: Map<number, number[]>;
+  private readonly largeEntities: number[]; // entities spanning > 16 cells (e.g., long grid axes, XLINEs)
   private readonly allEntities: CadEntity[];
   private populated = false;
 
-  constructor(entities: CadEntity[], gridRes = 48) {
+  constructor(entities: CadEntity[], gridRes = Math.max(48, Math.min(128, Math.ceil(Math.sqrt(entities.length / 16))))) {
     this.allEntities = entities;
     this.gridRes = gridRes;
     this.cells = new Map();
@@ -30,20 +30,28 @@ export class SpatialIndex2D {
       return;
     }
 
-    // Compute robust bounds (ignoring extreme outliers like XLINEs > 1e7)
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (let i = 0; i < entities.length; i++) {
-      const b = entityBounds(entities[i]);
-      if (Math.abs(b.minX) > 1e8 || Math.abs(b.maxX) > 1e8) continue;
-      if (b.minX < minX) minX = b.minX;
-      if (b.minY < minY) minY = b.minY;
-      if (b.maxX > maxX) maxX = b.maxX;
-      if (b.maxY > maxY) maxY = b.maxY;
+    // Size the grid by the distribution of entity centers rather than absolute
+    // coordinate thresholds or one extreme shape. All entities, including
+    // outliers, are still indexed (boundary cells or the large-entity list).
+    // Translation of a drawing must not degrade index precision.
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const xs:number[]=[], ys:number[]=[];
+    const stride=Math.max(1,Math.floor(entities.length/4096));
+    for(let i=0;i<entities.length;i+=stride) {
+      const b=entityBounds(entities[i]);
+      const x=b.minX+(b.maxX-b.minX)/2, y=b.minY+(b.maxY-b.minY)/2;
+      if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+      xs.push(x);ys.push(y);
+      minX=Math.min(minX,b.minX);minY=Math.min(minY,b.minY);
+      maxX=Math.max(maxX,b.maxX);maxY=Math.max(maxY,b.maxY);
     }
-    if (!Number.isFinite(minX)) {
+    if(xs.length>=64) {
+      xs.sort((a,b)=>a-b);ys.sort((a,b)=>a-b);
+      const lo=Math.floor((xs.length-1)*.005),hi=Math.ceil((xs.length-1)*.995);
+      if(xs[hi]>xs[lo]){minX=xs[lo];maxX=xs[hi];}
+      if(ys[hi]>ys[lo]){minY=ys[lo];maxY=ys[hi];}
+    }
+    if (!Number.isFinite(minX)||!Number.isFinite(minY)||!Number.isFinite(maxX)||!Number.isFinite(maxY)) {
       minX = -1000;
       minY = -1000;
       maxX = 1000;
@@ -73,7 +81,7 @@ export class SpatialIndex2D {
 
       const cellCount = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
       if (cellCount > 24) {
-        this.largeEntities.push(ent);
+        this.largeEntities.push(i);
         continue;
       }
 
@@ -86,7 +94,7 @@ export class SpatialIndex2D {
             bucket = [];
             this.cells.set(key, bucket);
           }
-          bucket.push(ent);
+          bucket.push(i);
         }
       }
     }
@@ -119,33 +127,27 @@ export class SpatialIndex2D {
 
     // Initial Zoom Fit already returns all entities; build only for a narrow query.
     this.populateCells();
-    const seen = new Set<CadEntity>();
-    const out: CadEntity[] = [];
-
-    for (let i = 0; i < this.largeEntities.length; i++) {
-      const e = this.largeEntities[i];
-      const b = entityBounds(e);
-      if (b.maxX >= box.minX && b.minX <= box.maxX && b.maxY >= box.minY && b.minY <= box.maxY) {
-        seen.add(e);
-        out.push(e);
-      }
-    }
-
+    const seen = new Set<number>();
+    const ids: number[] = [];
+    const consider=(i:number)=>{
+      if(seen.has(i))return;
+      seen.add(i);
+      const b=entityBounds(this.allEntities[i]);
+      if(b.maxX>=box.minX&&b.minX<=box.maxX&&b.maxY>=box.minY&&b.minY<=box.maxY)ids.push(i);
+    };
+    for (const i of this.largeEntities) consider(i);
     for (let cy = cy0; cy <= cy1; cy++) {
       const row = cy * this.gridRes;
       for (let cx = cx0; cx <= cx1; cx++) {
         const bucket = this.cells.get(row + cx);
         if (!bucket) continue;
-        for (let i = 0; i < bucket.length; i++) {
-          const e = bucket[i];
-          if (!seen.has(e)) {
-            seen.add(e);
-            out.push(e);
-          }
-        }
+        for (const i of bucket) consider(i);
       }
     }
-    return out;
+    // Preserve source order for WIPEOUT and topmost hit testing, regardless of
+    // which cell was visited first. Do not return unrelated cell occupants.
+    ids.sort((a,b)=>a-b);
+    return ids.map(i=>this.allEntities[i]);
   }
 }
 

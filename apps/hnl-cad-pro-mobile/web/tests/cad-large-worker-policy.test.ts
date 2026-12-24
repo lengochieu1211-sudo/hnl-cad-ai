@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {isLargeCadInput,shouldReleaseCadWorker} from '../src/cad2d/cadWorkerPolicy';
+const mib=1024*1024;
+assert.equal(isLargeCadInput(8*mib-1),false);
+assert.equal(isLargeCadInput(8*mib),true);
+assert.equal(isLargeCadInput(18*mib),true);
+assert.equal(shouldReleaseCadWorker(mib,205884),true);
+assert.equal(shouldReleaseCadWorker(18*mib,100),true);
+assert.equal(shouldReleaseCadWorker(mib,49999),false);
+const source=fs.readFileSync('src/cad2d/cadParserClient.ts','utf8');
+assert.match(source,/if \(activeWorker === worker\) terminateCadParserWorker/);
+assert.match(source,/if \(shouldReleaseCadWorker\(bytes.byteLength,totalEntities\)\) releaseWorker/);
+assert.equal((source.match(/if \(large\)/g)||[]).length,3);
+console.log('PASS large CAD worker lifecycle and no UI-thread retry on failure');

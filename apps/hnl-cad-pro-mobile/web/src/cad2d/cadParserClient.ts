@@ -1,4 +1,5 @@
 import type { CadDocument } from './types';
+import { isLargeCadInput, shouldReleaseCadWorker } from './cadWorkerPolicy';
 
 let activeWorker: Worker | null = null;
 let nextReqId = 1;
@@ -83,8 +84,10 @@ export async function parseCadFileOffThread(
     throw new DOMException('Aborted', 'AbortError');
   }
 
+  const large = isLargeCadInput(bytes.byteLength);
   const worker = getOrCreateWorker();
   if (!worker) {
+    if (large) throw new Error('Không thể khởi tạo bộ đọc nền cho bản vẽ lớn. Vui lòng mở lại tệp.');
     return parseOnMainThread(bytes, fileName, options?.forceDwg, options?.onProgress);
   }
 
@@ -98,9 +101,12 @@ export async function parseCadFileOffThread(
       options?.signal?.removeEventListener('abort', onAbort);
     };
 
+    const releaseWorker = () => {
+      if (activeWorker === worker) terminateCadParserWorker();
+    };
     const onAbort = () => {
       cleanup();
-      terminateCadParserWorker();
+      releaseWorker();
       reject(new DOMException('Đã hủy mở tệp', 'AbortError'));
     };
 
@@ -118,16 +124,24 @@ export async function parseCadFileOffThread(
       }
       cleanup();
       if (data.ok && data.doc) {
+        const totalEntities = data.doc.layouts?.reduce((n,l)=>n+l.entities.length,0) ?? data.doc.entities.length;
+        if (shouldReleaseCadWorker(bytes.byteLength,totalEntities)) releaseWorker();
         options?.onProgress?.(100, 'Hoàn tất');
         resolve(data.doc);
       } else {
+        // A failed parser can retain a large or inconsistent WASM heap.
+        releaseWorker();
         reject(new Error(data.error || `Không thể mở tệp "${fileName}"`));
       }
     };
 
     const onError = () => {
       cleanup();
-      terminateCadParserWorker();
+      releaseWorker();
+      if (large) {
+        reject(new Error('Bộ đọc nền không đủ tài nguyên hoặc gặp lỗi khi mở bản vẽ lớn. Vui lòng đóng các tệp khác và thử lại.'));
+        return;
+      }
       parseOnMainThread(bytes, fileName, options?.forceDwg, options?.onProgress).then(resolve, reject);
     };
 
@@ -142,6 +156,11 @@ export async function parseCadFileOffThread(
       );
     } catch {
       cleanup();
+      releaseWorker();
+      if (large) {
+        reject(new Error('Không chuyển được bản vẽ lớn vào bộ đọc nền. Vui lòng mở lại tệp.'));
+        return;
+      }
       parseOnMainThread(bytes, fileName, options?.forceDwg, options?.onProgress).then(resolve, reject);
     }
   });
