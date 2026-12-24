@@ -1,3 +1,4 @@
+import { pdfPageRotation } from './pdfPageRotation';
 import PdfNativeTextLayer from './PdfNativeTextLayer';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { readViewerState, resumeNumber, useViewerCheckpoint } from '../bridge/viewerResume';
@@ -82,7 +83,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
   const [saved] = useState(() => readViewerState(resumeId, 'pdf'));
   const [numPages, setNumPages] = useState(0);
   const [pageNum, setPageNum] = useState(Math.round(resumeNumber(saved?.page, 1, 100000, 1)));
-  const [rotation, setRotation] = useState([0,90,180,270].includes(Number(saved?.rotation)) ? Number(saved?.rotation) : 0);
+  const [rotation, setRotation] = useState(saved?.rotationMode==='relative' && [0,90,180,270].includes(Number(saved?.rotation)) ? Number(saved?.rotation) : 0);
   const [zoomUi, setZoomUi] = useState(resumeNumber(saved?.zoom, MIN_ZOOM, MAX_ZOOM, 1));
   const [pageLoading, setPageLoading] = useState(true);
   const [sharpening, setSharpening] = useState(false);
@@ -115,6 +116,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
   }, []);
   const [viewMode, setViewMode] = useState<'single' | 'continuous'>('single');
   const [continuousJump, setContinuousJump] = useState(0);
+  const [continuousZoom,setContinuousZoom]=useState(resumeNumber(saved?.continuousZoom,1,8,1));
   const [textBox, setTextBox] = useState<PdfTextBox | null>(null);
   const [penColor, setPenColor] = useState('#EF4444');
   const [annotsByPage, setAnnotsByPage] = useState<Record<number, PageAnnot[]>>({});
@@ -159,7 +161,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
   const transformRef = useRef({ x: resumeNumber(saved?.x, -1e7, 1e7, 0),
     y: resumeNumber(saved?.y, -1e7, 1e7, 0), zoom: resumeNumber(saved?.zoom, MIN_ZOOM, MAX_ZOOM, 1) });
   useViewerCheckpoint(resumeId, 'pdf', () => numPages && !error ? {
-    ...transformRef.current, page: pageNum, rotation,
+    ...transformRef.current, page: pageNum, rotation, rotationMode:"relative", continuousZoom,
   } : undefined);
   const activeTool = readingFullscreen ? 'pan' : tool;
   const toolRef = useRef<PdfTool>(activeTool);
@@ -437,7 +439,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
       if (!page || !container || (isPrefetch && (document.hidden ||
           generation !== prefetchGenerationRef.current))) return null;
 
-      const rot = rotationRef.current;
+      const rot = pdfPageRotation(page.rotate,rotationRef.current);
       const baseVp = page.getViewport({ scale: 1, rotation: rot });
       const cw = Math.max(container.clientWidth - 16, 300);
       const ch = Math.max(container.clientHeight - 16, 360);
@@ -593,7 +595,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
       const page = await getPageCached(pageNumRef.current);
       if (!page || myDetailSeq !== detailSeqRef.current) return;
 
-      const hiVp = page.getViewport({ scale: tileScale, rotation: rotationRef.current });
+      const hiVp = page.getViewport({ scale: tileScale, rotation: pdfPageRotation(page.rotate,rotationRef.current) });
       const offPxX = Math.round(cropX * pixelRatio);
       const offPxY = Math.round(cropY * pixelRatio);
       const tileW = Math.max(1, Math.round(cropW * pixelRatio));
@@ -1238,7 +1240,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
           <div className="min-w-0">
             <div className="text-xs font-bold truncate">{fileName}</div>
             <div className="text-[10px] text-sky-400">
-              PDF · Trang {pageNum}/{numPages || 1} · {viewMode === 'continuous' ? 'Cuộn' : `${Math.round(zoomUi * 100)}%`}
+              PDF · Trang {pageNum}/{numPages || 1} · {viewMode === 'continuous' ? `${Math.round(continuousZoom*100)}%` : `${Math.round(zoomUi * 100)}%`}
             </div>
           </div>
         </div>
@@ -1260,8 +1262,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
             <RotateCw className="w-4 h-4" />
           </button>
           <button
-            onClick={resetViewTransform}
-            disabled={viewMode === 'continuous'}
+            onClick={viewMode === 'continuous' ? ()=>setContinuousZoom(1) : resetViewTransform}
             className="w-8 h-8 rounded-lg bg-slate-800 disabled:opacity-40 flex items-center justify-center text-slate-200"
             title="Vừa màn hình (100%)"
           >
@@ -1301,7 +1302,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
             <PdfContinuousView key={continuousJump} pdf={pdfDocRef.current} numPages={numPages}
               initialPage={pageNum} onVisiblePage={setPageNum} rotation={rotation}
               contentConfig={continuousContentConfig}
-              revision={renderInputsRevision} allowText={!someOcgHidden} />
+              revision={renderInputsRevision} allowText={!someOcgHidden} zoom={continuousZoom} onZoomChange={setContinuousZoom} showControls={!readingFullscreen} />
           </Suspense>
         </div>
       )}

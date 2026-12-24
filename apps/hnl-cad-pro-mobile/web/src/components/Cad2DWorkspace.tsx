@@ -9,6 +9,7 @@ import {
   Crosshair,
   Download,
   Eye,
+  EyeOff,
   FileCode2,
   FlipHorizontal2,
   Grid,
@@ -44,6 +45,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { notifyUser, registerAndroidBackHandler, saveOrDownloadFile, shareFileNative } from '../bridge/androidBridge';
+import { initialHideHatches } from '../cad2d/hatchVisibility';
 import { canWriteDxfHatch, exportDocumentToDxf } from '../cad2d/dxfWriter';
 import {
   applyOrtho,
@@ -148,6 +150,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
   // CAD drafting toggles
   const [lightTheme, setLightTheme] = useState(saved?.lightTheme === true);
   const [showGrid, setShowGrid] = useState(saved?.showGrid !== false);
+  const [hideHatches, setHideHatches] = useState(() => initialHideHatches(initialDoc, saved?.hideHatches));
   const [osnap, setOsnap] = useState(true);
   const [ortho, setOrtho] = useState(false);
   const [showLoupe, setShowLoupe] = useState(true);
@@ -188,7 +191,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
     const layerOverrides = doc.layers.filter(l => originalVisibility.has(l.name) && originalVisibility.get(l.name) !== l.visible)
       .slice(0, 256).map(l => [l.name, l.visible]);
     return { zoom, worldX: (width / 2 - offsetX) / zoom, worldY: (offsetY - height / 2) / zoom,
-      layout: doc.activeLayoutName, layerOverrides, lightTheme, showGrid };
+      layout: doc.activeLayoutName, layerOverrides, lightTheme, showGrid, hideHatches };
   });
   const cursorWorldRef = useRef<Point2D | null>(null);
   const touchScreenRef = useRef<Point2D | null>(null);
@@ -216,6 +219,8 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
   lightThemeRef.current = lightTheme;
   const showGridRef = useRef(showGrid);
   showGridRef.current = showGrid;
+  const hideHatchesRef = useRef(hideHatches);
+  hideHatchesRef.current = hideHatches;
   const showLoupeRef = useRef(showLoupe);
   showLoupeRef.current = showLoupe;
   const highlightRef = useRef(highlightEntityId);
@@ -250,6 +255,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
       parkedCrosshair: parkedCrosshairRef.current,
       lightTheme: lightThemeRef.current,
       showGrid: showGridRef.current,
+      hideHatches: hideHatchesRef.current,
       showLoupe: showLoupeRef.current,
       touchScreenPos: touchScreenRef.current,
       measurePoints: measurePointsRef.current,
@@ -308,7 +314,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
   // Trigger a redraw when committed React states change (doc, selection, theme, grid, draftPoints, etc.)
   useEffect(() => {
     scheduleDraw();
-  }, [doc, selectedIds, activeTool, draftPoints, measurePoints, lightTheme, showGrid, showLoupe, highlightEntityId, scheduleDraw]);
+  }, [doc, selectedIds, activeTool, draftPoints, measurePoints, lightTheme, showGrid, hideHatches, showLoupe, highlightEntityId, scheduleDraw]);
 
   // Re-render once custom bundled Vietnamese TTF fonts finish loading
   useEffect(() => {
@@ -534,6 +540,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
       const snapRes = findSnapPoint(docRef.current, wpt, tolWorld, {
         osnap,
         gridSnap: showGrid && osnap,
+        hideHatches: hideHatchesRef.current,
         gridStep,
         anchor,
       });
@@ -718,7 +725,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
       }
 
       if (activeTool === 'dim_radius' || activeTool === 'dim_diameter') {
-        const hit = findHitEntity(curDoc, pt, tolWorld * 1.4);
+        const hit = findHitEntity(curDoc, pt, tolWorld * 1.4, hideHatchesRef.current);
         if (hit && (hit.type === 'CIRCLE' || hit.type === 'ARC')) {
           const c = { x: hit.cx, y: hit.cy };
           const ang = Math.atan2(pt.y - c.y, pt.x - c.x);
@@ -793,7 +800,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
       }
 
       if (activeTool === 'trim') {
-        const hit = findHitEntity(curDoc, pt, tolWorld * 1.4);
+        const hit = findHitEntity(curDoc, pt, tolWorld * 1.4, hideHatchesRef.current);
         if (hit && !isLayerLocked(curDoc.layers, hit.layer)) {
           const pieces = trimLineEntity(curDoc, hit, pt);
           if (pieces) {
@@ -807,7 +814,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
 
       if (activeTool === 'offset') {
         if (!offsetTargetId) {
-          const hit = findHitEntity(curDoc, pt, tolWorld * 1.4);
+          const hit = findHitEntity(curDoc, pt, tolWorld * 1.4, hideHatchesRef.current);
           if (hit) {
             setOffsetTargetId(hit.id);
             setSelectedIds(new Set([hit.id]));
@@ -827,7 +834,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
 
       if (['move', 'copy', 'rotate', 'scale', 'mirror'].includes(activeTool)) {
         if (selectedIds.size === 0) {
-          const hit = findHitEntity(curDoc, pt, tolWorld * 1.4);
+          const hit = findHitEntity(curDoc, pt, tolWorld * 1.4, hideHatchesRef.current);
           if (hit && !isLayerLocked(curDoc.layers, hit.layer)) {
             setSelectedIds(new Set([hit.id]));
           } else {
@@ -1122,7 +1129,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
         }
         lastPanTapRef.current = { time: now, pt: sp };
         const wp = screenToWorld(sp, cameraRef.current);
-        const hit = findHitEntity(docRef.current, wp, 14 / Math.max(cameraRef.current.zoom, 1e-6));
+        const hit = findHitEntity(docRef.current, wp, 14 / Math.max(cameraRef.current.zoom, 1e-6), hideHatchesRef.current);
         if (hit?.blockGroupId) {
           const grp = docRef.current.entities.filter((e) => e.blockGroupId === hit.blockGroupId).map((e) => e.id);
           setSelectedIds(new Set(grp));
@@ -1176,7 +1183,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
         const nextSel = new Set<string>();
         const hitBlockGroups = new Set<string>();
         for (const ent of docRef.current.entities) {
-          if (!isEntityVisibleOnLayers(ent, layerMap)) continue;
+          if ((hideHatchesRef.current && ent.type === 'HATCH') || !isEntityVisibleOnLayers(ent, layerMap)) continue;
           const b = entityBounds(ent);
           const inside = b.minX >= minX && b.maxX <= maxX && b.minY >= minY && b.maxY <= maxY;
           const overlaps = b.maxX >= minX && b.minX <= maxX && b.maxY >= minY && b.minY <= maxY;
@@ -1193,7 +1200,7 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
         setSelectedIds(nextSel);
       } else {
         const wp = screenToWorld(sp, cameraRef.current);
-        const hit = findHitEntity(docRef.current, wp, 14 / Math.max(cameraRef.current.zoom, 1e-6));
+        const hit = findHitEntity(docRef.current, wp, 14 / Math.max(cameraRef.current.zoom, 1e-6), hideHatchesRef.current);
         if (hit) {
           const targetIds = hit.blockGroupId
             ? docRef.current.entities.filter((e) => e.blockGroupId === hit.blockGroupId).map((e) => e.id)
@@ -1637,15 +1644,34 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
           onWheel={onWheel}
         />
 
-        {/* Quick Restore Hidden Layers Badge (appears when user isolated or hid layers) */}
-        {hiddenLayerCount > 0 && !toolHint && (
-          <button
-            type="button"
-            onClick={handleShowAllLayers}
-            className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/95 active:bg-amber-400 text-slate-950 font-bold text-[11px] shadow-lg"
-          >
-            <Eye className="w-3.5 h-3.5" /> Hiện lại {hiddenLayerCount} Layer đã ẩn
-          </button>
+        {/* Independent viewer toggles; restoring Hatch does not alter layer visibility. */}
+        {!toolHint && (
+          <div className="absolute top-2.5 left-2.5 right-14 z-20 flex items-center flex-wrap gap-1.5 pointer-events-none">
+            <button
+              type="button"
+              onClick={() => {
+                setHideHatches(v => !v);
+                setSelectedIds(new Set());
+                snapRef.current = null;
+                scheduleDraw();
+              }}
+              aria-pressed={!hideHatches}
+              title={lang === 'vi' ? 'Chỉ thay đổi hiển thị Hatch, không thay đổi bản vẽ' : 'Only changes hatch visibility, not drawing data'}
+              className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-medium shadow-md ${hideHatches ? 'bg-amber-500/95 border-amber-400 text-slate-950' : 'bg-[#141b24]/92 border-slate-700/80 text-slate-200'}`}
+            >
+              {hideHatches ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {hideHatches ? (lang === 'vi' ? 'Hiện Hatch' : 'Show Hatch') : (lang === 'vi' ? 'Ẩn Hatch' : 'Hide Hatch')}
+            </button>
+            {hiddenLayerCount > 0 && (
+              <button
+                type="button"
+                onClick={handleShowAllLayers}
+                className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/95 active:bg-amber-400 text-slate-950 font-bold text-[11px] shadow-lg"
+              >
+                <Eye className="w-3.5 h-3.5" /> Hiện lại {hiddenLayerCount} Layer đã ẩn
+              </button>
+            )}
+          </div>
         )}
 
         {/* Top Floating Status / Guidance Pill */}

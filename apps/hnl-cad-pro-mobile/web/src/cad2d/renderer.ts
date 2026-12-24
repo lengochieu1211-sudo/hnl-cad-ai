@@ -28,6 +28,7 @@ export interface RenderOverlayState {
   parkedCrosshair?: boolean;
   lightTheme: boolean;
   showGrid: boolean;
+  hideHatches?: boolean; // view only, never modifies document/layer state
   showLoupe: boolean;
   touchScreenPos: Point2D | null;
   measurePoints: Point2D[];
@@ -708,7 +709,7 @@ function renderEntityListBatched(
 
   for (let i = 0; i < visibleCandidates.length; i++) {
     const ent = visibleCandidates[i];
-    if (!isEntityVisibleOnLayers(ent, layerMap, vpFrozenSet)) continue;
+    if ((overlay.hideHatches && ent.type === 'HATCH') || !isEntityVisibleOnLayers(ent, layerMap, vpFrozenSet)) continue;
     const layer = layerMap.get(ent.layer);
 
     const b = entityBounds(ent);
@@ -1031,7 +1032,7 @@ function renderInteractiveOverlay(
   // 1) Highlight hovered/snapped target entity (Line, Circle, Arc, Polyline) with bright halo!
   if (overlay.snap?.entityId && overlay.activeTool !== 'pan') {
     const hoveredEnt = doc.entities.find((e) => e.id === overlay.snap!.entityId);
-    if (hoveredEnt) {
+    if (hoveredEnt && !(overlay.hideHatches && hoveredEnt.type === 'HATCH')) {
       const emptyLayers = new Map<string, CadLayer>();
       const cw = overlay.canvasWidth || ctx.canvas.width || 1200;
       const ch = overlay.canvasHeight || ctx.canvas.height || 1200;
@@ -1305,7 +1306,7 @@ function buildSceneKey(
   h: number,
   dpr: number
 ): string {
-  return `${doc.activeLayoutName || 'M'}|${doc.entities.length}|${overlay.lightTheme ? 1 : 0}|${overlay.showGrid ? 1 : 0}|${overlay.highlightEntityId || ''}|${w}x${h}@${dpr}`;
+  return `${doc.activeLayoutName || 'M'}|${doc.entities.length}|${overlay.lightTheme ? 1 : 0}|${overlay.showGrid ? 1 : 0}|${overlay.hideHatches ? 1 : 0}|${overlay.highlightEntityId || ''}|${w}x${h}@${dpr}`;
 }
 
 function buildCacheKey(

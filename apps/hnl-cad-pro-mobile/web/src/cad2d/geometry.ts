@@ -321,7 +321,8 @@ export function hitTestEntity(ent: CadEntity, pt: Point2D, tolerance: number): n
 export function findHitEntity(
   doc: CadDocument,
   pt: Point2D,
-  tolerance: number
+  tolerance: number,
+  hideHatches = false
 ): CadEntity | null {
   const layerMap = buildLayerMap(doc.layers);
   const candidates = getSpatialIndex(doc.entities).query({
@@ -334,7 +335,7 @@ export function findHitEntity(
   let bestDist = tolerance;
   for (let i = candidates.length - 1; i >= 0; i--) {
     const ent = candidates[i];
-    if (!isEntityVisibleOnLayers(ent, layerMap)) continue;
+    if ((hideHatches && ent.type === 'HATCH') || !isEntityVisibleOnLayers(ent, layerMap)) continue;
     const d = hitTestEntity(ent, pt, tolerance);
     if (d < bestDist) {
       bestDist = d;
@@ -348,7 +349,7 @@ export function findSnapPoint(
   doc: CadDocument,
   worldPt: Point2D,
   worldTolerance: number,
-  options: { osnap: boolean; gridSnap: boolean; gridStep: number; anchor?: Point2D | null }
+  options: { osnap: boolean; gridSnap: boolean; gridStep: number; anchor?: Point2D | null; hideHatches?: boolean }
 ): SnapResult | null {
   if (!options.osnap && !options.gridSnap) return null;
 
@@ -397,7 +398,7 @@ export function findSnapPoint(
 
     for (let i = 0; i < candidates.length; i++) {
       const ent = candidates[i];
-      if (!isEntityVisibleOnLayers(ent, layerMap)) continue;
+      if ((options.hideHatches && ent.type === 'HATCH') || !isEntityVisibleOnLayers(ent, layerMap)) continue;
       const b = entityBounds(ent);
       if (
         worldPt.x < b.minX - worldTolerance ||

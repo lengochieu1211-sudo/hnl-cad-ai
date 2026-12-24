@@ -1,5 +1,8 @@
+import { pdfPageRotation } from './pdfPageRotation';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PdfNativeTextLayer from './PdfNativeTextLayer';
+import { ZoomIn, ZoomOut } from 'lucide-react';
+import { capturePdfZoomAnchor, clampContinuousZoom, continuousLayout, continuousWidth, pageIndex, restorePdfZoomAnchor, CONTINUOUS_PAGE_GAP, type PdfScrollGeometry, type PdfZoomAnchor } from './pdfContinuousZoom';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 type ContentConfig = ReturnType<PDFDocumentProxy['getOptionalContentConfig']>;
@@ -12,10 +15,13 @@ export interface PdfContinuousViewProps {
   contentConfig?: ContentConfig;
   revision?: number;
   allowText?: boolean;
+  zoom: number;
+  onZoomChange: (zoom:number) => void;
+  showControls?: boolean;
 }
 
 const PIXELS_PER_PAGE = 1_600_000;
-const PAGE_GAP = 12;
+const PAGE_GAP = CONTINUOUS_PAGE_GAP;
 
 
 function PageCanvas({ pdf, pageNumber, rotation, width, contentConfig, revision, onSize, onReady, onRelease, priority, eligible }: {
@@ -28,23 +34,29 @@ function PageCanvas({ pdf, pageNumber, rotation, width, contentConfig, revision,
   const promote = useRef<(() => void) | undefined>(undefined);
 
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const paintScope=useMemo(()=>({}),[pdf,pageNumber,rotation,contentConfig,revision]);
+  const lastPaintScope=useRef<object|null>(null);
+  useEffect(()=>()=>{const canvas=target.current;if(canvas)canvas.width=canvas.height=0;},[]);
   useEffect(() => {
     let disposed = false;
     let task: ReturnType<Awaited<ReturnType<PDFDocumentProxy['getPage']>>['render']> | undefined;
     const visible = target.current;
     if (!visible || width <= 0) return;
-    setStatus('loading');
+    // Keep the existing bitmap while only the zoom changes. Never retain a
+    // bitmap from another page, rotation or optional-content revision.
+    if(lastPaintScope.current!==paintScope){visible.width=visible.height=0;setStatus('loading');}
     const renderPage = async () => {
       try {
         const page = await pdf.getPage(pageNumber);
         if (disposed) return;
-        const base = page.getViewport({ scale: 1, rotation });
+        const effectiveRotation=pdfPageRotation(page.rotate,rotation);
+        const base = page.getViewport({ scale: 1, rotation:effectiveRotation });
         onSize(pageNumber, base.height / base.width);
         const cssScale = width / base.width;
         const scale = Math.min(cssScale * Math.min(devicePixelRatio || 1, 2),
           Math.sqrt(PIXELS_PER_PAGE / (base.width * base.height)),
           4096 / Math.max(base.width, base.height));
-        const viewport = page.getViewport({ scale, rotation });
+        const viewport = page.getViewport({ scale, rotation:effectiveRotation });
         // A task owns its detached canvas. Rapid changes never reuse an in-flight canvas.
         const staging = document.createElement('canvas');
         staging.width = Math.max(1, Math.floor(viewport.width));
@@ -56,6 +68,7 @@ function PageCanvas({ pdf, pageNumber, rotation, width, contentConfig, revision,
           visible.width = staging.width;
           visible.height = staging.height;
           visible.getContext('2d')?.drawImage(staging, 0, 0);
+          lastPaintScope.current=paintScope;
           setStatus('ready');
           onReady(pageNumber);
         } finally {
@@ -73,10 +86,9 @@ function PageCanvas({ pdf, pageNumber, rotation, width, contentConfig, revision,
       promote.current = undefined;
       disposed = true;
       task?.cancel();
-      visible.width = visible.height = 0;
       onRelease(pageNumber);
     };
-  }, [pdf, pageNumber, rotation, width, contentConfig, revision, onSize, onReady, onRelease]);
+  }, [pdf, pageNumber, rotation, width, contentConfig, revision, paintScope, onSize, onReady, onRelease]);
   useEffect(() => {
     if (priority) { promote.current?.(); return; }
     if (!eligible) return;
@@ -97,13 +109,16 @@ export default function PdfContinuousView(props: PdfContinuousViewProps) {
   return <ContinuousPages key={props.rotation} {...props} />;
 }
 
-function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, contentConfig, revision, allowText }: PdfContinuousViewProps) {
+function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, contentConfig, revision, allowText, zoom, onZoomChange, showControls=true }: PdfContinuousViewProps) {
   const scroll = useRef<HTMLDivElement>(null);
+  const pages = useRef<HTMLDivElement>(null);
+  const pendingAnchor=useRef<PdfZoomAnchor|null>(null);
+  const lastGeometry=useRef<PdfScrollGeometry|null>(null);
   const requestedPage = useRef(initialPage);
   const navigationPage = useRef(initialPage);
   navigationPage.current = initialPage;
   const lastPdf = useRef<PDFDocumentProxy | null>(null);
-  const lastLayout = useRef<number[] | undefined>(undefined);
+
   const callback = useRef(onVisiblePage);
   callback.current = onVisiblePage;
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -113,14 +128,11 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
     if (ratio <= 0 || !Number.isFinite(ratio)) return;
     setRatios(old => old.get(page) === ratio ? old : new Map(old).set(page, ratio));
   }, []);
-  const width = Math.max(0, Math.min(1152, size.width - 24));
-  const layout = useMemo(() => {
-    const offsets = [0];
-    for (let i = 1; i <= numPages; i++) {
-      offsets.push(offsets[i - 1] + Math.max(70, width * (ratios.get(i) ?? 1.414)) + PAGE_GAP);
-    }
-    return offsets;
-  }, [numPages, ratios, width]);
+  const width = continuousWidth(size.width,zoom);
+  const layout = useMemo(()=>continuousLayout(numPages,width,ratios),[numPages,ratios,width]);
+  const geometry=useMemo(()=>({offsets:layout,width,viewportWidth:size.width}),[layout,width,size.width]);
+  const latest=useRef({geometry,zoom,onZoomChange});
+  latest.current={geometry,zoom,onZoomChange};
   useLayoutEffect(() => {
     const element = scroll.current!;
     const observer = new ResizeObserver(() => setSize({ width: element.clientWidth, height: element.clientHeight }));
@@ -130,21 +142,91 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
   useLayoutEffect(() => {
     const element = scroll.current;
     if (!element || !width || !numPages) return;
-    const before = lastLayout.current;
+    const before = lastGeometry.current;
     const changedDocument = lastPdf.current !== pdf;
     if (changedDocument && lastPdf.current) {
       requestedPage.current = navigationPage.current;
       setRatios(new Map());
     }
-    const page = !before || changedDocument
-      ? Math.max(0, Math.min(numPages - 1, requestedPage.current - 1))
-      : Math.min(numPages - 1, pageIndex(before, element.scrollTop));
-    const oldTop = before && !changedDocument ? before[page] ?? 0 : element.scrollTop;
-    element.scrollTop = layout[page] + Math.max(0, element.scrollTop - oldTop);
+    if (!before || changedDocument) {
+      element.scrollTop=layout[Math.max(0,Math.min(numPages-1,requestedPage.current-1))]??0;
+      element.scrollLeft=0;
+    } else {
+      // Preserve the focal point through zoom and a reading position through
+      // late page-ratio/viewport measurements. The page gap does not scale.
+      const anchor=pendingAnchor.current??capturePdfZoomAnchor(before,element.scrollLeft,element.scrollTop,0,1);
+      const restored=restorePdfZoomAnchor(geometry,anchor);
+      element.scrollTop=restored.top;
+      element.scrollLeft=restored.left;
+    }
+    pendingAnchor.current=null;
+    if(pages.current){pages.current.style.transform='';pages.current.style.transformOrigin='';pages.current.style.userSelect='';}
     setPosition(element.scrollTop);
-    lastLayout.current = layout;
-    lastPdf.current = pdf;
-  }, [layout, pdf, width, numPages]);
+    lastGeometry.current=geometry;
+    lastPdf.current=pdf;
+  }, [geometry,pdf,width,numPages,layout]);
+  const requestZoom=React.useCallback((value:number,client?:{x:number;y:number})=>{
+    const el=scroll.current;if(!el)return;
+    const {geometry:g,zoom:z,onZoomChange:change}=latest.current;
+    const next=clampContinuousZoom(value);
+    if(next===z||!g.width)return;
+    const r=el.getBoundingClientRect();
+    const x=client?client.x-r.left:el.clientWidth/2;
+    const y=client?client.y-r.top:el.clientHeight/2;
+    pendingAnchor.current=capturePdfZoomAnchor(g,el.scrollLeft,el.scrollTop,x,y);
+    change(next);
+  },[]);
+  useEffect(()=>{
+    const el=scroll.current,stage=pages.current;
+    if(!el||!stage)return;
+    type Pinch={distance:number;x:number;y:number;zoom:number;anchor:PdfZoomAnchor;next:number};
+    let gesture:Pinch|null=null;
+    const read=(ev:TouchEvent)=>{
+      if(ev.touches.length!==2)return null;
+      const a=ev.touches[0],b=ev.touches[1],r=el.getBoundingClientRect();
+      return {distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),x:(a.clientX+b.clientX)/2-r.left,y:(a.clientY+b.clientY)/2-r.top};
+    };
+    const clearPreview=()=>{stage.style.transform='';stage.style.transformOrigin='';stage.style.userSelect='';};
+    const start=(ev:TouchEvent)=>{
+      if(gesture)return;
+      const p=read(ev),{geometry:g,zoom:z}=latest.current;
+      if(!p||p.distance<2||!g.width)return;
+      if(ev.cancelable)ev.preventDefault();
+      const a=capturePdfZoomAnchor(g,el.scrollLeft,el.scrollTop,p.x,p.y);
+      gesture={...p,zoom:z,anchor:a,next:z};
+      const r=stage.getBoundingClientRect(),v=el.getBoundingClientRect();
+      stage.style.transformOrigin=(v.left+p.x-r.left)+'px '+(v.top+p.y-r.top)+'px';
+      stage.style.userSelect='none';
+    };
+    const move=(ev:TouchEvent)=>{
+      if(!gesture)start(ev);
+      const p=read(ev),g=gesture;
+      if(!p||!g)return;
+      if(ev.cancelable)ev.preventDefault();
+      g.next=clampContinuousZoom(g.zoom*p.distance/g.distance);
+      g.anchor.focalX=p.x;g.anchor.focalY=p.y;
+      stage.style.transform='translate3d('+(p.x-g.x)+'px,'+(p.y-g.y)+'px,0) scale('+(g.next/g.zoom)+')';
+    };
+    const finish=(ev:TouchEvent)=>{
+      const g=gesture;if(!g||ev.touches.length>=2)return;
+      gesture=null;
+      if(ev.cancelable)ev.preventDefault();
+      if(Math.abs(g.next-g.zoom)>0.0001){pendingAnchor.current=g.anchor;latest.current.onZoomChange(g.next);}
+      else clearPreview();
+    };
+    const cancel=()=>{gesture=null;clearPreview();};
+    const wheel=(ev:WheelEvent)=>{
+      if(!ev.ctrlKey&&!ev.metaKey)return;
+      if(ev.cancelable)ev.preventDefault();
+      requestZoom(latest.current.zoom*(ev.deltaY<0?1.2:1/1.2),{x:ev.clientX,y:ev.clientY});
+    };
+    el.addEventListener('touchstart',start,{passive:false});
+    el.addEventListener('touchmove',move,{passive:false});
+    el.addEventListener('touchend',finish,{passive:false});
+    el.addEventListener('touchcancel',cancel,{passive:true});
+    el.addEventListener('wheel',wheel,{passive:false});
+    return ()=>{el.removeEventListener('touchstart',start);el.removeEventListener('touchmove',move);el.removeEventListener('touchend',finish);el.removeEventListener('touchcancel',cancel);el.removeEventListener('wheel',wheel);cancel();};
+  },[requestZoom]);
   // Use the page at the top as the reading position. In a tall viewport several
   // pages may be fully visible; largest-overlap selection would skip the jump target.
   const visible = pageIndex(layout, position + 1);
@@ -170,11 +252,13 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
     });
   }, [canvasScope]);
   const focusDrawn = drawn.scope === canvasScope && drawn.pages.has(visible + 1);
-  return <div ref={scroll} onScroll={e => setPosition(e.currentTarget.scrollTop)}
+  return <div className="relative h-full min-h-0 w-full">
+    <div ref={scroll} onScroll={e => setPosition(e.currentTarget.scrollTop)}
     aria-label="PDF nhiều trang" tabIndex={0} data-hnl-pdf-continuous="true"
     className="h-full min-h-0 w-full overflow-auto bg-slate-200"
-    style={{ overflowAnchor: 'none', touchAction: 'pan-y' }}>
-    <div style={{ position: 'relative', margin: '0 auto', width, height: layout[numPages] }}>
+    style={{ overflowAnchor: 'none', touchAction: 'pan-x pan-y' }}>
+    <div style={{width:Math.max(size.width,width+24),height:layout[numPages]}}>
+    <div ref={pages} style={{ position: 'relative', margin: '0 auto', width, height: layout[numPages] }}>
       {width > 0 && Array.from({ length: end - start }, (_, item) => {
         const i = start + item;
         return <section key={i} aria-label={`Trang ${i + 1}`} data-pdf-page={i + 1}
@@ -190,15 +274,12 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
         </section>;
       })}
     </div>
+    </div>
+    </div>
+    {showControls&&<div className="absolute right-3 bottom-3 flex flex-col gap-1.5">
+      <button type="button" data-testid="pdf-continuous-zoom-in" title="Phóng to" aria-label="Phóng to" onClick={()=>requestZoom(zoom*1.5)} className="w-9 h-9 rounded-xl bg-slate-900/90 border border-slate-700 flex items-center justify-center text-slate-200 active:bg-sky-600"><ZoomIn className="w-4 h-4"/></button>
+      <button type="button" data-testid="pdf-continuous-zoom-preset" title="Chuyển nhanh mức zoom (100% – 800%)" onClick={()=>requestZoom([1,2.5,5,8].find(z=>z>zoom+0.15)??1)} className="w-9 h-8 rounded-xl bg-slate-900/90 border border-sky-500/40 text-[10px] font-bold text-sky-300 tabular-nums">{Math.round(zoom*100)}%</button>
+      <button type="button" data-testid="pdf-continuous-zoom-out" title="Thu nhỏ" aria-label="Thu nhỏ" onClick={()=>requestZoom(zoom/1.5)} className="w-9 h-9 rounded-xl bg-slate-900/90 border border-slate-700 flex items-center justify-center text-slate-200 active:bg-sky-600"><ZoomOut className="w-4 h-4"/></button>
+    </div>}
   </div>;
-}
-
-function pageIndex(offsets: number[], y: number) {
-  let lo = 0, hi = Math.max(0, offsets.length - 2);
-  while (lo < hi) {
-    const at = Math.ceil((lo + hi) / 2);
-    if (offsets[at] <= y) lo = at;
-    else hi = at - 1;
-  }
-  return lo;
 }

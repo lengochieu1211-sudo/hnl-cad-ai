@@ -1,3 +1,4 @@
+import { pdfPageRotation } from './pdfPageRotation';
 import React, { useEffect, useRef } from 'react';
 import type { PDFDocumentProxy, TextLayer } from 'pdfjs-dist';
 import './pdfTextLayer.css';
@@ -23,9 +24,10 @@ export default function PdfNativeTextLayer({pdf,pageNumber,rotation,scale,width,
             Array.from(groups).some(([, group]) => group.visible === false)) return;
         const page = await pdf.getPage(pageNumber);
         if (cancelled) return;
-        const fit = scale ?? (width ?? 0) / page.getViewport({scale:1,rotation}).width;
+        const effectiveRotation=pdfPageRotation(page.rotate,rotation);
+        const fit = scale ?? (width ?? 0) / page.getViewport({scale:1,rotation:effectiveRotation}).width;
         if (!(fit > 0)) return;
-        const viewport = page.getViewport({scale:fit,rotation});
+        const viewport = page.getViewport({scale:fit,rotation:effectiveRotation});
         const scaled = viewport.scale * viewport.userUnit;
         target = document.createElement('div');
         target.className = 'hnl-pdf-text';

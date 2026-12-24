@@ -207,6 +207,24 @@ export function convertDwgEntity(
   const lineWidth = dwgLineWeightToPx(e.lineweight);
   const alpha = dwgAlphaToOpacity(e.transparency, e.transparencyType);
 
+  // LINE is the most frequent primitive in large DWGs, including repeated
+  // INSERTs. Its coordinates are WCS and require no OCS, text, scale, rotation
+  // or determinant calculation. Keep the exact same affine transform and
+  // entity shape (including inherited style), while skipping that work.
+  if (e.type === 'LINE') {
+    if (!e.startPoint || !e.endPoint) return;
+    const p1 = applyMat(mat, e.startPoint.x, e.startPoint.y);
+    const p2 = applyMat(mat, e.endPoint.x, e.endPoint.y);
+    const line: CadEntity = {
+      id: createEntityId(), type: 'LINE', layer, colorIndex, hexColor, lineType,
+      dashPattern, lineWidth, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y,
+    };
+    if (alpha !== undefined) line.alpha = alpha;
+    if (ancestorInsertLayers?.length) line.insertLayers = ancestorInsertLayers;
+    out.push(line);
+    return;
+  }
+
   // AutoCAD OCS extrusion (0, 0, -1) flips local X axis (created by 2D MIRROR on arcs/circles/plines)
   const extDir = e.extrusionDirection || (e.text && typeof e.text === 'object' ? e.text.extrusionDirection : undefined);
   const ocsFlipX = !!(extDir && extDir.z < -0.5);
@@ -259,28 +277,6 @@ export function convertDwgEntity(
 
   const __alphaStart = out.length;
   switch (e.type) {
-    case 'LINE': {
-      if (!e.startPoint || !e.endPoint) return;
-      // LINE coordinates are always in WCS (not OCS)
-      const p1 = applyMat(mat, e.startPoint.x, e.startPoint.y);
-      const p2 = applyMat(mat, e.endPoint.x, e.endPoint.y);
-      out.push({
-        id: createEntityId(),
-        type: 'LINE',
-        layer,
-        colorIndex,
-        hexColor,
-        lineType,
-        dashPattern,
-        lineWidth,
-        x1: p1.x,
-        y1: p1.y,
-        x2: p2.x,
-        y2: p2.y,
-      });
-      break;
-    }
-
     case 'RAY':
     case 'XLINE': {
       const base = e.firstPoint || e.basePoint || e.startPoint;

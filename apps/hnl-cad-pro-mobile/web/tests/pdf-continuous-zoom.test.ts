@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {capturePdfZoomAnchor,restorePdfZoomAnchor,continuousWidth,continuousLayout,clampContinuousZoom,pageIndex} from '../src/docs/pdfContinuousZoom';
+const viewportWidth=393;
+const geometry=(zoom:number,ratios=new Map([[1,1.4],[2,.7],[3,1.8]]))=>({viewportWidth,width:continuousWidth(viewportWidth,zoom),offsets:continuousLayout(32,continuousWidth(viewportWidth,zoom),ratios)});
+const before=geometry(1),after=geometry(4);
+const anchor=capturePdfZoomAnchor(before,0,before.offsets[1]+80,180,40);
+assert.equal(anchor.page,1);
+const p=restorePdfZoomAnchor(after,anchor);
+const actual=capturePdfZoomAnchor(after,p.left,p.top,180,40);
+assert.equal(actual.page,anchor.page);
+assert(Math.abs(actual.fractionX-anchor.fractionX)<1e-10);
+assert(Math.abs(actual.fractionY-anchor.fractionY)<1e-10);
+const lateRatio=geometry(4,new Map([[1,1.7],[2,.7],[3,1.8]]));
+const q=restorePdfZoomAnchor(lateRatio,actual);
+assert.equal(pageIndex(lateRatio.offsets,q.top+40),1);
+assert.equal(continuousWidth(viewportWidth,1),369);
+assert.equal(clampContinuousZoom(16),8);
+assert.equal(clampContinuousZoom(0),1);
+assert.equal(after.offsets.length,33);
+console.log('PASS continuous PDF zoom bounded 1–8, 32 pages, mixed aspect ratios, focal anchor through zoom and measurement');
+
+import {pdfPageRotation} from '../src/docs/pdfPageRotation';
+assert.equal(pdfPageRotation(270,0),270);assert.equal(pdfPageRotation(270,90),0);assert.equal(pdfPageRotation(90,270),0);
+console.log('PASS embedded page rotation and user offset');
