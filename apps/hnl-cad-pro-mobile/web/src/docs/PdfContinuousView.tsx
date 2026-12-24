@@ -2,7 +2,7 @@ import { pdfPageRotation } from './pdfPageRotation';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PdfNativeTextLayer from './PdfNativeTextLayer';
 import { ZoomIn, ZoomOut } from 'lucide-react';
-import { capturePdfZoomAnchor, clampContinuousZoom, continuousLayout, continuousWidth, pageIndex, restorePdfZoomAnchor, CONTINUOUS_PAGE_GAP, type PdfScrollGeometry, type PdfZoomAnchor } from './pdfContinuousZoom';
+import { capturePdfZoomAnchor, capturePdfReadingAnchor, restorePdfReadingAnchor, clampContinuousZoom, continuousLayout, continuousWidth, pageIndex, restorePdfZoomAnchor, CONTINUOUS_PAGE_GAP, type PdfScrollGeometry, type PdfZoomAnchor, type PdfReadingAnchor } from './pdfContinuousZoom';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 type ContentConfig = ReturnType<PDFDocumentProxy['getOptionalContentConfig']>;
@@ -18,6 +18,8 @@ export interface PdfContinuousViewProps {
   zoom: number;
   onZoomChange: (zoom:number) => void;
   showControls?: boolean;
+  initialAnchor?: PdfReadingAnchor;
+  onReadingAnchor?: (anchor:PdfReadingAnchor)=>void;
 }
 
 const PIXELS_PER_PAGE = 1_600_000;
@@ -109,12 +111,15 @@ export default function PdfContinuousView(props: PdfContinuousViewProps) {
   return <ContinuousPages key={props.rotation} {...props} />;
 }
 
-function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, contentConfig, revision, allowText, zoom, onZoomChange, showControls=true }: PdfContinuousViewProps) {
+function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, contentConfig, revision, allowText, zoom, onZoomChange, showControls=true, initialAnchor, onReadingAnchor }: PdfContinuousViewProps) {
   const scroll = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
   const pendingAnchor=useRef<PdfZoomAnchor|null>(null);
   const lastGeometry=useRef<PdfScrollGeometry|null>(null);
   const requestedPage = useRef(initialPage);
+  const openingAnchor=useRef(initialAnchor);
+  const readingCallback=useRef(onReadingAnchor);
+  readingCallback.current=onReadingAnchor;
   const navigationPage = useRef(initialPage);
   navigationPage.current = initialPage;
   const lastPdf = useRef<PDFDocumentProxy | null>(null);
@@ -149,8 +154,15 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
       setRatios(new Map());
     }
     if (!before || changedDocument) {
-      element.scrollTop=layout[Math.max(0,Math.min(numPages-1,requestedPage.current-1))]??0;
-      element.scrollLeft=0;
+      const savedAnchor=openingAnchor.current;
+      openingAnchor.current=undefined;
+      if(savedAnchor && savedAnchor.page<numPages && !before) {
+        const restored=restorePdfReadingAnchor(geometry,savedAnchor);
+        element.scrollTop=restored.top; element.scrollLeft=restored.left;
+      } else {
+        element.scrollTop=layout[Math.max(0,Math.min(numPages-1,requestedPage.current-1))]??0;
+        element.scrollLeft=0;
+      }
     } else {
       // Preserve the focal point through zoom and a reading position through
       // late page-ratio/viewport measurements. The page gap does not scale.
@@ -164,6 +176,7 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
     setPosition(element.scrollTop);
     lastGeometry.current=geometry;
     lastPdf.current=pdf;
+    readingCallback.current?.(capturePdfReadingAnchor(geometry,element.scrollLeft,element.scrollTop));
   }, [geometry,pdf,width,numPages,layout]);
   const requestZoom=React.useCallback((value:number,client?:{x:number;y:number})=>{
     const el=scroll.current;if(!el)return;
@@ -253,7 +266,10 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
   }, [canvasScope]);
   const focusDrawn = drawn.scope === canvasScope && drawn.pages.has(visible + 1);
   return <div className="relative h-full min-h-0 w-full">
-    <div ref={scroll} onScroll={e => setPosition(e.currentTarget.scrollTop)}
+    <div ref={scroll} onScroll={e => {
+      const el=e.currentTarget;setPosition(el.scrollTop);
+      if(lastGeometry.current?.width)readingCallback.current?.(capturePdfReadingAnchor(lastGeometry.current,el.scrollLeft,el.scrollTop));
+    }}
     aria-label="PDF nhiều trang" tabIndex={0} data-hnl-pdf-continuous="true"
     className="h-full min-h-0 w-full overflow-auto bg-slate-200"
     style={{ overflowAnchor: 'none', touchAction: 'pan-x pan-y' }}>

@@ -58,5 +58,31 @@ try{
  assert((await size()).canvases<=3);
  assert.equal(errors.length,0,errors.join('; '));
  console.log('PASS 32-page actual PDF: width zoom, reset, native pinch and focal page anchor, max three rendered pages at 393px');
+ // Persist exact document-relative reading position when WebView is reloaded.
+ await scroll.evaluate(el=>{el.scrollLeft=Math.max(0,el.scrollWidth-el.clientWidth)*.37;el.scrollTop+=90;});
+ await page.waitForTimeout(900);
+ await page.waitForFunction(async()=>{
+   const session=JSON.parse(localStorage.getItem('hnl_active_session_v1')||'null');
+   const checkpoint=JSON.parse(localStorage.getItem('hnl_viewer_checkpoint_v1')||'null');
+   if(!session||checkpoint?.state?.pdfViewMode!=='continuous'||!checkpoint?.state?.continuousAnchor)return false;
+   const db=await new Promise((ok,no)=>{const q=indexedDB.open('cadfast_recent_db',1);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});
+   return await new Promise(ok=>{if(!db.objectStoreNames.contains('files')){db.close();return ok(false);}
+     const q=db.transaction('files').objectStore('files').getKey(session.id);q.onsuccess=()=>{db.close();ok(q.result===session.id);};q.onerror=()=>{db.close();ok(false);};});
+ });
+ const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('hnl_viewer_checkpoint_v1')).state);
+ const stored=await state();assert(stored.continuousAnchor.page>0);assert(stored.continuousAnchor.fractionX>.2);
+ await page.reload();
+ await page.getByRole('button',{name:'Nhiều trang',exact:true}).waitFor();
+ await scroll.waitFor();
+ await scroll.locator('canvas[role=img]').first().waitFor({state:'visible',timeout:30000});
+ await page.waitForTimeout(1200);
+ const recovered=await state();
+ assert.equal(await page.getByRole('button',{name:'Nhiều trang',exact:true}).getAttribute('aria-pressed'),'true');
+ assert.equal(recovered.continuousZoom,stored.continuousZoom);
+ assert.equal(recovered.continuousAnchor.page,stored.continuousAnchor.page);
+ assert(Math.abs(recovered.continuousAnchor.fractionX-stored.continuousAnchor.fractionX)<.025);
+ assert(Math.abs(recovered.continuousAnchor.fractionY-stored.continuousAnchor.fractionY)<.025);
+ assert.equal(errors.length,0,errors.join('; '));
+ console.log('PASS continuous PDF cold reload: reading mode, zoom, page and horizontal/vertical anchor');
  await page.close();
 }finally{await browser.close();}

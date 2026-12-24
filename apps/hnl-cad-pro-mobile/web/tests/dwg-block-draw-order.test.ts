@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {sortDwgBlockEntities} from '../src/cad2d/dwgDrawOrder';
+const es=[{handle:'1A',kind:'text'},{handle:'1B',kind:'other'},{handle:'1C',kind:'wipeout'}];
+const keys=new Map([['1A','1D'],['1C','11']]);
+assert.deepEqual(sortDwgBlockEntities(es,keys).map(e=>e.kind),['wipeout','other','text']);
+assert.equal(sortDwgBlockEntities(es,new Map([['B','1']])),es);
+const untrusted=[...es,{kind:'unknown'}];
+assert.equal(sortDwgBlockEntities(untrusted,keys),untrusted);
+assert.deepEqual(es.map(e=>e.kind),['text','other','wipeout']);
+console.log('PASS authored block draw order, no heuristic z-order, ambiguous cases unchanged');

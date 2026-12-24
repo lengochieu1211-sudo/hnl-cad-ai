@@ -22,3 +22,18 @@ console.log('PASS continuous PDF zoom bounded 1–8, 32 pages, mixed aspect rati
 import {pdfPageRotation} from '../src/docs/pdfPageRotation';
 assert.equal(pdfPageRotation(270,0),270);assert.equal(pdfPageRotation(270,90),0);assert.equal(pdfPageRotation(90,270),0);
 console.log('PASS embedded page rotation and user offset');
+
+import {readPdfReadingAnchor,capturePdfReadingAnchor,restorePdfReadingAnchor} from '../src/docs/pdfContinuousZoom';
+const durable=capturePdfReadingAnchor(after, 100, after.offsets[4]+200);
+const stored=readPdfReadingAnchor(JSON.parse(JSON.stringify(durable)))!;
+assert.deepEqual(stored,durable);
+assert.equal(readPdfReadingAnchor({page:-1,fractionX:.2,fractionY:.4}),undefined);
+assert.equal(readPdfReadingAnchor({page:1,fractionX:'0.4',fractionY:.4}),undefined);
+assert.equal(readPdfReadingAnchor({page:1,fractionX:.4,fractionY:Infinity}),undefined);
+const wide={viewportWidth:500,width:continuousWidth(500,4),offsets:continuousLayout(32,continuousWidth(500,4),new Map([[1,.7],[2,1.2]]))};
+const resumed=restorePdfReadingAnchor(wide,stored);
+const roundTrip=capturePdfReadingAnchor(wide,resumed.left,resumed.top);
+assert.equal(roundTrip.page,durable.page);
+assert(Math.abs(roundTrip.fractionX-durable.fractionX)<1e-8);
+assert(Math.abs(roundTrip.fractionY-durable.fractionY)<1e-8);
+console.log('PASS continuous PDF durable reading anchor, mixed page geometry and changed viewport');

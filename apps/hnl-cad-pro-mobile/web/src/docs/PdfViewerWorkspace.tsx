@@ -1,3 +1,4 @@
+import { readPdfReadingAnchor, type PdfReadingAnchor } from './pdfContinuousZoom';
 import { pdfPageRotation } from './pdfPageRotation';
 import PdfNativeTextLayer from './PdfNativeTextLayer';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
@@ -114,7 +115,9 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     shouldRestoreFullscreenFocus.current = true;
     setReadingFullscreen(false);
   }, []);
-  const [viewMode, setViewMode] = useState<'single' | 'continuous'>('single');
+  const [viewMode, setViewMode] = useState<'single' | 'continuous'>(saved?.pdfViewMode==='continuous'?'continuous':'single');
+  const continuousAnchorRef=useRef<PdfReadingAnchor|undefined>(readPdfReadingAnchor(saved?.continuousAnchor));
+  const updateContinuousAnchor=useCallback((a:PdfReadingAnchor)=>{continuousAnchorRef.current=a;},[]);
   const [continuousJump, setContinuousJump] = useState(0);
   const [continuousZoom,setContinuousZoom]=useState(resumeNumber(saved?.continuousZoom,1,8,1));
   const [textBox, setTextBox] = useState<PdfTextBox | null>(null);
@@ -161,7 +164,8 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
   const transformRef = useRef({ x: resumeNumber(saved?.x, -1e7, 1e7, 0),
     y: resumeNumber(saved?.y, -1e7, 1e7, 0), zoom: resumeNumber(saved?.zoom, MIN_ZOOM, MAX_ZOOM, 1) });
   useViewerCheckpoint(resumeId, 'pdf', () => numPages && !error ? {
-    ...transformRef.current, page: pageNum, rotation, rotationMode:"relative", continuousZoom,
+    ...transformRef.current, page: pageNum, rotation, rotationMode:"relative", continuousZoom, pdfViewMode:viewMode,
+    ...(viewMode==='continuous'&&continuousAnchorRef.current?{continuousAnchor:continuousAnchorRef.current}:{}),
   } : undefined);
   const activeTool = readingFullscreen ? 'pan' : tool;
   const toolRef = useRef<PdfTool>(activeTool);
@@ -820,6 +824,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
   const switchPdfView = (mode: 'single' | 'continuous') => {
     if (viewMode === mode) return;
     if (mode === 'continuous') {
+      continuousAnchorRef.current=undefined;
       setTool('pan');
       renderSeqRef.current++;
       prefetchGenerationRef.current++;
@@ -1136,6 +1141,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     const clamped = Math.max(1, Math.min(numPages || 1, Math.round(target)));
     if (clamped === pageNum) return;
     if (viewMode === 'continuous') {
+      continuousAnchorRef.current=undefined;
       setPageNum(clamped);
       setContinuousJump(value => value + 1);
       return;
@@ -1300,7 +1306,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
         <div ref={continuousViewport} className="min-h-0 flex-1">
           <Suspense fallback={<div className="p-4 text-xs text-slate-300">Đang mở chế độ nhiều trang…</div>}>
             <PdfContinuousView key={continuousJump} pdf={pdfDocRef.current} numPages={numPages}
-              initialPage={pageNum} onVisiblePage={setPageNum} rotation={rotation}
+              initialPage={pageNum} initialAnchor={continuousAnchorRef.current} onReadingAnchor={updateContinuousAnchor} onVisiblePage={setPageNum} rotation={rotation}
               contentConfig={continuousContentConfig}
               revision={renderInputsRevision} allowText={!someOcgHidden} zoom={continuousZoom} onZoomChange={setContinuousZoom} showControls={!readingFullscreen} />
           </Suspense>

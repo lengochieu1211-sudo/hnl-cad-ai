@@ -1,3 +1,4 @@
+import { sortDwgBlockEntities } from './dwgDrawOrder';
 import { sourceModelView } from './sourceModelView';
 import { withCompactOlePreview } from './compactOlePreview';
 import { imageReferenceLabel } from './imageReference';
@@ -132,6 +133,59 @@ interface ConvertContext {
   insertXClipMap: Map<string, SpatialFilterData>;
   dictXClipMap: Map<string, SpatialFilterData>;
   viewportsOut?: import('./types').CadViewport[];
+  /** Test/reference path: bypass only the leaf LINE template cache. */
+  disableLineBlockCache?: boolean;
+}
+
+type LineTemplate = Omit<import('./types').LineEntity,'id'|'x1'|'y1'|'x2'|'y2'>;
+type LeafCache = { eligible: boolean; variants: Map<string, LineTemplate[]> };
+// Cache is scoped to each parse context. Never persist across drawings or edits.
+const leafCaches = new WeakMap<ConvertContext, WeakMap<DwgEntity[], LeafCache>>();
+
+/** Reuse resolved styles for repeated pure-LINE leaf blocks, including nested
+ * INSERTs. Coordinates and IDs are still independent; the editor receives the
+ * same flattened geometry. Parent clips/selection/alpha remain in normal code. */
+function emitCachedLineLeaf(
+  children:DwgEntity[],ctx:ConvertContext,out:CadEntity[],depth:number,
+  layer:string,color:number,mat:Mat2D,lineType:string|undefined,hex:string|undefined,
+  ancestry:string[],tags:Set<string>
+):boolean {
+  if(ctx.disableLineBlockCache||children.length<4||children.length>10000)return false;
+  let cache=leafCaches.get(ctx);
+  if(!cache){cache=new WeakMap();leafCaches.set(ctx,cache);}
+  let block=cache.get(children);
+  if(!block){
+    const eligible=children.every(raw=>{
+      const e=raw as DwgEntity&{startPoint?:Point2D;endPoint?:Point2D};
+      return e.type==='LINE'&&e.isVisible!==false&&!!e.startPoint&&!!e.endPoint&&
+        [e.startPoint.x,e.startPoint.y,e.endPoint.x,e.endPoint.y].every(Number.isFinite);
+    });
+    block={eligible,variants:new Map()};cache.set(children,block);
+  }
+  if(!block.eligible)return false;
+  const key=JSON.stringify([layer,color,lineType,hex,ancestry]);
+  const templates=block.variants.get(key);
+  if(templates){
+    for(let i=0;i<children.length;i++){
+      const e=children[i] as DwgEntity&{startPoint:Point2D;endPoint:Point2D};
+      const p1=applyMat(mat,e.startPoint.x,e.startPoint.y);
+      const p2=applyMat(mat,e.endPoint.x,e.endPoint.y);
+      out.push({...templates[i],id:createEntityId(),x1:p1.x,y1:p1.y,x2:p2.x,y2:p2.y});
+    }
+    return true;
+  }
+  // The first occurrence is exactly the existing conversion path. Copy its
+  // resolved fields before parent INSERT alpha/group stamping can mutate them.
+  if(block.variants.size>=8)return false;
+  const start=out.length;
+  for(const child of children)convertDwgEntity(child,ctx,out,depth,layer,color,mat,lineType,hex,ancestry,tags);
+  if(out.length-start===children.length){
+    block.variants.set(key,out.slice(start).map(row=>{
+      const {id,x1,y1,x2,y2,...style}=row as import('./types').LineEntity;
+      return style;
+    }));
+  }
+  return true;
 }
 
 function emitDwgLeaderArrow(
@@ -1319,7 +1373,7 @@ export function convertDwgEntity(
               }
               const clipped = applyXClipToEntities(blockOut, clipReg);
               for (const ce of clipped) out.push(ce);
-            } else {
+            } else if (!emitCachedLineLeaf(blk.entities,ctx,out,depth+1,layer,effectiveInsertColor,nextMat,lineType,effectiveInsertHex,childInsertLayers,suppliedTags)) {
               for (const child of blk.entities) {
                 convertDwgEntity(
                   child,
@@ -1402,9 +1456,43 @@ export async function parseDwgBytes(
   onProgress?.(54, 'Đang dựng hình...');
   let db: DwgDatabase;
   const linkedLeaderText = new Set<string>();
+  const blockDrawOrder = new Map<string, Map<string, string>>();
+  const validDrawHandle = (value: string | undefined) => {
+    const h = value?.trim().toUpperCase();
+    return h && /^[0-9A-F]{1,16}$/.test(h) ? h.replace(/^0+(?=[0-9A-F])/, '') : undefined;
+  };
   const mleaderEffectiveArrowSizes = new Map<string, number>();
   try {
     db = withCompactOlePreview(libredwg,()=>libredwg.convert(dwgPtr));
+    // LibreDWG JSON preserves block ownership order but not ACAD_SORTENTS.
+    // Resolve authored sort keys while native objects are still available.
+    const blocksWithMasks = new Set((db.tables?.BLOCK_RECORD?.entries ?? [])
+      .filter(b => !b.name?.startsWith('*Model_Space') && !b.name?.startsWith('*Paper_Space') &&
+        (b.entities ?? []).some(e=>e.type==='WIPEOUT'))
+      .map(b => validDrawHandle(b.handle)));
+    if (blocksWithMasks.size) {
+      try {
+        for (const table of libredwg.dwg_getall_object_by_type(dwgPtr,Dwg_Object_Type.DWG_TYPE_SORTENTSTABLE)) {
+          const owner = validDrawHandle(libredwg.dwg_ref_get_id(libredwg.dwg_dynapi_entity_data<number>(table,'block_owner')));
+          if (!owner || !blocksWithMasks.has(owner) || blockDrawOrder.has(owner)) continue;
+          const count = libredwg.dwg_dynapi_entity_data<number>(table,'num_ents');
+          if (!Number.isSafeInteger(count) || count <= 0 || count > 100000) continue;
+          const ePtr=libredwg.dwg_dynapi_entity_data<number>(table,'ents');
+          const sPtr=libredwg.dwg_dynapi_entity_data<number>(table,'sort_ents');
+          if (!ePtr || !sPtr) continue;
+          const ents=libredwg.dwg_ptr_to_object_ref_ptr_array(ePtr,count);
+          const sort=libredwg.dwg_ptr_to_object_ref_ptr_array(sPtr,count);
+          if (ents.length!==count || sort.length!==count) continue;
+          const keys=new Map<string,string>();
+          for(let i=0;i<count;i++){
+            const e=validDrawHandle(libredwg.dwg_ref_get_id(ents[i]));
+            const k=validDrawHandle(libredwg.dwg_ref_get_id(sort[i]));
+            if(e && k)keys.set(e,k);
+          }
+          if(keys.size===count)blockDrawOrder.set(owner,keys);
+        }
+      } catch { /* Keep JSON ownership order for unavailable native tables. */ }
+    }
     // The pinned converter does not carry LEADER group 340 into its JSON.
     // Read only verified LEADER objects while the WASM drawing is still alive.
     const seen = new Set<string>();
@@ -1529,7 +1617,7 @@ export async function parseDwgBytes(
         name: b.name,
         baseX: b.basePoint?.x || 0,
         baseY: b.basePoint?.y || 0,
-        entities: b.entities || [],
+        entities: sortDwgBlockEntities(b.entities || [],blockDrawOrder.get(validDrawHandle(handle) ?? '')),
         handle,
       };
       const existing = blockMap.get(b.name);
