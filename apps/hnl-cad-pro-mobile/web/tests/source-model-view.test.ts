@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {sourceModelView,cameraForSourceView} from '../src/cad2d/sourceModelView';
+import {parseDxfString} from '../src/cad2d/dxfParser';
+const data={name:'*Active',center:{x:100,y:200},viewTarget:{x:1000,y:-500},viewDirectionFromTarget:{x:0,y:0,z:1},viewHeight:300,aspectRatio:2,viewTwistAngle:0,viewMode:0,lowerLeftCorner:{x:0,y:0},upperRightCorner:{x:1,y:1}};
+const v=sourceModelView([data]);assert.deepEqual(v,{centerX:1100,centerY:-300,viewHeight:300,aspectRatio:2});
+const c=cameraForSourceView(v,393,800)!;
+assert(Math.abs(c.offsetX+v!.centerX*c.zoom-393/2)<1e-6);
+assert(Math.abs(c.offsetY-v!.centerY*c.zoom-400)<1e-6);
+assert.equal(sourceModelView([data,data]),undefined);
+assert.equal(sourceModelView([{...data,viewMode:1}]),undefined);
+assert.equal(sourceModelView([{...data,viewTwistAngle:.1}]),undefined);
+assert.equal(sourceModelView([{...data,viewDirectionFromTarget:{x:1,y:0,z:1}}]),undefined);
+const pairs=[0,'SECTION',2,'TABLES',0,'TABLE',2,'VPORT',70,1,0,'VPORT',2,'*Active',10,0,20,0,11,1,21,1,12,100,22,200,16,0,26,0,36,1,17,1000,27,-500,45,300,41,2,51,0,71,0,0,'ENDTAB',0,'ENDSEC',0,'SECTION',2,'ENTITIES',0,'LINE',8,'0',10,0,20,0,11,10,21,10,0,'ENDSEC',0,'EOF'];
+const d=parseDxfString(pairs.join('\n')+'\n','sample.dxf');
+assert.deepEqual(d.sourceModelView,v);assert.equal(d.entities.length,1);
+console.log('PASS authored DWG/DXF model view DCS/WCS translation, aspect ratio, no 3D/twisted/perspective guessing');

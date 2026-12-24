@@ -1,3 +1,4 @@
+import { cameraForSourceView } from '../cad2d/sourceModelView';
 import { readViewerState, resumeNumber, useViewerCheckpoint } from '../bridge/viewerResume';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -468,7 +469,13 @@ export const Cad2DWorkspace: React.FC<Cad2DWorkspaceProps> = ({ initialDoc, lang
       if (zoom > 0 && width && height && typeof saved?.worldX === 'number' && typeof saved?.worldY === 'number') {
         cameraRef.current = { zoom, offsetX: width / 2 - saved.worldX * zoom, offsetY: height / 2 + saved.worldY * zoom };
         scheduleDraw();
-      } else zoomExtents();
+      } else {
+        const current=docRef.current;
+        const model=!current.activeLayoutName||current.layouts?.some(l=>l.name===current.activeLayoutName&&l.isModel);
+        const authored=model?cameraForSourceView(current.sourceModelView,width,height):undefined;
+        if(authored){cameraRef.current=authored;scheduleDraw();}
+        else zoomExtents();
+      }
       initialViewReady.current = true;
     }, 40);
     return () => clearTimeout(id);

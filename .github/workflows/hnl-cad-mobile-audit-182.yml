@@ -32,7 +32,7 @@ jobs:
           npm ci --no-audit --no-fund
           node tests/sheetjs-workbook.test.mjs
           node tests/vietnamese-fonts.test.mjs
-          for name in dwg-stored-leader-symbol leader-stored-style-fidelity leader-arrowheads leader-canvas dwg-mleader-placement dxf-mleader-context attribute-alignment attribute-canvas cad-reference-detection dwg-hatch-converter dxf-hatch-polyline spatial-index-large-drawing cad-large-worker-policy cad-hatch-visibility dwg-line-fast-path pdf-continuous-zoom; do
+          for name in dwg-stored-leader-symbol leader-stored-style-fidelity leader-arrowheads leader-canvas dwg-mleader-placement dxf-mleader-context attribute-alignment attribute-canvas cad-reference-detection dwg-hatch-converter dxf-hatch-polyline spatial-index-large-drawing cad-large-worker-policy cad-hatch-visibility dwg-line-fast-path pdf-continuous-zoom source-model-view compact-ole-preview; do
             node --import ./tests/isolated-ts-test-hook.mjs "tests/$name.test.ts"
           done
           npx --yes --package=esbuild@0.25.11 esbuild tests/nested-attrib.test.ts --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/nested-attrib.mjs"
@@ -77,18 +77,18 @@ jobs:
           print(f"Android JVM regression: {total}/{total} PASS")
           PYTEST
           apk=android/app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.cadfast.pro.audit182trial' versionCode='16' versionName='1.8.2-AUDIT-DEV.4'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.cadfast.pro.audit182trial' versionCode='17' versionName='1.8.2-AUDIT-DEV.5'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
           unzip -Z1 "$apk" | grep -Fx 'assets/web/index.html'
           sha256sum "$apk"
           mkdir -p "$RUNNER_TEMP/cadpro-test"
-          cp "$apk" "$RUNNER_TEMP/cadpro-test/HNL_CAD_Pro_1.8.2_DEV.4_TEST.apk"
-          (cd "$RUNNER_TEMP/cadpro-test" && sha256sum HNL_CAD_Pro_1.8.2_DEV.4_TEST.apk > SHA256SUMS.txt)
+          cp "$apk" "$RUNNER_TEMP/cadpro-test/HNL_CAD_Pro_1.8.2_DEV.5_TEST.apk"
+          (cd "$RUNNER_TEMP/cadpro-test" && sha256sum HNL_CAD_Pro_1.8.2_DEV.5_TEST.apk > SHA256SUMS.txt)
           echo 'Isolated debug APK for device testing only; no official release or deployment.'
       - name: Archive isolated TEST APK
         uses: actions/upload-artifact@v4
         with:
-          name: HNL-CAD-Pro-1.8.2-DEV4-TEST-${{ github.sha }}
+          name: HNL-CAD-Pro-1.8.2-DEV5-TEST-${{ github.sha }}
           path: ${{ runner.temp }}/cadpro-test/
           if-no-files-found: error
           retention-days: 7

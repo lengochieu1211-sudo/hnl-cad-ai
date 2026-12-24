@@ -1,3 +1,4 @@
+import { sourceModelView } from './sourceModelView';
 import { imageReferenceLabel } from './imageReference';
 import { makePatternLine, MAX_PATTERN_DASHES, MAX_PATTERN_FAMILIES, selectHatchLoops, transformHatchPattern } from './hatchPattern';
 import type { HatchPatternLine } from './types';
@@ -1718,6 +1719,7 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
   let activeBlockViewports: import('./types').CadViewport[] | null = null;
   let activeBlockAttdefs: ParsedAttdef[] | null = null;
   const blockHandleToName = new Map<string, string>();
+  const modelViewEntries:Parameters<typeof sourceModelView>[0][number][]=[];
   const rawDxfLayouts: { name: string; tabOrder: number; blockHandle: string }[] = [];
   const rawDicts: { handle: string; ownerHandle: string; entries: Record<string, string> }[] = [];
   const rawFilters: { handle: string; ownerHandle: string; data: Record<string, unknown> }[] = [];
@@ -1750,7 +1752,18 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
       } else if (sectionName === 'TABLES') {
         while (idx < len && !(pairs[idx].code === 0 && pairs[idx].value.toUpperCase() === 'ENDSEC')) {
           const tag = pairs[idx].code === 0 ? pairs[idx].value.toUpperCase() : '';
-          if (tag === 'DIMSTYLE') {
+          if (tag === 'VPORT') {
+            idx++;
+            const fields=new Map<number,string>();
+            while(idx<len&&pairs[idx].code!==0){fields.set(pairs[idx].code,pairs[idx].value);idx++;}
+            const n=(code:number,fallback?:number)=>fields.has(code)?Number(fields.get(code)):fallback;
+            if(fields.get(2)?.trim().toUpperCase()==='*ACTIVE')modelViewEntries.push({
+              name:fields.get(2),center:{x:n(12),y:n(22)},viewTarget:{x:n(17,0),y:n(27,0),z:n(37,0)},
+              viewDirectionFromTarget:{x:n(16),y:n(26),z:n(36)},viewHeight:n(45,n(40)),aspectRatio:n(41),
+              viewTwistAngle:(n(51,0)??0)*Math.PI/180,viewMode:n(71,0),
+              lowerLeftCorner:{x:n(10,0),y:n(20,0)},upperRightCorner:{x:n(11,1),y:n(21,1)},
+            });
+          } else if (tag === 'DIMSTYLE') {
             idx++;
             let name = '';
             const style: {size?:number;scale?:number;ref?:string;tick?:number} = {};
@@ -2092,9 +2105,11 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
       ? layouts[0]
       : layouts.find((l) => l.entities.length > 0 || l.viewports.length > 0) || layouts[0];
 
+  const savedModelView=sourceModelView(modelViewEntries);
   return {
     name: fileName,
     sourceFormat: 'dxf',
+    ...(savedModelView?{sourceModelView:savedModelView}:{}),
     ...(unsupportedOleFrames ? { unsupportedOleFrames } : {}),
     version,
     layers: Array.from(layersMap.values()),

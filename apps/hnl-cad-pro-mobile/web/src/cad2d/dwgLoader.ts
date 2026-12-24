@@ -1,3 +1,5 @@
+import { sourceModelView } from './sourceModelView';
+import { withCompactOlePreview } from './compactOlePreview';
 import { imageReferenceLabel } from './imageReference';
 import { makePatternLine, MAX_PATTERN_DASHES, MAX_PATTERN_FAMILIES, selectHatchLoops, transformHatchPattern } from './hatchPattern';
 import type { HatchPatternLine } from './types';
@@ -9,6 +11,7 @@ import { CadDocument, CadEntity, CadLayer, createEntityId, Point2D, PolyVertex, 
 import { decodeCadText } from './vietnameseFonts';
 import { attributeBaseline } from './attributeAlignment';
 import { isClosedFilledLeaderArrow, leaderArrowTriangle } from './leaderArrow';
+import { readDwgLeaderDimOverride } from './leaderDimOverride';
 import {
   applyMat2D as applyMat,
   applyXClipToEntities,
@@ -581,11 +584,13 @@ export function convertDwgEntity(
         if (e.isArrowheadEnabled === true || e.isArrowheadEnabled === 1) {
           const stamp = ctx.leaderStyles;
           const style = stamp?.dim.get(String(e.styleName || '').trim().toUpperCase());
-          const size = (style?.DIMASZ ?? stamp?.header.DIMASZ ?? 2.5) * (style?.DIMSCALE && style.DIMSCALE > 0 ? style.DIMSCALE : 1);
+          const own = readDwgLeaderDimOverride(e.xdata);
+          const scale = own.scale ?? style?.DIMSCALE;
+          const size = (own.size ?? style?.DIMASZ ?? stamp?.header.DIMASZ ?? 2.5) * (scale && scale > 0 ? scale : 1);
           // The style converter already resolves DIMLDRBLK to an absolute handle;
           // the raw header can hold an unresolved pointer, not a block handle.
-          const symbol = style ? style.DIMLDRBLK : stamp?.header.DIMLDRBLK;
-          if (!((style?.DIMTSZ ?? stamp?.header.DIMTSZ ?? 0) > 0)) {
+          const symbol = own.ref ?? (style ? style.DIMLDRBLK : stamp?.header.DIMLDRBLK);
+          if (!((own.tick ?? style?.DIMTSZ ?? stamp?.header.DIMTSZ ?? 0) > 0)) {
             emitDwgLeaderArrow(verts,size,symbol,ctx,out,depth,effectiveMat,layer,colorIndex,hexColor,lineType,ancestorInsertLayers);
           }
         }
@@ -1399,7 +1404,7 @@ export async function parseDwgBytes(
   const linkedLeaderText = new Set<string>();
   const mleaderEffectiveArrowSizes = new Map<string, number>();
   try {
-    db = libredwg.convert(dwgPtr);
+    db = withCompactOlePreview(libredwg,()=>libredwg.convert(dwgPtr));
     // The pinned converter does not carry LEADER group 340 into its JSON.
     // Read only verified LEADER objects while the WASM drawing is still alive.
     const seen = new Set<string>();
@@ -1747,10 +1752,17 @@ export async function parseDwgBytes(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const headerAny = db.header as any;
   const detectedUnit = insunitsToUnit(headerAny?.INSUNITS);
+  const oleSeen=new Set<string|DwgEntity>();
+  const countOle=(entries:readonly DwgEntity[])=>{for(const e of entries)if(e.type==='OLE2FRAME'||e.type==='OLEFRAME')oleSeen.add(e.handle||e);};
+  countOle(db.entities||[]);
+  for(const block of db.tables?.BLOCK_RECORD?.entries??[])countOle(block.entities??[]);
+  const savedModelView=sourceModelView(db.tables?.VPORT?.entries??[]);
 
   return {
     name: fileName,
     sourceFormat: isDxf ? 'dxf' : 'dwg',
+    ...(savedModelView?{sourceModelView:savedModelView}:{}),
+    ...(oleSeen.size?{unsupportedOleFrames:oleSeen.size}:{}),
     version: db.header?.ACADVER || 'DWG',
     layers: Array.from(layersMap.values()),
     entities: defaultLayout.entities,

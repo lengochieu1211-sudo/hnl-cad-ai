@@ -32,3 +32,24 @@ export function readLeaderDimOverride(pairs: readonly LeaderXDataPair[], start: 
   }
   return {};
 }
+
+/** LibreDWG emits EED/XDATA as an array of app groups. Use the same scoped
+ * ACAD/DSTYLE parser as DXF; zero block handle is an explicit closed-filled
+ * arrow, not a missing override. Never inspect unrelated XDATA applications. */
+export function readDwgLeaderDimOverride(xdata: unknown): LeaderDimOverride {
+  const groups = Array.isArray(xdata) ? xdata : xdata ? [xdata] : [];
+  for (const group of groups) {
+    if (typeof group?.appName !== 'string' || group.appName.trim().toUpperCase() !== 'ACAD' ||
+        !Array.isArray(group.value)) continue;
+    const pairs: LeaderXDataPair[] = [{code:1001, value:'ACAD'}];
+    for (const entry of group.value) {
+      if (!Number.isInteger(entry?.code) ||
+          (typeof entry.value !== 'string' && typeof entry.value !== 'number')) {
+        // Preserve the boundary of malformed/nested data instead of shifting pairs.
+        pairs.push({code:-1,value:''});
+      } else pairs.push({code:entry.code,value:String(entry.value)});
+    }
+    return readLeaderDimOverride(pairs,0,pairs.length);
+  }
+  return {};
+}

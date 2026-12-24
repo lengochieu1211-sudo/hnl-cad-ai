@@ -35,3 +35,18 @@ assert(!no.some(e=>e.type==='LINE'||e.type==='SOLID'));
 const def=render({...sample,arrowheadId:undefined,propertyOverrideFlag:1<<8,arrowheadOverrides:[]});
 assert.equal(def.filter(e=>e.type==='SOLID').length,2,'explicit closed-filled replaces inherited custom');
 console.log('PASS DWG converter: saved block and DOT, context size and zero, explicit closed/none, text style handle and original insertion');
+// Regression based on the actual DWG's ACAD DSTYLE: the style has a tick
+// reference but each LEADER explicitly overrides DIMLDRBLK to handle 0.
+const archTick={name:'_ArchTick',baseX:0,baseY:0,entities:[{type:'LINE',layer:'0',startPoint:p(-.5,-.5),endPoint:p(.5,.5)}]};
+ctx.blockByHandle!.set('245',archTick as unknown as typeof handleBlock);
+(ctx.leaderStyles!.dim as Map<string,unknown>).set('TICK_STYLE',{DIMASZ:1.8,DIMSCALE:50,DIMLDRBLK:581,DIMTSZ:0});
+const leader={type:'LEADER',layer:'0',styleName:'TICK_STYLE',isArrowheadEnabled:true,vertices:[p(0,0),p(1000,0)]};
+const tags=(values:unknown[])=>[{appName:'ACAD',value:[{code:1000,value:'DSTYLE'},{code:1002,value:'{'},...values,{code:1002,value:'}'}]}];
+const overridden=render({...leader,xdata:tags([{code:1070,value:341},{code:1005,value:'0'},{code:1070,value:40},{code:1040,value:20},{code:1070,value:41},{code:1040,value:1.5}])});
+const head=overridden.find(e=>e.type==='SOLID');assert(head?.type==='SOLID');
+assert(head.leaderArrowhead);assert.equal(head.points[1].x,30,'per-entity DIMASZ and DIMSCALE');
+assert(!overridden.some(e=>e.type==='LINE'),'explicit closed-filled does not render inherited tick');
+assert(render(leader).some(e=>e.type==='LINE'),'authored tick remains when no DSTYLE override');
+const unrelated=render({...leader,xdata:[{appName:'OTHER',value:tags([{code:1070,value:341},{code:1005,value:'0'}])[0].value}]});
+assert(unrelated.some(e=>e.type==='LINE'),'unrelated XDATA cannot change arrow');
+console.log('PASS DWG LEADER DSTYLE 341 explicit zero overrides ArchTick; scale/size and unrelated app');

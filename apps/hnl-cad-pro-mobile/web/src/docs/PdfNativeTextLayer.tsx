@@ -17,7 +17,7 @@ export default function PdfNativeTextLayer({pdf,pageNumber,rotation,scale,width,
     const timer = window.setTimeout(() => void (async () => {
       try {
         const [js, permissions, config] = await Promise.all([
-          import('pdfjs-dist'), pdf.getPermissions(), contentConfig ?? pdf.getOptionalContentConfig(),
+          import('pdfjs-dist/legacy/build/pdf.mjs'), pdf.getPermissions(), contentConfig ?? pdf.getOptionalContentConfig(),
         ]);
         const groups = config as unknown as Iterable<[string, { visible: boolean }]>;
         if (cancelled || (permissions && !permissions.has(js.PermissionFlag.COPY)) ||

@@ -234,6 +234,8 @@ export interface CadDocument {
   entities: CadEntity[];
   layouts?: CadLayout[];
   activeLayoutName?: string;
+  /** Authored 2D model camera; never changes the drawing or Zoom Extents. */
+  sourceModelView?: import('./sourceModelView').ModelView;
   fontEncoding?: 'auto' | 'unicode' | 'tcvn3' | 'vni';
   dimSettings: DimSettings;
 }
