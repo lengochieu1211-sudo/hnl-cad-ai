@@ -1027,7 +1027,7 @@ namespace Hnl.CadMcp {
  }
  // BEGIN HNL_NATIVE_PLAN_PREFLIGHT
  public static class NativePlanPreflight {
-  static Exception Bad(int index,string reason){return new ArgumentException("Đối tượng "+index+": "+reason+". Chưa ghi bản vẽ.");}
+  static System.Exception Bad(int index,string reason){return new ArgumentException("Đối tượng "+index+": "+reason+". Chưa ghi bản vẽ.");}
   static double Number(object v,int i,double max=1e9){
    if(!(v is double||v is float||v is decimal||v is int||v is long||v is uint||v is ulong||v is short||v is ushort||v is byte||v is sbyte))throw Bad(i,"Giá trị không phải số");
    double n=Convert.ToDouble(v,System.Globalization.CultureInfo.InvariantCulture);

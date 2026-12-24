@@ -1,0 +1,98 @@
+name: HNL CAD MCP isolated compile-fix source review
+on:
+  push:
+    branches: [review/hnl-cad-mcp-r111-native-compile-20261224]
+    paths:
+      - 'incubator/hnl-cad-mcp/**'
+      - '.github/workflows/hnl-cad-mcp-native-compile-review.yml'
+      - '.github/workflows/hnl-cad-mcp-pro.yml'
+permissions:
+  contents: read
+jobs:
+  go-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: incubator/hnl-cad-mcp
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: incubator/hnl-cad-mcp/go.mod
+          cache: false
+      - name: All Go source regression tests
+        run: go test -count=1 -v -timeout=5m ./...
+      - name: Active installer dependency contract (source only)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          workflow = Path("../../.github/workflows/hnl-cad-mcp-pro.yml").read_text(encoding="utf-8")
+          def job(name):
+              match = re.search(r"(?m)^  " + re.escape(name) + r":\n((?:    [^\n]*\n|\n)*)", workflow)
+              if match is None:
+                  raise SystemExit("Missing job: " + name)
+              return match.group(1)
+          expected = {
+              "native-compile": "security-release-gate",
+              "voice-inference": "security-release-gate",
+              "installer": "[security-release-gate, native-compile, voice-inference]",
+          }
+          for name, needs in expected.items():
+              body = job(name)
+              if f"    needs: {needs}\n" not in body or re.search(r"(?m)^    (if|continue-on-error):", body):
+                  raise SystemExit("Unexpected job dependency/override: " + name)
+          gate = job("security-release-gate")
+          if "[ -e SECURITY_RELEASE_HOLD.json ] || [ -L SECURITY_RELEASE_HOLD.json ]" not in gate or "exit 1" not in gate:
+              raise SystemExit("Security hold contract missing")
+          snapshot = job("source-snapshot")
+          for path in ("incubator/hnl-cad-mcp/**", ".github/workflows/hnl-cad-mcp-pro.yml", ".github/workflows/hnl-cad-mcp-source-regression.yml"):
+              if f"            {path}\n" not in snapshot:
+                  raise SystemExit("Incomplete source snapshot contract: " + path)
+          for file in ("hnl-cad-mcp-pro.yml", "hnl-cad-mcp-source-regression.yml"):
+              raw = Path("../../.github/workflows", file).read_text(encoding="utf-8")
+              refs = re.findall(r"(?m)^\s*-?\s*uses:\s*([^\s#]+)", raw)
+              if not refs or any(not re.fullmatch(r"actions/[a-z-]+@[0-9a-f]{40}", ref) for ref in refs):
+                  raise SystemExit("Unpinned or unreviewed action reference: " + file)
+          print("Direct GitHub Actions immutable ref contract PASS (source only)")
+          print("Active installer dependency and source snapshot contract PASS (source only)")
+          PY
+      - name: Go static vet
+        run: go vet ./...
+      - name: Synthetic security evidence tests
+        run: python3 -m unittest discover -s scripts -p test_security_evidence.py -v
+      - name: Synthetic staging tests (no product binary execution)
+        run: python3 -m unittest discover -s scripts -p test_staging.py -v
+  windows-isolated:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: incubator/hnl-cad-mcp/go.mod
+          cache: false
+      - name: All Go source regression tests Windows
+        working-directory: incubator/hnl-cad-mcp
+        shell: powershell
+        run: |
+          go test -count=1 -v -timeout=5m ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Go regression failed' }
+      - name: Isolated CSharp and mock query fixtures
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root=Join-Path $env:GITHUB_WORKSPACE 'incubator/hnl-cad-mcp/scripts'
+          foreach($fixture in @('test_voice_capture_static.ps1','test_voice_r73_windows.ps1','test_voice_r83_windows.ps1','test_voice_r92_windows.ps1','test_query_r74_windows.ps1','test_modify_preview_r75_windows.ps1','test_modify_r84_windows.ps1','test_handoff_r100_windows.ps1','test_audit_r103_windows.ps1','test_text_r85_windows.ps1','test_layout_r86_windows.ps1','test_query_r76_windows.ps1','test_query_r77_windows.ps1','test_inventory_r78_windows.ps1','test_palette_r79_windows.ps1','test_credential_vault_windows.ps1','test_ai_choice_windows.ps1','test_chat_memory_windows.ps1','test_chat_r87_windows.ps1','test_credential_interaction_r81_windows.ps1')){
+            Write-Host "BEGIN $fixture"
+            & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File (Join-Path $root $fixture)
+            if($LASTEXITCODE -ne 0){throw "Fixture failed: $fixture"}
+            Write-Host "FIXTURE PASS $fixture"
+          }
+      - name: Isolated modern JSON migration fixture (no product runtime)
+        shell: pwsh
+        run: ./incubator/hnl-cad-mcp/scripts/test_modern_json_r107_windows.ps1
+      - name: Isolated modern request and Go interoperability fixture
+        shell: pwsh
+        run: ./incubator/hnl-cad-mcp/scripts/test_modern_request_r108_windows.ps1
