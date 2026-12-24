@@ -654,6 +654,7 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
     entity: import('./types').TextEntity; attachment: number; width: number; spacing: number;
   }>();
   let drawingArrowSize = 2.5;
+  let drawingDimScale = 1;
   let drawingArrowRef: string | undefined;
   let drawingTickSize = 0;
   let version = 'DXF';
@@ -1591,7 +1592,7 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
           if (type === 'LEADER' && num(71) === 1 && [xs[0],xs[1],ys[0],ys[1]].every(v=>!!v?.trim() && Number.isFinite(Number(v)))) {
             const style = leaderDimStyles.get(str(3).trim().toUpperCase());
             const own = readLeaderDimOverride(pairs, entityDataStart, i);
-            const scale = own.scale ?? style?.scale;
+            const scale = own.scale ?? style?.scale ?? drawingDimScale;
             const size = (own.size ?? style?.size ?? drawingArrowSize) * (scale && scale > 0 ? scale : 1);
             const ref = own.ref ?? style?.ref ?? drawingArrowRef;
             const arrow = (own.tick ?? style?.tick ?? drawingTickSize) > 0
@@ -1741,6 +1742,7 @@ export function parseDxfString(content: string, fileName: string): CadDocument {
               if (varName === '$INSUNITS') insunits = parseInt(pairs[idx].value, 10) || 4;
               if (varName === '$ACADVER') version = pairs[idx].value;
               if (varName === '$DIMASZ' && pairs[idx].code === 40) drawingArrowSize = Number(pairs[idx].value);
+              if (varName === '$DIMSCALE' && pairs[idx].code === 40) drawingDimScale = Number(pairs[idx].value);
               if (varName === '$DIMLDRBLK') drawingArrowRef = pairs[idx].value;
               if (varName === '$DIMTSZ' && pairs[idx].code === 40) drawingTickSize = Number(pairs[idx].value);
               idx++;

@@ -1,3 +1,4 @@
+import { zipMemberSize, readBoundedZipMember } from './archiveZipBytes';
 import { readViewerState, useRestoreScroll, useViewerCheckpoint } from '../bridge/viewerResume';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -175,14 +176,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
             const parts = clean.split('/');
             const name = parts[parts.length - 1];
             const dir = parts.slice(0, -1).join('/');
-            const source = (zObj as unknown as { _data?: { uncompressedSize?: number } | Promise<unknown> })._data;
-            let size = zObj.dir ? 0 : source && 'uncompressedSize' in source ? source.uncompressedSize ?? NaN : NaN;
-            // JSZip turns compressed empty entries into an already-resolved empty payload.
-            // Don't call .async() (which can inflate data) just to guess a missing length.
-            if (!zObj.dir && Number.isNaN(size) && source instanceof Promise) {
-              const prepared = await source;
-              if (prepared === '' || (prepared instanceof Uint8Array && prepared.length === 0)) size = 0;
-            }
+            const size = await zipMemberSize(zObj);
             list.push({
               path: clean,
               originalPath: zObj.unsafeOriginalName ?? rawPath,
@@ -190,7 +184,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
               dir,
               size,
               isDir: zObj.dir,
-              getBytes: async () => await zObj.async('uint8array'),
+              getBytes: () => readBoundedZipMember(zObj,size),
             });
           }
         } else if (ext === 'rar') {

@@ -119,7 +119,7 @@ interface ConvertContext {
   leaderStyles?: {
     dim: ReadonlyMap<string, { DIMASZ: number; DIMSCALE: number; DIMLDRBLK?: number; DIMTSZ: number }>;
     multi: ReadonlyMap<string, { arrowheadSize?: number; arrowheadId?: string; leaderLineType?: number }>;
-    header: { DIMASZ?: number; DIMLDRBLK?: string; DIMTSZ?: number };
+    header: { DIMASZ?: number; DIMSCALE?: number; DIMLDRBLK?: string; DIMTSZ?: number };
   };
   layersMap: Map<string, CadLayer>;
   renderedAttribHandles: Set<string>;
@@ -639,7 +639,7 @@ export function convertDwgEntity(
           const stamp = ctx.leaderStyles;
           const style = stamp?.dim.get(String(e.styleName || '').trim().toUpperCase());
           const own = readDwgLeaderDimOverride(e.xdata);
-          const scale = own.scale ?? style?.DIMSCALE;
+          const scale = own.scale ?? style?.DIMSCALE ?? stamp?.header.DIMSCALE;
           const size = (own.size ?? style?.DIMASZ ?? stamp?.header.DIMASZ ?? 2.5) * (scale && scale > 0 ? scale : 1);
           // The style converter already resolves DIMLDRBLK to an absolute handle;
           // the raw header can hold an unresolved pointer, not a block handle.

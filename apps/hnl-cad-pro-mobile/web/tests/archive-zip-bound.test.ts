@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import JSZip from 'jszip';
+import {zipMemberSize,readBoundedZipMember} from '../src/docs/archiveZipBytes';
+const zip=new JSZip();
+const payload=new Uint8Array(4096).map((_,i)=>i%251);
+zip.file('a.dwg',payload);zip.file('empty.txt','');
+const loaded=await JSZip.loadAsync(await zip.generateAsync({type:'uint8array',compression:'DEFLATE'}));
+const f=loaded.file('a.dwg')!;assert.equal(await zipMemberSize(f),4096);
+assert.deepEqual(await readBoundedZipMember(f,4096,4096),payload);
+await assert.rejects(readBoundedZipMember(f,4096,100),/quá lớn/);
+await assert.rejects(readBoundedZipMember(f,16,4096),/vượt giới hạn/);
+await assert.rejects(readBoundedZipMember(f,4097,8192),/không khớp/);
+await assert.rejects(readBoundedZipMember(f,NaN,8192),/thiếu kích thước/);
+const empty=loaded.file('empty.txt')!;assert.equal(await zipMemberSize(empty),0);
+assert.equal((await readBoundedZipMember(empty,0)).length,0);
+console.log('PASS ZIP member declared limit, streamed byte cap, zero-size, exact bytes and malformed size rejection');
