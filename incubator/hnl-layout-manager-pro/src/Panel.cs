@@ -1,9 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using Microsoft.Win32;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using Panel = System.Windows.Forms.Panel;
+#if !HNL_LAYOUT_UI_SMOKE
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Runtime;
@@ -15,7 +20,9 @@ using SaveFileDialog = System.Windows.Forms.SaveFileDialog;
 
 [assembly: CommandClass(typeof(HnlLayout.Entry))]
 [assembly: ExtensionApplication(typeof(HnlLayout.Entry))]
+#endif
 namespace HnlLayout {
+#if !HNL_LAYOUT_UI_SMOKE
     public sealed class Entry : IExtensionApplication {
         private static PaletteSet palette;
         private static PanelView view;
@@ -37,13 +44,8 @@ namespace HnlLayout {
             palette.Visible=true; view.Start();
         }
     }
-    internal sealed class PanelView : UserControl {
-        private readonly DataGridView grid=new DataGridView();
-        private readonly TextBox filter=new TextBox();
-        private readonly Label status=new Label(), summary=new Label();
-        private readonly CheckBox warning=new CheckBox {Text="Chỉ cảnh báo",AutoSize=true};
+    internal sealed class PanelView : LayoutSurface {
         private readonly List<Sheet> rows=new List<Sheet>();
-        private readonly List<Button> buttons=new List<Button>();
         private bool rendering,busy,started,projectMode;
         private Document bound, queuedDoc;
         private Action pending, publishPending;
@@ -52,46 +54,52 @@ namespace HnlLayout {
         private DateTime publishDeadline;
         private string contextPath="";
         private bool countViewports;
-        internal PanelView() {
-            Font=new Font("Segoe UI",9F); BackColor=Surface; ForeColor=Ink;
-            var layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(10),BackColor=Surface};
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            for(int i=0;i<5;i++) layout.RowStyles.Add(i==2?new RowStyle(SizeType.Percent,100):i==3?new RowStyle(SizeType.Absolute,174):new RowStyle(SizeType.AutoSize));
-            Controls.Add(layout);
-            var title=new Label {Text="HNL  /  LAYOUT MANAGER PRO",Font=new Font("Segoe UI",12F,FontStyle.Bold),ForeColor=Color.FromArgb(244,190,65),AutoSize=true,Margin=new Padding(0,6,0,8)};
-            layout.Controls.Add(title,0,0);
-            var search=Flow(); search.Controls.Add(new Label {Text="Tìm:",AutoSize=true,Margin=new Padding(3,7,0,0)}); filter.Width=180; filter.BackColor=Card; filter.ForeColor=Ink; filter.BorderStyle=BorderStyle.FixedSingle; search.Controls.Add(filter); search.Controls.Add(warning); layout.Controls.Add(search,0,1);
-            grid.Dock=DockStyle.Fill; grid.BackgroundColor=Color.FromArgb(29,33,40); grid.BorderStyle=BorderStyle.FixedSingle;
-            grid.AutoGenerateColumns=false; grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;grid.AllowUserToResizeRows=false;grid.RowHeadersVisible=false;
-            grid.SelectionMode=DataGridViewSelectionMode.FullRowSelect;grid.MultiSelect=false;grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None;
-            grid.EnableHeadersVisualStyles=false;grid.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(55,64,76);grid.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;
-            grid.DefaultCellStyle.BackColor=Color.FromArgb(39,45,54);grid.DefaultCellStyle.ForeColor=Color.WhiteSmoke;grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(50,95,140);grid.DefaultCellStyle.SelectionForeColor=Color.White;
-            grid.Columns.Add(new DataGridViewCheckBoxColumn {Name="pick",HeaderText="Chọn",Width=48,SortMode=DataGridViewColumnSortMode.NotSortable});
-            Col("STT",46);Col("Layout",135);Col("DWG",125);Col("VP",43);Col("Khổ giấy",180);Col("Máy in",150);Col("CTB/STB",95);Col("Hướng",85);Col("Kiểm tra",150);
-            layout.Controls.Add(grid,0,2);
-            var tabs=new TabControl {Dock=DockStyle.Fill,Height=174,DrawMode=TabDrawMode.OwnerDrawFixed,SizeMode=TabSizeMode.Fixed,ItemSize=new Size(116,30),Padding=new Point(8,4)};
-            tabs.DrawItem+=(sender,e)=>{var r=e.Bounds;bool sel=e.Index==tabs.SelectedIndex;using(var bg=new SolidBrush(sel?Card:Surface))e.Graphics.FillRectangle(bg,r);TextRenderer.DrawText(e.Graphics,tabs.TabPages[e.Index].Text,Font,r,sel?Accent:Ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);if(sel)using(var pen=new Pen(Accent,2))e.Graphics.DrawLine(pen,r.Left+3,r.Bottom-2,r.Right-3,r.Bottom-2);};
-            layout.Controls.Add(tabs,0,3);
-            var manage=Flow(); Btn(manage,"DWG hiện tại",()=>Queue(()=>LoadCurrent(true)));Btn(manage,"Thêm DWG",AddFiles);Btn(manage,"Làm mới",()=>Queue(RefreshAll));Btn(manage,"Đếm VP",()=>Queue(()=>{countViewports=true;try{RefreshAll();}finally{countViewports=false;}}));Btn(manage,"Mở Layout",OpenSelected);Btn(manage,"Model",()=>Queue(()=>WithActive(d=>{Cad.EnsurePaperSafe();LayoutManager.Current.CurrentLayout="Model";})));
-            Btn(manage,"Chọn tất cả",()=>{foreach(var s in rows)s.Checked=true;Render();});Btn(manage,"Chọn lọc",()=>SelectVisible(true));Btn(manage,"Bỏ chọn lọc",()=>SelectVisible(false));Btn(manage,"Bỏ tất cả",()=>{foreach(var s in rows)s.Checked=false;Render();});Btn(manage,"Lên",()=>Move(-1));Btn(manage,"Xuống",()=>Move(1));Btn(manage,"Theo tab",()=>{var sorted=rows.OrderBy(s=>s.Path,Core.Cmp).ThenBy(s=>s.Tab).ToList();rows.Clear();rows.AddRange(sorted);Render();});Btn(manage,"Loại sheet",RemoveSelected);AddGroup(tabs,"Hồ sơ",manage);
-            var speed=Flow(); Btn(speed,"Cân bằng",()=>Optimize(1));Btn(speed,"Nhanh",()=>Optimize(2));Btn(speed,"Ít RAM",()=>Optimize(0));Btn(speed,"Tắt nét in màn hình",()=>Display(false));Btn(speed,"Khôi phục",()=>Queue(()=>{var message=Cad.RestoreProfile();WithActive(d=>message+=" | Nét in: "+Cad.SetDisplay(d,true));Say(message); }));Btn(speed,"Đo tốc độ",()=>{if(MessageBox.Show("Đo hai lượt chuyển tất cả Layout của DWG hiện tại; có thể lâu. Tiếp tục?","HNL Tool",MessageBoxButtons.YesNo)==DialogResult.Yes)Queue(()=>WithActive(d=>Say(Cad.Benchmark(d))));});Btn(speed,"Audit",()=>Queue(()=>{RefreshAll();Cad.CheckDevices(rows);Render();Say("Đã đối chiếu PC3/CTB và tên khổ giấy; chưa nghiệm thu bản in.");}));AddGroup(tabs,"Tăng tốc",speed);
-            var pdf=Flow();Btn(pdf,"Gộp PDF",()=>Export(false));Btn(pdf,"Tách PDF",()=>Export(true));Btn(pdf,"Lưu hồ sơ",Save);Btn(pdf,"Mở hồ sơ",Load);Btn(pdf,"Lưu DSD",SaveDsd);Btn(pdf,"Publish gốc",()=>Queue(()=>Cad.Active.SendStringToExecute("_.PUBLISH\n",true,false,false)));AddGroup(tabs,"Xuất PDF",pdf);
-            var info=new TableLayoutPanel {Dock=DockStyle.Fill,AutoSize=true,ColumnCount=1,RowCount=2}; summary.AutoSize=true;status.AutoSize=true;status.MaximumSize=new Size(540,0); status.UseMnemonic=false;status.ForeColor=Color.FromArgb(244,190,65);info.Controls.Add(summary);info.Controls.Add(status);layout.Controls.Add(info,0,4);
+        internal PanelView() : base(true) {
+            ActionRequested+=DispatchAction;
             filter.TextChanged+=(s,e)=>Render();warning.CheckedChanged+=(s,e)=>Render();grid.CurrentCellDirtyStateChanged+=(s,e)=>{if(grid.IsCurrentCellDirty&&grid.CurrentCell!=null&&grid.CurrentCell.ColumnIndex==0)grid.CommitEdit(DataGridViewDataErrorContexts.Commit);};
             grid.CellValueChanged+=(s,e)=>{if(!rendering&&e.RowIndex>=0&&e.ColumnIndex==0){var r=grid.Rows[e.RowIndex];var sh=r.Tag as Sheet;if(sh!=null){sh.Checked=Convert.ToBoolean(r.Cells[0].Value);UpdateSummary();}}};
-            grid.CellDoubleClick+=(s,e)=>{if(e.RowIndex>=0&&e.ColumnIndex>0)OpenSelected();};
+            grid.CellDoubleClick+=(s,e)=>{if(e.RowIndex>=0&&e.ColumnIndex>0&&!busy)OpenSelected();};
         }
-        private static readonly Color Surface=Color.FromArgb(28,32,39), Card=Color.FromArgb(42,48,58), Ink=Color.FromArgb(231,235,240), Accent=Color.FromArgb(244,190,65);
-        private void AddGroup(TabControl tabs,string title,FlowLayoutPanel actions){var page=new TabPage(title){BackColor=Surface,ForeColor=Ink,Padding=new Padding(6),UseVisualStyleBackColor=false};var scroll=new System.Windows.Forms.Panel{Dock=DockStyle.Fill,AutoScroll=true,BackColor=Surface};actions.Dock=DockStyle.Top;scroll.Controls.Add(actions);scroll.SizeChanged+=(s,e)=>actions.MaximumSize=new Size(Math.Max(100,scroll.ClientSize.Width-SystemInformation.VerticalScrollBarWidth),0);page.Controls.Add(scroll);tabs.TabPages.Add(page);}
-        private FlowLayoutPanel Flow()=>new FlowLayoutPanel {AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Fill,WrapContents=true,Margin=new Padding(0,3,0,3)};
-        private void Col(string name,int w)=>grid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText=name,Width=w,ReadOnly=true,SortMode=DataGridViewColumnSortMode.NotSortable});
-        private void Btn(FlowLayoutPanel p,string text,Action action) {bool primary=text=="Gộp PDF"||text=="Mở Layout"||text=="Cân bằng";var b=new Button {Text=text,AutoSize=true,MinimumSize=new Size(0,30),FlatStyle=FlatStyle.Flat,BackColor=primary?Accent:Card,ForeColor=primary?Surface:Ink,Margin=new Padding(3),Padding=new Padding(6,2,6,2),UseVisualStyleBackColor=false};b.FlatAppearance.BorderSize=0;b.SizeChanged+=(s,e)=>RoundButton(b);RoundButton(b);b.Click+=(s,e)=>{if(busy)return;try{action();}catch(System.Exception ex){Say(ex.Message);}};buttons.Add(b);p.Controls.Add(b);}
-        private void RoundButton(Button b){if(b.Width<12||b.Height<12)return;using(var path=new System.Drawing.Drawing2D.GraphicsPath()){int d=10,w=b.Width,h=b.Height;path.AddArc(0,0,d,d,180,90);path.AddArc(w-d,0,d,d,270,90);path.AddArc(w-d,h-d,d,d,0,90);path.AddArc(0,h-d,d,d,90,90);path.CloseFigure();var old=b.Region;b.Region=new System.Drawing.Region(path);if(old!=null)old.Dispose();}}
+        private void DispatchAction(string key) {
+            if(busy)return;
+            try {
+                switch(key) {
+                    case "current": Queue(()=>LoadCurrent(true)); break;
+                    case "add": AddFiles(); break;
+                    case "refresh": Queue(RefreshAll); break;
+                    case "count": Queue(()=>{countViewports=true;try{RefreshAll();}finally{countViewports=false;}}); break;
+                    case "open": OpenSelected(); break;
+                    case "model": Queue(()=>WithActive(d=>{Cad.EnsurePaperSafe();LayoutManager.Current.CurrentLayout="Model";})); break;
+                    case "all": foreach(var s in rows)s.Checked=true;Render();break;
+                    case "visibleYes": SelectVisible(true);break;
+                    case "visibleNo": SelectVisible(false);break;
+                    case "none": foreach(var s in rows)s.Checked=false;Render();break;
+                    case "up": Move(-1);break;
+                    case "down": Move(1);break;
+                    case "order": var sorted=rows.OrderBy(s=>s.Path,Core.Cmp).ThenBy(s=>s.Tab).ToList();rows.Clear();rows.AddRange(sorted);Render();break;
+                    case "remove": RemoveSelected();break;
+                    case "balanced": Optimize(1);break;
+                    case "fast": Optimize(2);break;
+                    case "lowRam": Optimize(0);break;
+                    case "display": Display(false);break;
+                    case "restore": Queue(()=>{var message=Cad.RestoreProfile();WithActive(d=>message+=" | Nét in: "+Cad.SetDisplay(d,true));Say(message); });break;
+                    case "benchmark": if(MessageBox.Show("Đo hai lượt chuyển tất cả Layout của DWG hiện tại; có thể lâu. Tiếp tục?","HNL Tool",MessageBoxButtons.YesNo)==DialogResult.Yes)Queue(()=>WithActive(d=>Say(Cad.Benchmark(d))));break;
+                    case "audit": Queue(()=>{RefreshAll();Cad.CheckDevices(rows);Render();Say("Đã đối chiếu PC3/CTB và tên khổ giấy; chưa nghiệm thu bản in.");});break;
+                    case "merge": Export(false);break;
+                    case "split": Export(true);break;
+                    case "save": Save();break;
+                    case "load": Load();break;
+                    case "dsd": SaveDsd();break;
+                    case "publish": Queue(()=>Cad.Active.SendStringToExecute("_.PUBLISH\n",true,false,false));break;
+                    default: throw new InvalidOperationException("Công cụ không hợp lệ.");
+                }
+            }catch(System.Exception ex){Say(ex.Message);}
+        }
         internal void Start(){if(!started){started=true;A.Idle+=Idle;} if(!busy&&!projectMode&&bound!=Cad.Active)Queue(()=>LoadCurrent(true));}
         internal void Shutdown(){if(started)A.Idle-=Idle;pending=null;publishPending=null;publishDoc=null;started=false;}
         internal void DocumentClosing(Document d){if(bound==d)bound=null;if(queuedDoc==d){pending=null;queuedDoc=null;SetBusy(false);Say("DWG đã đóng; hủy thao tác chờ.");} if(publishDoc==d)CancelPublish("DWG đã đóng; hủy xuất PDF.");}
         private void SetBusy(bool value){busy=value;foreach(var b in buttons)b.Enabled=!value;grid.Enabled=!value;filter.Enabled=!value;warning.Enabled=!value;}
-        private void Say(string message){status.Text=message;}
+        private void Say(string message){ShowStatus(message);}
         private void Queue(Action action){if(busy)return;var d=Cad.Active;if(d==null){Say("Mở DWG trước.");return;}if(!d.Editor.IsQuiescent){Say("Kết thúc lệnh CAD đang chạy trước.");return;} queuedDoc=d;queuedPath=Cad.DocPath(d);pending=action;SetBusy(true);Say("Đang xử lý…");}
         private void Idle(object sender,EventArgs e){if(!started||IsDisposed)return; if(publishPending!=null){if(publishDoc!=Cad.Active||!Core.Cmp.Equals(publishPath,Cad.DocPath(publishDoc))||DateTime.UtcNow>publishDeadline)CancelPublish("DWG đã đổi hoặc lệnh xuất không khởi chạy; hãy thử lại.");return;} if(pending!=null){var action=pending;var doc=queuedDoc;pending=null;queuedDoc=null;try{if(doc!=Cad.Active||!Core.Cmp.Equals(queuedPath,Cad.DocPath(doc))||!doc.Editor.IsQuiescent)throw new InvalidOperationException("DWG hoặc trạng thái lệnh đã đổi; thao tác đã hủy.");action();}catch(System.Exception ex){Say(ex.Message);}finally{SetBusy(false);}return;} if(Visible&&!busy&&!projectMode&&Cad.Active!=null&&(bound!=Cad.Active||!Core.Cmp.Equals(contextPath,Cad.DocPath(Cad.Active)))&&Cad.Active.Editor.IsQuiescent)Queue(()=>LoadCurrent(true));}
         private void WithActive(Action<Document> a){var d=Cad.Active;if(d==null)throw new InvalidOperationException("Không có DWG.");using(d.LockDocument())a(d);}
@@ -134,5 +142,285 @@ namespace HnlLayout {
         private void Save(){if(rows.Count==0)throw new InvalidOperationException("Hồ sơ trống.");if(rows.Any(x=>!Cad.IsSavedPath(x.Path)))throw new InvalidOperationException("Lưu DWG trước.");using(var f=new SaveFileDialog {Filter="HNL Project|*.hnlsheets",DefaultExt="hnlsheets",AddExtension=true}){if(f.ShowDialog()!=DialogResult.OK)return;Core.SaveProject(f.FileName,rows);Say("Đã lưu hồ sơ.");}}
         private void Load(){using(var f=new OpenFileDialog {Filter="HNL Project|*.hnlsheets"}){if(f.ShowDialog()!=DialogResult.OK)return;var saved=Core.ReadProject(f.FileName);Queue(()=>{var fresh=new Dictionary<string,Sheet>(Core.Cmp);foreach(var p in saved.Select(x=>x.Path).Distinct(Core.Cmp))foreach(var x in ReadFile(p))fresh.Add(x.Key,x);var next=new List<Sheet>();foreach(var x in saved){if(!fresh.TryGetValue(x.Key,out var n))throw new InvalidOperationException("Không tìm thấy sheet: "+x.Name);n.Checked=x.Checked;next.Add(n);}rows.Clear();rows.AddRange(next);projectMode=true;Render();Say("Đã mở hồ sơ.");});}}
         private void SaveDsd(){var sel=Selection();if(sel==null)return;using(var f=new SaveFileDialog {Filter="AutoCAD DSD|*.dsd",DefaultExt="dsd",AddExtension=true}){if(f.ShowDialog()!=DialogResult.OK)return;var file=f.FileName;Queue(()=>{var batch=Cad.Validate(sel);if(File.Exists(file))throw new IOException("DSD đã tồn tại; chọn tên khác.");var target=Path.ChangeExtension(file,".pdf");if(File.Exists(target))throw new IOException("PDF đích đã tồn tại; chọn tên khác.");Cad.WriteDsd(batch,target,file,Path.ChangeExtension(file,".log"));Say("Đã ghi DSD. Kiểm tra trong Publish gốc trước khi in.");});}}
+    }
+#endif
+
+    // Native WinForms shell; HCF blue/rail/section conventions with a local preference store.
+    // This class never calls AutoCAD; switching modules, themes or density cannot modify DWGs.
+    internal class LayoutSurface : UserControl {
+        protected readonly DataGridView grid=new DataGridView();
+        protected readonly TextBox filter=new TextBox();
+        protected readonly Label status=new Label(), summary=new Label();
+        protected readonly CheckBox warning=new CheckBox {Text="Chỉ cảnh báo",AutoSize=true};
+        protected readonly List<Button> buttons=new List<Button>();
+        private readonly Panel content=new Panel(), rail=new Panel(), moduleStack=new Panel();
+        private readonly TableLayoutPanel dashboard=new TableLayoutPanel(), settings=new TableLayoutPanel();
+        private readonly TableLayoutPanel search=new TableLayoutPanel(), actionCard=new TableLayoutPanel();
+        private readonly Label title=new Label(), settingsTitle=new Label();
+        private readonly UiButton header=new UiButton(), gear=new UiButton(), closeSettings=new UiButton(), resetUi=new UiButton();
+        private readonly UiButton[] railButtons=new UiButton[3];
+        private readonly Panel[] modules=new Panel[3];
+        private readonly FlowLayoutPanel[] flows=new FlowLayoutPanel[3];
+        private readonly ComboBox skinList=new ComboBox(), fontList=new ComboBox(), densityList=new ComboBox();
+        private readonly ToolTip hints=new ToolTip();
+        private readonly bool persist;
+        private bool applying, collapsed, showingSettings;
+        private int module, fontPct=100;
+        private bool compact=true;
+        private string skin="Cổ điển";
+        private UiTheme theme=UiTheme.Resolve("Cổ điển");
+        private Font ownedFont, titleFont;
+        private static readonly string[] Names={"Hồ sơ","Tăng tốc","Xuất PDF"};
+        private static readonly string[] Skins={"Cổ điển","Liquid Glass","Liquid Glass Premium","Titanium Graphite","Frosted Light"};
+        private const string SettingsKey=@"Software\HNL Tool\LayoutManager\Appearance";
+        internal event Action<string> ActionRequested;
+        internal LayoutSurface(bool savePreferences) {
+            persist=savePreferences;
+            LoadPreferences();
+            AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96F,96F); Dock=DockStyle.Fill;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);
+            // Right-hand vertical module rail and gear (same placement as HCF).
+            rail.Dock=DockStyle.Right;rail.Width=49;rail.Padding=new Padding(3,5,3,5);
+            var railStack=new FlowLayoutPanel {Dock=DockStyle.Top,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Margin=new Padding(0)};
+            for(int i=0;i<3;i++){
+                var b=new UiButton {Text=Names[i],Name="rail"+i,AccessibleName=Names[i],RailKind=i,Width=43,Height=104,Margin=new Padding(0,0,0,5),TabStop=true};
+                int index=i;b.Click+=(sender,e)=>OpenModule(index);
+                railButtons[i]=b;railStack.Controls.Add(b);hints.SetToolTip(b,Names[i]);
+            }
+            gear.Name="appearance";gear.AccessibleName="Cài đặt giao diện";gear.RailKind=3;gear.Dock=DockStyle.Bottom;gear.Height=40;gear.Click+=(s,e)=>ShowSettings(!showingSettings);hints.SetToolTip(gear,"Cài đặt giao diện");
+            rail.Controls.Add(railStack);rail.Controls.Add(gear);
+            content.Dock=DockStyle.Fill;Controls.Add(content);Controls.Add(rail);
+            dashboard.Dock=DockStyle.Fill;dashboard.Padding=new Padding(8,6,7,5);dashboard.ColumnCount=1;dashboard.RowCount=6;dashboard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,30));dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,34));dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,30));dashboard.RowStyles.Add(new RowStyle(SizeType.Percent,100));dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,168));dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,34));
+            title.Text="HNL  /  LAYOUT MANAGER PRO";title.Dock=DockStyle.Fill;title.TextAlign=ContentAlignment.MiddleLeft;title.AutoEllipsis=true;title.Margin=new Padding(2,0,0,0);title.Name="productTitle";
+            dashboard.Controls.Add(title,0,0);
+            search.Dock=DockStyle.Fill;search.ColumnCount=3;search.RowCount=1;search.Margin=new Padding(0,1,0,4);search.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,39));search.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));search.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));search.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var findLabel=new Label {Text="Tìm:",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(2,0,0,0)};
+            filter.Name="layoutFilter";filter.AccessibleName="Tìm kiếm layout";filter.Dock=DockStyle.Fill;filter.Margin=new Padding(0,2,7,0);filter.BorderStyle=BorderStyle.FixedSingle;
+            warning.Name="warningFilter";warning.Anchor=AnchorStyles.Left;warning.Margin=new Padding(0);
+            search.Controls.Add(findLabel,0,0);search.Controls.Add(filter,1,0);search.Controls.Add(warning,2,0);dashboard.Controls.Add(search,0,1);
+            summary.Name="summary";summary.Text="Layout: 0 | Đã chọn: 0 | DWG: 0";summary.Dock=DockStyle.Fill;summary.TextAlign=ContentAlignment.MiddleLeft;summary.AutoEllipsis=true;summary.Margin=new Padding(3,0,0,3);
+            dashboard.Controls.Add(summary,0,2);
+            ConfigureGrid();dashboard.Controls.Add(grid,0,3);
+            actionCard.Dock=DockStyle.Fill;actionCard.ColumnCount=1;actionCard.RowCount=2;actionCard.Margin=new Padding(0,5,0,0);actionCard.Padding=new Padding(1);
+            actionCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));actionCard.RowStyles.Add(new RowStyle(SizeType.Absolute,31));actionCard.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            header.Name="collapseActions";header.AccessibleName="Thu gọn hoặc mở rộng nhóm công cụ";header.Dock=DockStyle.Fill;header.TextAlign=ContentAlignment.MiddleLeft;header.Margin=new Padding(0);header.Click+=(s,e)=>SetCollapsed(!collapsed);
+            actionCard.Controls.Add(header,0,0);
+            moduleStack.Dock=DockStyle.Fill;moduleStack.Margin=new Padding(0);actionCard.Controls.Add(moduleStack,0,1);
+            for(int i=0;i<3;i++){
+                var host=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Margin=new Padding(0),Visible=false,Padding=new Padding(1,3,1,1)};
+                var flow=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,WrapContents=true,Margin=new Padding(0),Padding=new Padding(2)};
+                host.Controls.Add(flow);host.SizeChanged+=(s,e)=>flow.MaximumSize=new Size(Math.Max(92,host.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-4),0);
+                modules[i]=host;flows[i]=flow;moduleStack.Controls.Add(host);
+            }
+            PopulateActions();dashboard.Controls.Add(actionCard,0,4);
+            status.Name="status";status.Dock=DockStyle.Fill;status.Text="Sẵn sàng";status.TextAlign=ContentAlignment.MiddleLeft;status.UseMnemonic=false;status.AutoEllipsis=true;status.Margin=new Padding(3,2,0,0);dashboard.Controls.Add(status,0,5);
+            BuildSettings();content.Controls.Add(dashboard);content.Controls.Add(settings);
+            settings.Visible=false;OpenModule(0);ApplyAppearance();
+        }
+        private void ConfigureGrid(){
+            grid.Name="sheetGrid";grid.Dock=DockStyle.Fill;grid.Margin=new Padding(0);grid.BorderStyle=BorderStyle.FixedSingle;
+            grid.AutoGenerateColumns=false;grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;grid.AllowUserToResizeRows=false;grid.RowHeadersVisible=false;
+            grid.SelectionMode=DataGridViewSelectionMode.FullRowSelect;grid.MultiSelect=false;grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None;
+            grid.EnableHeadersVisualStyles=false;grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;grid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.Single;
+            grid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.None;
+            grid.Columns.Add(new DataGridViewCheckBoxColumn {Name="pick",HeaderText="Chọn",Width=47,SortMode=DataGridViewColumnSortMode.NotSortable});
+            Col("STT",48);Col("Layout",132);Col("DWG",125);Col("VP",44);Col("Khổ giấy",155);Col("Máy in",142);Col("CTB/STB",95);Col("Hướng",80);Col("Kiểm tra",155);
+        }
+        private void Col(string name,int w){grid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText=name,Width=w,ReadOnly=true,SortMode=DataGridViewColumnSortMode.NotSortable});}
+        private void PopulateActions(){
+            AddAction(0,"current","DWG hiện tại");AddAction(0,"add","Thêm DWG",true);AddAction(0,"refresh","Làm mới");AddAction(0,"count","Đếm VP");AddAction(0,"open","Mở Layout",true);AddAction(0,"model","Model");
+            AddAction(0,"all","Chọn tất cả");AddAction(0,"visibleYes","Chọn lọc");AddAction(0,"visibleNo","Bỏ chọn lọc");AddAction(0,"none","Bỏ tất cả");AddAction(0,"up","Lên");AddAction(0,"down","Xuống");AddAction(0,"order","Theo tab");AddAction(0,"remove","Loại sheet");
+            AddAction(1,"balanced","Cân bằng",true);AddAction(1,"fast","Nhanh");AddAction(1,"lowRam","Ít RAM");AddAction(1,"display","Tắt nét in màn hình");AddAction(1,"restore","Khôi phục");AddAction(1,"benchmark","Đo tốc độ");AddAction(1,"audit","Audit");
+            AddAction(2,"merge","Gộp PDF",true);AddAction(2,"split","Tách PDF",true);AddAction(2,"save","Lưu hồ sơ");AddAction(2,"load","Mở hồ sơ");AddAction(2,"dsd","Lưu DSD");AddAction(2,"publish","Publish gốc");
+        }
+        private void AddAction(int i,string key,string text,bool primary=false){
+            var b=new UiButton{Name="action_"+key,AccessibleName=text,Text=text,Primary=primary,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(0,29),Margin=new Padding(3),Padding=new Padding(7,3,7,3)};
+            b.Click+=(sender,e)=>{var handler=ActionRequested;if(handler!=null)handler(key);};buttons.Add(b);flows[i].Controls.Add(b);
+        }
+        private void OpenModule(int index){
+            if(index<0||index>=modules.Length)return;
+            module=index;ShowSettings(false);
+            for(int i=0;i<3;i++){modules[i].Visible=!collapsed&&i==module;railButtons[i].Selected=i==module;railButtons[i].Invalidate();}
+            if(!collapsed)modules[module].BringToFront();
+            UpdateHeader();
+        }
+        private void SetCollapsed(bool value){
+            collapsed=value;
+            for(int i=0;i<3;i++)modules[i].Visible=!collapsed&&i==module;
+            if(!collapsed)modules[module].BringToFront();
+            UpdateHeader();UpdateSizes();
+        }
+        private void UpdateHeader(){header.Text=(collapsed?"▸  ":"▾  ")+(module+1)+".  "+Names[module]+"  ·  "+flows[module].Controls.Count+" công cụ";}
+        private void ShowSettings(bool value){
+            showingSettings=value;dashboard.Visible=!value;settings.Visible=value;
+            if(value)settings.BringToFront();else dashboard.BringToFront();
+            gear.Selected=value;gear.Invalidate();
+        }
+        private void BuildSettings(){
+            settings.Dock=DockStyle.Fill;settings.Padding=new Padding(9,7,8,6);settings.ColumnCount=2;settings.RowCount=6;settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,42));settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,58));
+            settings.RowStyles.Add(new RowStyle(SizeType.Absolute,34));for(int i=1;i<=3;i++)settings.RowStyles.Add(new RowStyle(SizeType.Absolute,39));
+            settings.RowStyles.Add(new RowStyle(SizeType.Absolute,42));settings.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            settingsTitle.Text="Cài đặt giao diện";settingsTitle.Name="settingsTitle";settingsTitle.Dock=DockStyle.Fill;settingsTitle.TextAlign=ContentAlignment.MiddleLeft;settings.Controls.Add(settingsTitle,0,0);
+            closeSettings.Text="Đóng";closeSettings.Name="closeAppearance";closeSettings.Dock=DockStyle.Fill;closeSettings.Click+=(s,e)=>ShowSettings(false);settings.Controls.Add(closeSettings,1,0);
+            SettingRow(1,"Giao diện",skinList,Skins);SettingRow(2,"Cỡ chữ",fontList,new[]{"90%","100%","110%","120%"});SettingRow(3,"Khoảng cách",densityList,new[]{"Gọn","Thoải mái"});
+            resetUi.Name="resetAppearance";resetUi.Text="Khôi phục giao diện mặc định";resetUi.Primary=true;resetUi.Dock=DockStyle.Fill;resetUi.Click+=(s,e)=>{
+                if(MessageBox.Show("Khôi phục riêng giao diện? Không đổi dữ liệu Layout hoặc thiết lập AutoCAD.","HNL Tool",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                skin="Cổ điển";fontPct=100;compact=true;ApplyAppearance();StorePreferences();
+            };settings.Controls.Add(resetUi,0,4);settings.SetColumnSpan(resetUi,2);
+            var info=new Label{Text="Chỉ thay đổi giao diện của Layout Manager Pro.\r\nDữ liệu DWG, bộ lọc và thứ tự Layout được giữ nguyên.",Dock=DockStyle.Fill,TextAlign=ContentAlignment.TopLeft,Padding=new Padding(2,10,4,0),Name="appearanceNote"};
+            settings.Controls.Add(info,0,5);settings.SetColumnSpan(info,2);
+            skinList.SelectedIndexChanged+=(s,e)=>{if(applying||skinList.SelectedItem==null)return;skin=(string)skinList.SelectedItem;ApplyAppearance();StorePreferences();};
+            fontList.SelectedIndexChanged+=(s,e)=>{if(applying||fontList.SelectedIndex<0)return;fontPct=90+10*fontList.SelectedIndex;ApplyAppearance();StorePreferences();};
+            densityList.SelectedIndexChanged+=(s,e)=>{if(applying||densityList.SelectedIndex<0)return;compact=densityList.SelectedIndex==0;ApplyAppearance();StorePreferences();};
+        }
+        private void SettingRow(int row,string label,ComboBox input,string[] values){
+            var l=new Label{Text=label,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};
+            input.Name="pref"+row;input.AccessibleName=label;input.Dock=DockStyle.Fill;input.DropDownStyle=ComboBoxStyle.DropDownList;input.FlatStyle=FlatStyle.Flat;input.Margin=new Padding(0,4,0,0);
+            input.Items.AddRange(values);settings.Controls.Add(l,0,row);settings.Controls.Add(input,1,row);
+        }
+        private void LoadPreferences(){
+            if(!persist)return;
+            try{using(var r=Registry.CurrentUser.OpenSubKey(SettingsKey)){
+                if(r==null)return;var kind=r.GetValue("Skin") as string;if(Array.IndexOf(Skins,kind)>=0)skin=kind;
+                int size;if(int.TryParse(Convert.ToString(r.GetValue("FontPercent"),CultureInfo.InvariantCulture),out size)&&size>=90&&size<=120&&size%10==0)fontPct=size;
+                compact=!string.Equals(r.GetValue("Density") as string,"Comfort",StringComparison.Ordinal);
+            }}catch(System.Exception){}
+        }
+        private void StorePreferences(){
+            if(!persist)return;
+            try{using(var r=Registry.CurrentUser.CreateSubKey(SettingsKey)){if(r==null)return;r.SetValue("Skin",skin);r.SetValue("FontPercent",fontPct);r.SetValue("Density",compact?"Compact":"Comfort");}}catch(System.Exception){}
+        }
+        private void ApplyAppearance(){
+            if(applying)return;applying=true;SuspendLayout();
+            try {
+                theme=UiTheme.Resolve(skin);
+                var old=ownedFont;var oldTitle=titleFont;
+                ownedFont=new Font("Segoe UI",9F*fontPct/100F,FontStyle.Regular);
+                titleFont=new Font("Segoe UI",10F*fontPct/100F,FontStyle.Bold);
+                Font=ownedFont;title.Font=titleFont;settingsTitle.Font=titleFont;
+                ApplyControl(this);
+                title.ForeColor=theme.AccentText;summary.ForeColor=theme.Muted;status.ForeColor=theme.Muted;settingsTitle.ForeColor=theme.AccentText;
+                rail.BackColor=theme.Card;actionCard.BackColor=theme.Border;summary.BackColor=theme.Card;header.Selected=true;
+                ConfigureGridTheme();
+                skinList.SelectedIndex=Array.IndexOf(Skins,skin);fontList.SelectedIndex=(fontPct-90)/10;densityList.SelectedIndex=compact?0:1;
+                UpdateSizes();
+                if(old!=null)old.Dispose();if(oldTitle!=null)oldTitle.Dispose();
+            }finally{ResumeLayout(true);applying=false;}
+            Invalidate(true);
+        }
+        private void ApplyControl(Control c){
+            var b=c as UiButton;
+            if(b!=null){b.Theme=theme;b.Invalidate();}
+            else if(c is TextBox||c is ComboBox){c.BackColor=theme.Input;c.ForeColor=theme.Ink;}
+            else if(!(c is DataGridView)){c.BackColor=theme.Surface;c.ForeColor=theme.Ink;}
+            if(c is DataGridView)return;
+            foreach(Control child in c.Controls)ApplyControl(child);
+        }
+        private void ConfigureGridTheme(){
+            grid.BackgroundColor=theme.Surface;grid.GridColor=theme.Border;
+            grid.ColumnHeadersDefaultCellStyle.BackColor=theme.Header;grid.ColumnHeadersDefaultCellStyle.ForeColor=theme.Ink;
+            grid.ColumnHeadersDefaultCellStyle.SelectionBackColor=theme.Header;grid.ColumnHeadersDefaultCellStyle.SelectionForeColor=theme.Ink;
+            grid.DefaultCellStyle.BackColor=theme.Input;grid.DefaultCellStyle.ForeColor=theme.Ink;
+            grid.DefaultCellStyle.SelectionBackColor=theme.Selection;grid.DefaultCellStyle.SelectionForeColor=theme.Ink;
+            grid.AlternatingRowsDefaultCellStyle.BackColor=theme.Card;
+            grid.ColumnHeadersDefaultCellStyle.Font=ownedFont;grid.DefaultCellStyle.Font=ownedFont;
+        }
+        private void UpdateSizes(){
+            float dpi=Math.Max(1F,CurrentAutoScaleDimensions.Width/96F);
+            var scale=fontPct/100F*dpi;
+            rail.Width=(int)(49*dpi);gear.Height=(int)(40*dpi);foreach(var b in railButtons){b.Width=(int)(43*dpi);b.Height=(int)(104*dpi);}
+            search.ColumnStyles[0].Width=(int)(39*scale);
+            int[] widths={47,48,132,125,44,155,142,95,80,155};
+            for(int i=0;i<grid.Columns.Count;i++)grid.Columns[i].Width=Math.Max(38,(int)(widths[i]*scale));
+            dashboard.RowStyles[0].Height=Math.Max(28,(int)(30*scale));
+            dashboard.RowStyles[1].Height=Math.Max(33,(int)(34*scale));dashboard.RowStyles[2].Height=Math.Max(29,(int)(30*scale));
+            dashboard.RowStyles[4].Height=collapsed?Math.Max(34,(int)(35*scale)):Math.Max(158,(int)((compact?165:198)*scale));
+            dashboard.RowStyles[5].Height=Math.Max(30,(int)(34*scale));
+            actionCard.RowStyles[0].Height=Math.Max(30,(int)(31*scale));settings.RowStyles[0].Height=Math.Max(34,(int)(34*scale));
+            for(int i=1;i<=3;i++)settings.RowStyles[i].Height=Math.Max(39,(int)(39*scale));settings.RowStyles[4].Height=Math.Max(42,(int)(42*scale));
+            foreach(var b in buttons){b.MinimumSize=new Size(0,(int)((compact?29:35)*scale));b.Margin=new Padding(compact?3:4);}
+            int rh=Math.Max(24,(int)((compact?28:33)*scale));grid.RowTemplate.Height=rh;grid.ColumnHeadersHeight=Math.Max(30,(int)(31*scale));
+            foreach(DataGridViewRow r in grid.Rows)r.Height=rh;
+        }
+        protected void ShowStatus(string message){status.Text=message??"";hints.SetToolTip(status,status.Text);}
+        protected override void Dispose(bool disposing){
+            if(disposing)hints.Dispose();
+            base.Dispose(disposing);
+            if(disposing){if(ownedFont!=null){ownedFont.Dispose();ownedFont=null;}if(titleFont!=null){titleFont.Dispose();titleFont=null;}}
+        }
+    }
+
+    internal sealed class UiTheme {
+        internal Color Surface,Card,Input,Border,Header,Ink,Muted,Accent,AccentText,Selection,Hover;
+        internal bool Light;
+        internal static UiTheme Resolve(string skin){
+            // Exact HCF reference palettes sampled from VxtPaletteMaterials, 532168a.
+            // WinForms uses lightweight vector painting (not native blur/acrylic).
+            switch(skin){
+            case "Liquid Glass": return Make("#14212E","#304A5C","#1B2734","#4B6679","#304557","#E9F3FC","#B8CDDE","#34495C","#20465C",false);
+            case "Liquid Glass Premium":return Make("#171F29","#2D3946","#1B242E","#405261","#273542","#ECF2F8","#BECAD3","#35424F","#233F53",false);
+            case "Titanium Graphite":return Make("#1B1E24","#353B44","#21252B","#48505B","#313840","#EDF0F4","#C0C8D2","#3B444E","#253F54",false);
+            case "Frosted Light":return Make("#CCDCE9","#F7FAFC","#FFFFFF","#B8CCDB","#E0EAF2","#172F42","#30495E","#D6EAF7","#B6DCF0",true);
+            default:return Make("#24292F","#293139","#1D232A","#3F4B58","#2C3641","#E7EDF3","#B8C5D0","#34414B","#183A4B",false);
+            }
+        }
+        private static UiTheme Make(string surface,string card,string input,string border,string header,string ink,string muted,string hover,string selection,bool light){return new UiTheme{
+            Surface=C(surface),Card=C(card),Input=C(input),Border=C(border),Header=C(header),Ink=C(ink),Muted=C(muted),Hover=C(hover),Selection=C(selection),Light=light,
+            Accent=C("#31B9E9"),AccentText=C(light?"#075B87":"#3AC6F6")};}
+        private static Color C(string hex){return ColorTranslator.FromHtml(hex);}
+    }
+
+    // One anti-aliased vector template. No clipped Region, no image/DPI raster resampling.
+    internal sealed class UiButton : Button {
+        internal UiTheme Theme=UiTheme.Resolve("Cổ điển");
+        internal bool Primary,Selected;
+        internal int RailKind=-1;
+        private bool hover,pressed;
+        internal UiButton(){FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;UseVisualStyleBackColor=false;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);}
+        protected override void OnMouseEnter(EventArgs e){hover=true;base.OnMouseEnter(e);Invalidate();}
+        protected override void OnMouseLeave(EventArgs e){hover=false;pressed=false;base.OnMouseLeave(e);Invalidate();}
+        protected override void OnMouseDown(MouseEventArgs e){pressed=e.Button==MouseButtons.Left;base.OnMouseDown(e);Invalidate();}
+        protected override void OnMouseUp(MouseEventArgs e){pressed=false;base.OnMouseUp(e);Invalidate();}
+        protected override void OnEnabledChanged(EventArgs e){base.OnEnabledChanged(e);Invalidate();}
+        public override Size GetPreferredSize(Size proposedSize){
+            if(!AutoSize||RailKind>=0)return base.GetPreferredSize(proposedSize);
+            var text=TextRenderer.MeasureText(Text,Font,new Size(int.MaxValue,int.MaxValue),TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
+            return new Size(Math.Max(MinimumSize.Width,text.Width+Padding.Horizontal+10),Math.Max(MinimumSize.Height,text.Height+Padding.Vertical+4));
+        }
+        protected override void OnPaint(PaintEventArgs e){
+            if(Width<4||Height<4)return;
+            var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+            g.Clear(Parent==null?Theme.Surface:Parent.BackColor);
+            var r=new RectangleF(1,1,Width-2,Height-2);float radius=Math.Min(5,Math.Min(r.Width,r.Height)/4);
+            Color fill=Primary&&Enabled?Theme.Accent:Selected?Theme.Selection:Theme.Card;
+            if(hover&&Enabled&&!Primary)fill=Theme.Hover;
+            if(pressed&&Enabled)fill=ControlPaint.Dark(fill,.09F);
+            if(!Enabled)fill=Theme.Surface;
+            Color fg=!Enabled?Theme.Muted:Primary?Color.FromArgb(12,38,53):Selected?Theme.AccentText:Theme.Ink;
+            using(var path=Rounded(r,radius)){
+                using(var brush=new SolidBrush(fill))g.FillPath(brush,path);
+                using(var pen=new Pen(Selected||Focused?Theme.Accent:Theme.Border,1))g.DrawPath(pen,path);
+            }
+            if(RailKind>=0)DrawRail(g,fg);
+            else{
+                var tr=new Rectangle(Padding.Left+4,1,Math.Max(1,Width-Padding.Horizontal-8),Height-2);
+                var align=TextAlign==ContentAlignment.MiddleLeft?TextFormatFlags.Left:TextFormatFlags.HorizontalCenter;
+                TextRenderer.DrawText(g,Text,Font,tr,fg,align|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+            }
+            if(Focused&&ShowFocusCues){var focus=Rectangle.Inflate(ClientRectangle,-4,-4);if(focus.Width>0&&focus.Height>0)ControlPaint.DrawFocusRectangle(g,focus,fg,fill);}
+        }
+        private static GraphicsPath Rounded(RectangleF r,float radius){var p=new GraphicsPath();float d=2*radius;p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;}
+        private void DrawRail(Graphics g,Color fg){
+            float x=Width/2F,y=RailKind==3?Height/2F:16F;
+            using(var pen=new Pen(fg,1.6F)){pen.StartCap=LineCap.Round;pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
+                if(RailKind==0){g.DrawRectangle(pen,x-7,y-7,14,14);g.DrawLine(pen,x-4,y-2,x+4,y-2);g.DrawLine(pen,x-4,y+2,x+4,y+2);}
+                else if(RailKind==1){g.DrawArc(pen,x-8,y-8,16,16,175,190);g.DrawLine(pen,x,y,x+4,y-4);g.DrawLine(pen,x-7,y+5,x+7,y+5);}
+                else if(RailKind==2){g.DrawRectangle(pen,x-6,y-8,12,16);g.DrawLine(pen,x-3,y-1,x+3,y-1);g.DrawLine(pen,x-3,y+3,x+3,y+3);}
+                else {g.DrawEllipse(pen,x-6,y-6,12,12);g.DrawEllipse(pen,x-2,y-2,4,4);for(int a=0;a<8;a++){double t=a*Math.PI/4;g.DrawLine(pen,x+6*(float)Math.Cos(t),y+6*(float)Math.Sin(t),x+9*(float)Math.Cos(t),y+9*(float)Math.Sin(t));}}
+            }
+            if(RailKind==3)return;
+            var state=g.Save();try{g.TranslateTransform(x,Height/2F+11);g.RotateTransform(-90);using(var brush=new SolidBrush(fg))using(var sf=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter})g.DrawString(Text,Font,brush,new RectangleF(-(Height-29)/2F,-Width/2F,Height-29,Width),sf);}finally{g.Restore(state);}
+        }
     }
 }

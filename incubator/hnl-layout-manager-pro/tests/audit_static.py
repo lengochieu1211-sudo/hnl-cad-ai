@@ -112,4 +112,12 @@ for bad in (b'X=1',b'PromptForDwfName=TRUE\nPromptForDwfName=FALSE',b'DWG=Prompt
     try:model_patch(bad,'ascii');rejected=False
     except ValueError:rejected=True
     check('model rejects missing/duplicate/non-line DSD option '+str(bad),rejected)
+check('HCF appearance themes present', all(x in panel for x in ['Cổ điển','Liquid Glass','Liquid Glass Premium','Titanium Graphite','Frosted Light']))
+check('native rail and settings overlay', 'rail.Dock=DockStyle.Right' in panel and 'gear.Dock=DockStyle.Bottom' in panel and 'dashboard.Visible=!value;settings.Visible=value' in panel)
+check('collapsible action groups preserve command routing', 'SetCollapsed(!collapsed)' in panel and 'ActionRequested' in panel and 'DispatchAction(string key)' in panel)
+check('exact 27 actions mapped to handlers', sorted(re.findall(r'AddAction\(\d,"([^"]+)"',panel))==sorted(re.findall(r'case "([^"]+)":',panel[:panel.index('internal class LayoutSurface')])))
+check('appearance only uses LMP local preferences', 'Software\\HNL Tool\\LayoutManager\\Appearance' in panel and 'Registry.CurrentUser.CreateSubKey(SettingsKey)' in panel)
+check('no aliased button clipping region', 'b.Region=' not in panel and 'SmoothingMode.AntiAlias' in panel)
+check('installer bootstrap UI source exact', (root/'src/Panel.cs').read_bytes()==(root/'installer/payload/Panel.cs').read_bytes())
+check('smoke compiles the same native shell', 'HNL_LAYOUT_UI_SMOKE' in (root/'tests/UiSmoke.csproj').read_text() and '../src/Panel.cs' in (root/'tests/UiSmoke.csproj').read_text())
 print(f'\n{len(passed)}/{len(passed)} PASS – static and Python model only. No C# compilation, CI or CAD runtime.')

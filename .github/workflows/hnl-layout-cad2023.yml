@@ -45,6 +45,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet run --project tests/CoreTests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Native Layout appearance smoke (fixture host only)
+        shell: pwsh
+        run: |
+          dotnet run --project tests/UiSmoke.csproj -c Release -- ui-evidence
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNL-Layout-UI-WinForms-TEST-evidence
+          path: incubator/hnl-layout-manager-pro/ui-evidence/*
+          if-no-files-found: error
       - name: Installer tests
         shell: pwsh
         working-directory: incubator/hnl-layout-manager-pro/installer

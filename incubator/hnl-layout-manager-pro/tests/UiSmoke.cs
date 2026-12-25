@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using HnlLayout;
+
+internal sealed class TestSurface : LayoutSurface {
+    internal TestSurface():base(false){}
+    internal DataGridView Grid { get {return grid;} }
+    internal TextBox Filter { get {return filter;} }
+    internal CheckBox Warning { get {return warning;} }
+    internal Label Summary { get {return summary;} }
+    internal void Seed() {
+        string[] titles={"MB trần tầng 1","Mặt bằng vách tầng 2","Chi tiết cửa","Mặt bằng bố trí xương","Chi tiết đầu vách","Mặt đứng tầng 3","Cấu tạo N.3","Chi tiết trần sảnh"};
+        for(int i=0;i<titles.Length;i++)grid.Rows.Add(i%2==0,(i+1).ToString(),titles[i],"HNL-shopdrawing.dwg",i%3==0?"?":"2","ISO A3 420×297","DWG To PDF.pc3","monochrome.ctb","Ngang",i%3==0?"Cần xác minh khi in":"Đã đọc cấu hình");
+        grid.CurrentCell=grid.Rows[2].Cells[1];
+        summary.Text="Layout: 8 | Đã chọn: 4 | Đang hiện: 8 | DWG: 1";
+        ShowStatus("Sẵn sàng · Hồ sơ mẫu dùng kiểm thử UI");
+    }
+}
+internal static class UiSmoke {
+    private static int checks;
+    [STAThread] public static void Main(string[] args){
+        Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+        string dest=Path.GetFullPath(args.Length>0?args[0]:"ui-evidence");Directory.CreateDirectory(dest);
+        using(var form=new Form{Text="HNL Layout UI smoke (fixture, not AutoCAD)",ClientSize=new Size(620,760),StartPosition=FormStartPosition.Manual,Location=new Point(5,5),AutoScaleMode=AutoScaleMode.Dpi})
+        using(var view=new TestSurface()){
+            var invoked=new HashSet<string>(StringComparer.Ordinal);int clicks=0;
+            view.ActionRequested+=key=>{invoked.Add(key);clicks++;};
+            form.Controls.Add(view);form.Show();view.Seed();Flush(form);
+            var ids=new[]{"current","add","refresh","count","open","model","all","visibleYes","visibleNo","none","up","down","order","remove","balanced","fast","lowRam","display","restore","benchmark","audit","merge","split","save","load","dsd","publish"};
+            for(int i=0;i<3;i++){
+                Button(view,"rail"+i).PerformClick();Flush(form);
+                foreach(var id in ids){var b=Button(view,"action_"+id);if(!b.Visible)continue;b.PerformClick();}
+            }
+            Check("all 27 action buttons route exactly once",invoked.SetEquals(ids)&&clicks==27);
+            Button(view,"rail0").PerformClick();Flush(form);
+            var rowCount=view.Grid.Rows.Count;
+            var selectedCell=view.Grid.CurrentCell;
+            view.Filter.Text="vách";view.Warning.Checked=true;
+            Button(view,"appearance").PerformClick();Flush(form);
+            Check("settings overlay hides dashboard without executing commands",Combo(view,"pref1").Visible&&!view.Grid.Visible&&clicks==27);
+            for(int i=0;i<5;i++){
+                Combo(view,"pref1").SelectedIndex=i;Flush(form);
+                Save(view,dest,"appearance_"+i);
+                Check("theme "+i+" settings readable",Combo(view,"pref1").Width>=110&&Combo(view,"pref1").Height>=18);
+                Button(view,"closeAppearance").PerformClick();Flush(form);
+                Check("theme "+i+" preserves rows/checkbox/filter/current cell",view.Grid.Rows.Count==rowCount&&Equals(view.Grid.CurrentCell,selectedCell)&&view.Filter.Text=="vách"&&view.Warning.Checked&&(bool)view.Grid.Rows[0].Cells[0].Value&&clicks==27);
+                Save(view,dest,"layout_"+i);
+                Button(view,"appearance").PerformClick();Flush(form);
+            }
+            Combo(view,"pref1").SelectedIndex=0;Combo(view,"pref2").SelectedIndex=3;Combo(view,"pref3").SelectedIndex=1;Button(view,"closeAppearance").PerformClick();Flush(form);
+            form.ClientSize=new Size(390,480);Flush(form);
+            Check("390x480 / 120% keeps grid present",view.Grid.ClientSize.Height>32&&view.Grid.ClientSize.Width>120);
+            var expanded=view.Grid.Height;Button(view,"collapseActions").PerformClick();Flush(form);
+            Check("collapse increases grid room without data change",view.Grid.Height>expanded&&view.Grid.Rows.Count==rowCount);
+            Save(view,dest,"narrow_collapsed_120pct");
+            Button(view,"collapseActions").PerformClick();Flush(form);
+            Button(view,"appearance").PerformClick();Flush(form);
+            Check("narrow settings fit",Combo(view,"pref2").Width>=90&&Combo(view,"pref2").Height>=18);
+            Save(view,dest,"narrow_settings_120pct");
+            Combo(view,"pref2").SelectedIndex=1;Combo(view,"pref3").SelectedIndex=0;Button(view,"closeAppearance").PerformClick();Flush(form);
+            form.ClientSize=new Size(500,700);Flush(form);
+            Check("500x700 has room for grid and action header",view.Grid.Height>140&&Button(view,"collapseActions").Height>=26);
+            Save(view,dest,"compact_500x700");
+            for(int i=1;i<=2;i++){Button(view,"rail"+i).PerformClick();Flush(form);Save(view,dest,"module_"+i);}
+            Check("UI preferences did not mutate fixture data/actions",view.Grid.Rows.Count==8&&clicks==27);
+            form.Close();
+        }
+        File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),"PASS: "+checks+" real WinForms checks; five skins, settings, 27 action dispatches, narrow layout, collapse; fixture host only, not AutoCAD runtime.");
+        Console.WriteLine("PASS "+checks+"/"+checks+" native WinForms shell checks. AutoCAD runtime NOT tested.");
+    }
+    private static void Flush(Form f){f.PerformLayout();Application.DoEvents();f.Refresh();Application.DoEvents();}
+    private static Button Button(Control root,string name){return (Button)root.Controls.Find(name,true).Single();}
+    private static ComboBox Combo(Control root,string name){return (ComboBox)root.Controls.Find(name,true).Single();}
+    private static void Check(string name,bool pass){if(!pass)throw new InvalidOperationException("FAIL: "+name);checks++;Console.WriteLine("PASS: "+name);}
+    private static void Save(Control host,string dir,string name){using(var bitmap=new Bitmap(host.Width,host.Height,PixelFormat.Format32bppArgb)){host.DrawToBitmap(bitmap,new Rectangle(Point.Empty,host.Size));bitmap.Save(Path.Combine(dir,name+".png"),ImageFormat.Png);}}
+}

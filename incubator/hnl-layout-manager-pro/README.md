@@ -38,3 +38,19 @@ The EXE icon uses the original HCF logo, from GitHub `lengochieu1211-sudo/hnl-ca
 
 ## CI handoff (same product version 2.2.3)
 If the owner creates the empty private repository on GitHub first, do not add README, license, or .gitignore. The publication helper now accepts that exact private repository only if both branch and tag lists are empty; it also retains the create-new-repository path. Run `PUBLISH_PRIVATE_GITHUB.cmd` from a fresh extraction with Git and authenticated GitHub CLI. No force push. If any existing branch/tag is present, stop and inspect. Actual CI, compiled DLL, and full installer remain pending.
+
+## HCF Appearance TEST (2026-12-25)
+
+The native WinForms palette retains all 27 Layout/optimization/PDF actions and their
+original CAD command/queue logic. The palette uses HCF-style blue controls, a
+right-hand vertical Hồ sơ/Tăng tốc/Xuất PDF rail, collapsible tool group, a scrollable
+sheet grid, and a lower gear for local appearance settings. Five color materials
+are available (Cổ điển, Liquid Glass, Liquid Glass Premium, Titanium Graphite,
+Frosted Light), with font size 90–120% and compact/comfortable spacing. These are
+lightweight WinForms surfaces, **not** native DWM backdrop or blur. Preferences
+are stored under the current Windows user's Layout-only appearance key and do
+not alter DWG, CAD system variables, filter, selection, or sheet order.
+
+UI smoke links the same presentation class and tests it in a real Windows
+WinForms fixture host, separate from AutoCAD. The installed AutoCAD palette,
+publish command and PDF acceptance remain runtime-pending.
