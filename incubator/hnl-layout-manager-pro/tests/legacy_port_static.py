@@ -1,8 +1,8 @@
 from pathlib import Path
 import re, math
 root=Path(__file__).resolve().parents[1]
-panel=(root/'src/Panel.cs').read_text()
-source=(root/'src/LegacyCommands.cs').read_text()
+panel=(root/'src/Panel.cs').read_text(encoding="utf-8")
+source=(root/'src/LegacyCommands.cs').read_text(encoding="utf-8")
 old={'APT','CVP1','CVP2','SAP','RNL','PSL','DMBV','TAOKHUNG','MS2PS','TKL','CLM'}
 routes=set(re.findall(r'HNL_LMP_([A-Z0-9]+)\\n',panel))
 native=set(re.findall(r'CommandMethod\("HNL_LMP_([A-Z0-9]+)"',source))
@@ -12,8 +12,8 @@ cases=re.findall(r'case "([^"]+)":',panel[:panel.index('internal class LayoutSur
 assert len(actions)==38 and sorted(actions)==sorted(cases)
 assert (root/'src/Panel.cs').read_bytes()==(root/'installer/payload/Panel.cs').read_bytes()
 assert (root/'src/LegacyCommands.cs').read_bytes()==(root/'installer/payload/LegacyCommands.cs').read_bytes()
-assert 'LegacyCommands.cs' in (root/'scripts/Pack-Offline.py').read_text()
-assert 'LegacyCommands.cs' in (root/'scripts/Get-SourceStamp.ps1').read_text()
+assert 'LegacyCommands.cs' in (root/'scripts/Pack-Offline.py').read_text(encoding="utf-8")
+assert 'LegacyCommands.cs' in (root/'scripts/Get-SourceStamp.ps1').read_text(encoding="utf-8")
 assert 'Selection' in source and 'GetPersistentReactorIds' in source
 assert 'foreach(var e in sources)' in source and 'if(move)foreach(var e in sources)' in source
 assert 'if(missing.Length>0)' in source and 'ThawLayersInViewport' in source
