@@ -974,6 +974,7 @@ namespace HNL.VXT.AutoCAD
                 session.LayInExistingHatches.AddRange(sources);
                 session.BoundaryHoleGroups.Clear();
                 session.BoundaryHoleGroups.AddRange(holeGroups);
+                session.ConfirmedManualDirectionMode = null;
                 session.BoundaryRegionGroups.Clear();
                 session.BoundaryFurringFromFarEdges.Clear();
                 session.Regions.Clear();

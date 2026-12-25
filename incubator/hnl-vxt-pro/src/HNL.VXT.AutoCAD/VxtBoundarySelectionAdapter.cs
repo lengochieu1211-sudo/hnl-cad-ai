@@ -107,6 +107,7 @@ namespace HNL.VXT.AutoCAD
                 session.LayInExistingHatches.Clear();
                 session.ViewModel?.LayIn?.SetPolylineSourceSelected();
                 session.Regions.Clear();
+                session.ConfirmedManualDirectionMode = null;
                 session.BoundaryRegionGroups.Clear();
                 session.BoundaryHoleGroups.Clear();
                 session.BoundaryHoleGroups.AddRange(holeGroups);

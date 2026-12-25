@@ -98,7 +98,10 @@ namespace HNL.VXT.AutoCAD
         public void PickDirection(MainDirectionMode mode)
         {
             CancelPendingPreview();
-            VxtSession.Current.Settings.MainDirection = mode;
+            var session = VxtSession.Current;
+            if (session.Settings.MainDirection != mode)
+                session.ConfirmedManualDirectionMode = null;
+            session.Settings.MainDirection = mode;
             switch (mode)
             {
                 case MainDirectionMode.Auto: Send("HNLVXTAUTOSETUP "); break;
@@ -156,6 +159,8 @@ namespace HNL.VXT.AutoCAD
             if (_stopRequested || settings == null) return;
             var session = VxtSession.Current;
             var previousMode = session.Settings?.MainDirection ?? MainDirectionMode.Horizontal;
+            if (settings.MainDirection != previousMode)
+                session.ConfirmedManualDirectionMode = null;
             session.Settings = settings.Clone();
 
             // Modeless WPF callbacks run in AutoCAD application context. Never call Database or

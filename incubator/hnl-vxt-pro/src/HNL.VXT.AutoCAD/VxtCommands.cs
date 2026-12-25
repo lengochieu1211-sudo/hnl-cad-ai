@@ -178,6 +178,7 @@ namespace HNL.VXT.AutoCAD
                 VxtSelectedBoundaryGuard.Remember(session,acceptedIds,accepted,acceptedLayers);
                 session.LayInExistingHatches.Clear();
                 session.ViewModel?.LayIn?.SetPolylineSourceSelected();
+                session.ConfirmedManualDirectionMode = null;
                 session.Regions.Clear();
                 session.BoundaryRegionGroups.Clear();
                 session.BoundaryHoleGroups.Clear();
@@ -374,6 +375,7 @@ namespace HNL.VXT.AutoCAD
                 foreach (var holes in acceptedHoleGroups)
                     session.BoundaryHoleGroups.Add(holes ?? new List<Boundary2>());
 
+                session.ConfirmedManualDirectionMode = null;
                 session.Regions.Clear();
                 session.BoundaryRegionGroups.Clear();
                 session.BoundaryFurringFromFarEdges.Clear();
@@ -576,6 +578,12 @@ namespace HNL.VXT.AutoCAD
                 return;
             }
 
+            if (pathPoints[0].DistanceTo(pathPoints[1]) <= 1.0)
+            {
+                doc.Editor.WriteMessage("\nHNL Tool - HCF: Hai điểm hướng quá gần; chưa thay đổi thiết lập.");
+                return;
+            }
+
             var session = VxtSession.Current;
             var firstAngle = NormalizeAngle(
                 Math.Atan2(
@@ -586,6 +594,7 @@ namespace HNL.VXT.AutoCAD
             {
                 // Exact backward-compatible TwoPoints path. No region partition is introduced.
                 session.Settings.MainDirection = MainDirectionMode.TwoPoints;
+                session.ConfirmedManualDirectionMode = MainDirectionMode.TwoPoints;
                 session.Settings.DirectionDegrees = firstAngle;
                 session.Regions.Clear();
                 session.BoundaryRegionGroups.Clear();
@@ -627,8 +636,7 @@ namespace HNL.VXT.AutoCAD
                             "Số vùng hướng không khớp số đoạn của tuyến.");
 
                     if (session.Settings.AskDirectionEachRegion &&
-                        (session.Settings.DrawFurring ||
-                         (session.Settings.AutoDimension && session.Settings.DimFurring)))
+                        VxtWorkflowEligibility.NeedsFurringStartSide(session.Settings))
                     {
                         for (var regionIndex = 0; regionIndex < partitioned.Count; regionIndex++)
                         {
@@ -656,6 +664,7 @@ namespace HNL.VXT.AutoCAD
 
             // Commit only after every selected ceiling boundary partitions successfully.
             session.Settings.MainDirection = MainDirectionMode.PolylinePath;
+            session.ConfirmedManualDirectionMode = MainDirectionMode.PolylinePath;
             session.Settings.DirectionDegrees = firstAngle;
             session.Regions.Clear();
             session.BoundaryRegionGroups.Clear();
@@ -690,111 +699,151 @@ namespace HNL.VXT.AutoCAD
                 return;
             }
 
-            session.Settings.MainDirection = MainDirectionMode.RectangleRegions;
-            session.Regions.Clear();
-            session.BoundaryRegionGroups.Clear();
+            // HCN solver uses WCS axis-aligned rectangles. A rotated UCS would
+            // otherwise change both the picked scope and the meaning of Ngang/Dọc.
+            var ucsToWcs = ed.CurrentUserCoordinateSystem;
+            var vx = Autodesk.AutoCAD.Geometry.Vector3d.XAxis.TransformBy(ucsToWcs);
+            var vy = Autodesk.AutoCAD.Geometry.Vector3d.YAxis.TransformBy(ucsToWcs);
+            if ((vx - Autodesk.AutoCAD.Geometry.Vector3d.XAxis).Length > 1e-8 ||
+                (vy - Autodesk.AutoCAD.Geometry.Vector3d.YAxis).Length > 1e-8)
+            {
+                ed.WriteMessage("\nHNL Tool - HCF: Chia vùng HCN cần trục UCS song song WCS. Chuyển về UCS World rồi thử lại.");
+                return;
+            }
+
+            var pendingGroups = new List<List<VxtLayoutRegion>>();
             VxtTransientPreview.Instance.Clear();
             VxtTransientPreview.Instance.ShowBoundarySelection(doc.Database, session.Boundaries, session.BoundaryHoleGroups);
 
             ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Chia vùng hình chữ nhật theo từng mảng trần. Nhấn Enter tại góc 1 để kết thúc mảng hiện tại.");
 
-            for (var boundaryIndex = 0; boundaryIndex < session.Boundaries.Count; boundaryIndex++)
+            var accepted = false;
+            try
             {
-                var boundary = session.Boundaries[boundaryIndex];
-                var group = new List<VxtLayoutRegion>();
-                var regionNumber = 1;
-                var boundaryId = boundaryIndex < session.BoundaryIds.Count
-                    ? session.BoundaryIds[boundaryIndex]
-                    : ObjectId.Null;
-
-                TryHighlight(doc, boundaryId, true);
-                try
+                for (var boundaryIndex = 0; boundaryIndex < session.Boundaries.Count; boundaryIndex++)
                 {
-                    ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Mảng trần " + (boundaryIndex + 1) + "/" +
-                        session.Boundaries.Count + " đang được thiết lập.");
+                    var boundary = session.Boundaries[boundaryIndex];
+                    var group = new List<VxtLayoutRegion>();
+                    var regionNumber = 1;
+                    var boundaryId = boundaryIndex < session.BoundaryIds.Count
+                        ? session.BoundaryIds[boundaryIndex]
+                        : ObjectId.Null;
 
-                    while (true)
+                    TryHighlight(doc, boundaryId, true);
+                    try
                     {
-                        var firstOptions = new PromptPointOptions(
-                            "\nHNL Tool - -> Chọn góc 1 của vùng " + regionNumber +
-                            " (Enter = xong mảng hiện tại): ")
-                        {
-                            AllowNone = true
-                        };
-                        var first = ed.GetPoint(firstOptions);
-                        if (first.Status == PromptStatus.None) break;
-                        if (first.Status != PromptStatus.OK) return;
+                        ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Mảng trần " + (boundaryIndex + 1) + "/" +
+                            session.Boundaries.Count + " đang được thiết lập.");
 
-                        var cornerOptions = new PromptCornerOptions("\nHNL Tool - -> Chọn góc 2: ", first.Value);
-                        var second = ed.GetCorner(cornerOptions);
-                        if (second.Status != PromptStatus.OK)
+                        while (true)
                         {
-                            ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Không chọn được góc 2. Thử lại vùng hiện tại.");
-                            continue;
+                            var firstOptions = new PromptPointOptions(
+                                "\nHNL Tool - -> Chọn góc 1 của vùng " + regionNumber +
+                                " (Enter = xong mảng hiện tại): ")
+                            {
+                                AllowNone = true
+                            };
+                            var first = ed.GetPoint(firstOptions);
+                            if (first.Status == PromptStatus.None) break;
+                            if (first.Status != PromptStatus.OK) return;
+
+                            var cornerOptions = new PromptCornerOptions("\nHNL Tool - -> Chọn góc 2: ", first.Value);
+                            var second = ed.GetCorner(cornerOptions);
+                            if (second.Status == PromptStatus.Cancel) return;
+                            if (second.Status != PromptStatus.OK)
+                            {
+                                ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Không chọn được góc 2. Thử lại vùng hiện tại.");
+                                continue;
+                            }
+
+                            var firstWorld = first.Value.TransformBy(ucsToWcs);
+                            var secondWorld = second.Value.TransformBy(ucsToWcs);
+                            var minX = Math.Min(firstWorld.X, secondWorld.X);
+                            var minY = Math.Min(firstWorld.Y, secondWorld.Y);
+                            var maxX = Math.Max(firstWorld.X, secondWorld.X);
+                            var maxY = Math.Max(firstWorld.Y, secondWorld.Y);
+                            if (maxX - minX < 1e-6 || maxY - minY < 1e-6)
+                            {
+                                ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Vùng quá nhỏ, bỏ qua.");
+                                continue;
+                            }
+
+                            // V6.7.4 Manual_Split offers exactly Ngang/Doc for each rectangle.
+                            var direction = new PromptKeywordOptions(
+                                "\nHNL Tool - -> Hướng rải xương chính cho vùng " + regionNumber +
+                                " ");
+                            direction.Keywords.Add("Ngang", "Ngang", "Ngang");
+                            direction.Keywords.Add("Doc", "Doc", "Dọc");
+                            direction.Keywords.Default = "Ngang";
+                            var directionResult = ed.GetKeywords(direction);
+                            if (directionResult.Status != PromptStatus.OK && directionResult.Status != PromptStatus.None) return;
+                            var key = directionResult.Status == PromptStatus.None ? "Ngang" : directionResult.StringResult;
+                            var angle = key == "Doc" ? 90.0 : 0.0;
+
+                            var region = new VxtLayoutRegion(new Box2(minX, minY, maxX, maxY), angle);
+
+                            // Preserve legacy per-region XP side when that direction is
+                            // relevant. XC-only does not need an unrelated XP prompt.
+                            bool fromFar = false;
+                            if (VxtWorkflowEligibility.NeedsFurringStartSide(session.Settings) &&
+                                !PromptFurringStartSide(ed, angle,
+                                    "vùng " + regionNumber + " / mảng trần " + (boundaryIndex + 1), out fromFar)) return;
+                            region.FurringFromFarEdge = fromFar;
+
+                            group.Add(region);
+                            ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã nhận vùng " + regionNumber +
+                                " thuộc mảng trần " + (boundaryIndex + 1) + ".");
+                            regionNumber++;
                         }
-
-                        var minX = Math.Min(first.Value.X, second.Value.X);
-                        var minY = Math.Min(first.Value.Y, second.Value.Y);
-                        var maxX = Math.Max(first.Value.X, second.Value.X);
-                        var maxY = Math.Max(first.Value.Y, second.Value.Y);
-                        if (maxX - minX < 1e-6 || maxY - minY < 1e-6)
-                        {
-                            ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Vùng quá nhỏ, bỏ qua.");
-                            continue;
-                        }
-
-                        // V6.7.4 Manual_Split offers exactly Ngang/Doc for each rectangle.
-                        var direction = new PromptKeywordOptions(
-                            "\nHNL Tool - -> Hướng rải xương chính cho vùng " + regionNumber +
-                            " ");
-                        direction.Keywords.Add("Ngang", "Ngang", "Ngang");
-                        direction.Keywords.Add("Doc", "Doc", "Dọc");
-                        direction.Keywords.Default = "Ngang";
-                        var directionResult = ed.GetKeywords(direction);
-                        if (directionResult.Status != PromptStatus.OK && directionResult.Status != PromptStatus.None) return;
-                        var key = directionResult.Status == PromptStatus.None ? "Ngang" : directionResult.StringResult;
-                        var angle = key == "Doc" ? 90.0 : 0.0;
-
-                        var region = new VxtLayoutRegion(new Box2(minX, minY, maxX, maxY), angle);
-
-                        // In V6.7.4 Manual_Split, XP start side is asked immediately for every HCN,
-                        // regardless of the global ask_each toggle. Store it now and never ask twice.
-                        bool fromFar;
-                        if (!PromptFurringStartSide(ed, angle,
-                            "vùng " + regionNumber + " / mảng trần " + (boundaryIndex + 1), out fromFar)) return;
-                        region.FurringFromFarEdge = fromFar;
-
-                        group.Add(region);
-                        session.Regions.Add(region);
-                        ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã nhận vùng " + regionNumber +
-                            " thuộc mảng trần " + (boundaryIndex + 1) + ".");
-                        regionNumber++;
                     }
-                }
-                finally
-                {
-                    TryHighlight(doc, boundaryId, false);
+                    finally
+                    {
+                        TryHighlight(doc, boundaryId, false);
+                    }
+
+                    if (group.Count == 0)
+                    {
+                        // Safe legacy-style fallback: still process the selected ceiling instead of
+                        // silently dropping it when Enter is pressed before defining a rectangle.
+                        var bounds = boundary.GetBounds();
+                        var fallback = new VxtLayoutRegion(bounds, 0.0, false);
+                        group.Add(fallback);
+                        ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Polyline " + (boundaryIndex + 1) +
+                            " chưa có HCN; dùng toàn bộ biên với hướng Ngang.");
+                    }
+
+                    pendingGroups.Add(group);
                 }
 
-                if (group.Count == 0)
+                // Commit only after EVERY mảng has a complete group. Enter with no
+                // HCN deliberately uses that mảng's whole-boundary legacy fallback.
+                session.Settings.MainDirection = MainDirectionMode.RectangleRegions;
+                session.Regions.Clear();
+                session.BoundaryRegionGroups.Clear();
+                foreach (var group in pendingGroups)
                 {
-                    // Safe legacy-style fallback: still process the selected ceiling instead of
-                    // silently dropping it when Enter is pressed before defining a rectangle.
-                    var bounds = boundary.GetBounds();
-                    var fallback = new VxtLayoutRegion(bounds, 0.0, false);
-                    group.Add(fallback);
-                    session.Regions.Add(fallback);
-                    ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Polyline " + (boundaryIndex + 1) +
-                        " chưa có HCN; dùng toàn bộ biên với hướng Ngang.");
+                    session.BoundaryRegionGroups.Add(group);
+                    session.Regions.AddRange(group);
                 }
-
-                session.BoundaryRegionGroups.Add(group);
+                session.BoundaryFurringFromFarEdges.Clear();
+                session.ConfirmedManualDirectionMode = MainDirectionMode.RectangleRegions;
+                accepted = true;
+                VxtTransientPreview.Instance.Refresh();
+                ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã thiết lập " + session.Regions.Count +
+                    " vùng chữ nhật thuộc " + session.BoundaryRegionGroups.Count +
+                    " mảng trần. Xem trước và tạo xử lý từng mảng độc lập.");
             }
-
-            VxtTransientPreview.Instance.Refresh();
-            ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã thiết lập " + session.Regions.Count +
-                " vùng chữ nhật thuộc " + session.BoundaryRegionGroups.Count +
-                " mảng trần. Xem trước và tạo xử lý từng mảng độc lập.");
+            finally
+            {
+                if (!accepted)
+                {
+                    ed.WriteMessage("\nHNL Tool - HCF: Đã hủy chia vùng; không lưu vùng đang nhập.");
+                    if (session.ConfirmedManualDirectionMode == session.Settings.MainDirection &&
+                        VxtWorkflowEligibility.HasCompleteManualRegionGroups(
+                        session.Settings.MainDirection, session.Boundaries.Count, session.BoundaryRegionGroups))
+                        VxtTransientPreview.Instance.Refresh();
+                }
+            }
         }
 
         [CommandMethod("VXTPICKMAINBLOCK", CommandFlags.Modal)]
@@ -829,13 +878,16 @@ namespace HNL.VXT.AutoCAD
                 return true;
             }
 
+            var pending = new List<bool>();
             for (var i = 0; i < session.Regions.Count; i++)
             {
                 bool far;
                 var region = session.Regions[i];
                 if (!PromptFurringStartSide(ed, region.MainAngleDegrees, "vùng " + (i + 1), out far)) return false;
-                region.FurringFromFarEdge = far;
+                pending.Add(far);
             }
+            for (var i = 0; i < pending.Count; i++)
+                session.Regions[i].FurringFromFarEdge = pending[i];
             return true;
         }
 

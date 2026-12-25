@@ -14,6 +14,12 @@ namespace HNL.VXT.AutoCAD
         {
             VxtSelectedBoundaryGuard.Validate(session,tr);
             VxtRegionOverlapGuard.Validate(session.Boundaries, session.BoundaryHoleGroups);
+            if (settings != null && session.HasBoundary &&
+                VxtWorkflowEligibility.RequiresConfirmedManualDirection(settings.MainDirection) &&
+                (session.ConfirmedManualDirectionMode != settings.MainDirection ||
+                 !VxtWorkflowEligibility.HasCompleteManualRegionGroups(
+                    settings.MainDirection, session.Boundaries.Count, session.BoundaryRegionGroups)))
+                throw new InvalidOperationException("Chưa thiết lập đủ vùng hướng cho các mảng trần. Hãy Thiết lập hướng lại trước khi tạo.");
             var context = new VxtLayoutContext
             {
                 GlobalFurringFromFarEdge = session.GlobalFurringFromFarEdge

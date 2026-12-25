@@ -80,11 +80,11 @@ namespace HNL.VXT.AutoCAD
                 if (target == BlockTarget.Main || target == BlockTarget.Furring)
                 {
                     if (!string.IsNullOrWhiteSpace(lengthProperty))
-                        adapterText = " • Length property: " + lengthProperty;
+                        adapterText = " • Thuộc tính chiều dài: " + lengthProperty;
                     else if (arraySensitive)
-                        adapterText = " • Có Array/Spacing nhưng chưa nhận diện Length: sẽ dùng Polyline/MLINE an toàn";
+                        adapterText = " • Có mảng/khoảng cách nhưng chưa xác định thuộc tính chiều dài; sẽ không tạo nếu không xác minh được Block";
                     else
-                        adapterText = " • Không nhận diện Stretch rõ: dùng XScale đơn giản";
+                        adapterText = " • Chưa xác định thuộc tính kéo dài; chỉ dùng co giãn trục X nếu xác minh được hình học";
                 }
 
                 ed.WriteMessage(

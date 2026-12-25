@@ -53,6 +53,7 @@ namespace HNL.VXT.AutoCAD
 
         private void ClearDrawingState()
         {
+            ConfirmedManualDirectionMode = null;
             ClearPointPickSnapshot();
             Boundaries.Clear();
             BoundaryIds.Clear();
@@ -132,6 +133,7 @@ namespace HNL.VXT.AutoCAD
             get => Boundaries.Count == 0 ? null : Boundaries[0];
             set
             {
+                ConfirmedManualDirectionMode = null;
                 ClearPointPickSnapshot();
                 Boundaries.Clear();
                 BoundaryIds.Clear();
@@ -144,6 +146,9 @@ namespace HNL.VXT.AutoCAD
             }
         }
 
+        // A mode selected in the palette is not a completed interactive direction.
+        // Confirmation belongs to this drawing and boundary selection, not a preset.
+        internal MainDirectionMode? ConfirmedManualDirectionMode { get; set; }
         public VxtSettings Settings { get; set; } = new VxtSettings();
         public LayInCeilingSettings LayInSettings { get; set; } = new LayInCeilingSettings();
         public VxtPaletteViewModel ViewModel { get; set; }

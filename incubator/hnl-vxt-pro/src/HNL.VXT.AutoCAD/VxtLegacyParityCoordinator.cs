@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices.Core;
 using Autodesk.AutoCAD.DatabaseServices;
@@ -61,7 +62,7 @@ namespace HNL.VXT.AutoCAD
             if (session.HasBoundary && settings.AskDirectionEachRegion &&
                 settings.MainDirection != MainDirectionMode.RectangleRegions &&
                 settings.MainDirection != MainDirectionMode.PolylinePath &&
-                (settings.DrawFurring || (settings.AutoDimension && settings.DimFurring)))
+                VxtWorkflowEligibility.NeedsFurringStartSide(settings))
             {
                 if (!PromptFurringStartSides(doc, session, settings)) return;
                 VxtTransientPreview.Instance.Refresh();
@@ -103,7 +104,11 @@ namespace HNL.VXT.AutoCAD
             if (!settings.DrawMain && settings.DrawHangers &&
                 settings.HangerLayout == HangerLayoutMode.OneSideFollowFurring && session.ManualMainIds.Length > 0)
             {
-                PromptManualHangerDirections(doc, session, settings);
+                if (!PromptManualHangerDirections(doc, session, settings))
+                {
+                    ed.WriteMessage("\nHNL Tool - HCF: Đã hủy chọn hướng dồn Ty; không tạo đối tượng.");
+                    return;
+                }
             }
 
             // A DIM-only request must not silently succeed with zero new dimensions
@@ -202,7 +207,7 @@ namespace HNL.VXT.AutoCAD
                 new TypedValue((int)DxfCode.Start, dxfNames)
             });
             var result = ed.GetSelection(options, filter);
-            if (result.Status == PromptStatus.Cancel) return false;
+            if (result.Status != PromptStatus.OK && result.Status != PromptStatus.None) return false;
             if (result.Status == PromptStatus.OK) ids = result.Value.GetObjectIds();
             return true;
         }
@@ -229,7 +234,7 @@ namespace HNL.VXT.AutoCAD
         private static bool PromptFurringStartSides(Document doc, VxtSession session, VxtSettings settings)
         {
             var ed = doc.Editor;
-            session.BoundaryFurringFromFarEdges.Clear();
+            var pendingSides = new List<bool>();
 
             for (var i = 0; i < session.Boundaries.Count; i++)
             {
@@ -244,7 +249,7 @@ namespace HNL.VXT.AutoCAD
                     if (!PromptFurringStartSide(ed, angle,
                         "mảng trần " + (i + 1) + "/" + session.Boundaries.Count, out far))
                     {
-                        session.BoundaryFurringFromFarEdges.Clear();
+                        ed.WriteMessage("\nHNL Tool - HCF: Đã hủy chọn hướng rải; giữ thiết lập trước.");
                         return false;
                     }
                 }
@@ -253,11 +258,13 @@ namespace HNL.VXT.AutoCAD
                     TryHighlight(doc, boundaryId, false);
                 }
 
-                session.BoundaryFurringFromFarEdges.Add(far);
+                pendingSides.Add(far);
             }
 
-            if (session.BoundaryFurringFromFarEdges.Count > 0)
-                session.GlobalFurringFromFarEdge = session.BoundaryFurringFromFarEdges[0];
+            session.BoundaryFurringFromFarEdges.Clear();
+            session.BoundaryFurringFromFarEdges.AddRange(pendingSides);
+            if (pendingSides.Count > 0)
+                session.GlobalFurringFromFarEdge = pendingSides[0];
             return true;
         }
 
@@ -341,7 +348,7 @@ namespace HNL.VXT.AutoCAD
             }
         }
 
-        private static void PromptManualHangerDirections(Document doc, VxtSession session, VxtSettings settings)
+        private static bool PromptManualHangerDirections(Document doc, VxtSession session, VxtSettings settings)
         {
             var hasHorizontal = false;
             var hasVertical = false;
@@ -366,28 +373,36 @@ namespace HNL.VXT.AutoCAD
                 tr.Commit();
             }
 
-            if (hasHorizontal)
-                session.ManualHangerReverseHorizontal = PromptReverse(
+            var reverseHorizontal = false;
+            var reverseVertical = false;
+            if (hasHorizontal && !PromptReverse(
                     doc.Editor,
-                    "\nHNL Tool - Ceiling Framing Pro: Dồn Ty 1 phía (Xương ngang) - hướng dồn ",
-                    "Trai", "Phai");
+                    "\nHNL Tool - HCF: Dồn Ty một phía (Xương ngang) - hướng dồn ",
+                    "Trai", "Phai", out reverseHorizontal)) return false;
 
-            if (hasVertical)
-                session.ManualHangerReverseVertical = PromptReverse(
+            if (hasVertical && !PromptReverse(
                     doc.Editor,
-                    "\nHNL Tool - Ceiling Framing Pro: Dồn Ty 1 phía (Xương dọc) - hướng dồn ",
-                    "Duoi", "Tren");
+                    "\nHNL Tool - HCF: Dồn Ty một phía (Xương dọc) - hướng dồn ",
+                    "Duoi", "Tren", out reverseVertical)) return false;
+
+            session.ManualHangerReverseHorizontal = reverseHorizontal;
+            session.ManualHangerReverseVertical = reverseVertical;
+            return true;
         }
 
-        private static bool PromptReverse(Editor ed, string message, string normalKeyword, string reverseKeyword)
+        private static bool PromptReverse(Editor ed, string message, string normalKeyword, string reverseKeyword,
+            out bool reverse)
         {
+            reverse = false;
             var options = new PromptKeywordOptions(message) { AllowNone = true };
             options.Keywords.Add(normalKeyword, normalKeyword, normalKeyword == "Trai" ? "Trái" : "Dưới");
             options.Keywords.Add(reverseKeyword, reverseKeyword, reverseKeyword == "Phai" ? "Phải" : "Trên");
             options.Keywords.Default = normalKeyword;
             var result = ed.GetKeywords(options);
-            return result.Status == PromptStatus.OK &&
+            if (result.Status != PromptStatus.OK && result.Status != PromptStatus.None) return false;
+            reverse = result.Status == PromptStatus.OK &&
                    string.Equals(result.StringResult, reverseKeyword, StringComparison.OrdinalIgnoreCase);
+            return true;
         }
     }
 }
