@@ -78,13 +78,13 @@ jobs:
           print(f"Android JVM regression: {total}/{total} PASS")
           PYTEST
           apk=android/app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.cadfast.pro.audit182trial' versionCode='20' versionName='1.8.2-AUDIT-DEV.8'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.cadfast.pro.audit182trial' versionCode='21' versionName='1.8.2-AUDIT-DEV.9'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
           unzip -Z1 "$apk" | grep -Fx 'assets/web/index.html'
           sha256sum "$apk"
           mkdir -p "$RUNNER_TEMP/cadpro-test"
-          cp "$apk" "$RUNNER_TEMP/cadpro-test/HNL_CAD_Pro_1.8.2_DEV.8_TEST.apk"
-          (cd "$RUNNER_TEMP/cadpro-test" && sha256sum HNL_CAD_Pro_1.8.2_DEV.8_TEST.apk > SHA256SUMS.txt)
+          cp "$apk" "$RUNNER_TEMP/cadpro-test/HNL_CAD_Pro_1.8.2_DEV.9_TEST.apk"
+          (cd "$RUNNER_TEMP/cadpro-test" && sha256sum HNL_CAD_Pro_1.8.2_DEV.9_TEST.apk > SHA256SUMS.txt)
           echo 'Isolated debug APK for device testing only; no official release or deployment.'
       - name: Archive isolated TEST APK
         uses: actions/upload-artifact@v4

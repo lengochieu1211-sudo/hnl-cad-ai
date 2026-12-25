@@ -443,10 +443,11 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
       if (!page || !container || (isPrefetch && (document.hidden ||
           generation !== prefetchGenerationRef.current))) return null;
 
-      const rot = pdfPageRotation(page.rotate,rotationRef.current);
+      const userRotation = rotationRef.current;
+      const rot = pdfPageRotation(page.rotate,userRotation);
       const baseVp = page.getViewport({ scale: 1, rotation: rot });
-      const cw = Math.max(container.clientWidth - 16, 300);
-      const ch = Math.max(container.clientHeight - 16, 360);
+      const cw = Math.max(container.clientWidth - 16, 1);
+      const ch = Math.max(container.clientHeight - 16, 1);
       const fitScale = Math.min(cw / baseVp.width, ch / baseVp.height);
       const cssW = Math.round(baseVp.width * fitScale);
       const cssH = Math.round(baseVp.height * fitScale);
@@ -486,7 +487,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
         if (!isPrefetch && renderTaskRef.current === task) renderTaskRef.current = null;
       }
 
-      return { canvas: off, cssW, cssH, fitScale, page: targetPage, rotation: rot, baseScale: finalScale, limitedByPreviewSize: finalScale + 1e-6 < desiredScale };
+      return { canvas: off, cssW, cssH, fitScale, page: targetPage, rotation: userRotation, baseScale: finalScale, limitedByPreviewSize: finalScale + 1e-6 < desiredScale };
     },
     [getPageCached]
   );
@@ -814,12 +815,26 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     scheduleDetailSharpen,
   ]);
 
+  const [singleViewportRevision,setSingleViewportRevision]=useState(0);
+  useEffect(()=>{
+    const el=containerRef.current;if(!el)return;
+    let prevW=el.clientWidth,prevH=el.clientHeight;
+    const observer=new ResizeObserver(()=>{
+      const w=el.clientWidth,h=el.clientHeight;
+      if(w<1||h<1|| (w===prevW&&h===prevH))return;
+      prevW=w;prevH=h;
+      pageCacheRef.current.clear();
+      setSingleViewportRevision(v=>v+1);
+    });
+    observer.observe(el);
+    return ()=>observer.disconnect();
+  },[]);
   // Only one viewer renders at a time. Existing single-page rendering remains the default.
   useEffect(() => {
     if (numPages <= 0 || viewMode !== 'single') return;
     void renderCurrentBasePage();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageNum, rotation, renderInputsRevision, viewMode]);
+  }, [pageNum, rotation, renderInputsRevision, viewMode, singleViewportRevision]);
 
   const switchPdfView = (mode: 'single' | 'continuous') => {
     if (viewMode === mode) return;
@@ -1267,6 +1282,9 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
           >
             <RotateCw className="w-4 h-4" />
           </button>
+          {rotation !== 0 && <button type="button" onClick={()=>setRotation(0)}
+            className="h-8 rounded-lg bg-slate-800 px-2 text-[10px] text-slate-200"
+            title="Khôi phục hướng trang gốc">Gốc</button>}
           <button
             onClick={viewMode === 'continuous' ? ()=>setContinuousZoom(1) : resetViewTransform}
             className="w-8 h-8 rounded-lg bg-slate-800 disabled:opacity-40 flex items-center justify-center text-slate-200"
@@ -1308,7 +1326,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
             <PdfContinuousView key={continuousJump} pdf={pdfDocRef.current} numPages={numPages}
               initialPage={pageNum} initialAnchor={continuousAnchorRef.current} onReadingAnchor={updateContinuousAnchor} onVisiblePage={setPageNum} rotation={rotation}
               contentConfig={continuousContentConfig}
-              revision={renderInputsRevision} allowText={!someOcgHidden} zoom={continuousZoom} onZoomChange={setContinuousZoom} showControls={!readingFullscreen} />
+              revision={renderInputsRevision} allowText={!someOcgHidden} zoom={continuousZoom} onZoomChange={setContinuousZoom} showControls={true} />
           </Suspense>
         </div>
       )}
