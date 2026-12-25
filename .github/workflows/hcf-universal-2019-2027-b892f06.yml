@@ -1,4 +1,4 @@
-name: HCF TEST Vi En reset STOP 523dc4a Universal 2019-2027 Matrix
+name: HCF TEST Shared appearance 6354fe4 Universal 2019-2027 Matrix
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "523dc4a2bb1045f6850431d113ff6dac76dcc4e5") { throw "Unexpected reviewed source" }
+          if ((git rev-parse HEAD^) -ne "6354fe442ff542623124bb5ea7d51bc06584096f") { throw "Unexpected reviewed source" }
           git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
@@ -40,7 +40,7 @@ jobs:
       - name: Exact review source contracts
         shell: pwsh
         run: |
-          foreach ($script in @('deep_audit_ui_transaction_contract.py','boundary_snapshot_source_contract.py','full_feature_ui_source_contract.py','region_overlap_pointpick_contract.py','ocs_boundary_contract.py','vietnamese_prompt_contract.py','selection_feedback_contract.py','direction_cancel_contract.py','language_reset_stop_contract.py')) {
+          foreach ($script in @('deep_audit_ui_transaction_contract.py','boundary_snapshot_source_contract.py','full_feature_ui_source_contract.py','region_overlap_pointpick_contract.py','ocs_boundary_contract.py','vietnamese_prompt_contract.py','selection_feedback_contract.py','direction_cancel_contract.py','language_reset_stop_contract.py','shared_settings_theme_contract.py')) {
             python (Join-Path "$env:VXT_ROOT/tests" $script)
             if ($LASTEXITCODE -ne 0) { throw "$script failed" }
           }
@@ -403,6 +403,15 @@ jobs:
       - name: Run golden core tests
         shell: pwsh
         run: dotnet test "$env:VXT_ROOT\tests\HNL.VXT.Core.Tests\HNL.VXT.Core.Tests.csproj" -c Release
+      - name: WPF shared settings smoke and screenshot render
+        shell: pwsh
+        run: dotnet run --project "$env:VXT_ROOT\tests\HNL.VXT.UI.Smoke\HNL.VXT.UI.Smoke.csproj" -c Release -- "$env:VXT_ROOT\ci-ui-preview"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNL-HCF-6354fe4-WPF-SETTINGS-SCREENSHOTS
+          path: ${{ env.VXT_ROOT }}/ci-ui-preview/*.png
+          if-no-files-found: error
+
 
   cad-bridge-matrix:
     name: AutoCAD ${{ matrix.cad }} / ${{ matrix.runtime }}
@@ -462,7 +471,7 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "523dc4a2bb1045f6850431d113ff6dac76dcc4e5") { throw "Unexpected reviewed source" }
+          if ((git rev-parse HEAD^) -ne "6354fe442ff542623124bb5ea7d51bc06584096f") { throw "Unexpected reviewed source" }
           git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
@@ -523,7 +532,7 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "523dc4a2bb1045f6850431d113ff6dac76dcc4e5") { throw "Unexpected reviewed source" }
+          if ((git rev-parse HEAD^) -ne "6354fe442ff542623124bb5ea7d51bc06584096f") { throw "Unexpected reviewed source" }
           git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - name: Download all certified bridge artifacts
@@ -582,7 +591,7 @@ jobs:
           Get-Content $sha
       - uses: actions/upload-artifact@v4
         with:
-          name: HNL-HCF-523dc4a-Universal-TEST-AutoCAD2019-2027
+          name: HNL-HCF-6354fe4-Universal-TEST-AutoCAD2019-2027
           path: |
             ${{ env.VXT_ROOT }}/artifacts/universal-installer/HNL_Ceiling_Framing_Pro_Universal_Setup_7.0.0-beta.1.exe
             ${{ env.VXT_ROOT }}/artifacts/universal-installer/HNL_Ceiling_Framing_Pro_Universal_Setup_7.0.0-beta.1.exe.sha256.txt
