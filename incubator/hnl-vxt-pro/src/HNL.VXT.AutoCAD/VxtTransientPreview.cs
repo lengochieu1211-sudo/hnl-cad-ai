@@ -285,7 +285,7 @@ namespace HNL.VXT.AutoCAD
 
         internal void ShowDraft(HNL.VXT.Core.Drafting.DraftPlan plan,
             HNL.VXT.Core.Drafting.DraftSettings settings,
-            Autodesk.AutoCAD.ApplicationServices.Document document,Transaction tr)
+            Autodesk.AutoCAD.ApplicationServices.Document document,Transaction tr,ObjectId resolvedDimStyle)
         {
             if(_isMutating)throw new InvalidOperationException("Preview đang cập nhật; chưa thể vẽ tấm/vách.");
             if(document==null||!ReferenceEquals(document,Application.DocumentManager.MdiActiveDocument))
@@ -322,7 +322,7 @@ namespace HNL.VXT.AutoCAD
                 foreach(var item in plan.Dimensions)
                 {
                     CheckContext();
-                    var dim=DraftCadRuntime.DimensionEntity(item,db,DraftCadRuntime.DimStyle(db,tr,settings.DimStyle));
+                    var dim=DraftCadRuntime.DimensionEntity(item,db,resolvedDimStyle);
                     try{Style(dim,settings.DimLayer,151);dim.GenerateLayout();}
                     catch{DisposeDrawable(dim);throw;}
                     AddDrawable(dim);

@@ -26,6 +26,7 @@ namespace HNL.VXT.AutoCAD
         internal DraftPlan Plan;
         internal List<DraftSource> Sources;
         internal VxtPointPickSnapshot Watch;
+        internal ObjectId ResolvedDimStyle;
     }
 
     /// <summary>Explicit modal draft session. Never opens source objects for write. Preview and
@@ -51,6 +52,7 @@ namespace HNL.VXT.AutoCAD
                     throw Invalid("Không thể giải phóng Preview cũ an toàn.");
                 var sources=new List<DraftSource>();
                 DraftPlan plan;
+                ObjectId resolvedDimStyle=ObjectId.Null;
                 using(var tr=doc.Database.TransactionManager.StartTransaction())
                 {
                     var space=VxtSelectedBoundaryGuard.RequireModelSpace(doc.Database,tr);
@@ -100,14 +102,14 @@ namespace HNL.VXT.AutoCAD
                     if(plan.Paths.Count+plan.Dimensions.Count>Limit||plan.Paths.Count==0)
                         throw Invalid("Không có đối tượng hoặc quá giới hạn Preview TEST. Chia vùng.");
                     RequireCurrent(session,ticket);
-                    ValidateResources(doc.Database,tr,s,plan);
+                    resolvedDimStyle=ValidateResources(doc.Database,tr,s,plan);
                     // No commit in the selection/preview read transaction.
-                    VxtTransientPreview.Instance.ShowDraft(plan,s,doc,tr);
+                    VxtTransientPreview.Instance.ShowDraft(plan,s,doc,tr,resolvedDimStyle);
                 }
                 RequireCurrent(session,ticket);
                 if(!VxtTransientPreview.Instance.DraftPlanActive)
                     throw Invalid("Preview không sẵn sàng.");
-                session.DraftCache=new DraftPreviewCache{Plan=plan,Settings=s.Clone(),Sources=sources,Watch=new VxtPointPickSnapshot(doc.Database)};
+                session.DraftCache=new DraftPreviewCache{Plan=plan,Settings=s.Clone(),Sources=sources,Watch=new VxtPointPickSnapshot(doc.Database),ResolvedDimStyle=resolvedDimStyle};
                 Report(session,s,plan.Summary+"\n"+string.Join("\n",plan.Candidates.Select(c=>c.ToString()))+
                     "\n"+string.Join("\n",plan.Notes),true);
                 doc.Editor.WriteMessage("\nHNL Tool - "+plan.Summary+"\n"+string.Join("\n",plan.Notes));
@@ -155,13 +157,14 @@ namespace HNL.VXT.AutoCAD
                         if(e==null||e.OwnerId!=space||Fingerprint(e,tr,src.ExpectedXpBlockName)!=src.Fingerprint)
                             throw Invalid("Hình học nguồn đã thay đổi; xem trước lại.");
                     }
-                    ValidateResources(db,tr,request,cache.Plan);
+                    var dimStyle=ValidateResources(db,tr,request,cache.Plan);
+                    if(dimStyle!=cache.ResolvedDimStyle)
+                        throw Invalid("Kiểu DIM hiện hành đã thay đổi; xem trước lại.");
                     VxtTransientPreview.Instance.Clear();
                     if(VxtTransientPreview.Instance.TrackedDrawableCount>0)
                         throw Invalid("Không thể xóa Preview cũ, chưa tạo.");
                     var ms=(BlockTableRecord)tr.GetObject(space,OpenMode.ForWrite);
                     var paths=cache.Plan.Paths;var dims=cache.Plan.Dimensions;
-                    var dimStyle=dims.Count>0?DimStyle(db,tr,request.DimStyle):ObjectId.Null;
                     var layerIds=new Dictionary<string,ObjectId>(StringComparer.OrdinalIgnoreCase);
                     var ltypes=(LinetypeTable)tr.GetObject(db.LinetypeTableId,OpenMode.ForRead);
                     var byLayerType=ltypes["ByLayer"];
@@ -307,10 +310,10 @@ namespace HNL.VXT.AutoCAD
             if(record==null||record.IsDependent)throw Invalid("Kiểu DIM thuộc xref hoặc không đọc được.");
             return id;
         }
-        private static void ValidateResources(Database db,Transaction tr,DraftSettings s,DraftPlan plan)
+        private static ObjectId ValidateResources(Database db,Transaction tr,DraftSettings s,DraftPlan plan)
         {
             s.ValidateOutputLayers(plan);
-            if(plan.Dimensions.Count>0)DimStyle(db,tr,s.DimStyle);
+            var dimStyle=plan.Dimensions.Count>0?DimStyle(db,tr,s.DimStyle):ObjectId.Null;
             var layers=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);
             var names=plan.Paths.Select(p=>s.Layer(p.Kind,p.LayerIndex))
                 .Concat(plan.Dimensions.Count>0?new[]{s.DimLayer}:Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase);
@@ -321,6 +324,7 @@ namespace HNL.VXT.AutoCAD
                 if(layer.IsLocked||layer.IsFrozen||layer.IsOff||layer.IsDependent)
                     throw Invalid("Layer khóa/tắt/đóng băng/xref: "+name);
             }
+            return dimStyle;
         }
         private static List<Point2> PlainPolyline(Polyline p)
         {

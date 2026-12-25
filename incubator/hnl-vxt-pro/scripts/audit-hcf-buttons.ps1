@@ -458,10 +458,10 @@ $draftStartParity = $draftTransientParity.IndexOf('internal void ShowDraft(')
 $draftEndParity = $draftTransientParity.IndexOf('private void InvalidateDraftVisual()', $draftStartParity)
 if($draftStartParity -lt 0 -or $draftEndParity -lt $draftStartParity){throw 'HCF audit: draft transient renderer missing.'}
 $draftVisualParity = $draftTransientParity.Substring($draftStartParity,$draftEndParity-$draftStartParity)
-foreach($needle in @('_isMutating=true;','CheckContext();','_abandonRequested','AbandonForDocumentTransition();','DisposeDrawable(entity);throw;','DisposeDrawable(dim);throw;','DraftCadRuntime.ApplyDraftStyle','AddDrawable(entity);','AddDrawable(dim);')){
+foreach($needle in @('_isMutating=true;','CheckContext();','_abandonRequested','AbandonForDocumentTransition();','DisposeDrawable(entity);throw;','DisposeDrawable(dim);throw;','DraftCadRuntime.ApplyDraftStyle','DraftCadRuntime.DimensionEntity(item,db,resolvedDimStyle)','AddDrawable(entity);','AddDrawable(dim);')){
     if(-not $draftVisualParity.Contains($needle)){throw "HCF audit: draft transient ownership/style contract missing $needle"}
 }
-foreach($needle in @('ApplyDraftStyle(e,layer,byLayerType,0);','AppendOnLayer(DimensionEntity(dim,db,dimStyle),layer,ms,tr,byLayerType);','e.LinetypeScale=1.0;','e.LinetypeId=linetype;','e.DimensionStyle=style;','s.ValidateOutputLayers(plan);','"Continuous","-3"')){
+foreach($needle in @('ApplyDraftStyle(e,layer,byLayerType,0);','AppendOnLayer(DimensionEntity(dim,db,dimStyle),layer,ms,tr,byLayerType);','e.LinetypeScale=1.0;','e.LinetypeId=linetype;','e.DimensionStyle=style;','s.ValidateOutputLayers(plan);','ResolvedDimStyle=resolvedDimStyle','if(dimStyle!=cache.ResolvedDimStyle)','"Continuous","-3"')){
     if(-not $draftRuntimeParity.Contains($needle)){throw "HCF audit: draft Create resource parity missing $needle"}
 }
 Write-Host 'HNL HCF draft transient ownership/resource parity source guard PASS.'
