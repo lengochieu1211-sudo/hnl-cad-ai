@@ -230,6 +230,7 @@ namespace HNL.VXT.AutoCAD
                 return;
             }
 
+            var committed = false;
             try
             {
                 // Preview and Create both invoke the identical Core planner and phases.
@@ -324,6 +325,7 @@ namespace HNL.VXT.AutoCAD
                             settings.DrawStartTileBlock && p.Plan.FirstTileOrigin.HasValue))
                         throw new InvalidOperationException("Lay-in Preview/Create materialization count mismatch.");
                     tr.Commit();
+                    committed = true;
                 }
                 doc.Editor.WriteMessage("\nHNL Tool - Lay-in Create: " +
                     hatchCount + " Hatch, " + hangerCount + " Ty, " +
@@ -332,6 +334,12 @@ namespace HNL.VXT.AutoCAD
             }
             catch (Exception ex)
             {
+                if (committed)
+                {
+                    doc.Editor.WriteMessage("\nHNL Tool - Trần nổi: Đã tạo và lưu đối tượng; lỗi cập nhật giao diện: " +
+                        ex.Message + ". Không bấm Tạo lại; UNDO nếu cần.");
+                    return;
+                }
                 doc.Editor.WriteMessage("\nHNL Tool - Lay-in Create ROLLBACK: " + ex.Message);
                 VxtSession.Current.ViewModel?.LayIn?.SetPreviewError(ex.Message);
             }

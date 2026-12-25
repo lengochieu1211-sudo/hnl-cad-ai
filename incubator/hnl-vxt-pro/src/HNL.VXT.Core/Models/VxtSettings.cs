@@ -91,6 +91,21 @@ namespace HNL.VXT.Core.Models
 
         public bool IsValid(out string error)
         {
+            // Ordinary relational comparisons never reject NaN. A non-finite
+            // input may otherwise enter a grid/offset loop or CAD coordinates.
+            if (!Finite(DirectionDegrees) ||
+                (DrawMain && !Finite(MainMinSpacing, MainMaxSpacing, MainMinEdgeOffset,
+                    MainMaxEdgeOffset, MainBalanceStep, MainEdgeTolerance,
+                    MinLocalMainLength, MainSkipLimit)) ||
+                (DrawFurring && !Finite(FurringSpacing)) ||
+                (DrawHangers && !Finite(HangerMinSpacing, HangerMaxSpacing, HangerMinEdgeOffset,
+                    HangerMaxEdgeOffset, HangerBalanceStep, HangerEdgeTolerance)) ||
+                (UseAvoidance && !Finite(ClearanceDistance)) ||
+                (AutoDimension && !Finite(DimensionDistance, DimensionSpacing)))
+            {
+                error = "Thông số hình học phải là số hữu hạn.";
+                return false;
+            }
             if (DrawMain)
             {
                 if (MainMinSpacing <= 0 || MainMaxSpacing <= 0 || MainMinSpacing > MainMaxSpacing)
@@ -176,6 +191,13 @@ namespace HNL.VXT.Core.Models
             }
 
             error = null;
+            return true;
+        }
+
+        private static bool Finite(params double[] values)
+        {
+            foreach (var value in values)
+                if (double.IsNaN(value) || double.IsInfinity(value)) return false;
             return true;
         }
     }

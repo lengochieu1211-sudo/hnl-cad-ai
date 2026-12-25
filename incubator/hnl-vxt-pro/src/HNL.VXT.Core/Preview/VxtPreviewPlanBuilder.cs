@@ -503,6 +503,7 @@ namespace HNL.VXT.Core.Preview
             double maxLimit,
             List<Tuple<double, double>> obstacles)
         {
+            VxtGridWorkloadGuard.EnsureStepRange(minLimit, maxLimit + 1.0, step);
             var value = minLimit + offset;
             var maxValue = maxLimit + 1.0;
             while (value <= maxValue + Eps)
@@ -520,6 +521,7 @@ namespace HNL.VXT.Core.Preview
         {
             var result = new List<double>();
             if (step <= Eps) return result;
+            VxtGridWorkloadGuard.EnsureStepRange(min, max, step);
             var value = min + offset;
             if (value <= max - (minEdge - 0.1) + Eps) result.Add(value);
             while (true)

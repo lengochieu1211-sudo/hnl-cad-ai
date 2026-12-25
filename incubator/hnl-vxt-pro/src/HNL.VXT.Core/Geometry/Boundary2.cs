@@ -10,6 +10,9 @@ namespace HNL.VXT.Core.Geometry
         {
             Vertices = vertices?.ToList() ?? throw new ArgumentNullException(nameof(vertices));
             if (Vertices.Count < 3) throw new ArgumentException("Boundary requires at least three vertices.");
+            if (Vertices.Any(p => double.IsNaN(p.X) || double.IsInfinity(p.X) ||
+                                  double.IsNaN(p.Y) || double.IsInfinity(p.Y)))
+                throw new ArgumentException("Boundary requires finite coordinates.", nameof(vertices));
         }
 
         public IReadOnlyList<Point2> Vertices { get; }

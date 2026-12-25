@@ -11,7 +11,9 @@ namespace HNL.VXT.UI.Controls
     public partial class HnlNumericBox : UserControl
     {
         private bool _syncing;
+        private bool _liveUpdating;
         private double _lastCommittedValue;
+        private string _lastRenderedText;
 
         public HnlNumericBox()
         {
@@ -39,7 +41,7 @@ namespace HNL.VXT.UI.Controls
         public double Value
         {
             get => (double)GetValue(ValueProperty);
-            set => SetValue(ValueProperty, Clamp(value));
+            set => SetCurrentValue(ValueProperty, Clamp(value));
         }
 
         public double Minimum { get => (double)GetValue(MinimumProperty); set => SetValue(MinimumProperty, value); }
@@ -50,6 +52,7 @@ namespace HNL.VXT.UI.Controls
         private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             var control = (HnlNumericBox)d;
+            if (control._liveUpdating) return;
             control._lastCommittedValue = (double)e.NewValue;
             control.SyncText();
         }
@@ -62,7 +65,13 @@ namespace HNL.VXT.UI.Controls
             // Plain numbers keep live update. Arithmetic expressions are committed on
             // Enter/LostFocus so intermediate text is never evaluated too early.
             if (NumericExpressionEvaluator.IsPlainNumber(ValueTextBox.Text, out var value))
-                Value = Clamp(value);
+            {
+                // Keep live preview, but do not overwrite the user's editing text,
+                // caret, or previous committed value while they type.
+                _liveUpdating = true;
+                try { Value = Clamp(value); }
+                finally { _liveUpdating = false; }
+            }
         }
 
         private void ValueTextBox_LostFocus(object sender, RoutedEventArgs e)
@@ -91,6 +100,16 @@ namespace HNL.VXT.UI.Controls
         private bool CommitExpression(bool restoreOnError)
         {
             var text = ValueTextBox.Text;
+            // The displayed 2-decimal value is presentation only. Re-entering
+            // and leaving an untouched field must not round the real value,
+            // e.g. 1220/3 -> 406.666... (shown as 406.67).
+            if (NumericExpressionEvaluator.IsUnchangedDisplay(text, _lastRenderedText) &&
+                NumericExpressionEvaluator.IsFinite(Value))
+            {
+                ClearInputError();
+                _lastCommittedValue = Value;
+                return true;
+            }
             if (NumericExpressionEvaluator.TryEvaluate(text, out var value))
             {
                 ClearInputError();
@@ -129,10 +148,12 @@ namespace HNL.VXT.UI.Controls
         {
             if (ValueTextBox == null) return;
             _syncing = true;
-            ValueTextBox.Text = Value.ToString("0.##", CultureInfo.InvariantCulture);
+            _lastRenderedText = Value.ToString("0.##", CultureInfo.InvariantCulture);
+            ValueTextBox.Text = _lastRenderedText;
             _syncing = false;
         }
 
-        private double Clamp(double value) => Math.Max(Minimum, Math.Min(Maximum, value));
+        private double Clamp(double value) => NumericExpressionEvaluator.IsFinite(value)
+            ? Math.Max(Minimum, Math.Min(Maximum, value)) : _lastCommittedValue;
     }
 }

@@ -38,6 +38,7 @@ namespace HNL.VXT.Core.Preview
             var holeList = (holes ?? Enumerable.Empty<Boundary2>())
                 .Where(h => h != null && h.Vertices.Count >= 3)
                 .ToList();
+            ValidateFiniteSettings(settings);
             var spec = ResolveSpec(settings.GridSystem);
 
             // An existing Hatch is authoritative for both direction and grid origin.
@@ -203,10 +204,14 @@ namespace HNL.VXT.Core.Preview
             Box2 bounds, double phaseX, double phaseY, double width, double height)
         {
             if (width <= Eps || height <= Eps) return null;
-            var ixFirst = (int)Math.Ceiling((bounds.MinX - phaseX) / width - Eps);
-            var ixLast = (int)Math.Floor((bounds.MaxX - width - phaseX) / width + Eps);
-            var iyFirst = (int)Math.Ceiling((bounds.MinY - phaseY) / height - Eps);
-            var iyLast = (int)Math.Floor((bounds.MaxY - height - phaseY) / height + Eps);
+            VxtGridWorkloadGuard.GetGridIndices(bounds.MinX, bounds.MaxX - width, phaseX, width, Eps, out var ixFirst, out var ixLast);
+            VxtGridWorkloadGuard.GetGridIndices(bounds.MinY, bounds.MaxY - height, phaseY, height, Eps, out var iyFirst, out var iyLast);
+            var columns = Math.Max(0L, (long)ixLast - ixFirst + 1);
+            var rows = Math.Max(0L, (long)iyLast - iyFirst + 1);
+            if (columns * rows > VxtGridWorkloadGuard.MaximumPanelCandidates)
+                throw new InvalidOperationException("Quá nhiều ô trần; chia vùng để chọn ô đầu.");
+            var outerLoop = new Boundary2(outer);
+            var holeLoops = holes.Select(x => new Boundary2(x)).ToList();
             Point2? best = null;
             double bestDistance = double.MaxValue;
 
@@ -216,7 +221,7 @@ namespace HNL.VXT.Core.Preview
                 for (var ix = ixFirst; ix <= ixLast; ix++)
                 {
                     var x = phaseX + ix * width;
-                    if (!ContainsCompletePanel(outer, holes, x, y, width, height))
+                    if (!ContainsCompletePanel(outerLoop, holeLoops, x, y, width, height))
                         continue;
                     var dx = x - phaseX;
                     var dy = y - phaseY;
@@ -233,32 +238,44 @@ namespace HNL.VXT.Core.Preview
         }
 
         private static bool ContainsCompletePanel(
-            IReadOnlyList<Point2> outer, IReadOnlyList<IReadOnlyList<Point2>> holes,
+            Boundary2 outer, IReadOnlyList<Boundary2> holes,
             double x, double y, double width, double height)
         {
-            // Polygon edges only change cross-section topology at a vertex Y.
-            // Check the middle of each such band so no notch/hole is crossed
-            // even when it does not intersect the geometric panel centre.
-            var bands = new List<double> { y, y + height };
-            foreach (var p in outer)
-                if (p.Y > y + Eps && p.Y < y + height - Eps) bands.Add(p.Y);
-            foreach (var hole in holes)
-                foreach (var p in hole)
-                    if (p.Y > y + Eps && p.Y < y + height - Eps) bands.Add(p.Y);
-            bands.Sort();
-
-            for (int i = 0; i + 1 < bands.Count; i++)
-            {
-                var midY = 0.5 * (bands[i] + bands[i + 1]);
-                if (bands[i + 1] - bands[i] <= Eps) continue;
-                var spans = PolygonScanline.ClipHorizontal(outer, holes, midY);
-                if (!spans.Any(span =>
-                    Math.Min(span.A.X, span.B.X) <= x + Eps &&
-                    Math.Max(span.A.X, span.B.X) >= x + width - Eps))
-                    return false;
-            }
-            return true;
+            // Checking only a band midpoint misses sloping edges and small
+            // triangular cutouts near a corner. Check every panel edge.
+            var panel = new Boundary2(new[] {
+                new Point2(x,y), new Point2(x+width,y),
+                new Point2(x+width,y+height), new Point2(x,y+height) });
+            if (!VxtMemberFootprintSafety.IsContained(panel, outer, null)) return false;
+            if (holes.Count == 0) return true;
+            // Full panels may touch the edge of a void but must not overlap
+            // its interior. Inset solely for the hole contact test, 0.00001 mm
+            // matches the existing CAD geometric tolerance; never resize the tile.
+            const double inset = 0.00001;
+            var interior = new Boundary2(new[] {
+                new Point2(x+inset,y+inset), new Point2(x+width-inset,y+inset),
+                new Point2(x+width-inset,y+height-inset), new Point2(x+inset,y+height-inset) });
+            return VxtMemberFootprintSafety.IsContained(interior, outer, holes);
         }
+
+        private static void ValidateFiniteSettings(LayInCeilingSettings settings)
+        {
+            var values = new[] { settings.HangerMinSpacing, settings.HangerMaxSpacing,
+                settings.HangerMinEdgeOffset, settings.HangerMaxEdgeOffset,
+                settings.HangerBalanceStep, settings.HangerEdgeTarget,
+                settings.HorizontalDimDistance, settings.VerticalDimDistance,
+                settings.DimensionRowSpacing, settings.HangerDimDistance };
+            if (values.Any(x => !VxtGridWorkloadGuard.Finite(x)) ||
+                (settings.ExistingHatchAngleRadians.HasValue &&
+                    !VxtGridWorkloadGuard.Finite(settings.ExistingHatchAngleRadians.Value)) ||
+                !FinitePoint(settings.ManualStartPoint) || !FinitePoint(settings.DoorPoint) ||
+                !FinitePoint(settings.ExistingHatchOrigin) ||
+                (settings.DoorCandidates != null && settings.DoorCandidates.Any(p => !FinitePoint(p))))
+                throw new InvalidOperationException("Thông số trần nổi hoặc gốc Hatch không phải số hữu hạn.");
+        }
+
+        private static bool FinitePoint(Point2? p)
+            => !p.HasValue || (VxtGridWorkloadGuard.Finite(p.Value.X) && VxtGridWorkloadGuard.Finite(p.Value.Y));
 
         private static void ResolvePhases(
             Boundary2 boundary,
@@ -398,8 +415,7 @@ namespace HNL.VXT.Core.Preview
             var result = new List<double>();
             if (spacing <= Eps || max - min <= Eps) return result;
 
-            var firstIndex = (int)Math.Ceiling((min - phase) / spacing - Eps);
-            var lastIndex = (int)Math.Floor((max - phase) / spacing + Eps);
+            VxtGridWorkloadGuard.GetGridIndices(min, max, phase, spacing, Eps, out var firstIndex, out var lastIndex);
 
             for (var i = firstIndex; i <= lastIndex; i++)
             {
@@ -1051,16 +1067,14 @@ namespace HNL.VXT.Core.Preview
         private static double NormalizeHalfPi(double angle)
         {
             var halfPi = Math.PI * 0.5;
-            while (angle < 0.0) angle += halfPi;
-            while (angle >= halfPi) angle -= halfPi;
-            return angle;
+            angle %= halfPi;
+            return angle < 0 ? angle + halfPi : angle;
         }
 
         private static double NormalizePi(double angle)
         {
-            while (angle < 0.0) angle += Math.PI;
-            while (angle >= Math.PI) angle -= Math.PI;
-            return angle;
+            angle %= Math.PI;
+            return angle < 0 ? angle + Math.PI : angle;
         }
 
         private static SystemSpec ResolveSpec(LayInGridSystem system)

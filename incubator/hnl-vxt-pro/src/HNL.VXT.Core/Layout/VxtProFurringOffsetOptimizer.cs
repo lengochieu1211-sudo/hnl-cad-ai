@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using HNL.VXT.Core.Models;
+using HNL.VXT.Core.Geometry;
 
 namespace HNL.VXT.Core.Layout
 {
@@ -58,12 +59,17 @@ namespace HNL.VXT.Core.Layout
         {
             var length = maxLimit - minLimit;
             if (length <= Eps || spacing <= Eps) return null;
+            VxtGridWorkloadGuard.EnsureStepRange(minLimit, maxLimit, spacing);
+            if (!VxtGridWorkloadGuard.Finite(preferredOffset) || !VxtGridWorkloadGuard.Finite(sampleStep))
+                throw new InvalidOperationException("Thông số dịch lưới không hợp lệ.");
 
             preferredOffset = NormalizeOffset(preferredOffset, spacing);
             var obstacles = NormalizeObstacles(obstacleIntervals, minLimit, maxLimit);
             var offsets = CandidateOffsets(
                 length, spacing, preferredOffset, sampleStep, minLimit, obstacles).ToArray();
 
+            if (offsets.LongLength * (Math.Ceiling(length / spacing) + 2.0) > 10000000.0)
+                throw new InvalidOperationException("Quá nhiều phương án dịch lưới; chia vùng trần hoặc kiểm tra bước.");
             Result best = null;
             foreach (var offset in offsets)
             {
@@ -134,6 +140,7 @@ namespace HNL.VXT.Core.Layout
             }
 
             var step = sampleStep > Eps ? sampleStep : Math.Max(1.0, spacing / 40.0);
+            VxtGridWorkloadGuard.EnsureStepRange(0.0, spacing, step);
             for (var offset = step; offset < spacing - Eps; offset += step)
                 Add(values, offset, spacing);
 

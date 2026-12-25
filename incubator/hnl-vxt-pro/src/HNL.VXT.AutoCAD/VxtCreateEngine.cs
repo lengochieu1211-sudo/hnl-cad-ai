@@ -52,6 +52,7 @@ namespace HNL.VXT.AutoCAD
             var constraintReport = string.Empty;
             var manualNotchBoundaryCount = 0;
             VxtPreviewPlan diagnosticPlan = null;
+            var committed = false;
 
             try
             {
@@ -222,6 +223,7 @@ namespace HNL.VXT.AutoCAD
                     counts.Dimensions += manualCounts.Dimensions;
 
                     tr.Commit();
+                    committed = true;
                     session.Settings = settings.Clone();
                 }
 
@@ -257,6 +259,14 @@ namespace HNL.VXT.AutoCAD
             }
             catch (System.Exception ex)
             {
+                if (committed)
+                {
+                    // A notification/preview refresh after Commit cannot undo the
+                    // transaction. Never encourage a duplicate Create by claiming rollback.
+                    doc.Editor.WriteMessage("\nHNL Tool - HCF: Đã tạo và lưu đối tượng; lỗi cập nhật giao diện sau khi tạo: " +
+                        ex.Message + ". Không bấm Tạo lại; UNDO nếu cần hoàn tác.");
+                    return;
+                }
                 var diagnosticPath = VxtDiagnosticService.CaptureCreateFailure(
                     settings, ex, "VxtCreateEngine.Execute", diagnosticPlan);
 

@@ -589,6 +589,7 @@ namespace HNL.VXT.Core.Preview
             double spacing,
             double offset)
         {
+            VxtGridWorkloadGuard.EnsureStepRange(minLimit, maxLimit, spacing);
             var result = new List<double>();
             var value = minLimit + offset;
 

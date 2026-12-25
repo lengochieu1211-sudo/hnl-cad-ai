@@ -10,16 +10,25 @@ namespace HNL.VXT.Core.Utilities
     /// </summary>
     public static class NumericExpressionEvaluator
     {
+        // Bound pasted input and nesting before the recursive parser reaches the CLR stack.
+        private const int MaximumInputLength = 4096;
+        private const int MaximumNesting = 128;
+
+        public static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
+        // A rounded display string is not a fresh edit of the stored exact value.
+        public static bool IsUnchangedDisplay(string text, string displayed)
+            => displayed != null && string.Equals(text, displayed, StringComparison.Ordinal);
         public static bool TryEvaluate(string text, out double value)
         {
             value = 0.0;
-            if (string.IsNullOrWhiteSpace(text)) return false;
+            if (string.IsNullOrWhiteSpace(text) || text.Length > MaximumInputLength) return false;
 
             try
             {
                 var parser = new Parser(Normalize(text));
                 value = parser.Parse();
-                return !double.IsNaN(value) && !double.IsInfinity(value);
+                return IsFinite(value);
             }
             catch
             {
@@ -31,9 +40,11 @@ namespace HNL.VXT.Core.Utilities
         public static bool IsPlainNumber(string text, out double value)
         {
             value = 0.0;
-            if (string.IsNullOrWhiteSpace(text)) return false;
+            if (string.IsNullOrWhiteSpace(text) || text.Length > MaximumInputLength) return false;
             var normalized = text.Trim().Replace(',', '.');
-            return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+            if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && IsFinite(value)) return true;
+            value = 0.0;
+            return false;
         }
 
         private static string Normalize(string text)
@@ -51,6 +62,7 @@ namespace HNL.VXT.Core.Utilities
         {
             private readonly string _text;
             private int _index;
+            private int _depth;
 
             public Parser(string text) => _text = text;
 
@@ -97,20 +109,25 @@ namespace HNL.VXT.Core.Utilities
 
             private double ParseFactor()
             {
-                SkipWhiteSpace();
-
-                if (Match('+')) return ParseFactor();
-                if (Match('-')) return -ParseFactor();
-
-                if (Match('('))
+                if (++_depth > MaximumNesting)
+                    throw new FormatException("Expression nesting exceeds limit.");
+                try
                 {
-                    var value = ParseExpression();
                     SkipWhiteSpace();
-                    if (!Match(')')) throw new FormatException("Missing closing parenthesis.");
-                    return value;
-                }
+                    if (Match('+')) return ParseFactor();
+                    if (Match('-')) return -ParseFactor();
 
-                return ParseNumber();
+                    if (Match('('))
+                    {
+                        var value = ParseExpression();
+                        SkipWhiteSpace();
+                        if (!Match(')')) throw new FormatException("Missing closing parenthesis.");
+                        return value;
+                    }
+
+                    return ParseNumber();
+                }
+                finally { _depth--; }
             }
 
             private double ParseNumber()
