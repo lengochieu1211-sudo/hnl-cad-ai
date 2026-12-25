@@ -4,6 +4,7 @@ using Autodesk.AutoCAD.DatabaseServices;
 using HNL.VXT.Core.Geometry;
 using HNL.VXT.Core.Layout;
 using HNL.VXT.Core.Models;
+using HNL.VXT.Core.Preview;
 
 namespace HNL.VXT.AutoCAD
 {
@@ -12,6 +13,7 @@ namespace HNL.VXT.AutoCAD
         public static VxtLayoutContext Build(VxtSession session, Transaction tr, VxtSettings settings)
         {
             VxtSelectedBoundaryGuard.Validate(session,tr);
+            VxtRegionOverlapGuard.Validate(session.Boundaries, session.BoundaryHoleGroups);
             var context = new VxtLayoutContext
             {
                 GlobalFurringFromFarEdge = session.GlobalFurringFromFarEdge

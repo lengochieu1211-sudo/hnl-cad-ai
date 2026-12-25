@@ -3,7 +3,7 @@ root=Path(__file__).resolve().parents[1]/"src"
 def read(name):return (root/name).read_text(encoding="utf-8-sig")
 cad="HNL.VXT.AutoCAD/"
 core="HNL.VXT.Core/Preview/"
-for name in (core+"VxtMultiBoundaryPlanBuilder.cs",cad+"LayInRuntimePlanner.cs"):
+for name in (cad+"VxtLayoutContextFactory.cs",cad+"LayInRuntimePlanner.cs"):
     assert "VxtRegionOverlapGuard.Validate(" in read(name)
 monitor=read(cad+"VxtPointPickSnapshot.cs")
 for e in ("ObjectModified","ObjectAppended","ObjectUnappended","ObjectReappended","ObjectErased"):

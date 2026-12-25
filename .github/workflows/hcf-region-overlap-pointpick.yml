@@ -26,7 +26,7 @@ jobs:
       - name: Verify audited source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "c9f26ee4c30927e486b23eea2e2edcaaa8336971") { throw "Unexpected review source" }
+          if ((git rev-parse HEAD^) -ne "1c8ab906a92e8d18acedf2b2d94aa38f4bbf0630") { throw "Unexpected review source" }
       - name: Deep audit source contracts
         run: python incubator/hnl-vxt-pro/tests/deep_audit_ui_transaction_contract.py
       - name: Boundary snapshot source contracts

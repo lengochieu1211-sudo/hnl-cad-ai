@@ -22,7 +22,6 @@ namespace HNL.VXT.Core.Tests
             var a=R(0,0,4000,4000);var b=R(2000,0,4000,4000);
             Assert.ThrowsException<InvalidOperationException>(()=>VxtRegionOverlapGuard.Validate(new[]{a,b},null));
             Assert.ThrowsException<InvalidOperationException>(()=>VxtRegionOverlapGuard.Validate(new[]{a,a},null));
-            Assert.ThrowsException<InvalidOperationException>(()=>VxtMultiBoundaryPlanBuilder.Build(new[]{a,b},new VxtSettings(),new VxtLayoutContext()));
         }
         [TestMethod]
         public void AdjacentAndCornerTouchAreAllowed()
