@@ -46,6 +46,7 @@ jobs:
           dotnet run --project tests/CoreTests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Native Layout appearance smoke (fixture host only)
+        timeout-minutes: 5
         shell: pwsh
         run: |
           dotnet run --project tests/UiSmoke.csproj -c Release -- ui-evidence

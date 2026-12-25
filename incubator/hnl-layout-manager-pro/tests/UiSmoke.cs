@@ -24,13 +24,17 @@ internal sealed class TestSurface : LayoutSurface {
 internal static class UiSmoke {
     private static int checks;
     [STAThread] public static void Main(string[] args){
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+        Console.WriteLine("UI smoke: initialize fixture host");
         string dest=Path.GetFullPath(args.Length>0?args[0]:"ui-evidence");Directory.CreateDirectory(dest);
         using(var form=new Form{Text="HNL Layout UI smoke (fixture, not AutoCAD)",ClientSize=new Size(620,760),StartPosition=FormStartPosition.Manual,Location=new Point(5,5),AutoScaleMode=AutoScaleMode.Dpi})
         using(var view=new TestSurface()){
             var invoked=new HashSet<string>(StringComparer.Ordinal);int clicks=0;
             view.ActionRequested+=key=>{invoked.Add(key);clicks++;};
+            Console.WriteLine("UI smoke: control constructor complete");
             form.Controls.Add(view);form.Show();view.Seed();Flush(form);
+            Console.WriteLine("UI smoke: host shown and grid seeded");
             var ids=new[]{"current","add","refresh","count","open","model","all","visibleYes","visibleNo","none","up","down","order","remove","balanced","fast","lowRam","display","restore","benchmark","audit","merge","split","save","load","dsd","publish"};
             for(int i=0;i<3;i++){
                 Button(view,"rail"+i).PerformClick();Flush(form);
