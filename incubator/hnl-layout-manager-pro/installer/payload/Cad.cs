@@ -22,7 +22,7 @@ namespace HnlLayout {
                 var dict = (DBDictionary)tr.GetObject(db.LayoutDictionaryId,OpenMode.ForRead);
                 foreach(DBDictionaryEntry e in dict) {
                     var l = (Layout)tr.GetObject(e.Value,OpenMode.ForRead); if(l.ModelType) continue;
-                    var s = new Sheet { Path=path,Name=l.LayoutName,Handle=l.Handle.ToString(),Tab=l.TabOrder,Device=l.PlotConfigurationName,Media=l.CanonicalMediaName,Style=l.CurrentStyleSheet,Rotation=l.PlotRotation.ToString(),Display=l.ShowPlotStyles,Fingerprint=db.FingerprintGuid.ToString("D"),PlotSignature=SetupSignature(l) };
+                    var s = new Sheet { Path=path,Name=l.LayoutName,Handle=l.Handle.ToString(),Tab=l.TabOrder,Device=l.PlotConfigurationName,Media=l.CanonicalMediaName,Style=l.CurrentStyleSheet,Rotation=l.PlotRotation.ToString(),Display=l.ShowPlotStyles,Fingerprint=Convert.ToString(db.FingerprintGuid,CultureInfo.InvariantCulture),PlotSignature=SetupSignature(l) };
                     if(count) { s.Vp=0; var b=(BlockTableRecord)tr.GetObject(l.BlockTableRecordId,OpenMode.ForRead); foreach(ObjectId id in b) if(id.ObjectClass.DxfName=="VIEWPORT") { var v=(Viewport)tr.GetObject(id,OpenMode.ForRead); if(v.Number>1) s.Vp++; } }
                     rows.Add(s);
                 }

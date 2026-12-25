@@ -1,4 +1,4 @@
-name: HNL Layout expanded matrix (HCF appearance TEST / deep audit identity and PDF validation)
+name: HNL Layout expanded matrix (HCF appearance TEST / deep audit identity and PDF validation / SDK fingerprint compatibility)
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.
