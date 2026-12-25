@@ -33,6 +33,8 @@ namespace HnlLayout {
         // Internal dispatch only: no user-facing command or command history entry.
         [CommandMethod("HNL_LTO_PUBLISH_INTERNAL", CommandFlags.NoHistory | CommandFlags.NoActionRecording)]
         public void PublishInternal() { if(view!=null) view.RunPublish(); }
+        internal static bool BeginLegacy(Document d,string command,string token)=>view!=null&&view.BeginLegacy(d,command,token);
+        internal static void EndLegacy(Document d,string command,string result){if(view!=null)view.EndLegacy(d,command,result);}
         [CommandMethod("LTO")] public void Show() {
             if(palette==null) {
                 view=new PanelView();
@@ -54,6 +56,9 @@ namespace HnlLayout {
         private Document publishDoc;
         private string publishPath, queuedPath, publishTicket;
         private DateTime publishDeadline;
+        private readonly LegacyCommandGate legacyGate=new LegacyCommandGate();
+        private Document legacyRefreshDoc;
+        private string legacyResult;
         private string contextPath="";
         private bool countViewports;
         internal PanelView() : base(true) {
@@ -93,28 +98,48 @@ namespace HnlLayout {
                     case "load": Load();break;
                     case "dsd": SaveDsd();break;
                     case "publish": Queue(()=>Cad.Active.SendStringToExecute("_.PUBLISH\n",true,false,false));break;
-                    case "legacyRnl": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_RNL\n",true,false,false));break;
-                    case "legacyTkl": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_TKL\n",true,false,false));break;
-                    case "legacyClm": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_CLM\n",true,false,false));break;
-                    case "legacySap": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_SAP\n",true,false,false));break;
-                    case "legacyPsl": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_PSL\n",true,false,false));break;
-                    case "legacyApt": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_APT\n",true,false,false));break;
-                    case "legacyCreateVp": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_TAOKHUNG\n",true,false,false));break;
-                    case "legacyCaptureVp": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_CVP1\n",true,false,false));break;
-                    case "legacyApplyVp": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_CVP2\n",true,false,false));break;
-                    case "legacyMs2ps": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_MS2PS\n",true,false,false));break;
-                    case "legacyDmbv": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_DMBV\n",true,false,false));break;
+                    case "legacyRnl": QueueLegacy("HNL_LMP_RNL\n");break;
+                    case "legacyTkl": QueueLegacy("HNL_LMP_TKL\n");break;
+                    case "legacyClm": QueueLegacy("HNL_LMP_CLM\n");break;
+                    case "legacySap": QueueLegacy("HNL_LMP_SAP\n");break;
+                    case "legacyPsl": QueueLegacy("HNL_LMP_PSL\n");break;
+                    case "legacyApt": QueueLegacy("HNL_LMP_APT\n");break;
+                    case "legacyCreateVp": QueueLegacy("HNL_LMP_TAOKHUNG\n");break;
+                    case "legacyCaptureVp": QueueLegacy("HNL_LMP_CVP1\n");break;
+                    case "legacyApplyVp": QueueLegacy("HNL_LMP_CVP2\n");break;
+                    case "legacyMs2ps": QueueLegacy("HNL_LMP_MS2PS\n");break;
+                    case "legacyDmbv": QueueLegacy("HNL_LMP_DMBV\n");break;
                     default: throw new InvalidOperationException("Công cụ không hợp lệ.");
                 }
             }catch(System.Exception ex){Say(ex.Message);}
         }
         internal void Start(){if(!started){started=true;A.Idle+=Idle;} if(!busy&&!projectMode&&bound!=Cad.Active)Queue(()=>LoadCurrent(true));}
-        internal void Shutdown(){if(started)A.Idle-=Idle;pending=null;publishPending=null;publishDoc=null;started=false;}
-        internal void DocumentClosing(Document d){if(bound==d)bound=null;if(queuedDoc==d){pending=null;queuedDoc=null;SetBusy(false);Say("DWG đã đóng; hủy thao tác chờ.");} if(publishDoc==d)CancelPublish("DWG đã đóng; hủy xuất PDF.");}
+        internal void Shutdown(){if(started)A.Idle-=Idle;pending=null;publishPending=null;publishDoc=null;legacyGate.Clear();legacyRefreshDoc=null;started=false;}
+        internal void DocumentClosing(Document d){if(bound==d)bound=null;if(queuedDoc==d){pending=null;queuedDoc=null;SetBusy(false);Say("DWG đã đóng; hủy thao tác chờ.");} if(publishDoc==d)CancelPublish("DWG đã đóng; hủy xuất PDF.");if(legacyGate.IsFor(d))CancelLegacy("DWG đã đóng; hủy thao tác Layout.");if(legacyRefreshDoc==d)legacyRefreshDoc=null;}
         private void SetBusy(bool value){busy=value;foreach(var b in buttons)b.Enabled=!value;grid.Enabled=!value;filter.Enabled=!value;warning.Enabled=!value;}
         private void Say(string message){ShowStatus(message);}
         private void Queue(Action action){if(busy)return;var d=Cad.Active;if(d==null){Say("Mở DWG trước.");return;}if(!d.Editor.IsQuiescent){Say("Kết thúc lệnh CAD đang chạy trước.");return;} queuedDoc=d;queuedPath=Cad.DocPath(d);pending=action;SetBusy(true);Say("Đang xử lý…");}
-        private void Idle(object sender,EventArgs e){if(!started||IsDisposed)return; if(publishPending!=null){if(publishDoc!=Cad.Active||!Core.Cmp.Equals(publishPath,Cad.DocPath(publishDoc))||DateTime.UtcNow>publishDeadline)CancelPublish("DWG đã đổi hoặc lệnh xuất không khởi chạy; hãy thử lại.");return;} if(pending!=null){var action=pending;var doc=queuedDoc;pending=null;queuedDoc=null;try{if(doc!=Cad.Active||!Core.Cmp.Equals(queuedPath,Cad.DocPath(doc))||!doc.Editor.IsQuiescent)throw new InvalidOperationException("DWG hoặc trạng thái lệnh đã đổi; thao tác đã hủy.");action();}catch(System.Exception ex){Say(ex.Message);}finally{SetBusy(false);}return;} if(Visible&&!busy&&!projectMode&&Cad.Active!=null&&(bound!=Cad.Active||!Core.Cmp.Equals(contextPath,Cad.DocPath(Cad.Active)))&&Cad.Active.Editor.IsQuiescent)Queue(()=>LoadCurrent(true));}
+        private void Idle(object sender,EventArgs e){if(!started||IsDisposed)return; if(legacyGate.Pending){var d=Cad.Active;if(legacyGate.Expired(d,Cad.DocPath(d),DateTime.UtcNow))CancelLegacy("DWG đã đổi hoặc tác vụ không khởi chạy; hãy thử lại.");return;} if(legacyRefreshDoc!=null&&!busy){var d=legacyRefreshDoc;var result=legacyResult;if(d!=Cad.Active){legacyRefreshDoc=null;Say(result+" Hãy làm mới danh sách của DWG khi cần.");}else if(d.Editor.IsQuiescent){legacyRefreshDoc=null;Queue(()=>RefreshLegacy(d,result));return;}} if(publishPending!=null){if(publishDoc!=Cad.Active||!Core.Cmp.Equals(publishPath,Cad.DocPath(publishDoc))||DateTime.UtcNow>publishDeadline)CancelPublish("DWG đã đổi hoặc lệnh xuất không khởi chạy; hãy thử lại.");return;} if(pending!=null){var action=pending;var doc=queuedDoc;pending=null;queuedDoc=null;try{if(doc!=Cad.Active||!Core.Cmp.Equals(queuedPath,Cad.DocPath(doc))||!doc.Editor.IsQuiescent)throw new InvalidOperationException("DWG hoặc trạng thái lệnh đã đổi; thao tác đã hủy.");action();}catch(System.Exception ex){Say(ex.Message);}finally{if(!legacyGate.Pending)SetBusy(false);}return;} if(Visible&&!busy&&!projectMode&&Cad.Active!=null&&(bound!=Cad.Active||!Core.Cmp.Equals(contextPath,Cad.DocPath(Cad.Active)))&&Cad.Active.Editor.IsQuiescent)Queue(()=>LoadCurrent(true));}
+        private void QueueLegacy(string commandLine){
+            Queue(()=>{var d=Cad.Active;var command=commandLine.Trim();string token=legacyGate.Arm(d,Cad.DocPath(d),command,DateTime.UtcNow);
+                try{d.SendStringToExecute(command+" "+token+"\n",true,false,false);Say("Đang chuyển sang thao tác Layout…");}
+                catch{legacyGate.Clear();throw;}
+            });
+        }
+        private void CancelLegacy(string result){legacyGate.Clear();SetBusy(false);Say(result);}
+        internal bool BeginLegacy(Document d,string command,string token)=>legacyGate.TryStart(d,Cad.DocPath(d),command,token,DateTime.UtcNow);
+        internal void EndLegacy(Document d,string command,string result){
+            if(!legacyGate.Complete(d,command))return;
+            legacyRefreshDoc=d;legacyResult=result;SetBusy(false);Say(result+" Đang chờ làm mới danh sách.");
+        }
+        private void RefreshLegacy(Document d,string result){
+            if(!projectMode){LoadCurrent(false);Say(result+" Đã làm mới danh sách; "+rows.Count(x=>x.Missing)+" Layout cần đối chiếu.");return;}
+            string path=Cad.DocPath(d);if(!rows.Any(s=>Core.Cmp.Equals(s.Path,path))){Say(result+" Hồ sơ không chứa DWG này.");return;}
+            WithActive(active=>{if(active!=d)throw new InvalidOperationException("DWG đã đổi; làm mới thủ công.");
+                var fresh=rows.Where(s=>!Core.Cmp.Equals(s.Path,path)).Concat(Cad.Scan(d.Database,path,countViewports).Where(s=>!excluded.Contains(s.Key))).ToList();
+                var next=Core.Merge(rows,fresh);rows.Clear();rows.AddRange(next);
+            });Render();Say(result+" Đã làm mới DWG hiện tại; "+rows.Count(x=>x.Missing)+" Layout cần đối chiếu.");
+        }
         private void WithActive(Action<Document> a){var d=Cad.Active;if(d==null)throw new InvalidOperationException("Không có DWG.");using(d.LockDocument())a(d);}
         private void LoadCurrent(bool reset){WithActive(d=>{var fresh=Cad.Scan(d.Database,Cad.DocPath(d),countViewports);if(reset||bound!=d)excluded.Clear(); var next=reset||bound!=d?fresh:Core.Merge(rows,fresh);rows.Clear();rows.AddRange(next);bound=d;contextPath=Cad.DocPath(d);projectMode=false;});Render();Say("DWG hiện tại – "+contextPath);}
         private void AddFiles(){using(var f=new OpenFileDialog {Filter="AutoCAD DWG|*.dwg",Multiselect=true}){if(f.ShowDialog()!=DialogResult.OK)return;var paths=f.FileNames;Queue(()=>{var next=new List<Sheet>(rows);foreach(var p in paths){var fresh=ReadFile(p);foreach(var s in fresh)excluded.Remove(s.Key);var known=new HashSet<string>(next.Select(x=>x.Key),Core.Cmp);next.AddRange(fresh.Where(x=>known.Add(x.Key)));}rows.Clear();rows.AddRange(next);projectMode=true;Render();Say("Đã thêm DWG vào hồ sơ.");});}}

@@ -9,6 +9,26 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 namespace HnlLayout {
+    // A single one-shot palette command. Bound to document identity, saved path, command and token.
+    internal sealed class LegacyCommandGate {
+        private object document;
+        private string path,command,ticket;
+        private DateTime deadline;
+        internal bool Pending => document!=null;
+        internal bool Started {get;private set;}
+        internal bool IsFor(object doc)=>Pending&&ReferenceEquals(document,doc);
+        internal string Arm(object doc,string docPath,string name,DateTime now){
+            if(Pending||doc==null||string.IsNullOrWhiteSpace(name))throw new InvalidOperationException("Đã có thao tác CAD chờ.");
+            document=doc;path=docPath;command=name;ticket=Guid.NewGuid().ToString("N");deadline=now.AddSeconds(30);Started=false;return ticket;
+        }
+        internal bool Expired(object doc,string docPath,DateTime now)=>Pending&&!Started&&(!IsFor(doc)||!Core.Cmp.Equals(path,docPath)||now>deadline);
+        internal bool TryStart(object doc,string docPath,string name,string supplied,DateTime now){
+            if(!Pending||Started||Expired(doc,docPath,now)||!string.Equals(command,name,StringComparison.Ordinal)||!string.Equals(ticket,supplied,StringComparison.Ordinal))return false;
+            Started=true;return true;
+        }
+        internal bool Complete(object doc,string name){if(!IsFor(doc)||!Started||!string.Equals(command,name,StringComparison.Ordinal))return false;Clear();return true;}
+        internal void Clear(){document=null;path=null;command=null;ticket=null;Started=false;}
+    }
     internal sealed class Sheet {
         public string Path, Name, Device, Media, Style, Handle, Rotation;
         public int Tab, Vp = -1;

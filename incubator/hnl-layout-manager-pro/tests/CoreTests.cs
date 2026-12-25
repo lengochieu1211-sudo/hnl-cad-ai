@@ -16,6 +16,21 @@ namespace HnlLayout {
             int x=b.Length;b.Append("xref\n0 "+offsets.Count+"\n0000000000 65535 f \n");foreach(var o in offsets.Skip(1))b.Append(o.ToString("D10")+" 00000 n \n");b.Append("trailer\n<< /Size "+offsets.Count+" /Root 1 0 R >>\nstartxref\n"+x+"\n%%EOF\n");return b.ToString();
         }
         static void Main(){
+            var gate=new LegacyCommandGate();var d1=new object();var d2=new object();DateTime now=new DateTime(2026,12,25,15,0,0,DateTimeKind.Utc);
+            string token=gate.Arm(d1,"C:\\A.dwg","HNL_LMP_RNL",now);
+            Check(gate.Pending&&!gate.Started,"legacy queued holds gate");
+            Check(!gate.TryStart(d2,"C:\\A.dwg","HNL_LMP_RNL",token,now),"legacy wrong document blocked");
+            Check(!gate.TryStart(d1,"C:\\B.dwg","HNL_LMP_RNL",token,now),"legacy changed path blocked");
+            Check(!gate.TryStart(d1,"C:\\A.dwg","HNL_LMP_TKL",token,now),"legacy wrong command blocked");
+            Check(!gate.TryStart(d1,"C:\\A.dwg","HNL_LMP_RNL","wrong",now),"legacy wrong token blocked");
+            Check(!gate.TryStart(d1,"C:\\A.dwg","HNL_LMP_RNL",token,now.AddSeconds(31)),"legacy timeout blocked");
+            Check(gate.TryStart(d1,"C:\\a.dwg","HNL_LMP_RNL",token,now.AddSeconds(1)),"legacy exact one-shot dispatch");
+            Check(!gate.TryStart(d1,"C:\\A.dwg","HNL_LMP_RNL",token,now.AddSeconds(2)),"legacy replay blocked");
+            Check(!gate.Expired(d1,"C:\\A.dwg",now.AddMinutes(3)),"legacy running command not expired");
+            Check(!gate.Complete(d2,"HNL_LMP_RNL")&&!gate.Complete(d1,"HNL_LMP_TKL"),"legacy incorrect completion blocked");
+            Check(gate.Complete(d1,"HNL_LMP_RNL")&&!gate.Pending,"legacy exact completion clears");
+            string oldToken=gate.Arm(d1,"C:\\A.dwg","HNL_LMP_RNL",now);gate.Clear();string newToken=gate.Arm(d1,"C:\\A.dwg","HNL_LMP_RNL",now);
+            Check(!gate.TryStart(d1,"C:\\A.dwg","HNL_LMP_RNL",oldToken,now)&&gate.TryStart(d1,"C:\\A.dwg","HNL_LMP_RNL",newToken,now),"legacy canceled old command cannot consume newer ticket");gate.Clear();
             string p=Path.GetFullPath("test.dwg");var old=Enumerable.Range(1,32).Select(i=>Row(i,p)).ToList();old[1].Checked=false;old.Reverse();
             var next=Core.Merge(old,Enumerable.Range(2,32).Select(i=>Row(i,p)).ToList());
             Check(next.Count==33,"33 rows including missing");Check(next[0].Tab==32,"order retained");Check(!next.Single(x=>x.Tab==2).Checked,"check retained");Check(!next.Single(x=>x.Tab==33).Checked,"new row not selected");Check(next.Single(x=>x.Tab==1).Missing&&next.Single(x=>x.Tab==1).Checked,"deleted checked row retained as missing");

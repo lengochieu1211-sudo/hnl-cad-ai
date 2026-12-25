@@ -23,6 +23,12 @@ assert 'vp.NonRectClipOn||vp.PerspectiveOn' in source
 assert 'n.Value>0&&n.Value<1' in source and 'rate.Value>0&&rate.Value<1' in source
 assert 'GetStartWidthAt(i)' in source and 'GetEndWidthAt(i)' in source
 assert 'footer.SendToBack()' in source and 'railScroll.BringToFront()' in panel
+assert 'Entry.BeginLegacy(d,command,supplied.StringResult)' in source and 'finally{Entry.EndLegacy(d,command,result);}' in source
+assert 'if(!legacyGate.Pending)SetBusy(false)' in panel and 'legacyGate.Expired' in panel
+assert 'legacyGate.TryStart' in panel and 'RefreshLegacy(d,result)' in panel
+assert 'var layouts=Layouts' in source and 'layouts.Count!=names.Length' in source
+assert 'wasOn=v.On' in source and 'v.On=wasOn' in source
+assert 'Math.Abs(p.Thickness)>1e-9' in source
 assert 'cần kiểm tra khôi phục' in source and 'failed.Add(n)' in source
 assert source.index('made.Add(name);LayoutManager.Current.CloneLayout')>source.index('if(HasLayout(d,name))')
 assert 'source.Insunits!=d.Database.Insunits' in source and 'Database.Insert(name,source,true)' in source

@@ -14,9 +14,14 @@ using A=Autodesk.AutoCAD.ApplicationServices.Application;
 namespace HnlLayout {
     public sealed class LegacyCommands {
         private static string[] savedFreeze;
-        private static void Run(Action<Document> work){
+        private static void Run(string command,Action<Document> work){
             var d=A.DocumentManager.MdiActiveDocument;if(d==null)return;
-            try{work(d);}catch(System.Exception ex){d.Editor.WriteMessage("\nHNL Layout | "+ex.Message);}
+            var supplied=d.Editor.GetString(new PromptStringOptions("\nHNL Tool - Mã tác vụ nội bộ: "){AllowSpaces=false});
+            if(supplied.Status!=PromptStatus.OK)return;
+            if(!Entry.BeginLegacy(d,command,supplied.StringResult)){d.Editor.WriteMessage("\nHNL Layout | Tác vụ đã hết hạn hoặc DWG đã đổi. Mở LTO và chọn lại công cụ.");return;}
+            string result="Kết thúc thao tác.";
+            try{work(d);}catch(System.Exception ex){result="Lỗi: "+ex.Message;d.Editor.WriteMessage("\nHNL Layout | "+ex.Message);}
+            finally{Entry.EndLegacy(d,command,result);}
         }
         private static bool Confirm(string message)=>WF.MessageBox.Show(message,"HNL Layout",WF.MessageBoxButtons.YesNo,WF.MessageBoxIcon.Question,WF.MessageBoxDefaultButton.Button2)==WF.DialogResult.Yes;
         private static WF.Form Form(string title,int width=440,int height=440)=>new WF.Form{
@@ -97,13 +102,14 @@ namespace HnlLayout {
             return vp;
         }
         [CommandMethod("HNL_LMP_APT")]
-        public void Apt()=>Run(d=>{
+        public void Apt()=>Run("HNL_LMP_APT",d=>{
             Cad.EnsurePaperSafe();var mode=Pick("Phạm vi viewport","Chọn trực tiếp","Chọn các Layout");if(mode==null)return;
             var targets=new Dictionary<ObjectId,ObjectId>();
             if(mode=="Chọn trực tiếp"){var ids=SelectVps(d);if(ids==null)return;foreach(var id in ids)targets[id]=d.Database.CurrentSpaceId;}
             else{var names=PickLayouts(d,"Chọn Layout chứa viewport");if(names==null)return;
                 using(var tr=d.Database.TransactionManager.StartTransaction()){
-                    foreach(var l in Layouts(d.Database,tr).Where(x=>names.Contains(x.LayoutName,Core.Cmp))){
+                    var layouts=Layouts(d.Database,tr).Where(x=>names.Contains(x.LayoutName,Core.Cmp)).ToList();if(layouts.Count!=names.Length)throw new InvalidOperationException("Layout đã thay đổi.");
+                    foreach(var l in layouts){
                         var ids=l.GetViewports();if(ids.Count==0)throw new InvalidOperationException("Mở Layout "+l.LayoutName+" rồi thử lại.");
                         foreach(ObjectId id in ids.Cast<ObjectId>().Skip(1))targets[id]=l.BlockTableRecordId;
                     }tr.Commit();
@@ -116,12 +122,12 @@ namespace HnlLayout {
                 var vps=targets.Select(x=>Vp(tr,x.Key,x.Value,false)).ToList();
                 foreach(var v in vps){v.UpgradeOpen();switch(action){
                     case "Khóa":v.Locked=true;break;case "Mở khóa":v.Locked=false;break;case "Bật":v.On=true;break;case "Tắt":v.On=false;break;
-                    default:bool locked=v.Locked;v.Locked=false;v.CustomScale=scale.Value;v.Locked=locked;break;
+                    default:bool locked=v.Locked,wasOn=v.On;v.Locked=false;v.On=false;v.CustomScale=scale.Value;v.On=wasOn;v.Locked=locked;break;
                 }}tr.Commit();
             }d.Editor.Regen();
         });
         [CommandMethod("HNL_LMP_CVP1")]
-        public void Capture()=>Run(d=>{
+        public void Capture()=>Run("HNL_LMP_CVP1",d=>{
             var ids=SelectVps(d);if(ids==null)return;if(ids.Length!=1)throw new InvalidOperationException("Chọn đúng một viewport nguồn.");
             string[] next;using(var tr=d.Database.TransactionManager.StartTransaction()){
                 var v=Vp(tr,ids[0],d.Database.CurrentSpaceId,true);
@@ -129,7 +135,7 @@ namespace HnlLayout {
             }savedFreeze=next;d.Editor.WriteMessage("\nĐã ghi nhớ "+next.Length+" layer VP Freeze trong phiên CAD.");
         });
         [CommandMethod("HNL_LMP_CVP2")]
-        public void ApplyFreeze()=>Run(d=>{
+        public void ApplyFreeze()=>Run("HNL_LMP_CVP2",d=>{
             if(savedFreeze==null)throw new InvalidOperationException("Chưa ghi nhớ VP Freeze.");var ids=SelectVps(d);if(ids==null||ids.Length==0)return;
             if(!Confirm("Thay VP Freeze của "+ids.Length+" viewport bằng danh sách "+savedFreeze.Length+" layer đã ghi nhớ?"))return;
             using(var tr=d.Database.TransactionManager.StartTransaction()){
@@ -147,7 +153,7 @@ namespace HnlLayout {
                 throw new InvalidOperationException("Cấu hình in không hợp lệ: "+probe.Validation);
         }
         [CommandMethod("HNL_LMP_SAP")]
-        public void Sap()=>Run(d=>{
+        public void Sap()=>Run("HNL_LMP_SAP",d=>{
             Cad.EnsurePaperSafe();var settings=new List<string>();
             using(var tr=d.Database.TransactionManager.StartTransaction()){
                 var dict=(DBDictionary)tr.GetObject(d.Database.PlotSettingsDictionaryId,OpenMode.ForRead);
@@ -167,7 +173,7 @@ namespace HnlLayout {
         });
         private static bool ValidName(string name)=>name.Length>0&&name.Length<=255&&!Core.Cmp.Equals(name,"Model")&&!name.Any(char.IsControl)&&name.IndexOfAny(new[]{'<','>','/','\\','"',':',';','?','*','|',',','='})<0;
         [CommandMethod("HNL_LMP_RNL")]
-        public void Rename()=>Run(d=>{
+        public void Rename()=>Run("HNL_LMP_RNL",d=>{
             Cad.EnsurePaperSafe();var names=Names(d);var changes=new List<KeyValuePair<string,string>>();
             using(var f=Form("Đổi tên Layout",550,450)){
                 var grid=new WF.DataGridView{Dock=WF.DockStyle.Fill,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=WF.DataGridViewAutoSizeColumnsMode.Fill};
@@ -185,7 +191,7 @@ namespace HnlLayout {
             }}catch(System.Exception ex){var failed=new List<string>();foreach(var x in done.AsEnumerable().Reverse())try{if(HasLayout(d,x.Value)&&!HasLayout(d,x.Key))LayoutManager.Current.RenameLayout(x.Value,x.Key);}catch(System.Exception){failed.Add(x.Value);}if(failed.Count>0)throw new InvalidOperationException("Đổi tên lỗi; cần kiểm tra khôi phục: "+string.Join(", ",failed)+" | "+ex.Message,ex);throw;}
         });
         [CommandMethod("HNL_LMP_PSL")]
-        public void Psl()=>Run(d=>{
+        public void Psl()=>Run("HNL_LMP_PSL",d=>{
             Cad.EnsurePaperSafe();string[] names;short value;
             using(var f=Form("Tỷ lệ nét đứt theo Layout")){var list=Checklist(f,Names(d));var combo=Combo(new[]{"1 - Đồng nhất nét đứt trong viewport","0 - Theo Model"});f.Controls.Add(combo);if(!Show(f))return;names=list.CheckedItems.Cast<string>().ToArray();value=(short)(combo.SelectedIndex==0?1:0);}
             if(names.Length==0||!Confirm("Áp PSLTSCALE = "+value+" cho "+names.Length+" Layout?"))return;
@@ -197,7 +203,7 @@ namespace HnlLayout {
             finally{LayoutManager.Current.CurrentLayout=original;}d.Editor.Regen();
         });
         [CommandMethod("HNL_LMP_DMBV")]
-        public void Dmbv()=>Run(d=>{
+        public void Dmbv()=>Run("HNL_LMP_DMBV",d=>{
             Cad.EnsurePaperSafe();if(d.Database.TileMode)throw new InvalidOperationException("Mở một Layout để đặt bảng.");
             var p=new PromptEntityOptions("\nChọn TEXT/MTEXT mẫu trên layer tiêu đề: ");p.SetRejectMessage("\nChỉ chọn TEXT hoặc MTEXT.");p.AddAllowedClass(typeof(DBText),true);p.AddAllowedClass(typeof(MText),true);
             var r=d.Editor.GetEntity(p);if(r.Status!=PromptStatus.OK)return;var names=PickLayouts(d,"Chọn các Layout lập danh mục");if(names==null||names.Length==0)return;
@@ -221,7 +227,7 @@ namespace HnlLayout {
         });
         private sealed class Frame {internal Point3d Center;internal double W,H;}
         private static Frame Rect(Polyline p){
-            if(p==null||!p.Closed||p.NumberOfVertices!=4||!p.Normal.IsEqualTo(Vector3d.ZAxis))throw new InvalidOperationException("Khung phải là Polyline chữ nhật kín trong mặt phẳng XY.");
+            if(p==null||!p.Closed||p.NumberOfVertices!=4||Math.Abs(p.Thickness)>1e-9||!p.Normal.IsEqualTo(Vector3d.ZAxis))throw new InvalidOperationException("Khung phải là Polyline chữ nhật kín trong mặt phẳng XY.");
             var ex=p.GeometricExtents;double w=ex.MaxPoint.X-ex.MinPoint.X,h=ex.MaxPoint.Y-ex.MinPoint.Y;
             if(w<=1e-9||h<=1e-9)throw new InvalidOperationException("Khung không hợp lệ.");
             for(int i=0;i<4;i++){var a=p.GetPoint3dAt(i);var b=p.GetPoint3dAt((i+1)%4);
@@ -234,7 +240,7 @@ namespace HnlLayout {
             vp.CustomScale=scale>0?scale:Fit(model,vp.Width,vp.Height);vp.On=true;vp.Locked=true;
         }
         [CommandMethod("HNL_LMP_TAOKHUNG")]
-        public void TaoKhung()=>Run(d=>{
+        public void TaoKhung()=>Run("HNL_LMP_TAOKHUNG",d=>{
             Cad.EnsurePaperSafe();if(d.Database.TileMode)throw new InvalidOperationException("Mở Layout trước.");
             var layout=LayoutManager.Current.CurrentLayout;var owner=d.Database.CurrentSpaceId;var r=d.Editor.GetEntity("\nChọn Polyline chữ nhật Paper Space: ");if(r.Status!=PromptStatus.OK)return;
             Frame paper;using(var tr=d.Database.TransactionManager.StartTransaction()){
@@ -250,7 +256,7 @@ namespace HnlLayout {
                 vp.CenterPoint=paper.Center;vp.Width=paper.W;vp.Height=paper.H;SetView(vp,model,scale.Value);tr.Commit();}d.Editor.Regen();
         });
         [CommandMethod("HNL_LMP_MS2PS")]
-        public void Ms2ps()=>Run(d=>{
+        public void Ms2ps()=>Run("HNL_LMP_MS2PS",d=>{
             if(d.Database.TileMode||Convert.ToInt32(A.GetSystemVariable("CVPORT"))<=1)throw new InvalidOperationException("Bấm vào viewport trước.");
             var vpId=d.Editor.CurrentViewportObjectId;var layoutName=LayoutManager.Current.CurrentLayout;
             var sel=d.Editor.GetSelection(new PromptSelectionOptions{MessageForAdding="\nChọn toàn bộ hình học 2D cần chuyển: "});if(sel.Status!=PromptStatus.OK||sel.Value.Count==0)return;
@@ -274,7 +280,7 @@ namespace HnlLayout {
             }d.Editor.SwitchToPaperSpace();d.Editor.Regen();
         });
         [CommandMethod("HNL_LMP_TKL")]
-        public void Tkl()=>Run(d=>{
+        public void Tkl()=>Run("HNL_LMP_TKL",d=>{
             if(!d.Database.TileMode)throw new InvalidOperationException("Mở Model để chọn khung.");var sel=d.Editor.GetSelection(new PromptSelectionOptions{MessageForAdding="\nChọn các khung chữ nhật Model: "});if(sel.Status!=PromptStatus.OK)return;
             if(sel.Value.Count==0||sel.Value.Count>200)throw new InvalidOperationException("Chọn 1-200 khung.");
             var frames=new List<Frame>();using(var tr=d.Database.TransactionManager.StartTransaction()){
@@ -304,7 +310,7 @@ namespace HnlLayout {
             }}catch(System.Exception ex){var failed=new List<string>();try{LayoutManager.Current.CurrentLayout="Model";}catch(System.Exception){failed.Add("Model");}foreach(var n in made.AsEnumerable().Reverse())try{if(HasLayout(d,n))LayoutManager.Current.DeleteLayout(n);}catch(System.Exception){failed.Add(n);}if(failed.Count>0)throw new InvalidOperationException("Tạo Layout lỗi; cần kiểm tra khôi phục: "+string.Join(", ",failed)+" | "+ex.Message,ex);throw;}finally{LayoutManager.Current.CurrentLayout="Model";}
         });
         [CommandMethod("HNL_LMP_CLM")]
-        public void Clm()=>Run(d=>{
+        public void Clm()=>Run("HNL_LMP_CLM",d=>{
             if(!d.Database.TileMode)throw new InvalidOperationException("Mở Model để nhập DWG.");string path;
             using(var f=new WF.OpenFileDialog{Filter="AutoCAD DWG|*.dwg",Multiselect=false,CheckFileExists=true}){if(f.ShowDialog()!=WF.DialogResult.OK)return;path=System.IO.Path.GetFullPath(f.FileName);}
             if(!Cad.IsSavedPath(path)||Cad.FindOpen(path)!=null)throw new InvalidOperationException("Chọn DWG nguồn khác đã lưu và đóng.");

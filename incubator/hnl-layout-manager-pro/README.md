@@ -60,3 +60,6 @@ The offline 2015–2027 PARTIAL TEST build has 15 targets; 2013/2014 remain pend
 
 ## Isolated Legacy ports TEST (2026-12-25)
 Six groups, 38 buttons, with eleven native command routes: RNL, TKL, CLM, SAP, PSL, APT, TAOKHUNG, CVP1, CVP2, MS2PS, DMBV. Click buttons; CAD geometry selection remains interactive. TKL supports rectangular model frames and an existing one-viewport layout template. CLM imports Model only as block (not Layout import); MS2PS supports plain 2D basic geometry and rectangular top-view, nonrotated viewport only. TCD/APSSM and complete parity with source LISP are pending. CAD runtime NOT tested. This branch is isolated TEST, no MAIN/PROD.
+
+## Isolated deeper audit successor
+Legacy palette dispatch uses a one-shot ticket bound to document object/path/command; stale, duplicate or direct internal requests are rejected. Native action completion clears busy and refreshes active DWG only without rebinding renamed missing selections. Viewport scale batch preserves on/off and lock state; missing selected layouts fail preflight; thick frame polyline rejected. Runtime AutoCAD undo/cancel still requires acceptance.
