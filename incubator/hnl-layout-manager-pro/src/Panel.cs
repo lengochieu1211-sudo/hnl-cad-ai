@@ -162,7 +162,7 @@ namespace HnlLayout {
         private readonly UiButton[] railButtons=new UiButton[3];
         private readonly Panel[] modules=new Panel[3];
         private readonly FlowLayoutPanel[] flows=new FlowLayoutPanel[3];
-        private readonly ComboBox skinList=new ComboBox(), fontList=new ComboBox(), densityList=new ComboBox();
+        private readonly UiOption skinList=new UiOption(), fontList=new UiOption(), densityList=new UiOption();
         private readonly ToolTip hints=new ToolTip();
         private readonly bool persist;
         private bool applying, collapsed, showingSettings;
@@ -247,7 +247,7 @@ namespace HnlLayout {
             module=index;ShowSettings(false);
             for(int i=0;i<3;i++){modules[i].Visible=!collapsed&&i==module;railButtons[i].Selected=i==module;railButtons[i].Invalidate();}
             if(!collapsed)modules[module].BringToFront();
-            UpdateHeader();
+            UpdateHeader();if(ownedFont!=null)UpdateSizes();
         }
         private void SetCollapsed(bool value){
             collapsed=value;
@@ -314,6 +314,7 @@ namespace HnlLayout {
         private void ApplyControl(Control c){
             var b=c as UiButton;
             if(b!=null){b.Theme=theme;b.Invalidate();}
+            else if(c is UiOption){var option=(UiOption)c;option.Theme=theme;option.BackColor=theme.Input;option.ForeColor=theme.Ink;option.Invalidate();}
             else if(c is TextBox||c is ComboBox){c.BackColor=theme.Input;c.ForeColor=theme.Ink;}
             else if(!(c is DataGridView)){c.BackColor=theme.Surface;c.ForeColor=theme.Ink;}
             if(c is DataGridView)return;
@@ -337,10 +338,11 @@ namespace HnlLayout {
             for(int i=0;i<grid.Columns.Count;i++)grid.Columns[i].Width=Math.Max(38,(int)(widths[i]*scale));
             dashboard.RowStyles[0].Height=Math.Max(28,(int)(30*scale));
             dashboard.RowStyles[1].Height=Math.Max(33,(int)(34*scale));dashboard.RowStyles[2].Height=Math.Max(29,(int)(30*scale));
-            dashboard.RowStyles[4].Height=collapsed?Math.Max(34,(int)(35*scale)):Math.Max(158,(int)((compact?165:198)*scale));
+            dashboard.RowStyles[4].Height=collapsed?Math.Max(34,(int)(35*scale)):Math.Max(module==0?158:112,(int)((module==0?(compact?165:198):(compact?118:151))*scale));
             dashboard.RowStyles[5].Height=Math.Max(30,(int)(34*scale));
             actionCard.RowStyles[0].Height=Math.Max(30,(int)(31*scale));settings.RowStyles[0].Height=Math.Max(34,(int)(34*scale));
             for(int i=1;i<=3;i++)settings.RowStyles[i].Height=Math.Max(39,(int)(39*scale));settings.RowStyles[4].Height=Math.Max(42,(int)(42*scale));
+            foreach(var option in new[]{skinList,fontList,densityList})option.ItemHeight=Math.Max(18,(int)(20*scale));
             foreach(var b in buttons){b.MinimumSize=new Size(0,(int)((compact?29:35)*scale));b.Margin=new Padding(compact?3:4);}
             int rh=Math.Max(24,(int)((compact?28:33)*scale));grid.RowTemplate.Height=rh;grid.ColumnHeadersHeight=Math.Max(30,(int)(31*scale));
             foreach(DataGridViewRow r in grid.Rows)r.Height=rh;
@@ -371,6 +373,26 @@ namespace HnlLayout {
             Surface=C(surface),Card=C(card),Input=C(input),Border=C(border),Header=C(header),Ink=C(ink),Muted=C(muted),Hover=C(hover),Selection=C(selection),Light=light,
             Accent=C("#31B9E9"),AccentText=C(light?"#075B87":"#3AC6F6")};}
         private static Color C(string hex){return ColorTranslator.FromHtml(hex);}
+    }
+
+    // Owner-drawn native dropdown. Windows defaults would paint white fields on dark
+    // themes; keep the OS combo arrow/menu and keyboard behavior, theme its actual content.
+    internal sealed class UiOption : ComboBox {
+        internal UiTheme Theme=UiTheme.Resolve("Cổ điển");
+        internal UiOption(){DrawMode=System.Windows.Forms.DrawMode.OwnerDrawFixed;DropDownStyle=ComboBoxStyle.DropDownList;}
+        protected override void OnDrawItem(DrawItemEventArgs e){
+            if(e.Bounds.Width<1||e.Bounds.Height<1)return;
+            bool edit=(e.State&System.Windows.Forms.DrawItemState.ComboBoxEdit)!=0;
+            bool selected=!edit&&(e.State&System.Windows.Forms.DrawItemState.Selected)!=0;
+            var bg=selected?Theme.Selection:Theme.Input;
+            using(var brush=new SolidBrush(bg))e.Graphics.FillRectangle(brush,e.Bounds);
+            int index=e.Index>=0?e.Index:SelectedIndex;
+            if(index>=0&&index<Items.Count){
+                var bounds=new Rectangle(e.Bounds.X+4,e.Bounds.Y,Math.Max(1,e.Bounds.Width-7),e.Bounds.Height);
+                TextRenderer.DrawText(e.Graphics,GetItemText(Items[index]),Font,bounds,Theme.Ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+            }
+            if(!edit&&(e.State&System.Windows.Forms.DrawItemState.Focus)!=0)ControlPaint.DrawFocusRectangle(e.Graphics,e.Bounds,Theme.Ink,bg);
+        }
     }
 
     // One anti-aliased vector template. No clipped Region, no image/DPI raster resampling.

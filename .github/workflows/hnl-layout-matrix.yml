@@ -1,4 +1,4 @@
-name: HNL Layout expanded matrix (HCF appearance TEST / CAD aliases + font lifetime)
+name: HNL Layout expanded matrix (HCF appearance TEST / native dropdown + UI gate)
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.
@@ -25,6 +25,17 @@ jobs:
           python-version: '3.12'
       - run: python tests/audit_static.py
       - run: dotnet run --project tests/CoreTests.csproj -c Release
+      - name: Native Layout appearance smoke (fixture host only)
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          dotnet run --project tests/UiSmoke.csproj -c Release -- ui-evidence
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNL-Layout-UI-Matrix-evidence
+          path: incubator/hnl-layout-manager-pro/ui-evidence/*
+          if-no-files-found: error
   build:
     needs: core
     if: github.ref == 'refs/heads/research/hnl-layout-manager-pro-dev'

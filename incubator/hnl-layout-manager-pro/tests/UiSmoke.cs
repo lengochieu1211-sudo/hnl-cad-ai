@@ -50,10 +50,12 @@ internal static class UiSmoke {
             for(int i=0;i<5;i++){
                 Combo(view,"pref1").SelectedIndex=i;Flush(form);
                 Save(view,dest,"appearance_"+i);
-                Check("theme "+i+" settings readable",Combo(view,"pref1").Width>=110&&Combo(view,"pref1").Height>=18);
+                Check("theme "+i+" settings readable and owner-drawn",Combo(view,"pref1").Width>=110&&Combo(view,"pref1").Height>=18&&Combo(view,"pref1").DrawMode==DrawMode.OwnerDrawFixed);
                 Button(view,"closeAppearance").PerformClick();Flush(form);
                 Check("theme "+i+" preserves rows/checkbox/filter/current cell",view.Grid.Rows.Count==rowCount&&Equals(view.Grid.CurrentCell,selectedCell)&&view.Filter.Text=="vách"&&view.Warning.Checked&&(bool)view.Grid.Rows[0].Cells[0].Value&&clicks==27);
+                view.Filter.Text="";view.Warning.Checked=false;Flush(form);
                 Save(view,dest,"layout_"+i);
+                view.Filter.Text="vách";view.Warning.Checked=true;
                 Button(view,"appearance").PerformClick();Flush(form);
             }
             Combo(view,"pref1").SelectedIndex=0;Combo(view,"pref2").SelectedIndex=3;Combo(view,"pref3").SelectedIndex=1;Button(view,"closeAppearance").PerformClick();Flush(form);
@@ -69,6 +71,7 @@ internal static class UiSmoke {
             Combo(view,"pref2").SelectedIndex=1;Combo(view,"pref3").SelectedIndex=0;Button(view,"closeAppearance").PerformClick();Flush(form);
             form.ClientSize=new Size(500,700);Flush(form);
             Check("500x700 has room for grid and action header",view.Grid.Height>140&&Button(view,"collapseActions").Height>=26);
+            view.Filter.Text="";view.Warning.Checked=false;Flush(form);
             Save(view,dest,"compact_500x700");
             for(int i=1;i<=2;i++){Button(view,"rail"+i).PerformClick();Flush(form);Save(view,dest,"module_"+i);}
             Check("UI preferences did not mutate fixture data/actions",view.Grid.Rows.Count==8&&clicks==27);
