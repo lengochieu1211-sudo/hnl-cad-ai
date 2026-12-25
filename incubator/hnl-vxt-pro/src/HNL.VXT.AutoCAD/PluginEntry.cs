@@ -2,8 +2,8 @@ using Autodesk.AutoCAD.ApplicationServices.Core;
 using Autodesk.AutoCAD.Runtime;
 using HNL.VXT.UI.Infrastructure;
 using DocumentCollectionEventArgs = Autodesk.AutoCAD.ApplicationServices.DocumentCollectionEventArgs;
-using Document = Autodesk.AutoCAD.ApplicationServices.Document;
-using CommandEventArgs = Autodesk.AutoCAD.ApplicationServices.CommandEventArgs;
+using DraftHookDocument = Autodesk.AutoCAD.ApplicationServices.Document;
+using DraftCommandEventArgs = Autodesk.AutoCAD.ApplicationServices.CommandEventArgs;
 
 [assembly: ExtensionApplication(typeof(HNL.VXT.AutoCAD.PluginEntry))]
 [assembly: CommandClass(typeof(HNL.VXT.AutoCAD.HnlVxtCommands))]
@@ -13,7 +13,7 @@ namespace HNL.VXT.AutoCAD
     public sealed class PluginEntry : IExtensionApplication
     {
         private static bool _runtimeHooksEnabled;
-        private static Document _draftHookDocument;
+        private static DraftHookDocument _draftHookDocument;
 
         public void Initialize()
         {
@@ -84,7 +84,7 @@ namespace HNL.VXT.AutoCAD
             }
         }
 
-        private static void AttachDraftCommandHooks(Document doc)
+        private static void AttachDraftCommandHooks(DraftHookDocument doc)
         {
             if(ReferenceEquals(_draftHookDocument,doc))return;
             DetachDraftCommandHooks();
@@ -105,7 +105,7 @@ namespace HNL.VXT.AutoCAD
             try{doc.CommandFailed-=OnDraftCommandTerminated;}catch{}
         }
 
-        private static void OnDraftCommandTerminated(object sender,CommandEventArgs e)
+        private static void OnDraftCommandTerminated(object sender,DraftCommandEventArgs e)
         {
             // Active-document callbacks never write entities or erase native transients.
             // A queued operation is abandoned even if the command ahead of it was cancelled.
