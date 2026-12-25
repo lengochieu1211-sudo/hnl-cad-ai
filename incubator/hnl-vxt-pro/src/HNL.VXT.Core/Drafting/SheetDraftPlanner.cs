@@ -114,7 +114,7 @@ namespace HNL.VXT.Core.Drafting
                 foreach(var mode in new[]{SheetDirection.Parallel,SheetDirection.Perpendicular,SheetDirection.Mixed})
                 {
                     if(direction!=SheetDirection.Mixed && mode!=direction)continue;
-                    var info=new SheetPick{Direction=mode==SheetDirection.Parallel?"Song song XP":mode==SheetDirection.Perpendicular?"Vuông góc XP":"Phối hợp"};
+                    var info=new SheetPick{Direction=mode==SheetDirection.Parallel?(kind==DraftKind.SheetCeiling?"Song song XP":"Tấm đứng"):mode==SheetDirection.Perpendicular?(kind==DraftKind.SheetCeiling?"Vuông góc XP":"Tấm ngang"):"Phối hợp"};
                     var best=Search(d,xs,ys,s,mode,prior,avoidX,openingY);
                     if(best==null) { info.Error="Không tìm được phương án hợp lệ theo khung/mối nối."; output.Candidates.Add(info); continue; }
                     info.OriginalSheets=best.Stocks;info.Pieces=best.Pieces.Count;info.CoveredArea=best.Covered;info.ReusableArea=best.Remainder;
@@ -373,7 +373,7 @@ namespace HNL.VXT.Core.Drafting
                 var w=p.StockWidth;var len=p.StockLength;
                 if(w>s.SheetWidth+1e-6||len>s.SheetLength+1e-6)throw Invalid("Mảnh vượt tấm nguyên.");
                 var index=-1;double best=double.MaxValue;
-                for(var i=0;i<free.Count;i++)
+                for(var i=0;s.ReuseOffcuts&&i<free.Count;i++)
                     if(free[i].W+1e-6>=w&&free[i].L+1e-6>=len&&free[i].W*free[i].L-w*len<best)
                     {index=i;best=free[i].W*free[i].L-w*len;}
                 Free slot;

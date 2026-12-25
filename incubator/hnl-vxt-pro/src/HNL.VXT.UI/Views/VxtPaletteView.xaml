@@ -1033,7 +1033,6 @@
                     </Expander>
                 </Border>
 
-                <ContentControl x:Name="ConcealedSheetHost"/>
                 <!-- TY TREO -->
                 <Border Style="{StaticResource SectionCard}">
                     <Expander IsExpanded="True">
@@ -1266,6 +1265,7 @@
                         </Grid>
                     </StackPanel>
                 </Border>
+                <ContentControl x:Name="ConcealedSheetHost"/>
             </StackPanel>
         </ScrollViewer>
             </TabItem>

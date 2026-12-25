@@ -39,12 +39,15 @@ namespace HNL.VXT.UI.Views
             UIElement layerDim = null;
             UIElement diagnostics = null;
             UIElement preview = null;
+            UIElement advancedDraft = null;
 
             foreach (UIElement child in stack.Children)
             {
                 var element = child as FrameworkElement;
                 if (element == null) continue;
 
+                if(string.Equals(element.Name, "ConcealedSheetHost", StringComparison.Ordinal))
+                { advancedDraft = child; continue; }
                 var border = element as Border;
                 if (border != null && string.Equals(border.Tag as string, FixedLayerDimTag, StringComparison.Ordinal))
                 {
@@ -80,6 +83,7 @@ namespace HNL.VXT.UI.Views
             stack.Children.Add(layerDim);
             if (diagnostics != null) stack.Children.Add(diagnostics);
             stack.Children.Add(preview);
+            if(advancedDraft!=null) { stack.Children.Remove(advancedDraft); stack.Children.Add(advancedDraft); }
         }
 
         private static StackPanel GetContentStack(VxtPaletteView view)

@@ -20,11 +20,14 @@ namespace HNL.VXT.UI.ViewModels
         private bool busy;
         public string Status=>status;
         public string[] WallModes {get;}=new[] {"Mặt bằng","Mặt đứng"};
-        public string[] Directions {get;}=new[] {"Song song XP","Vuông góc XP","Tự động kết hợp"};
-        public string WallMode{get;set;}="Mặt bằng";
-        public string Direction{get;set;}="Song song XP";
+        public string[] Directions {get;}
+        private string wallMode="Mặt bằng";
+        public string WallMode{get=>wallMode;set{wallMode=value;Changed(nameof(WallMode));}}
+        private string direction;
+        public string Direction{get=>direction;set{direction=value;Changed(nameof(Direction));}}
         public string[] SheetStarts{get;}=new[]{"Tự động chọn","Từ biên đầu","Từ biên cuối"};
-        public string SheetStart{get;set;}="Tự động chọn";
+        private string sheetStart="Tự động chọn";
+        public string SheetStart{get=>sheetStart;set{sheetStart=value;Changed(nameof(SheetStart));}}
         public string StudWidth{get;set;}="76";
         public string StudFlange{get;set;}="35";
         public string StudLip{get;set;}="8";
@@ -39,11 +42,13 @@ namespace HNL.VXT.UI.ViewModels
         public bool FlipProfile{get;set;}
         public bool DrawStuds{get;set;}=true;
         public bool DrawTracks{get;set;}=true;
-        public bool DrawSheets{get;set;}
+        private bool drawSheets;
+        public bool DrawSheets{get=>drawSheets;set{drawSheets=value;Changed(nameof(DrawSheets));}}
         public bool DrawDimensions{get;set;}=true;
         public bool DoubleJamb{get;set;}=true;
         public bool AssemblyVerified{get;set;}
         public bool AllowCrossSeams{get;set;}
+        public bool ReuseOffcuts{get;set;}=true;
         public string SheetWidth{get;set;}="1220";
         public string SheetLength{get;set;}="2440";
         public string MinimumPiece{get;set;}="100";
@@ -66,6 +71,7 @@ namespace HNL.VXT.UI.ViewModels
         public DraftViewModel(IVxtHostBridge bridge,bool ceiling)
         {
             host=bridge as IVxtDraftHost;IsCeiling=ceiling;
+            Directions=ceiling?new[]{"Song song XP","Vuông góc XP","Tự động kết hợp"}:new[]{"Tấm đứng","Tấm ngang","Tự động kết hợp"};direction=Directions[0];
             PreviewCommand=new RelayCommand(()=>Request(false),()=>Available&&!busy);
             CreateCommand=new RelayCommand(()=>Request(true),()=>Available&&ready&&!busy);
             HideCommand=new RelayCommand(()=>{host?.ClearDraft(); SetStatus("Đã ẩn xem trước.",false);},()=>Available);
@@ -105,7 +111,7 @@ namespace HNL.VXT.UI.ViewModels
                 TrackWidth=Read(TrackWidth,"U rộng"),TrackFlange=Read(TrackFlange,"U cánh"),TrackGauge=Read(TrackGauge,"U dày"),
                 StudSpacing=Read(StudSpacing,"Bước xương"),MaxXpGap=Read(MaxXpGap,"Bước XP tối đa"),StartOffset=Read(StartOffset,"Lệch đầu"),
                 Reverse=Reverse,FlipProfile=FlipProfile,DrawStuds=DrawStuds,DrawTracks=DrawTracks,DrawSheets=IsCeiling||DrawSheets,
-                DrawDimensions=DrawDimensions,DoubleJamb=DoubleJamb,AllowCrossSeamsWithoutContinuousBacking=AllowCrossSeams,
+                DrawDimensions=DrawDimensions,DoubleJamb=DoubleJamb,AllowCrossSeamsWithoutContinuousBacking=AllowCrossSeams,ReuseOffcuts=ReuseOffcuts,
                 SheetWidth=Read(SheetWidth,"Tấm rộng"),SheetLength=Read(SheetLength,"Tấm dài"),
                 MinimumPiece=Read(MinimumPiece,"Mảnh nhỏ nhất"),MinimumStagger=Read(MinimumStagger,"So le"),Kerf=Read(Kerf,"Khe cắt"),
                 FaceA=Layers(FaceA),FaceB=Layers(FaceB),CeilingLayers=Layers(CeilingLayers),StudLayer=StudLayer,TrackLayer=TrackLayer,
@@ -124,6 +130,7 @@ namespace HNL.VXT.UI.ViewModels
             }
             catch(Exception e){SetStatus(e.Message,false);}
         }
+        private void Changed(string property)=>PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(property));
         public event PropertyChangedEventHandler PropertyChanged;
     }
 }

@@ -31,6 +31,7 @@ namespace HNL.VXT.Core.Drafting
         public bool DrawDimensions { get; set; } = true;
         public bool DoubleJamb { get; set; } = true;
         public bool AllowCrossSeamsWithoutContinuousBacking { get; set; }
+        public bool ReuseOffcuts { get; set; } = true;
         public double SheetWidth { get; set; } = 1220;
         public double SheetLength { get; set; } = 2440;
         public double MinimumPiece { get; set; } = 100;
@@ -78,7 +79,7 @@ namespace HNL.VXT.Core.Drafting
                 N(TrackWidth), N(TrackFlange), N(TrackGauge), N(StudSpacing), N(MaxXpGap), N(StartOffset),
                 Reverse.ToString(), FlipProfile.ToString(), DrawStuds.ToString(), DrawTracks.ToString(),
                 DrawSheets.ToString(), DrawDimensions.ToString(), DoubleJamb.ToString(),
-                AllowCrossSeamsWithoutContinuousBacking.ToString(), N(SheetWidth), N(SheetLength),
+                AllowCrossSeamsWithoutContinuousBacking.ToString(), ReuseOffcuts.ToString(), N(SheetWidth), N(SheetLength),
                 N(MinimumPiece), N(MinimumStagger), N(Kerf), PreferredStart.ToString(), SheetDirection.ToString(),
                 string.Join(",", FaceA.Select(N)), string.Join(",", FaceB.Select(N)), string.Join(",", CeilingLayers.Select(N)),
                 StudLayer, TrackLayer, OpeningLayer, SheetLayerA, SheetLayerB, CeilingSheetLayer, DimLayer, DimStyle

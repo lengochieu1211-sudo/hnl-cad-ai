@@ -156,6 +156,41 @@ namespace HNL.VXT.Core.Tests
             Assert.ThrowsException<InvalidOperationException>(()=>WallDraftPlanner.BuildElevation(6100,2800,openings,s));
         }
         [TestMethod]
+        public void WallMock406BothFacesExplicitMixedOrientationRetainsFrame()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,StudSpacing=1220.0/3,
+                DrawSheets=true,AllowCrossSeamsWithoutContinuousBacking=true,SheetDirection=SheetDirection.Mixed};
+            var openings=new[]{new OpenRect(1220,0,2120,2100),new OpenRect(3660,900,4880,2100)};
+            var p=WallDraftPlanner.BuildElevation(6100,2800,openings,s);
+            var frame=s.Clone();frame.DrawSheets=false;
+            var onlyFrame=WallDraftPlanner.BuildElevation(6100,2800,openings,frame);
+            Assert.AreEqual(onlyFrame.StudCount,p.StudCount);
+            Assert.AreEqual(onlyFrame.TrackCount,p.TrackCount);
+            Assert.AreEqual(2*(6100*2800.0-900*2100.0-1220*1200.0),p.CoveredArea,.01);
+        }
+        [TestMethod]
+        public void OptionalOffcutReuseDoesNotChangeCoverage()
+        {
+            var s=Ceil();s.SheetWidth=1220;s.SheetLength=2440;s.MaxXpGap=1220.0/3;
+            var b=Rect(4880,3660);var xp=Enumerable.Range(0,13).Select(i=>new Segment2(P(i*1220.0/3,0),P(i*1220.0/3,3660))).ToArray();
+            var yes=SheetDraftPlanner.BuildCeiling(b,null,xp,null,s);
+            s.ReuseOffcuts=false;var no=SheetDraftPlanner.BuildCeiling(b,null,xp,null,s);
+            Assert.IsTrue(no.OriginalSheets>=yes.OriginalSheets);
+            Assert.AreEqual(no.CoveredArea,yes.CoveredArea,.01);
+        }
+        [TestMethod]
+        public void ThreeFullWidth1300PiecesNeedThreeStockBoardsDespiteArea()
+        {
+            var s=Ceil();s.SheetWidth=1220;s.SheetLength=2440;s.MaxXpGap=1220.0/3;
+            s.MinimumPiece=1220;s.MinimumStagger=100;
+            var xp=Enumerable.Range(0,10).Select(i=>new Segment2(P(i*1220.0/3,0),P(i*1220.0/3,1300))).ToArray();
+            var p=SheetDraftPlanner.BuildCeiling(Rect(3660,1300),null,xp,null,s);
+            Assert.AreEqual(3,p.OriginalSheets);
+            Assert.AreEqual(3660*1300.0,p.CoveredArea,.1);
+            Assert.IsTrue(p.CoveredArea<2*s.SheetWidth*s.SheetLength);
+            Assert.AreEqual(0.0,p.ReusableRemainder,.1);
+        }
+        [TestMethod]
         public void InputFingerprintContainsPerLayerThicknessAndIndependentResourceNames()
         {
             var s=Ceil();var c=s.Clone();c.CeilingLayers[0]=12.7;Assert.AreNotEqual(s.Fingerprint(),c.Fingerprint());

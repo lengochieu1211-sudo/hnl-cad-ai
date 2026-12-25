@@ -248,9 +248,9 @@ namespace HNL.VXT.Core.Drafting
                 var avoidY=opens.SelectMany(o=>new[]{o.Bottom,o.Top}).Where(y=>y>T&&y<height-T).ToArray();
                 var seams=new List<SheetDraftPlanner.SeamToken>();
                 SheetDraftPlanner.AppendLayers(plan,new Boundary2(perimeter),holes,boardSupport,backing,settings,
-                    settings.FaceA,DraftKind.SheetA,SheetDirection.Parallel,avoid,seams,avoidY);
+                    settings.FaceA,DraftKind.SheetA,settings.SheetDirection,avoid,seams,avoidY);
                 SheetDraftPlanner.AppendLayers(plan,new Boundary2(perimeter),holes,boardSupport,backing,settings,
-                    settings.FaceB,DraftKind.SheetB,SheetDirection.Parallel,avoid,seams,avoidY);
+                    settings.FaceB,DraftKind.SheetB,settings.SheetDirection,avoid,seams,avoidY);
             }
             plan.Notes.Add("C/U và jamb là hình học minh họa theo tiết diện nhập; xác nhận loại gia cố, tải trọng, chiều cao và mối nối theo hồ sơ được duyệt.");
             return plan;

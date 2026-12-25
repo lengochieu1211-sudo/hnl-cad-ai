@@ -12,6 +12,8 @@ function Source([string]$relative) {
 $xaml = Source 'src/HNL.VXT.UI/Views/VxtPaletteView.xaml'
 $concealed = Source 'src/HNL.VXT.UI/ViewModels/VxtPaletteViewModel.cs'
 $layin = Source 'src/HNL.VXT.UI/ViewModels/LayInCeilingViewModel.cs'
+$draft = Source 'src/HNL.VXT.UI/ViewModels/DraftViewModel.cs'
+$draftUi = Source 'src/HNL.VXT.UI/Views/VxtPaletteDrafting.cs'
 $registeredSource = Source 'src/HNL.VXT.AutoCAD/HnlVxtCommands.cs'
 $hostBridgeSource = Source 'src/HNL.VXT.AutoCAD/VxtHostBridge.cs'
 $legacy = Source 'src/HNL.VXT.UI/Views/VxtPaletteView.LegacyCreate.cs'
@@ -50,7 +52,10 @@ if ($bindings.Count -lt 20) { throw "HCF audit: too few button command bindings:
 foreach ($match in $bindings) {
     $binding = $match.Groups['path'].Value
     $isLayIn = $match.Index -ge $layInStart -and $match.Index -lt $layInEnd
-    if ($binding.StartsWith('LayIn.', [StringComparison]::Ordinal)) {
+    if ($binding.StartsWith('WallDraft.', [StringComparison]::Ordinal)) {
+        $model = $draft
+        $property = $binding.Substring(10)
+    } elseif ($binding.StartsWith('LayIn.', [StringComparison]::Ordinal)) {
         $model = $layin
         $property = $binding.Substring(6)
     } elseif ($isLayIn) {
@@ -65,6 +70,20 @@ foreach ($match in $bindings) {
     }
 }
 
+foreach($cmd in @('PreviewCommand','CreateCommand','HideCommand')){
+    if($draft -notmatch ('public\s+ICommand\s+' + $cmd + '\s*\{') -or -not $draftUi.Contains('Command=vm.'+$cmd)){
+        throw "HCF audit: draft UI missing $cmd"
+    }
+}
+foreach($cmd in @('HNLCFDRAFTPREVIEW','HNLCFDRAFTCREATE')){
+    if($registered -notcontains $cmd -or $called -notcontains $cmd) { throw "HCF audit: draft bridge not registered $cmd" }
+}
+if(-not $xaml.Contains('x:Name="WallDraftHost"') -or -not $xaml.Contains('x:Name="ConcealedSheetHost"') -or
+    $xaml.IndexOf('x:Name="ConcealedSheetHost"') -gt $layInStart -or
+    $xaml.IndexOf('x:Name="ConcealedSheetHost"') -lt $xaml.IndexOf('x:Name="LivePreviewCard"') -or
+    $xaml.IndexOf('x:Name="WallDraftHost"') -lt $layInEnd){
+    throw 'HCF audit: draft sections must stay in their own tab; advanced boards after concealed settings.'
+}
 # The primary concealed Create is deliberately wired by a Loaded class handler.
 # PaletteSet hide/show must NOT unsubscribe its state updates while retaining
 # the permanent button-patched marker.
@@ -345,8 +364,9 @@ if (-not $stop.Success -or
     -not $compact.Contains('string.Equals(button.Name, "StopHcfButton", StringComparison.Ordinal)')) {
     throw 'HCF audit: icon-only STOP rail or compact-tuner exemption regressed.'
 }
-if ([regex]::Matches($xaml, '<RotateTransform Angle="-90"').Count -ne 2) {
-    throw 'HCF audit: only the two mode tabs may use -90 degree labels.'
+if ([regex]::Matches($xaml, '<RotateTransform Angle="-90"').Count -ne 3 -or
+    -not $xaml.Contains('Text="Vách"') -or -not $xaml.Contains('x:Name="WallDraftHost"')) {
+    throw 'HCF audit: only the three registered mode tabs may use -90 degree labels.'
 }
 
 # Unified section number colors: both ceiling tabs use the same SectionNumber / SectionTitle styles.

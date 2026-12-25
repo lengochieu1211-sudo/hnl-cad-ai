@@ -86,6 +86,7 @@ namespace HNL.VXT.UI.Views
             }
             else
             {
+                Combo(sheets,"Hướng tấm",nameof(vm.Directions),nameof(vm.Direction));
                 Input(sheets,"Mặt A – các lớp",nameof(vm.FaceA));
                 Input(sheets,"Mặt B – các lớp",nameof(vm.FaceB));
             }
@@ -93,6 +94,7 @@ namespace HNL.VXT.UI.Views
             Input(sheets,"Rộng tấm",nameof(vm.SheetWidth));Input(sheets,"Dài tấm",nameof(vm.SheetLength));
             Input(sheets,"Mảnh tối thiểu",nameof(vm.MinimumPiece));Input(sheets,"So le tối thiểu",nameof(vm.MinimumStagger));
             Input(sheets,"Khe cắt",nameof(vm.Kerf));
+            Check(sheets,"Tận dụng tấm cắt dư",nameof(vm.ReuseOffcuts));
             Check(sheets,"Đã đối chiếu cấu tạo hãng cho hướng và mối nối",nameof(vm.AssemblyVerified));
             Check(sheets,"Cho phép mép ngang không có thanh liên tục (theo cấu tạo duyệt)",nameof(vm.AllowCrossSeams));
             Hint(sheets,"Mặc định kiểm tra đỡ mối nối ngang. Không tự công nhận EI/chịu lực.");
