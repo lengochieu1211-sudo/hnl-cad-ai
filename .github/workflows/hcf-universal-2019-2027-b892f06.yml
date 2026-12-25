@@ -1,4 +1,4 @@
-name: HCF TEST U-seam + Vietnamese 8cfa749 Universal 2019-2027 Matrix
+name: HCF TEST Orthogonal strip + selection 814b0dd Universal 2019-2027 Matrix
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "8cfa749e435170d20926a42e24a3abf3e19510be") { throw "Unexpected reviewed source" }
+          if ((git rev-parse HEAD^) -ne "814b0dd77fb4480b68d2a457a571e2f5c62e53b5") { throw "Unexpected reviewed source" }
           git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
@@ -40,7 +40,7 @@ jobs:
       - name: Exact review source contracts
         shell: pwsh
         run: |
-          foreach ($script in @('deep_audit_ui_transaction_contract.py','boundary_snapshot_source_contract.py','full_feature_ui_source_contract.py','region_overlap_pointpick_contract.py','ocs_boundary_contract.py','vietnamese_prompt_contract.py')) {
+          foreach ($script in @('deep_audit_ui_transaction_contract.py','boundary_snapshot_source_contract.py','full_feature_ui_source_contract.py','region_overlap_pointpick_contract.py','ocs_boundary_contract.py','vietnamese_prompt_contract.py','selection_feedback_contract.py')) {
             python (Join-Path "$env:VXT_ROOT/tests" $script)
             if ($LASTEXITCODE -ne 0) { throw "$script failed" }
           }
@@ -462,7 +462,7 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "8cfa749e435170d20926a42e24a3abf3e19510be") { throw "Unexpected reviewed source" }
+          if ((git rev-parse HEAD^) -ne "814b0dd77fb4480b68d2a457a571e2f5c62e53b5") { throw "Unexpected reviewed source" }
           git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
@@ -523,7 +523,7 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "8cfa749e435170d20926a42e24a3abf3e19510be") { throw "Unexpected reviewed source" }
+          if ((git rev-parse HEAD^) -ne "814b0dd77fb4480b68d2a457a571e2f5c62e53b5") { throw "Unexpected reviewed source" }
           git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - name: Download all certified bridge artifacts
@@ -582,7 +582,7 @@ jobs:
           Get-Content $sha
       - uses: actions/upload-artifact@v4
         with:
-          name: HNL-HCF-8cfa749-Universal-TEST-AutoCAD2019-2027
+          name: HNL-HCF-814b0dd-Universal-TEST-AutoCAD2019-2027
           path: |
             ${{ env.VXT_ROOT }}/artifacts/universal-installer/HNL_Ceiling_Framing_Pro_Universal_Setup_7.0.0-beta.1.exe
             ${{ env.VXT_ROOT }}/artifacts/universal-installer/HNL_Ceiling_Framing_Pro_Universal_Setup_7.0.0-beta.1.exe.sha256.txt
