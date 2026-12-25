@@ -67,10 +67,7 @@ namespace HNL.VXT.UI.Views
                 => throw new NotSupportedException("Display-only translation");
         }
 
-        private void LanguageVi_Click(object sender, RoutedEventArgs e) => ChangePaletteLanguage(false);
-        private void LanguageEn_Click(object sender, RoutedEventArgs e) => ChangePaletteLanguage(true);
-
-        private void ChangePaletteLanguage(bool english)
+        internal void ChangePaletteLanguage(bool english)
         {
             VxtLanguage.Instance.Select(english);
             if (_languagePolishReady) ApplyPaletteLanguage();
@@ -91,7 +88,18 @@ namespace HNL.VXT.UI.Views
         public void CompletePaletteLanguage()
         {
             _languagePolishReady = true;
+            VxtPaletteEnhancer.RefreshFinalAppearance(this);
             ApplyPaletteLanguage();
+        }
+
+        internal void RestoreCanonicalPaletteLabels()
+        {
+            if (_languagePolishReady) TranslatePaletteTree(false);
+        }
+
+        internal void RefreshLanguageAfterAppearance()
+        {
+            if (_languagePolishReady) ApplyPaletteLanguage();
         }
 
         private void ApplyPaletteLanguage()
@@ -178,7 +186,7 @@ namespace HNL.VXT.UI.Views
                         ReferenceEquals(items, VxtUiPreferences.SpacingModes);
                     if (english && !original.ItemsApplied && !combo.IsEditable &&
                         (preferenceOptions || (path != null && LocaleOptionPaths.Contains(path))) &&
-                        combo.ItemTemplate == null && string.IsNullOrEmpty(combo.DisplayMemberPath))
+                        string.IsNullOrEmpty(combo.DisplayMemberPath))
                     {
                         original.ItemTemplate = combo.ItemTemplate;
                         combo.SetCurrentValue(ItemsControl.ItemTemplateProperty, LocaleTextTemplate);

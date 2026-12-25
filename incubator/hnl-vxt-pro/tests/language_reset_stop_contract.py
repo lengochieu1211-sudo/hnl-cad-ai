@@ -8,8 +8,11 @@ view=(ui/'Views/VxtPaletteView.xaml').read_text(encoding='utf-8-sig')
 loc=(ui/'Infrastructure/VxtLanguage.cs').read_text(encoding='utf-8-sig')
 visual=(ui/'Views/VxtPaletteLanguage.cs').read_text(encoding='utf-8-sig')
 ET.fromstring(view)
-assert 'Content="Vi" Click="LanguageVi_Click"' in view
-assert 'Content="En" Click="LanguageEn_Click"' in view
+enhancer=(ui/'Views/VxtPaletteEnhancer.cs').read_text(encoding='utf-8-sig')
+assert 'x:Name="SharedSettingsButton"' in view and 'Kind="Gear"' in view
+assert 'LanguageVi_Click' not in view and 'LanguageEn_Click' not in view
+assert '"Ngôn ngữ", new[] { "Vi", "En" }' in enhancer
+assert 'view.ChangePaletteLanguage(v == "En")' in enhancer
 assert 'Width="40"' in view and 'IsItemsHost="True"' in view and 'StopHcfButton_Click' in view
 # All fixed Vietnamese labels and tooltips represented in source dictionary; no global string replacement on DWG.
 catalog={a.casefold() for a in re.findall(r'\{ "([^"]+)", "[^"]+" \}',loc)}

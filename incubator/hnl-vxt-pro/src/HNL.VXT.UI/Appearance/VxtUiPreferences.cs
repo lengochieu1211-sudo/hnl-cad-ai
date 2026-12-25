@@ -7,6 +7,7 @@ namespace HNL.VXT.UI.Appearance
     {
         private const string RegistryPath = @"Software\HNL Tool\VXT Pro\UI";
 
+        public string AppearanceKind { get; set; } = "Cổ điển";
         public string ThemeMode { get; set; } = "Theo AutoCAD";
         public string AccentColor { get; set; } = "Xanh HNL";
         public string TextColor { get; set; } = "Theo giao diện";
@@ -15,6 +16,7 @@ namespace HNL.VXT.UI.Appearance
         public string ColumnSpacing { get; set; } = "Tiêu chuẩn";
         public string CardSpacing { get; set; } = "Gọn";
 
+        public static readonly string[] AppearanceKinds = { "Cổ điển", "Liquid Glass", "Liquid Glass Premium", "Titanium Graphite", "Frosted Light" };
         public static readonly string[] ThemeModes = { "Theo AutoCAD", "Tối", "Sáng" };
         public static readonly string[] AccentColors = { "Xanh HNL", "Cyan", "Xanh lá", "Tím", "Cam" };
         public static readonly string[] TextColors = { "Theo giao diện", "Sáng", "Tối", "Xanh HNL" };
@@ -29,6 +31,7 @@ namespace HNL.VXT.UI.Appearance
                 using (var key = Registry.CurrentUser.OpenSubKey(RegistryPath, false))
                 {
                     if (key == null) return value;
+                    value.AppearanceKind = ReadChoice(key, nameof(AppearanceKind), value.AppearanceKind, AppearanceKinds);
                     value.ThemeMode = ReadChoice(key, nameof(ThemeMode), value.ThemeMode, ThemeModes);
                     value.AccentColor = ReadChoice(key, nameof(AccentColor), value.AccentColor, AccentColors);
                     value.TextColor = ReadChoice(key, nameof(TextColor), value.TextColor, TextColors);
@@ -52,6 +55,7 @@ namespace HNL.VXT.UI.Appearance
                 using (var key = Registry.CurrentUser.CreateSubKey(RegistryPath))
                 {
                     if (key == null) return;
+                    key.SetValue(nameof(AppearanceKind), AppearanceKind ?? string.Empty, RegistryValueKind.String);
                     key.SetValue(nameof(ThemeMode), ThemeMode ?? string.Empty, RegistryValueKind.String);
                     key.SetValue(nameof(AccentColor), AccentColor ?? string.Empty, RegistryValueKind.String);
                     key.SetValue(nameof(TextColor), TextColor ?? string.Empty, RegistryValueKind.String);
@@ -67,8 +71,17 @@ namespace HNL.VXT.UI.Appearance
             }
         }
 
+        public void SelectAppearance(string kind)
+        {
+            if (Array.IndexOf(AppearanceKinds, kind) < 0) return;
+            AppearanceKind = kind;
+            AccentColor = "Xanh HNL";
+            ThemeMode = kind == "Frosted Light" ? "Sáng" : kind == "Cổ điển" ? "Theo AutoCAD" : "Tối";
+        }
+
         public void Reset()
         {
+            AppearanceKind = "Cổ điển";
             ThemeMode = "Theo AutoCAD";
             AccentColor = "Xanh HNL";
             TextColor = "Theo giao diện";

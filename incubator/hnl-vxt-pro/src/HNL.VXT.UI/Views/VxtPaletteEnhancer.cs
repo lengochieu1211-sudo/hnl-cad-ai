@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -7,6 +10,7 @@ using System.Windows.Media;
 using HNL.VXT.UI.Appearance;
 using HNL.VXT.UI.Controls;
 using HNL.VXT.UI.Hosting;
+using HNL.VXT.UI.Infrastructure;
 using HNL.VXT.UI.ViewModels;
 
 namespace HNL.VXT.UI.Views
@@ -19,12 +23,12 @@ namespace HNL.VXT.UI.Views
             public IVxtHostBridge Host;
             public VxtPaletteViewModel ViewModel;
             public bool Captured;
-            public readonly Dictionary<TextBlock, double> TextSizes = new Dictionary<TextBlock, double>();
-            public readonly Dictionary<Control, double> ControlTextSizes = new Dictionary<Control, double>();
+            public bool RefreshingPreferences;
+            public StackPanel SettingsPanel;
             public readonly Dictionary<FrameworkElement, Thickness> Margins = new Dictionary<FrameworkElement, Thickness>();
-            public readonly Dictionary<Border, Thickness> CardPaddings = new Dictionary<Border, Thickness>();
-            public readonly HashSet<Border> Cards = new HashSet<Border>();
         }
+
+        private static readonly ConditionalWeakTable<VxtPaletteView, UiState> States = new ConditionalWeakTable<VxtPaletteView, UiState>();
 
         public static void Apply(VxtPaletteView view, IVxtHostBridge host, VxtPaletteViewModel vm)
         {
@@ -35,6 +39,7 @@ namespace HNL.VXT.UI.Views
                 ViewModel = vm
             };
 
+            States.Add(view, state);
             ApplyTheme(view, state);
             AddLayerAppearancePanel(view, state);
             AddAppearancePanel(view, state);
@@ -43,13 +48,17 @@ namespace HNL.VXT.UI.Views
 
             view.Loaded += (sender, args) =>
             {
-                if (!state.Captured)
-                {
-                    CaptureMetrics(view, state);
-                    state.Captured = true;
-                }
+                // Startup polish creates/reorders sections. Capture the final baseline only after it.
                 ApplyAppearance(view, state);
             };
+        }
+
+        public static void RefreshFinalAppearance(VxtPaletteView view)
+        {
+            if (view == null || !States.TryGetValue(view, out var state)) return;
+            CaptureMetrics(view, state);
+            state.Captured = true;
+            ApplyAppearance(view, state);
         }
 
         private static void AddLayerAppearancePanel(VxtPaletteView view, UiState state)
@@ -182,15 +191,42 @@ namespace HNL.VXT.UI.Views
 
         private static void AddAppearancePanel(VxtPaletteView view, UiState state)
         {
-            var stack = FindContentStack(view);
-            if (stack == null) return;
-            var insert = FindInsertBeforePreview(stack);
+            // The shared page is not a TabItem and never re-parents either drawing form.
+            // Preference choices and styles are reused from HCF's existing appearance system.
+            var outer = new Grid { Margin = new Thickness(6), ClipToBounds = true };
+            outer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            var heading = CreateSectionCard(view);
+            heading.Margin = new Thickness(0, 0, 0, 5);
+            var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var labels = new StackPanel();
+            var title = new TextBlock { Text = "Cài đặt" };
+            if (view.Resources["SectionTitle"] is Style section) title.Style = section;
+            labels.Children.Add(title);
+            var subtitle = new TextBlock { Text = "Dùng chung Trần chìm và Trần nổi", Margin = new Thickness(0, 4, 0, 0) };
+            if (view.Resources["HintText"] is Style hint) subtitle.Style = hint;
+            labels.Children.Add(subtitle);
+            head.Children.Add(labels);
+            var close = new Button { Width = 28, Height = 27, Padding = new Thickness(0), ToolTip = "Đóng cài đặt" };
+            close.Style = view.TryFindResource("CompactButton") as Style;
+            var cross = new HnlIcon { Kind = "Close", Width = 14, Height = 14 };
+            cross.SetResourceReference(HnlIcon.StrokeProperty, "PrimaryText");
+            close.Content = cross;
+            System.Windows.Automation.AutomationProperties.SetName(close, "Đóng cài đặt");
+            close.Click += (sender, args) => view.CloseSharedSettings(true);
+            Grid.SetColumn(close, 1); head.Children.Add(close);
+            heading.Child = head; outer.Children.Add(heading);
 
             var border = CreateSectionCard(view);
-            var expander = new Expander { IsExpanded = false };
-            expander.Header = CreateHeader(view, "Giao diện", "#0EA5E9");
-
-            var panel = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            border.Margin = new Thickness(0);
+            var panel = new StackPanel();
+            state.SettingsPanel = panel;
+            panel.Children.Add(CreatePreferenceRow(view, state, "Kiểu giao diện", VxtUiPreferences.AppearanceKinds,
+                () => state.Preferences.AppearanceKind, v => state.Preferences.SelectAppearance(v)));
+            panel.Children.Add(CreatePreferenceRow(view, state, "Ngôn ngữ", new[] { "Vi", "En" },
+                () => VxtLanguage.Instance.IsEnglish ? "En" : "Vi", v => view.ChangePaletteLanguage(v == "En")));
             panel.Children.Add(CreatePreferenceRow(view, state, "Chế độ màu", VxtUiPreferences.ThemeModes,
                 () => state.Preferences.ThemeMode, v => state.Preferences.ThemeMode = v));
             panel.Children.Add(CreatePreferenceRow(view, state, "Màu nhấn HNL", VxtUiPreferences.AccentColors,
@@ -205,48 +241,47 @@ namespace HNL.VXT.UI.Views
                 () => state.Preferences.ColumnSpacing, v => state.Preferences.ColumnSpacing = v));
             panel.Children.Add(CreatePreferenceRow(view, state, "Khoảng cách các khối", VxtUiPreferences.SpacingModes,
                 () => state.Preferences.CardSpacing, v => state.Preferences.CardSpacing = v));
-
             var reset = new Button
             {
                 Content = "Khôi phục giao diện mặc định",
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(0, 4, 0, 0)
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Margin = new Thickness(0, 6, 0, 0)
             };
             if (view.Resources["CompactButton"] is Style compact) reset.Style = compact;
             reset.Click += (sender, args) =>
             {
-                if (!HNL.VXT.UI.Infrastructure.VxtLanguage.ConfirmAppearanceReset()) return;
+                if (!VxtLanguage.ConfirmAppearanceReset()) return;
+                // Appearance reset does not reset language, current drawing or either ceiling's settings.
                 state.Preferences.Reset();
                 state.Preferences.Save();
-                RefreshPreferenceCombos(panel, state.Preferences);
+                RefreshPreferenceCombos(state);
                 ApplyAppearance(view, state);
             };
             panel.Children.Add(reset);
-
-            expander.Content = panel;
-            border.Child = expander;
-            stack.Children.Insert(insert, border);
+            border.Child = panel;
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = border };
+            Grid.SetRow(scroll, 1);
+            outer.Children.Add(scroll);
+            view.AttachSharedSettings(outer, close);
         }
 
-        private static Grid CreatePreferenceRow(
-            VxtPaletteView view,
-            UiState state,
-            string label,
-            string[] items,
-            Func<string> getter,
-            Action<string> setter)
+        private static Grid CreatePreferenceRow(VxtPaletteView view, UiState state, string label,
+            string[] items, Func<string> getter, Action<string> setter)
         {
             var row = CreateFormRow(view, label);
-            var combo = new ComboBox
-            {
-                ItemsSource = items,
-                SelectedItem = getter(),
-                Tag = label
-            };
+            row.ColumnDefinitions[0].Width = new GridLength(136);
+            row.MinHeight = 29;
+            if (row.Children[0] is TextBlock text) text.TextWrapping = TextWrapping.Wrap;
+            var combo = new ComboBox { ItemsSource = items, SelectedItem = getter(), Tag = label, MinWidth = 0 };
+            if (label == "Kiểu giao diện") combo.ItemTemplate = CreateSkinItemTemplate();
             combo.SelectionChanged += (sender, args) =>
             {
-                if (!(combo.SelectedItem is string selected)) return;
+                if (state.RefreshingPreferences || !(combo.SelectedItem is string selected)) return;
                 setter(selected);
+                if (label == "Ngôn ngữ") return;
+                // A skin selection adjusts its default mode and accent atomically.
+                RefreshPreferenceCombos(state);
                 state.Preferences.Save();
                 ApplyAppearance(view, state);
             };
@@ -255,68 +290,104 @@ namespace HNL.VXT.UI.Views
             return row;
         }
 
-        private static void RefreshPreferenceCombos(DependencyObject root, VxtUiPreferences preferences)
+        private static void RefreshPreferenceCombos(UiState state)
         {
-            var count = VisualTreeHelper.GetChildrenCount(root);
-            for (var i = 0; i < count; i++)
+            state.RefreshingPreferences = true;
+            try
             {
-                var child = VisualTreeHelper.GetChild(root, i);
-                if (child is ComboBox combo && combo.Tag is string label)
-                {
-                    switch (label)
+                foreach (var row in state.SettingsPanel.Children.OfType<Grid>())
+                    foreach (var combo in row.Children.OfType<ComboBox>())
                     {
-                        case "Chế độ màu": combo.SelectedItem = preferences.ThemeMode; break;
-                        case "Màu nhấn HNL": combo.SelectedItem = preferences.AccentColor; break;
-                        case "Màu chữ": combo.SelectedItem = preferences.TextColor; break;
-                        case "Cỡ chữ": combo.SelectedItem = preferences.TextScale; break;
-                        case "Khoảng cách dòng": combo.SelectedItem = preferences.RowSpacing; break;
-                        case "Khoảng cách cột": combo.SelectedItem = preferences.ColumnSpacing; break;
-                        case "Khoảng cách các khối": combo.SelectedItem = preferences.CardSpacing; break;
+                        switch (combo.Tag as string)
+                        {
+                            case "Kiểu giao diện": combo.SelectedItem = state.Preferences.AppearanceKind; break;
+                            case "Ngôn ngữ": combo.SelectedItem = VxtLanguage.Instance.IsEnglish ? "En" : "Vi"; break;
+                            case "Chế độ màu": combo.SelectedItem = state.Preferences.ThemeMode; break;
+                            case "Màu nhấn HNL": combo.SelectedItem = state.Preferences.AccentColor; break;
+                            case "Màu chữ": combo.SelectedItem = state.Preferences.TextColor; break;
+                            case "Cỡ chữ": combo.SelectedItem = state.Preferences.TextScale; break;
+                            case "Khoảng cách dòng": combo.SelectedItem = state.Preferences.RowSpacing; break;
+                            case "Khoảng cách cột": combo.SelectedItem = state.Preferences.ColumnSpacing; break;
+                            case "Khoảng cách các khối": combo.SelectedItem = state.Preferences.CardSpacing; break;
+                        }
                     }
-                }
-                RefreshPreferenceCombos(child, preferences);
             }
+            finally { state.RefreshingPreferences = false; }
+        }
+
+        private static DataTemplate CreateSkinItemTemplate()
+        {
+            var row = new FrameworkElementFactory(typeof(StackPanel));
+            row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            var swatch = new FrameworkElementFactory(typeof(Border));
+            swatch.SetValue(Border.WidthProperty, 16.0);
+            swatch.SetValue(Border.HeightProperty, 14.0);
+            swatch.SetValue(Border.CornerRadiusProperty, new CornerRadius(3));
+            swatch.SetValue(Border.BorderThicknessProperty, new Thickness(1, 1, 4, 1));
+            swatch.SetValue(Border.BorderBrushProperty, Brush("#38BDF8"));
+            swatch.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 6, 0));
+            swatch.SetBinding(Border.BackgroundProperty, new Binding(".") { Converter = new SkinSwatchConverter() });
+            row.AppendChild(swatch);
+            var text = new FrameworkElementFactory(typeof(TextBlock));
+            var language = new MultiBinding { Mode = BindingMode.OneWay, Converter = new SkinLabelConverter() };
+            language.Bindings.Add(new Binding("."));
+            language.Bindings.Add(new Binding(nameof(VxtLanguage.IsEnglish)) { Source = VxtLanguage.Instance });
+            text.SetBinding(TextBlock.TextProperty, language);
+            text.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryText");
+            text.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            row.AppendChild(text);
+            return new DataTemplate { VisualTree = row };
+        }
+
+        private sealed class SkinSwatchConverter : IValueConverter
+        {
+            public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            {
+                var style = value as string;
+                var material = VxtPaletteMaterials.Resolve(style, style != "Frosted Light");
+                return Brush(material?.CardTop ?? "#252A30");
+            }
+            public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+                => throw new NotSupportedException();
+        }
+
+        private sealed class SkinLabelConverter : IMultiValueConverter
+        {
+            public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+            {
+                var label = values.Length > 0 ? values[0] as string ?? "" : "";
+                return values.Length > 1 && values[1] is bool english && english ? VxtLanguage.English(label) : label;
+            }
+            public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+                => throw new NotSupportedException();
         }
 
         private static void ApplyAppearance(VxtPaletteView view, UiState state)
         {
+            view.RestoreCanonicalPaletteLabels();
             ApplyTheme(view, state);
             FixComboBoxes(view, state);
-            if (!state.Captured) return;
+            VxtPaletteView.RefreshAllComboTheme(view);
+            VxtPaletteMaterials.RefreshScrollBars(view);
+            if (!state.Captured)
+            {
+                view.RefreshLanguageAfterAppearance();
+                return;
+            }
 
-            var textFactor = ParsePercent(state.Preferences.TextScale);
-            var rowFactor = SpacingFactor(state.Preferences.RowSpacing, 0.62, 0.88, 1.18);
             var columnFactor = SpacingFactor(state.Preferences.ColumnSpacing, 0.72, 1.0, 1.28);
-            var cardFactor = SpacingFactor(state.Preferences.CardSpacing, 0.68, 1.0, 1.25);
-
-            foreach (var pair in state.TextSizes)
-                pair.Key.FontSize = Math.Max(8.0, pair.Value * textFactor);
-            foreach (var pair in state.ControlTextSizes)
-                pair.Key.FontSize = Math.Max(8.0, pair.Value * textFactor);
-
+            // Keep the validated form grid and paired Min/Max rows intact. Only the
+            // horizontal cell/gutter spacing is scaled; vertical row/card gaps use
+            // the canonical Typography pass (no cumulative scaling).
             foreach (var pair in state.Margins)
             {
                 var element = pair.Key;
                 var m = pair.Value;
-                if (element is Border card && state.Cards.Contains(card))
-                {
-                    element.Margin = new Thickness(m.Left * columnFactor, m.Top * cardFactor, m.Right * columnFactor, m.Bottom * cardFactor);
-                }
-                else
-                {
-                    element.Margin = new Thickness(m.Left * columnFactor, m.Top * rowFactor, m.Right * columnFactor, m.Bottom * rowFactor);
-                }
+                var current = element.Margin;
+                element.Margin = new Thickness(m.Left * columnFactor, current.Top, m.Right * columnFactor, current.Bottom);
             }
-
-            foreach (var pair in state.CardPaddings)
-            {
-                var p = pair.Value;
-                pair.Key.Padding = new Thickness(
-                    Math.Max(6, p.Left * cardFactor),
-                    Math.Max(5, p.Top * cardFactor),
-                    Math.Max(6, p.Right * cardFactor),
-                    Math.Max(5, p.Bottom * cardFactor));
-            }
+            VxtPaletteTypography.ReapplyPreferences(view);
+            view.RefreshLanguageAfterAppearance();
         }
 
         private static void ApplyTheme(VxtPaletteView view, UiState state)
@@ -334,7 +405,7 @@ namespace HNL.VXT.UI.Views
             view.Resources["Success"] = Brush("#22C55E");
 
             var primary = dark ? "#F1F5F9" : "#172033";
-            var secondary = dark ? "#AEB8C4" : "#64748B";
+            var secondary = dark ? "#AEB8C4" : state.Preferences.AppearanceKind == "Cổ điển" ? "#64748B" : "#43576B";
             switch (state.Preferences.TextColor)
             {
                 case "Sáng":
@@ -343,9 +414,9 @@ namespace HNL.VXT.UI.Views
                     break;
                 case "Tối":
                     // A dark font on a dark input is unreadable: keep theme contrast.
-                    if (!dark) { primary = "#172033"; secondary = "#475569"; }
+                    if (!dark) { primary = "#172033"; secondary = state.Preferences.AppearanceKind == "Cổ điển" ? "#475569" : "#43576B"; }
                     break;
-                case "Xanh HNL": primary = dark ? "#93C5FD" : "#1D4ED8"; secondary = dark ? "#60A5FA" : "#3B82F6"; break;
+                case "Xanh HNL": primary = dark ? "#93C5FD" : "#1D4ED8"; secondary = state.Preferences.AppearanceKind == "Cổ điển" ? (dark ? "#60A5FA" : "#3B82F6") : (dark ? "#93C5FD" : "#24548A"); break;
             }
             view.Resources["PrimaryText"] = Brush(primary);
             view.Resources["SecondaryText"] = Brush(secondary);
@@ -357,6 +428,7 @@ namespace HNL.VXT.UI.Views
             view.Resources["PrimaryHoverText"] = ContrastingText(dark ? "#323941" : "#EEF4F8");
             view.Resources["AccentSoft"] = Brush(accent.Soft);
             view.Resources["AccentBorder"] = Brush(accent.Border);
+            VxtPaletteMaterials.Apply(view, state.Preferences.AppearanceKind, dark, accent.Strong);
         }
 
         internal static SolidColorBrush ContrastingText(string background)
@@ -400,20 +472,14 @@ namespace HNL.VXT.UI.Views
             var input = GetBrush(root as FrameworkElement, "InputBackground") ?? Brushes.Black;
             var border = GetBrush(root as FrameworkElement, "InputBorder") ?? Brushes.Gray;
             var selected = GetBrush(root as FrameworkElement, "AccentSoft") ?? Brushes.DimGray;
-
-            var count = VisualTreeHelper.GetChildrenCount(root);
-            for (var i = 0; i < count; i++)
+            foreach (var combo in VxtPaletteTypography.Walk(root).OfType<ComboBox>())
             {
-                var child = VisualTreeHelper.GetChild(root, i);
-                if (child is ComboBox combo)
-                {
-                    combo.Foreground = primary;
-                    combo.Background = input;
-                    combo.BorderBrush = border;
-                    combo.ItemTemplate = CreateComboItemTemplate(primary);
-                    combo.ItemContainerStyle = CreateComboItemStyle(primary, input, selected);
-                }
-                FixComboBoxes(child, state);
+                combo.Foreground = primary;
+                combo.Background = input;
+                combo.BorderBrush = border;
+                combo.ItemTemplate = (combo.Tag as string) == "Kiểu giao diện"
+                    ? CreateSkinItemTemplate() : CreateComboItemTemplate(primary);
+                combo.ItemContainerStyle = CreateComboItemStyle(primary, input, selected);
             }
         }
 
@@ -447,44 +513,22 @@ namespace HNL.VXT.UI.Views
 
         private static void CaptureMetrics(VxtPaletteView view, UiState state)
         {
-            CaptureTextMetrics(view, state);
-            var scroll = FindFirst<ScrollViewer>(view);
-            if (scroll?.Content is DependencyObject content)
-                CaptureLayoutMetrics(content, state);
-        }
-
-        private static void CaptureTextMetrics(DependencyObject root, UiState state)
-        {
-            var count = VisualTreeHelper.GetChildrenCount(root);
-            for (var i = 0; i < count; i++)
-            {
-                var child = VisualTreeHelper.GetChild(root, i);
-                if (child is TextBlock text && !state.TextSizes.ContainsKey(text)) state.TextSizes[text] = text.FontSize;
-                if (child is Control control && !(control is VxtPaletteView) && !state.ControlTextSizes.ContainsKey(control))
-                    state.ControlTextSizes[control] = control.FontSize;
-                CaptureTextMetrics(child, state);
-            }
-        }
-
-        private static void CaptureLayoutMetrics(DependencyObject root, UiState state)
-        {
-            var count = VisualTreeHelper.GetChildrenCount(root);
-            for (var i = 0; i < count; i++)
-            {
-                var child = VisualTreeHelper.GetChild(root, i);
-                if (child is FrameworkElement element && !state.Margins.ContainsKey(element))
-                    state.Margins[element] = element.Margin;
-                if (child is Border border && IsSectionCard(border))
+            // Both form trees and the settings page, never the navigation rail,
+            // root overlay width, fixed footer, or AutoCAD host window.
+            var roots = new List<DependencyObject>();
+            foreach (var tabControl in VxtPaletteTypography.Walk(view).OfType<TabControl>())
+                foreach (var tab in tabControl.Items.OfType<TabItem>())
+                    if (tab.Content is DependencyObject content) roots.Add(content);
+            if (state.SettingsPanel != null) roots.Add(state.SettingsPanel);
+            foreach (var root in roots)
+                foreach (var node in VxtPaletteTypography.Walk(root))
                 {
-                    state.Cards.Add(border);
-                    state.CardPaddings[border] = border.Padding;
+                    if (!(node is FrameworkElement element) || ReferenceEquals(element, root)) continue;
+                    if ((element is Grid || element is Border || element is StackPanel) &&
+                        !state.Margins.ContainsKey(element))
+                        state.Margins[element] = element.Margin;
                 }
-                CaptureLayoutMetrics(child, state);
-            }
         }
-
-        private static bool IsSectionCard(Border border)
-            => border.CornerRadius.TopLeft >= 8 && border.BorderThickness.Left > 0;
 
         private static double ParsePercent(string value)
         {

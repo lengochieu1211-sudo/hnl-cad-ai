@@ -3,11 +3,48 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:HNL.VXT.UI.Controls"
              xmlns:ui="clr-namespace:HNL.VXT.UI.Infrastructure"
+             xmlns:local="clr-namespace:HNL.VXT.UI.Views"
              Background="{DynamicResource AppBackground}"
              FontFamily="Segoe UI"
              FontSize="12"
-             MinWidth="0">
+             MinWidth="0" UseLayoutRounding="True" SnapsToDevicePixels="True">
     <UserControl.Resources>
+        <!-- Glass-only vertical scrollbar: native Track preserves paging, dragging and wheel scrolling. -->
+        <ControlTemplate x:Key="GlassVerticalScrollTemplate" TargetType="{x:Type ScrollBar}">
+            <Grid Background="{DynamicResource GlassScrollTrack}" SnapsToDevicePixels="True">
+                <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True"
+                       Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                       Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                       ViewportSize="{TemplateBinding ViewportSize}">
+                    <Track.DecreaseRepeatButton>
+                        <RepeatButton Command="{x:Static ScrollBar.PageUpCommand}" Focusable="False"
+                                      CommandTarget="{Binding RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}">
+                            <RepeatButton.Template>
+                                <ControlTemplate TargetType="{x:Type RepeatButton}"><Border Background="Transparent"/></ControlTemplate>
+                            </RepeatButton.Template>
+                        </RepeatButton>
+                    </Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                        <Thumb MinHeight="15" Focusable="False">
+                            <Thumb.Template><ControlTemplate TargetType="{x:Type Thumb}">
+                                <Border Background="{DynamicResource GlassScrollThumb}" CornerRadius="3" Margin="4,1,4,1"/>
+                            </ControlTemplate></Thumb.Template>
+                        </Thumb>
+                    </Track.Thumb>
+                    <Track.IncreaseRepeatButton>
+                        <RepeatButton Command="{x:Static ScrollBar.PageDownCommand}" Focusable="False"
+                                      CommandTarget="{Binding RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}">
+                            <RepeatButton.Template>
+                                <ControlTemplate TargetType="{x:Type RepeatButton}"><Border Background="Transparent"/></ControlTemplate>
+                            </RepeatButton.Template>
+                        </RepeatButton>
+                    </Track.IncreaseRepeatButton>
+                </Track>
+            </Grid>
+        </ControlTemplate>
+        <Style TargetType="{x:Type ScrollBar}">
+            <EventSetter Event="Loaded" Handler="PaletteScrollBar_Loaded"/>
+        </Style>
         <Style TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe UI"/>
             <Setter Property="FontSize" Value="12"/>
@@ -178,7 +215,7 @@
             <Setter Property="Background" Value="{DynamicResource CardBackground}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource SectionCornerRadius}"/>
             <Setter Property="Padding" Value="10"/>
             <Setter Property="Margin" Value="0,0,0,7"/>
         </Style>
@@ -391,7 +428,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
+                                CornerRadius="{DynamicResource ControlCornerRadius}"
                                 SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
@@ -416,7 +453,7 @@
         </Style>
 
         <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{DynamicResource AccentStrong}"/>
+            <Setter Property="Background" Value="{DynamicResource PrimaryActionBackground}"/>
             <Setter Property="Foreground" Value="{DynamicResource PrimaryActionText}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource AccentStrong}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -517,7 +554,7 @@
                     Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}"
-                    CornerRadius="4"
+                    CornerRadius="{DynamicResource ControlCornerRadius}"
                     SnapsToDevicePixels="True">
                 <ContentPresenter HorizontalAlignment="Left"
                                   VerticalAlignment="Center"
@@ -646,7 +683,7 @@
                                     BorderThickness="1,0,0,0" Padding="2,5,2,5">
                                 <!-- Navigation and STOP share one rail, independent of the footer.
                                      The real tab items host is kept intact for selection binding. -->
-                                <Grid>
+                                <Grid ClipToBounds="True">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
@@ -666,48 +703,33 @@
                                               Width="19" Height="19" Stretch="Uniform" Stroke="White"
                                               StrokeThickness="2.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                     </Button>
-                                    <!-- Compact, independent language switch; existing tabs and STOP stay unchanged. -->
-                                    <Border Grid.Row="2" VerticalAlignment="Bottom" Margin="0,5,0,5"
-                                            HorizontalAlignment="Center" Width="34" CornerRadius="4"
-                                            BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="2">
-                                        <UniformGrid Rows="2" Columns="1">
-                                            <Button Content="Vi" Click="LanguageVi_Click" ToolTip="Tiếng Việt" Height="24" Padding="0">
-                                                <Button.Style>
-                                                    <Style TargetType="Button" BasedOn="{StaticResource CompactButton}">
-                                                        <Setter Property="MinWidth" Value="0"/>
-                                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryText}"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsEnglish, Source={x:Static ui:VxtLanguage.Instance}}" Value="False">
-                                                                <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
-                                                                <Setter Property="Foreground" Value="{DynamicResource AccentStrong}"/>
-                                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Button.Style>
-                                            </Button>
-                                            <Button Content="En" Click="LanguageEn_Click" ToolTip="English" Height="24" Padding="0">
-                                                <Button.Style>
-                                                    <Style TargetType="Button" BasedOn="{StaticResource CompactButton}">
-                                                        <Setter Property="MinWidth" Value="0"/>
-                                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryText}"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsEnglish, Source={x:Static ui:VxtLanguage.Instance}}" Value="True">
-                                                                <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
-                                                                <Setter Property="Foreground" Value="{DynamicResource AccentStrong}"/>
-                                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Button.Style>
-                                            </Button>
-                                        </UniformGrid>
-                                    </Border>
+                                    <!-- Shared presentation settings, independent of ceiling mode; no duplicate language rail. -->
+                                    <Button Grid.Row="2" x:Name="SharedSettingsButton"
+                                            Width="34" Height="34" Padding="0" Margin="0,5,0,5"
+                                            VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                                            Click="SharedSettingsButton_Click"
+                                            AutomationProperties.Name="Cài đặt" ToolTip="Cài đặt giao diện">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource CompactButton}">
+                                                <Setter Property="Foreground" Value="{DynamicResource SecondaryText}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSettingsOpen, RelativeSource={RelativeSource AncestorType={x:Type local:VxtPaletteView}}}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentStrong}"/>
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <controls:HnlIcon Kind="Gear" Width="18" Height="18"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/>
+                                    </Button>
                                 </Grid>
                             </Border>
                             <ContentPresenter Grid.Column="0"
                                               x:Name="PART_SelectedContentHost"
                                               ContentSource="SelectedContent"
+                                              IsEnabled="{Binding IsSettingsClosed, RelativeSource={RelativeSource AncestorType={x:Type local:VxtPaletteView}}}"
                                               HorizontalAlignment="Stretch"
                                               VerticalAlignment="Stretch"/>
                         </Grid>
@@ -732,7 +754,7 @@
                         <Border x:Name="ModeSegment"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="5"
+                                BorderThickness="1" CornerRadius="{DynamicResource RailCornerRadius}"
                                 Width="{TemplateBinding Width}"
                                 Height="{TemplateBinding Height}"
                                 Margin="0"
@@ -1675,6 +1697,15 @@
             </TabItem>
         </TabControl>
 
+        <!-- Overlay only the left form; keep the TabControl and scrolling content alive. -->
+        <Border x:Name="SharedSettingsOverlay" Grid.Row="1" Panel.ZIndex="5"
+                Margin="0,0,40,0" Visibility="Collapsed"
+                Background="{DynamicResource AppBackground}" ClipToBounds="True"
+                KeyboardNavigation.TabNavigation="Cycle">
+            <ContentControl x:Name="SharedSettingsHost" HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch"/>
+        </Border>
+
         <!-- Fixed Create footer: the separate STOP remains below both tabs in the
              40-DIP navigation rail, never in the bottom action row. -->
         <Grid Grid.Row="2" ClipToBounds="True">
@@ -1684,6 +1715,7 @@
             </Grid.ColumnDefinitions>
             <Border Grid.Column="0" Background="{DynamicResource CardBackground}"
                     BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0"
+                    IsEnabled="{Binding IsSettingsClosed, RelativeSource={RelativeSource AncestorType={x:Type local:VxtPaletteView}}}"
                     Padding="6,4">
                 <StackPanel>
                     <Button x:Name="ConcealedCreateButton" HorizontalAlignment="Stretch">

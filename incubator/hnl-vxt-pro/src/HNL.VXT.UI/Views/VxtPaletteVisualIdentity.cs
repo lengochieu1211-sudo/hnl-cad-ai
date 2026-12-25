@@ -205,8 +205,9 @@ namespace HNL.VXT.UI.Views
             var inputBackground = view.TryFindResource("InputBackground") as Brush ?? Brushes.Transparent;
             var inputBorder = view.TryFindResource("InputBorder") as Brush ?? Brushes.Gray;
 
-            header.Background = expanded ? accentSoft : inputBackground;
-            header.BorderBrush = expanded ? identityBrush : inputBorder;
+            header.SetResourceReference(Border.BackgroundProperty, expanded ? "AccentSoft" : "InputBackground");
+            if (expanded) header.BorderBrush = identityBrush;
+            else header.SetResourceReference(Border.BorderBrushProperty, "InputBorder");
             header.BorderThickness = expanded ? new Thickness(1.25) : new Thickness(1);
         }
 

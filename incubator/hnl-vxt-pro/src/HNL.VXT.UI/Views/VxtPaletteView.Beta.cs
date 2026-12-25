@@ -182,7 +182,7 @@ namespace HNL.VXT.UI.Views
                   Background='{DynamicResource InputBackground}'
                   BorderBrush='{DynamicResource InputBorder}'
                   BorderThickness='1'
-                  CornerRadius='4'>
+                  CornerRadius='{DynamicResource ControlCornerRadius}'>
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width='*'/>
@@ -232,7 +232,7 @@ namespace HNL.VXT.UI.Views
               Background='{DynamicResource InputBackground}'
               BorderBrush='{DynamicResource InputBorder}'
               BorderThickness='1'
-              CornerRadius='4'>
+              CornerRadius='{DynamicResource ControlCornerRadius}'>
         <ScrollViewer Margin='1' SnapsToDevicePixels='True' VerticalScrollBarVisibility='Auto'
                       ScrollViewer.CanContentScroll='True'
                       KeyboardNavigation.DirectionalNavigation='Contained'>

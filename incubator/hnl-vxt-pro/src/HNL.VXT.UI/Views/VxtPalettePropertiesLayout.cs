@@ -107,7 +107,7 @@ namespace HNL.VXT.UI.Views
             if (card.BorderBrush == null)
                 card.BorderBrush = cardBorder;
 
-            card.CornerRadius = new CornerRadius(2);
+            card.SetResourceReference(Border.CornerRadiusProperty, "FlattenedSectionCornerRadius");
             card.BorderThickness = new Thickness(1);
             card.Margin = new Thickness(0, 0, 0, 4);
 
@@ -475,7 +475,7 @@ namespace HNL.VXT.UI.Views
                 if (CountPropertyRows(border.Child, 2) < 2) continue;
 
                 border.CornerRadius = new CornerRadius(2);
-                border.BorderBrush = borderBrush;
+                border.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
                 border.BorderThickness = new Thickness(1);
                 border.Padding = new Thickness(4, 3, 4, 4);
                 border.Margin = new Thickness(0, 0, 0, 3);

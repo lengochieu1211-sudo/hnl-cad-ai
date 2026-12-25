@@ -74,6 +74,11 @@ namespace HNL.VXT.UI.Views
             };
         }
 
+        internal static void ReapplyPreferences(VxtPaletteView view)
+        {
+            ApplyNow(view, LoadTextScale(), normalizeSectionText: false);
+        }
+
         private static void ApplyNow(VxtPaletteView view, double scale, bool normalizeSectionText)
         {
             // Match the AutoCAD Properties palette baseline: Segoe UI, 12 DIP at 100% text scale.
@@ -262,7 +267,7 @@ namespace HNL.VXT.UI.Views
             return Math.Max(0.8, Math.Min(1.3, percent / 100.0));
         }
 
-        private static IEnumerable<DependencyObject> Walk(DependencyObject root)
+        internal static IEnumerable<DependencyObject> Walk(DependencyObject root)
         {
             if (root == null) yield break;
 

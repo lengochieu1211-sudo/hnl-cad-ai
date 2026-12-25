@@ -24,6 +24,7 @@ namespace HNL.VXT.UI.Views
             AddDiagnosticCenter();
             VxtPaletteEnhancer.Apply(this, host, ViewModel);
             InitializePaletteLanguage();
+            InitializeSharedSettings();
         }
 
         public VxtPaletteViewModel ViewModel { get; }
