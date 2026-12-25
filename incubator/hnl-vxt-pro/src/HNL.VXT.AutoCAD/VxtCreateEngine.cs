@@ -150,7 +150,7 @@ namespace HNL.VXT.AutoCAD
                         {
                             var blockDone = mainBlockAvailable &&
                                             AppendMemberBlock(ms, tr, db, mainBlockId, settings.MainBlockName,
-                                                item, mainLayer, session, ref counts.Main, ref counts.FootprintFallbacks);
+                                                item, mainLayer, session, ref counts.Main, ref counts.ContactFits);
                             if (!blockDone)
                             {
                                 if (mainBlockRequested)
@@ -164,7 +164,7 @@ namespace HNL.VXT.AutoCAD
                             var priorFootprintFallbacks = counts.FootprintFallbacks;
                             var blockDone = furringBlockAvailable &&
                                             AppendMemberBlock(ms, tr, db, furringBlockId, settings.FurringBlockName,
-                                                item, furringLayer, session, ref counts.Furring, ref counts.FootprintFallbacks);
+                                                item, furringLayer, session, ref counts.Furring, ref counts.ContactFits);
                             if (!blockDone)
                             {
                                 if (furringBlockRequested)
@@ -246,6 +246,7 @@ namespace HNL.VXT.AutoCAD
                     counts.Furring + " Xương phụ, " + counts.Hangers + " Ty treo, " +
                     counts.Dimensions + " Dim. Dùng UNDO để hoàn tác toàn bộ thao tác tạo." +
                     fallbackWarning +
+                    (counts.ContactFits > 0 ? " Đã căn sát biên " + counts.ContactFits + " thanh trong sai số 0,1 mm." : string.Empty) +
                     BuildManualNotchWarning(manualNotchBoundaryCount) +
                     (allowConstraintOverride && committedOverrideDiagnostics.Count > 0
                         ? " | MANUAL OVERRIDE: đã tạo với " + committedOverrideDiagnostics.Count +
@@ -369,7 +370,7 @@ namespace HNL.VXT.AutoCAD
             ObjectId layerId,
             VxtSession session,
             ref int count,
-            ref int footprintFallbacks)
+            ref int contactFits)
         {
             var start = ToPoint3d(item.A);
             var end = ToPoint3d(item.B);
@@ -399,9 +400,40 @@ namespace HNL.VXT.AutoCAD
                     " Đã rollback, không đổi Block thành Polyline.");
 
             if (!IsMemberFootprintSafe(br, session))
-                throw new InvalidOperationException("Block động '" + effectiveName +
-                    "': Footprint vượt biên/lỗ hoặc chưa xác minh được hình học sau khi căn. " +
-                    anchorDetail + " Đã rollback, không đổi Block thành Polyline.");
+            {
+                // At a nearly perpendicular sloped boundary, a rectangular profile
+                // may contact one corner outside even though both centerline endpoints
+                // are exact. Retry a symmetric fit within the existing 0.1 mm length
+                // tolerance. Never waive the strict evaluated footprint check.
+                var fit = false;
+                var dir = vector.GetNormal();
+                foreach (var inset in new[] { 0.01, 0.025, 0.05 })
+                {
+                    if (vector.Length - 2 * inset <= VxtDynamicMemberAnchor.EndpointTolerance) break;
+                    var newStart = start + dir * inset;
+                    var newEnd = end - dir * inset;
+                    br.Position = newStart;
+                    var retryMode = VxtDynamicBlockAdapter.ApplyMemberLength(br, effectiveName, vector.Length - 2 * inset);
+                    if (retryMode != mode) break;
+                    if (!VxtDynamicBlockAdapter.TryAlignEvaluatedMember(br, newStart, newEnd, out var retryDetail))
+                        break;
+                    if (!VxtDynamicBlockAdapter.TryGetAlignedBounds(br, out var measured))
+                        break;
+                    // Ensure actual endpoints remain within the ORIGINAL Preview tolerance.
+                    var originalOffset = (br.Position - start).DotProduct(dir);
+                    if (!VxtDynamicMemberAnchor.VerifyEndpoints(
+                        measured.MinPoint.X - br.Position.X, measured.MaxPoint.X - br.Position.X,
+                        originalOffset, vector.Length)) break;
+                    if (!IsMemberFootprintSafe(br, session)) continue;
+                    fit = true;
+                    contactFits++;
+                    break;
+                }
+                if (!fit)
+                    throw new InvalidOperationException("Block động '" + effectiveName +
+                        "': Hình bao vượt biên/lỗ hoặc chưa xác minh được hình học sau khi căn. " +
+                        anchorDetail + " Đã hoàn tác, không đổi Block thành Polyline.");
+            }
 
             count++;
             return true;
@@ -596,6 +628,7 @@ namespace HNL.VXT.AutoCAD
             public int MainFallbacks;
             public int FurringFallbacks;
             public int FootprintFallbacks;
+            public int ContactFits;
         }
     }
 }

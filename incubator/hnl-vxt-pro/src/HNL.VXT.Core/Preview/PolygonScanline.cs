@@ -211,19 +211,18 @@ namespace HNL.VXT.Core.Preview
 
         private static IReadOnlyList<Segment2> PairHits(List<double> hits, Func<double, Point2> makePoint)
         {
-            var deduped = new List<double>();
-            foreach (var h in hits)
-            {
-                if (deduped.Count == 0 || Math.Abs(deduped[deduped.Count - 1] - h) > Eps)
-                    deduped.Add(h);
-            }
-
+            // The half-open test already handles shared vertices. Coincident hits
+            // on a retraced clipping seam carry *two* crossings (even parity);
+            // deduplicating one turns a void into filled material and loses a real span.
             var segments = new List<Segment2>();
-            for (var i = 0; i + 1 < deduped.Count; i += 2)
+            for (var i = 0; i + 1 < hits.Count; i += 2)
             {
-                var a = makePoint(deduped[i]);
-                var b = makePoint(deduped[i + 1]);
-                if (a.DistanceTo(b) > Eps)
+                if (hits[i + 1] - hits[i] <= Eps) continue;
+                var a = makePoint(hits[i]);
+                var b = makePoint(hits[i + 1]);
+                if (segments.Count > 0 && segments[segments.Count - 1].B.DistanceTo(a) <= Eps)
+                    segments[segments.Count - 1] = new Segment2(segments[segments.Count - 1].A, b);
+                else
                     segments.Add(new Segment2(a, b));
             }
             return segments;
