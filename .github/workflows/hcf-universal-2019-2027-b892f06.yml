@@ -1,4 +1,4 @@
-name: HCF TEST Direction cancel safety 5bdf7fd Universal 2019-2027 Matrix
+name: HCF TEST Direction cancel safety 34634f3 Universal 2019-2027 Matrix
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "5bdf7fd9dd0ac6d251b2f125ed088eae802d2aa6") { throw "Unexpected reviewed source" }
+          if ((git rev-parse HEAD^) -ne "34634f3f85991145a81a4b477c49d4e41140c6f6") { throw "Unexpected reviewed source" }
           git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
@@ -462,7 +462,7 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "5bdf7fd9dd0ac6d251b2f125ed088eae802d2aa6") { throw "Unexpected reviewed source" }
+          if ((git rev-parse HEAD^) -ne "34634f3f85991145a81a4b477c49d4e41140c6f6") { throw "Unexpected reviewed source" }
           git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
@@ -523,7 +523,7 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "5bdf7fd9dd0ac6d251b2f125ed088eae802d2aa6") { throw "Unexpected reviewed source" }
+          if ((git rev-parse HEAD^) -ne "34634f3f85991145a81a4b477c49d4e41140c6f6") { throw "Unexpected reviewed source" }
           git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - name: Download all certified bridge artifacts
@@ -582,7 +582,7 @@ jobs:
           Get-Content $sha
       - uses: actions/upload-artifact@v4
         with:
-          name: HNL-HCF-5bdf7fd-Universal-TEST-AutoCAD2019-2027
+          name: HNL-HCF-34634f3-Universal-TEST-AutoCAD2019-2027
           path: |
             ${{ env.VXT_ROOT }}/artifacts/universal-installer/HNL_Ceiling_Framing_Pro_Universal_Setup_7.0.0-beta.1.exe
             ${{ env.VXT_ROOT }}/artifacts/universal-installer/HNL_Ceiling_Framing_Pro_Universal_Setup_7.0.0-beta.1.exe.sha256.txt
