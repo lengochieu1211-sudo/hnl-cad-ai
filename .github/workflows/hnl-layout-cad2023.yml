@@ -1,8 +1,8 @@
-name: HNL Layout CAD 2023 first
+name: HNL Layout Legacy TEST CAD 2023 first
 on:
   workflow_dispatch:
   push:
-    branches: [research/hnl-layout-manager-pro-dev]
+    branches: [research/hnl-layout-manager-pro-legacy-test-20261225]
     paths:
       - "incubator/hnl-layout-manager-pro/**"
       - ".github/workflows/hnl-layout-cad2023.yml"
@@ -13,7 +13,7 @@ defaults:
     working-directory: incubator/hnl-layout-manager-pro
 jobs:
   candidate-2023:
-    if: github.ref == 'refs/heads/research/hnl-layout-manager-pro-dev'
+    if: github.ref == 'refs/heads/research/hnl-layout-manager-pro-legacy-test-20261225'
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -36,6 +36,8 @@ jobs:
           python tests/test_monorepo_ci.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/audit_static.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/legacy_port_static.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/test_pack_offline.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -93,6 +93,17 @@ namespace HnlLayout {
                     case "load": Load();break;
                     case "dsd": SaveDsd();break;
                     case "publish": Queue(()=>Cad.Active.SendStringToExecute("_.PUBLISH\n",true,false,false));break;
+                    case "legacyRnl": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_RNL\n",true,false,false));break;
+                    case "legacyTkl": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_TKL\n",true,false,false));break;
+                    case "legacyClm": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_CLM\n",true,false,false));break;
+                    case "legacySap": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_SAP\n",true,false,false));break;
+                    case "legacyPsl": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_PSL\n",true,false,false));break;
+                    case "legacyApt": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_APT\n",true,false,false));break;
+                    case "legacyCreateVp": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_TAOKHUNG\n",true,false,false));break;
+                    case "legacyCaptureVp": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_CVP1\n",true,false,false));break;
+                    case "legacyApplyVp": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_CVP2\n",true,false,false));break;
+                    case "legacyMs2ps": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_MS2PS\n",true,false,false));break;
+                    case "legacyDmbv": Queue(()=>Cad.Active.SendStringToExecute("HNL_LMP_DMBV\n",true,false,false));break;
                     default: throw new InvalidOperationException("Công cụ không hợp lệ.");
                 }
             }catch(System.Exception ex){Say(ex.Message);}
@@ -160,9 +171,9 @@ namespace HnlLayout {
         private readonly TableLayoutPanel search=new TableLayoutPanel(), actionCard=new TableLayoutPanel(), settingsHeader=new TableLayoutPanel();
         private readonly Label title=new Label(), settingsTitle=new Label();
         private readonly UiButton header=new UiButton(), gear=new UiButton(), closeSettings=new UiButton(), resetUi=new UiButton();
-        private readonly UiButton[] railButtons=new UiButton[3];
-        private readonly Panel[] modules=new Panel[3];
-        private readonly FlowLayoutPanel[] flows=new FlowLayoutPanel[3];
+        private readonly UiButton[] railButtons=new UiButton[6];
+        private readonly Panel[] modules=new Panel[6];
+        private readonly FlowLayoutPanel[] flows=new FlowLayoutPanel[6];
         private readonly UiOption skinList=new UiOption(), fontList=new UiOption(), densityList=new UiOption();
         private readonly ToolTip hints=new ToolTip();
         private readonly bool persist;
@@ -175,7 +186,7 @@ namespace HnlLayout {
         // WinForms can retain an equal old Font instance when assigning Font. Keep all four
         // size variants alive until the native control tree is disposed, then release them.
         private readonly Dictionary<int,Font> contentFonts=new Dictionary<int,Font>(), headingFonts=new Dictionary<int,Font>();
-        private static readonly string[] Names={"Hồ sơ","Tăng tốc","Xuất PDF"};
+        private static readonly string[] Names={"Hồ sơ","Tăng tốc","Xuất PDF","Layout","Viewport","Danh mục"};
         private static readonly string[] Skins={"Cổ điển","Liquid Glass","Liquid Glass Premium","Titanium Graphite","Frosted Light"};
         private const string SettingsKey=@"Software\HNL Tool\LayoutManager\Appearance";
         internal event Action<string> ActionRequested;
@@ -185,15 +196,15 @@ namespace HnlLayout {
             AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96F,96F); Dock=DockStyle.Fill;
             SetStyle(ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);
             // Right-hand vertical module rail and gear (same placement as HCF).
-            rail.Dock=DockStyle.Right;rail.Width=49;rail.Padding=new Padding(3,5,3,5);
+            rail.Dock=DockStyle.Right;rail.Width=66;rail.Padding=new Padding(3,5,3,5);
             var railStack=new FlowLayoutPanel {Dock=DockStyle.Top,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Margin=new Padding(0)};
-            for(int i=0;i<3;i++){
-                var b=new UiButton {Text=Names[i],Name="rail"+i,AccessibleName=Names[i],RailKind=i,Width=43,Height=104,Margin=new Padding(0,0,0,5),TabStop=true};
+            foreach(int i in new[]{0,3,4,5,2,1}){
+                var b=new UiButton {Text=Names[i],Name="rail"+i,AccessibleName=Names[i],RailKind=i<3?i:i+1,Width=43,Height=83,Margin=new Padding(0,0,0,5),TabStop=true};
                 int index=i;b.Click+=(sender,e)=>OpenModule(index);
                 railButtons[i]=b;railStack.Controls.Add(b);hints.SetToolTip(b,Names[i]);
             }
             gear.Name="appearance";gear.AccessibleName="Cài đặt giao diện";gear.RailKind=3;gear.Dock=DockStyle.Bottom;gear.Height=40;gear.Click+=(s,e)=>ShowSettings(!showingSettings);hints.SetToolTip(gear,"Cài đặt giao diện");
-            rail.Controls.Add(railStack);rail.Controls.Add(gear);
+            var railScroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Margin=new Padding(0)};railScroll.Controls.Add(railStack);rail.Controls.Add(railScroll);rail.Controls.Add(gear);railScroll.BringToFront();
             content.Dock=DockStyle.Fill;Controls.Add(content);Controls.Add(rail);
             dashboard.Dock=DockStyle.Fill;dashboard.Padding=new Padding(8,6,7,5);dashboard.ColumnCount=1;dashboard.RowCount=6;dashboard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,30));dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,34));dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,30));dashboard.RowStyles.Add(new RowStyle(SizeType.Percent,100));dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,168));dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,34));
@@ -212,7 +223,7 @@ namespace HnlLayout {
             header.Name="collapseActions";header.AccessibleName="Thu gọn hoặc mở rộng nhóm công cụ";header.Dock=DockStyle.Fill;header.TextAlign=ContentAlignment.MiddleLeft;header.Margin=new Padding(0);header.Click+=(s,e)=>SetCollapsed(!collapsed);
             actionCard.Controls.Add(header,0,0);
             moduleStack.Dock=DockStyle.Fill;moduleStack.Margin=new Padding(0);actionCard.Controls.Add(moduleStack,0,1);
-            for(int i=0;i<3;i++){
+            for(int i=0;i<modules.Length;i++){
                 var host=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Margin=new Padding(0),Visible=false,Padding=new Padding(1,3,1,1)};
                 var flow=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,WrapContents=true,Margin=new Padding(0),Padding=new Padding(2)};
                 host.Controls.Add(flow);host.SizeChanged+=(s,e)=>flow.MaximumSize=new Size(Math.Max(92,host.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-4),0);
@@ -235,9 +246,20 @@ namespace HnlLayout {
         private void Col(string name,int w){grid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText=name,Width=w,ReadOnly=true,SortMode=DataGridViewColumnSortMode.NotSortable});}
         private void PopulateActions(){
             AddAction(0,"current","DWG hiện tại");AddAction(0,"add","Thêm DWG",true);AddAction(0,"refresh","Làm mới");AddAction(0,"count","Đếm VP");AddAction(0,"open","Mở Layout",true);AddAction(0,"model","Model");
-            AddAction(0,"all","Chọn tất cả");AddAction(0,"visibleYes","Chọn lọc");AddAction(0,"visibleNo","Bỏ chọn lọc");AddAction(0,"none","Bỏ tất cả");AddAction(0,"up","Lên");AddAction(0,"down","Xuống");AddAction(0,"order","Theo tab");AddAction(0,"remove","Loại sheet");
+            AddAction(0,"all","Chọn tất cả");AddAction(0,"visibleYes","Chọn lọc");AddAction(0,"visibleNo","Bỏ chọn lọc");AddAction(0,"none","Bỏ tất cả");AddAction(0,"up","Lên");AddAction(0,"down","Xuống");AddAction(0,"order","Theo tab");AddAction(0,"remove","Loại khỏi danh sách xuất");
             AddAction(1,"balanced","Cân bằng",true);AddAction(1,"fast","Nhanh");AddAction(1,"lowRam","Ít RAM");AddAction(1,"display","Tắt nét in màn hình");AddAction(1,"restore","Khôi phục");AddAction(1,"benchmark","Đo tốc độ");AddAction(1,"audit","Audit");
             AddAction(2,"merge","Gộp PDF",true);AddAction(2,"split","Tách PDF",true);AddAction(2,"save","Lưu hồ sơ");AddAction(2,"load","Mở hồ sơ");AddAction(2,"dsd","Lưu DSD");AddAction(2,"publish","Publish gốc");
+            AddAction(3,"legacyRnl","Đổi tên Layout");
+            AddAction(3,"legacyTkl","Tạo Layout từ khung",true);
+            AddAction(3,"legacyClm","Nhập Model DWG");
+            AddAction(3,"legacySap","Áp Page Setup");
+            AddAction(3,"legacyPsl","Tỷ lệ nét đứt");
+            AddAction(4,"legacyApt","Khóa / tỷ lệ VP");
+            AddAction(4,"legacyCreateVp","Tạo viewport",true);
+            AddAction(4,"legacyCaptureVp","Ghi VP Freeze");
+            AddAction(4,"legacyApplyVp","Áp VP Freeze");
+            AddAction(4,"legacyMs2ps","Chuyển hình học 2D");
+            AddAction(5,"legacyDmbv","Danh mục bản vẽ",true);
         }
         private void AddAction(int i,string key,string text,bool primary=false){
             var b=new UiButton{Name="action_"+key,AccessibleName=text,Text=text,Primary=primary,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(0,29),Margin=new Padding(3),Padding=new Padding(7,3,7,3)};
@@ -246,17 +268,17 @@ namespace HnlLayout {
         private void OpenModule(int index){
             if(index<0||index>=modules.Length)return;
             module=index;ShowSettings(false);
-            for(int i=0;i<3;i++){modules[i].Visible=!collapsed&&i==module;railButtons[i].Selected=i==module;railButtons[i].Invalidate();}
+            for(int i=0;i<modules.Length;i++){modules[i].Visible=!collapsed&&i==module;railButtons[i].Selected=i==module;railButtons[i].Invalidate();}
             if(!collapsed)modules[module].BringToFront();
             UpdateHeader();if(ownedFont!=null)UpdateSizes();
         }
         private void SetCollapsed(bool value){
             collapsed=value;
-            for(int i=0;i<3;i++)modules[i].Visible=!collapsed&&i==module;
+            for(int i=0;i<modules.Length;i++)modules[i].Visible=!collapsed&&i==module;
             if(!collapsed)modules[module].BringToFront();
             UpdateHeader();UpdateSizes();
         }
-        private void UpdateHeader(){header.Text=(collapsed?"▸  ":"▾  ")+(module+1)+".  "+Names[module]+"  ·  "+flows[module].Controls.Count+" công cụ";}
+        private void UpdateHeader(){header.Text=(collapsed?"▸  ":"▾  ")+Names[module]+"  ·  "+flows[module].Controls.Count+" công cụ";}
         private void ShowSettings(bool value){
             showingSettings=value;dashboard.Visible=!value;settings.Visible=value;
             if(value)settings.BringToFront();else dashboard.BringToFront();
@@ -334,7 +356,7 @@ namespace HnlLayout {
         private void UpdateSizes(){
             float dpi=Math.Max(1F,CurrentAutoScaleDimensions.Width/96F);
             var scale=fontPct/100F*dpi;
-            rail.Width=(int)(49*dpi);gear.Height=(int)(40*dpi);foreach(var b in railButtons){b.Width=(int)(43*dpi);b.Height=(int)(104*dpi);}
+            rail.Width=(int)(66*dpi);gear.Height=(int)(40*dpi);foreach(var b in railButtons){b.Width=(int)(43*dpi);b.Height=(int)(83*dpi);}
             search.ColumnStyles[0].Width=(int)(39*scale);
             int[] widths={47,48,132,125,44,155,142,95,80,155};
             for(int i=0;i<grid.Columns.Count;i++)grid.Columns[i].Width=Math.Max(38,(int)(widths[i]*scale));
@@ -443,6 +465,9 @@ namespace HnlLayout {
                 if(RailKind==0){g.DrawRectangle(pen,x-7,y-7,14,14);g.DrawLine(pen,x-4,y-2,x+4,y-2);g.DrawLine(pen,x-4,y+2,x+4,y+2);}
                 else if(RailKind==1){g.DrawArc(pen,x-8,y-8,16,16,175,190);g.DrawLine(pen,x,y,x+4,y-4);g.DrawLine(pen,x-7,y+5,x+7,y+5);}
                 else if(RailKind==2){g.DrawRectangle(pen,x-6,y-8,12,16);g.DrawLine(pen,x-3,y-1,x+3,y-1);g.DrawLine(pen,x-3,y+3,x+3,y+3);}
+                else if(RailKind==4){g.DrawRectangle(pen,x-8,y-6,16,12);g.DrawLine(pen,x-4,y-3,x+4,y-3);g.DrawLine(pen,x-4,y+2,x+4,y+2);}
+                else if(RailKind==5){g.DrawRectangle(pen,x-7,y-6,14,12);g.DrawRectangle(pen,x-4,y-3,8,6);}
+                else if(RailKind==6){g.DrawRectangle(pen,x-6,y-8,12,16);for(int t=-4;t<=4;t+=4)g.DrawLine(pen,x-3,y+t,x+3,y+t);}
                 else {g.DrawEllipse(pen,x-6,y-6,12,12);g.DrawEllipse(pen,x-2,y-2,4,4);for(int a=0;a<8;a++){double t=a*Math.PI/4;g.DrawLine(pen,x+6*(float)Math.Cos(t),y+6*(float)Math.Sin(t),x+9*(float)Math.Cos(t),y+9*(float)Math.Sin(t));}}
             }
             if(RailKind==3)return;

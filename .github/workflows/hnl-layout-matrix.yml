@@ -1,9 +1,9 @@
-name: HNL Layout expanded matrix (HCF appearance TEST / deep audit identity and PDF validation / SDK fingerprint compatibility)
+name: HNL Layout Legacy TEST expanded matrix (HCF appearance TEST / deep audit identity and PDF validation / SDK fingerprint compatibility)
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.
   push:
-    branches: [research/hnl-layout-manager-pro-dev]
+    branches: [research/hnl-layout-manager-pro-legacy-test-20261225]
     paths:
       - ".github/workflows/hnl-layout-matrix.yml"
 permissions:
@@ -13,7 +13,7 @@ defaults:
     working-directory: incubator/hnl-layout-manager-pro
 jobs:
   core:
-    if: github.ref == 'refs/heads/research/hnl-layout-manager-pro-dev'
+    if: github.ref == 'refs/heads/research/hnl-layout-manager-pro-legacy-test-20261225'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +24,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python tests/audit_static.py
+      - run: python tests/legacy_port_static.py
       - run: dotnet run --project tests/CoreTests.csproj -c Release
       - name: Native Layout appearance smoke (fixture host only)
         timeout-minutes: 5
@@ -38,7 +39,7 @@ jobs:
           if-no-files-found: error
   build:
     needs: core
-    if: github.ref == 'refs/heads/research/hnl-layout-manager-pro-dev'
+    if: github.ref == 'refs/heads/research/hnl-layout-manager-pro-legacy-test-20261225'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -76,7 +77,7 @@ jobs:
           if-no-files-found: error
   package-partial:
     needs: build
-    if: github.ref == 'refs/heads/research/hnl-layout-manager-pro-dev'
+    if: github.ref == 'refs/heads/research/hnl-layout-manager-pro-legacy-test-20261225'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

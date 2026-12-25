@@ -1,7 +1,7 @@
 """Package only actual DLL build outputs; no SDK/compilation on end user PC."""
 import argparse, csv, hashlib, json, os, pathlib, shutil, struct, subprocess, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCES = ('Cad.cs', 'Core.cs', 'HnlLayout.csproj', 'Panel.cs')
+SOURCES = ('Cad.cs', 'Core.cs', 'HnlLayout.csproj', 'LegacyCommands.cs', 'Panel.cs')
 def sha(b): return hashlib.sha256(b).hexdigest()
 def source_stamp(root=ROOT):
     return sha(''.join(f'{n}={sha((root/"src"/n).read_bytes())}\n' for n in SOURCES).encode('ascii'))

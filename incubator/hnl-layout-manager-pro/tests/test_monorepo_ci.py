@@ -1,7 +1,7 @@
 import pathlib, unittest
 ROOT=pathlib.Path(__file__).resolve().parents[3]
 P='incubator/hnl-layout-manager-pro'
-B='research/hnl-layout-manager-pro-dev'
+B='research/hnl-layout-manager-pro-legacy-test-20261225'
 class IsolationTests(unittest.TestCase):
  def test_first(self):
   s=(ROOT/'.github/workflows/hnl-layout-cad2023.yml').read_text()

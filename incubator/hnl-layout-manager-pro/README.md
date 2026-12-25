@@ -57,3 +57,6 @@ publish command and PDF acceptance remain runtime-pending.
 
 ## Deep audit candidate (2026-12-25)
 The offline 2015–2027 PARTIAL TEST build has 15 targets; 2013/2014 remain pending. New v2 job XML stores DWG fingerprint + Layout handle, legacy requires explicit confirmation. Refresh retains missing rows, checks new ones only on deliberate selection. PDF verification is conservative: classic xref/EOF and actual page-tree count, log presence, source hash checks. Xref streams, hybrid, incremental and encrypted PDFs remain unverified and the job is kept for manual inspection. Content rendering/scale/log semantics still need AutoCAD runtime acceptance. Profile/display restore is session-only; native mid-job cancel remains pending. No main/production changes.
+
+## Isolated Legacy ports TEST (2026-12-25)
+Six groups, 38 buttons, with eleven native command routes: RNL, TKL, CLM, SAP, PSL, APT, TAOKHUNG, CVP1, CVP2, MS2PS, DMBV. Click buttons; CAD geometry selection remains interactive. TKL supports rectangular model frames and an existing one-viewport layout template. CLM imports Model only as block (not Layout import); MS2PS supports plain 2D basic geometry and rectangular top-view, nonrotated viewport only. TCD/APSSM and complete parity with source LISP are pending. CAD runtime NOT tested. This branch is isolated TEST, no MAIN/PROD.

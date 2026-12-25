@@ -1,0 +1,39 @@
+from pathlib import Path
+import re, math
+root=Path(__file__).resolve().parents[1]
+panel=(root/'src/Panel.cs').read_text()
+source=(root/'src/LegacyCommands.cs').read_text()
+old={'APT','CVP1','CVP2','SAP','RNL','PSL','DMBV','TAOKHUNG','MS2PS','TKL','CLM'}
+routes=set(re.findall(r'HNL_LMP_([A-Z0-9]+)\\n',panel))
+native=set(re.findall(r'CommandMethod\("HNL_LMP_([A-Z0-9]+)"',source))
+assert old==routes==native
+actions=re.findall(r'AddAction\(\d,"([^"]+)"',panel)
+cases=re.findall(r'case "([^"]+)":',panel[:panel.index('internal class LayoutSurface')])
+assert len(actions)==38 and sorted(actions)==sorted(cases)
+assert (root/'src/Panel.cs').read_bytes()==(root/'installer/payload/Panel.cs').read_bytes()
+assert (root/'src/LegacyCommands.cs').read_bytes()==(root/'installer/payload/LegacyCommands.cs').read_bytes()
+assert 'LegacyCommands.cs' in (root/'scripts/Pack-Offline.py').read_text()
+assert 'LegacyCommands.cs' in (root/'scripts/Get-SourceStamp.ps1').read_text()
+assert 'Selection' in source and 'GetPersistentReactorIds' in source
+assert 'foreach(var e in sources)' in source and 'if(move)foreach(var e in sources)' in source
+assert 'if(missing.Length>0)' in source and 'ThawLayersInViewport' in source
+assert 'newNames.Any' in source and 'CloneLayout(template,name' in source
+assert 'vp.Locked=false;vp.On=false;vp.ViewDirection' in source and 'vp.On=true;vp.Locked=true' in source
+assert 'vp.NonRectClipOn||vp.PerspectiveOn' in source
+assert 'n.Value>0&&n.Value<1' in source and 'rate.Value>0&&rate.Value<1' in source
+assert 'GetStartWidthAt(i)' in source and 'GetEndWidthAt(i)' in source
+assert 'footer.SendToBack()' in source and 'railScroll.BringToFront()' in panel
+assert 'cần kiểm tra khôi phục' in source and 'failed.Add(n)' in source
+assert source.index('made.Add(name);LayoutManager.Current.CloneLayout')>source.index('if(LayoutManager.Current.LayoutExists(name))')
+assert 'source.Insunits!=d.Database.Insunits' in source and 'Database.Insert(name,source,true)' in source
+assert 'Explode(' not in source and 'ShellExecute' not in source
+# geometry model: independent checks of reference formulas, not a claim that runtime VP setters are correct
+def fit(w,h,pw,ph): return min(pw/w,ph/h)
+assert fit(5000,3000,250,180)==.05
+assert fit(5000,3000,400,120)==.04
+assert 1/10>fit(5000,3000,250,180)
+def transform(x,y,scale,vpx,vpy,targetx,targety,cx,cy):
+    return (vpx+scale*(x-targetx-cx),vpy+scale*(y-targety-cy))
+assert transform(1100,2100,.1,100,80,1000,2000,100,100)==(100,80)
+assert transform(1200,2300,.1,100,80,1000,2000,100,100)==(110,100)
+print('PASS: 11 legacy command routes, 38 total actions, payload/source stamp and preflight patterns, 5 numerical model assertions. Native compilation and CAD runtime NOT tested.')
