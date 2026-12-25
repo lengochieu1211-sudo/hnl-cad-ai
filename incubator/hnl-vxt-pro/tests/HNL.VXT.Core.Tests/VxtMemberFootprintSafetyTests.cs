@@ -22,6 +22,14 @@ namespace HNL.VXT.Core.Tests
         }
 
         [TestMethod]
+        public void Xp35WidthNeedsClearanceBeyondCenterline()
+        {
+            var outer = new Boundary2(new[]{P(0,0),P(160,0),P(160,100),P(100,100),P(100,60),P(60,60),P(60,100),P(0,100)});
+            Assert.IsFalse(VxtMemberFootprintSafety.IsContained(Rect(10,27.5,150,62.5),outer,null));
+            Assert.IsTrue(VxtMemberFootprintSafety.IsContained(Rect(10,22.5,150,57.5),outer,null));
+        }
+
+        [TestMethod]
         public void ThinNotchRejectsEvenWithoutOutsideCornersOrEdgeMidpoints()
         {
             var u = new Boundary2(new[]{P(0,0),P(10,0),P(10,10),P(3.2,10),P(3.2,6),P(3,6),P(3,10),P(0,10)});

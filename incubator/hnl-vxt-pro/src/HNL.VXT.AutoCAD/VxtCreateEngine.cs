@@ -165,7 +165,7 @@ namespace HNL.VXT.AutoCAD
                             {
                                 if (furringBlockRequested) counts.FurringFallbacks++;
                                 if (counts.FootprintFallbacks > priorFootprintFallbacks ||
-                                    !TryAppendFurringMline(ms, tr, db, item, furringLayer))
+                                    !TryAppendFurringMline(ms, tr, db, item, furringLayer, session, ref counts.FootprintFallbacks))
                                     AppendPolyline(ms, tr, db, item, furringLayer, ref counts.Furring);
                                 else
                                     counts.Furring++;
@@ -305,7 +305,7 @@ namespace HNL.VXT.AutoCAD
 
         private static string BuildFallbackWarning(CreateCounts counts)
         {
-            if (counts == null || (counts.MainFallbacks <= 0 && counts.FurringFallbacks <= 0))
+            if (counts == null || (counts.MainFallbacks <= 0 && counts.FurringFallbacks <= 0 && counts.FootprintFallbacks <= 0))
                 return string.Empty;
 
             var parts = new List<string>();
@@ -313,10 +313,12 @@ namespace HNL.VXT.AutoCAD
                 parts.Add("XC " + counts.MainFallbacks);
             if (counts.FurringFallbacks > 0)
                 parts.Add("XP " + counts.FurringFallbacks);
-            return " Cảnh báo: Block động không dùng được cho " + string.Join(", ", parts) +
-                   "; HNL Tool đã dùng hình học dự phòng an toàn." +
+            return (parts.Count > 0
+                       ? " Cảnh báo: Block động không dùng được cho " + string.Join(", ", parts) +
+                         "; HNL Tool đã dùng hình học dự phòng an toàn."
+                       : string.Empty) +
                    (counts.FootprintFallbacks > 0
-                       ? " Có " + counts.FootprintFallbacks + " Block XC/XP vượt biên hoặc chưa xác minh được hình học; giữ nguyên đoạn tim Preview bằng Polyline."
+                       ? " Có " + counts.FootprintFallbacks + " Block XC/XP hoặc MLine XP vượt biên hay chưa xác minh được hình học; giữ nguyên đoạn tim Preview bằng Polyline."
                        : string.Empty);
         }
 
@@ -393,18 +395,27 @@ namespace HNL.VXT.AutoCAD
         {
             try
             {
-                if (session == null || !session.HasBoundary ||
-                    Math.Abs(br.Normal.Z - 1.0) > 1e-8) return false;
-                var toLocalAxes = Matrix3d.Rotation(-br.Rotation, Vector3d.ZAxis, br.Position);
+                if (Math.Abs(br.Normal.Z - 1.0) > 1e-8) return false;
+                return IsEntityFootprintSafe(br, br.Position, br.Rotation, session);
+            }
+            catch { return false; }
+        }
+
+        private static bool IsEntityFootprintSafe(Entity entity, Point3d origin, double axisAngle, VxtSession session)
+        {
+            try
+            {
+                if (session == null || !session.HasBoundary) return false;
+                var toLocalAxes = Matrix3d.Rotation(-axisAngle, Vector3d.ZAxis, origin);
                 var toWorldAxes = toLocalAxes.Inverse();
                 // Use a rotated evaluated reference, not projection of its WCS box.
                 // A world-aligned rectangle is too conservative along rotated members.
                 Extents3d ext;
-                using (var aligned = br.GetTransformedCopy(toLocalAxes))
+                using (var aligned = entity.GetTransformedCopy(toLocalAxes))
                     ext = aligned.GeometricExtents;
                 if (ext.MaxPoint.X - ext.MinPoint.X <= 1e-8 ||
                     ext.MaxPoint.Y - ext.MinPoint.Y <= 1e-8) return false;
-                var z = br.Position.Z;
+                var z = origin.Z;
                 var worldCorners = new[]
                 {
                     new Point3d(ext.MinPoint.X, ext.MinPoint.Y, z).TransformBy(toWorldAxes),
@@ -413,7 +424,7 @@ namespace HNL.VXT.AutoCAD
                     new Point3d(ext.MinPoint.X, ext.MaxPoint.Y, z).TransformBy(toWorldAxes)
                 };
                 // Refuse a stale/undersized clone extent after dynamic evaluation.
-                var actual = br.GeometricExtents;
+                var actual = entity.GeometricExtents;
                 const double eps = 1e-7;
                 if (actual.MinPoint.X < worldCorners.Min(p => p.X) - eps ||
                     actual.MaxPoint.X > worldCorners.Max(p => p.X) + eps ||
@@ -461,14 +472,18 @@ namespace HNL.VXT.AutoCAD
             Transaction tr,
             Database db,
             PreviewLine item,
-            ObjectId layerId)
+            ObjectId layerId,
+            VxtSession session,
+            ref int footprintFallbacks)
         {
+            Mline ml = null;
+            bool appended = false;
             try
             {
                 var styleId = EnsureXp35Style(db, tr);
                 if (styleId.IsNull) return false;
 
-                var ml = new Mline
+                ml = new Mline
                 {
                     Style = styleId,
                     Scale = 1.0,
@@ -480,11 +495,26 @@ namespace HNL.VXT.AutoCAD
                 ml.AppendSegment(ToPoint3d(item.A));
                 ml.AppendSegment(ToPoint3d(item.B));
                 ms.AppendEntity(ml);
+                appended = true;
                 tr.AddNewlyCreatedDBObject(ml, true);
+                if (!IsEntityFootprintSafe(ml, ToPoint3d(item.A),
+                    Math.Atan2(item.B.Y - item.A.Y, item.B.X - item.A.X), session))
+                {
+                    ml.Erase();
+                    footprintFallbacks++;
+                    return false;
+                }
                 return true;
             }
             catch
             {
+                // Do not allow an already appended failed MLine and its Polyline
+                // fallback to coexist. An erase error propagates to rollback.
+                if (appended)
+                {
+                    if (!ml.IsErased) ml.Erase();
+                }
+                else ml?.Dispose();
                 return false;
             }
         }
