@@ -115,11 +115,14 @@ namespace HNL.VXT.UI.Smoke
                 Require(Find<Button>(view,b=>b.Command==view.ViewModel.WallDraft.CreateCommand)!=null,"wall footer wired");
                 view.ViewModel.WallDraft.StudSpacing="1210/3";
                 view.ViewModel.WallDraft.WallMode="Mặt đứng";
+                Drain(view);
+                Require(Find<ComboBox>(view,c=>Equals(c.SelectedItem,"Mặt đứng"))!=null,"wall dropdown selected elevation");
                 view.ViewModel.WallDraft.PreviewCommand.Execute(null);
                 Require(host.LastDraft!=null && host.LastDraft.Mode==DraftMode.WallElevation && Math.Abs(host.LastDraft.StudSpacing-1210.0/3)<1e-7,"wall command uses exact formula");
                 view.ViewModel.WallDraft.SetStatus("TEST preview",true);
                 view.ViewModel.WallDraft.CreateCommand.Execute(null);
                 Require(host.DraftCreate,"wall create request");
+                Drain(view);
                 Save(view,outDir,"08-wall-elevation.png",120);
                 view.ViewModel.WallDraft.WallMode="Mặt bằng";
                 Drain(view);
@@ -134,6 +137,8 @@ namespace HNL.VXT.UI.Smoke
                 view.ViewModel.CeilingDraft.DrawSheets=true;
                 view.ViewModel.CeilingDraft.AssemblyVerified=true;
                 view.ViewModel.CeilingDraft.Direction="Tự động kết hợp";
+                Drain(view);
+                Require(Find<ComboBox>(sheetHost,c=>Equals(c.SelectedItem,"Tự động kết hợp"))!=null && Find<ComboBox>(sheetHost,c=>Equals(c.SelectedItem,"Tự động chọn"))!=null,"board dropdowns have visible selected values");
                 view.ViewModel.CeilingDraft.PreviewCommand.Execute(null);
                 Require(host.LastDraft.Mode==DraftMode.ConcealedSheets&&host.LastDraft.SheetDirection==SheetDirection.Mixed,"concealed board command reads mode");
                 var concealedScroll=Find<ScrollViewer>(view,v=>v.Content is StackPanel panel&&panel.Children.Contains(sheetHost));

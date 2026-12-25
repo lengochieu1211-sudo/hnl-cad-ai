@@ -22,12 +22,12 @@ namespace HNL.VXT.UI.ViewModels
         public string[] WallModes {get;}=new[] {"Mặt bằng","Mặt đứng"};
         public string[] Directions {get;}
         private string wallMode="Mặt bằng";
-        public string WallMode{get=>wallMode;set{wallMode=value;Changed(nameof(WallMode));}}
+        public string WallMode{get=>wallMode;set{if(!WallModes.Contains(value))return;wallMode=value;Changed(nameof(WallMode));}}
         private string direction;
-        public string Direction{get=>direction;set{direction=value;Changed(nameof(Direction));}}
+        public string Direction{get=>direction;set{if(!Directions.Contains(value))return;direction=value;Changed(nameof(Direction));}}
         public string[] SheetStarts{get;}=new[]{"Tự động chọn","Từ biên đầu","Từ biên cuối"};
         private string sheetStart="Tự động chọn";
-        public string SheetStart{get=>sheetStart;set{sheetStart=value;Changed(nameof(SheetStart));}}
+        public string SheetStart{get=>sheetStart;set{if(!SheetStarts.Contains(value))return;sheetStart=value;Changed(nameof(SheetStart));}}
         public string StudWidth{get;set;}="76";
         public string StudFlange{get;set;}="35";
         public string StudLip{get;set;}="8";

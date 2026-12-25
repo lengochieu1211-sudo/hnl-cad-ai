@@ -31,8 +31,8 @@ namespace HNL.VXT.UI.Views
             Grid Row(Panel p,string label)
             {
                 var g=new Grid{Margin=new Thickness(0,2,0,2)};
-                g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(115)});
-                g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+                g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(0.38,GridUnitType.Star)});
+                g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(0.62,GridUnitType.Star)});
                 var t=new TextBlock{Text=label,Style=(Style)Resources["FieldLabel"],TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,5,0)};
                 g.Children.Add(t);p.Children.Add(g);return g;
             }
@@ -45,15 +45,22 @@ namespace HNL.VXT.UI.Views
             void Combo(Panel p,string title,string options,string selected)
             {
                 var g=Row(p,title);var cb=new ComboBox{MinWidth=0};
+                // Bind generated string content to the palette brush instead of the
+                // stock theme TextBlock (which can remain white after switching skins).
+                var item=new FrameworkElementFactory(typeof(TextBlock));
+                item.SetBinding(TextBlock.TextProperty,new Binding());
+                item.SetResourceReference(TextBlock.ForegroundProperty,"PrimaryText");
+                cb.ItemTemplate=new DataTemplate{VisualTree=item};
                 cb.SetBinding(ItemsControl.ItemsSourceProperty,new Binding(options));
                 cb.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty,new Binding(selected){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged});
                 Grid.SetColumn(cb,1);g.Children.Add(cb);
             }
             void Check(Panel p,string title,string property)
             {
-                var cb=new CheckBox{Content=new TextBlock{Text=title,TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,3,0,3)};
+                var g=Row(p,title);
+                var cb=new CheckBox{Style=(Style)Resources["SecondaryToggleSwitch"],HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,ToolTip=title};
                 cb.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new Binding(property){Mode=BindingMode.TwoWay});
-                p.Children.Add(cb);
+                Grid.SetColumn(cb,1);g.Children.Add(cb);
             }
             if(!ceiling)
             {
@@ -90,7 +97,7 @@ namespace HNL.VXT.UI.Views
                 Input(sheets,"Mặt A – các lớp",nameof(vm.FaceA));
                 Input(sheets,"Mặt B – các lớp",nameof(vm.FaceB));
             }
-            Hint(sheets,"Dày từng lớp: 9;12,7. Nhập 0 để bỏ một mặt vách.");
+            Hint(sheets,ceiling?"Dày từng lớp: 9;12,7.":"Dày từng lớp: 9;12,7. Nhập 0 để bỏ một mặt vách.");
             Input(sheets,"Rộng tấm",nameof(vm.SheetWidth));Input(sheets,"Dài tấm",nameof(vm.SheetLength));
             Input(sheets,"Mảnh tối thiểu",nameof(vm.MinimumPiece));Input(sheets,"So le tối thiểu",nameof(vm.MinimumStagger));
             Input(sheets,"Khe cắt",nameof(vm.Kerf));
