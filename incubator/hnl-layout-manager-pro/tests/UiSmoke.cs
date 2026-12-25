@@ -5,6 +5,8 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using System.Runtime.InteropServices;
+using System.Threading;
 using HnlLayout;
 
 internal sealed class TestSurface : LayoutSurface {
@@ -160,5 +162,41 @@ internal static class UiSmoke {
     private static Button Button(Control root,string name){return (Button)root.Controls.Find(name,true).Single();}
     private static ComboBox Combo(Control root,string name){return (ComboBox)root.Controls.Find(name,true).Single();}
     private static void Check(string name,bool pass){if(!pass)throw new InvalidOperationException("FAIL: "+name);checks++;Console.WriteLine("PASS: "+name);}
-    private static void Save(Control host,string dir,string name){using(var bitmap=new Bitmap(host.Width,host.Height,PixelFormat.Format32bppArgb)){host.DrawToBitmap(bitmap,new Rectangle(Point.Empty,host.Size));bitmap.Save(Path.Combine(dir,name+".png"),ImageFormat.Png);}}
+    private static void Save(Control host,string dir,string name){using(var bitmap=new Bitmap(host.Width,host.Height,PixelFormat.Format32bppArgb)){host.DrawToBitmap(bitmap,new Rectangle(Point.Empty,host.Size));bitmap.Save(Path.Combine(dir,name+".png"),ImageFormat.Png);}
+        if(name.StartsWith("appearance_")||name.StartsWith("pdf_skin_")||name.StartsWith("sheetset_skin_")) CaptureDesktop(host,dir,name);
+    }
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point p);
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hWnd,uint gaFlags);
+    private static void CaptureDesktop(Control host,string dir,string name){
+        var form=host as Form??host.FindForm();
+        try {
+            if(form==null)throw new InvalidOperationException("No form");
+            bool old=form.TopMost;try{
+                form.TopMost=true;form.BringToFront();form.Activate();Flush(form);Thread.Sleep(100);Application.DoEvents();
+                if(GetForegroundWindow()!=form.Handle)throw new InvalidOperationException("Desktop foreground unavailable");
+                var visible=AllControls(host).OfType<ComboBox>().Where(c=>c.Visible&&c.Width>30&&c.Height>12).ToList();
+                foreach(var combo in visible){
+                    var r=combo.RectangleToScreen(combo.ClientRectangle);
+                    var sample=new Point(r.Right-8,r.Top+Math.Min(6,r.Height-3));
+                    if(!Screen.FromControl(combo).Bounds.Contains(r))continue;
+                    if(GetAncestor(WindowFromPoint(sample),2)!=form.Handle)continue;
+                    using(var shot=new Bitmap(r.Width,r.Height,PixelFormat.Format32bppArgb)){
+                        using(var g=Graphics.FromImage(shot))g.CopyFromScreen(r.Location,Point.Empty,r.Size,CopyPixelOperation.SourceCopy);
+                        int total=0,white=0;
+                        for(int y=3;y<r.Height-3;y++)for(int x=r.Width-18;x<r.Width-3;x++){var c=shot.GetPixel(x,y);total++;if(c.R>230&&c.G>230&&c.B>230)white++;}
+                        var id=String.IsNullOrEmpty(combo.Name)?"unnamed":combo.Name;
+                        shot.Save(Path.Combine(dir,"actual_"+name+"_"+id+".png"),ImageFormat.Png);
+                        File.AppendAllText(Path.Combine(dir,"DESKTOP_CAPTURE.txt"),name+" "+id+" "+r.Size+" white_arrow="+white+"/"+total+" pixel="+shot.GetPixel(r.Width-7,5)+Environment.NewLine);
+                    }
+                }
+                var full=host.RectangleToScreen(host.ClientRectangle);
+                if(Screen.FromControl(host).Bounds.Contains(full))using(var shot=new Bitmap(full.Width,full.Height,PixelFormat.Format32bppArgb)){
+                    using(var g=Graphics.FromImage(shot))g.CopyFromScreen(full.Location,Point.Empty,full.Size,CopyPixelOperation.SourceCopy);
+                    shot.Save(Path.Combine(dir,"actual_"+name+".png"),ImageFormat.Png);
+                }
+            }finally{form.TopMost=old;}
+        }catch(Exception e){File.AppendAllText(Path.Combine(dir,"DESKTOP_CAPTURE.txt"),name+" unavailable: "+e.GetType().Name+" "+e.Message+Environment.NewLine);}
+    }
+
 }

@@ -1,0 +1,25 @@
+name: LMP actual desktop diagnostic only
+on:
+  push:
+    branches: [research/lmp-ui-desktop-probe-20261226]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Actual desktop fixture capture
+        shell: pwsh
+        working-directory: incubator/hnl-layout-manager-pro
+        run: dotnet run --project tests/UiSmoke.csproj -c Release -- desktop-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: LMP-DESKTOP-DIAGNOSTIC
+          path: incubator/hnl-layout-manager-pro/desktop-evidence/*
+          if-no-files-found: warn
