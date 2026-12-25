@@ -36,6 +36,12 @@ namespace HNL.VXT.AutoCAD
         public static VxtTransientPreview Instance { get; } = new VxtTransientPreview();
 
         private readonly List<Drawable> _drawables = new List<Drawable>();
+        // Selection feedback is intentionally independent of solver Preview and its load shedding.
+        // One transient polyline per outline; source objects and AutoCAD selection variables stay untouched.
+        private readonly List<Drawable> _selectionDrawables = new List<Drawable>();
+        private const int SelectionSubDrawingMode = 192;
+        private const int SelectionContourLimit = 256;
+        private const int SelectionVertexLimit = 100000;
         private readonly List<RetiredDrawable> _retiredDrawables = new List<RetiredDrawable>();
         private readonly List<Drawable> _documentTransitionQuarantine = new List<Drawable>();
         private readonly IntegerCollection _viewports = new IntegerCollection();
@@ -47,7 +53,7 @@ namespace HNL.VXT.AutoCAD
         private bool _abandonRequested;
         private bool _largePreviewNoticeShown;
 
-        internal int TrackedDrawableCount => _drawables.Count;
+        internal int TrackedDrawableCount => _drawables.Count + _selectionDrawables.Count;
         internal int RetiredDrawableCount => _retiredDrawables.Count;
         internal int TransitionQuarantineCount => _documentTransitionQuarantine.Count;
         internal long LastPreviewDurationMs { get; private set; } = -1;
@@ -100,12 +106,18 @@ namespace HNL.VXT.AutoCAD
                 var session = VxtSession.Current;
                 var manualDimOnly = !session.HasBoundary &&
                     HNL.VXT.Core.Layout.VxtWorkflowEligibility.IsManualDimensionOnlyStart(session.Settings);
-                if (!session.HasBoundary && !manualDimOnly) return;
+                if (!session.HasBoundary && !manualDimOnly)
+                {
+                    ClearSelectionCore();
+                    return;
+                }
                 if (manualDimOnly && session.ManualMainIds.Length +
                     session.ManualFurringIds.Length + session.ManualHangerIds.Length == 0) return;
 
                 var doc = Application.DocumentManager.MdiActiveDocument;
                 if (doc == null) return;
+                if (session.HasBoundary && _selectionDrawables.Count == 0)
+                    ShowBoundarySelectionCore(doc.Database, session.Boundaries, session.BoundaryHoleGroups);
 
                 try
                 {
@@ -281,6 +293,7 @@ namespace HNL.VXT.AutoCAD
             try
             {
                 DrainRetiredDrawables();
+                ClearSelectionCore();
                 ClearCore();
                 LastPlanMetrics = null;
                 LastRenderDecision = null;
@@ -319,7 +332,114 @@ namespace HNL.VXT.AutoCAD
                 _drawables.Clear();
             }
 
+            if (_selectionDrawables.Count > 0)
+            {
+                _documentTransitionQuarantine.AddRange(_selectionDrawables);
+                _selectionDrawables.Clear();
+            }
             _clearRequested = false;
+        }
+
+        internal void ShowBoundarySelection(Database db, IReadOnlyList<Boundary2> boundaries,
+            IReadOnlyList<List<Boundary2>> holeGroups)
+        {
+            var doc = Application.DocumentManager.MdiActiveDocument;
+            if (_isMutating || doc == null || !ReferenceEquals(doc.Database, db)) return;
+            _isMutating = true;
+            try
+            {
+                DrainRetiredDrawables();
+                ClearSelectionCore();
+                if (_selectionDrawables.Count == 0)
+                    ShowBoundarySelectionCore(db, boundaries, holeGroups);
+                else
+                    doc.Editor.WriteMessage("\nHNL Tool - HCF: Chưa xóa được dấu chọn cũ; không hiển thị chồng dấu chọn mới.");
+                try { doc.Editor.UpdateScreen(); } catch { }
+            }
+            finally
+            {
+                _isMutating = false;
+                if (_abandonRequested)
+                {
+                    _abandonRequested = false;
+                    AbandonForDocumentTransition();
+                }
+                else if (_clearRequested)
+                {
+                    _clearRequested = false;
+                    Clear();
+                }
+            }
+        }
+
+        private void ShowBoundarySelectionCore(Database db, IReadOnlyList<Boundary2> boundaries,
+            IReadOnlyList<List<Boundary2>> holeGroups)
+        {
+            if (db == null || boundaries == null) return;
+            var vertices = 0;
+            try
+            {
+                for (var i = 0; i < boundaries.Count; i++)
+                {
+                    if (!TryAddOutline(db, boundaries[i], ref vertices)) break;
+                    if (holeGroups == null || i >= holeGroups.Count || holeGroups[i] == null) continue;
+                    foreach (var hole in holeGroups[i])
+                        if (!TryAddOutline(db, hole, ref vertices)) break;
+                }
+            }
+            catch
+            {
+                // Selection feedback is advisory. Never invalidate accepted geometry or fail Create.
+            }
+        }
+
+        private bool TryAddOutline(Database db, Boundary2 boundary, ref int vertices)
+        {
+            if (boundary == null) return true;
+            if (_selectionDrawables.Count >= SelectionContourLimit ||
+                vertices + boundary.Vertices.Count > SelectionVertexLimit) return false;
+            var line = new Polyline(boundary.Vertices.Count);
+            try
+            {
+                line.SetDatabaseDefaults(db);
+                for (var i = 0; i < boundary.Vertices.Count; i++)
+                {
+                    var p = boundary.Vertices[i];
+                    line.AddVertexAt(i, new Point2d(p.X, p.Y), 0.0, 0.0, 0.0);
+                }
+                line.Closed = true;
+                line.Color = Color.FromRgb(255, 153, 0);
+                line.LineWeight = LineWeight.LineWeight050;
+            }
+            catch { DisposeDrawable(line); throw; }
+
+            bool added;
+            try
+            {
+                added = TransientManager.CurrentTransientManager.AddTransient(
+                    line, TransientDrawingMode.DirectShortTerm, SelectionSubDrawingMode, _viewports);
+            }
+            catch { DisposeDrawable(line); throw; }
+            if (!added) { DisposeDrawable(line); return false; }
+            _selectionDrawables.Add(line);
+            vertices += boundary.Vertices.Count;
+            return true;
+        }
+
+        private void ClearSelectionCore()
+        {
+            if (_selectionDrawables.Count == 0) return;
+            var survivors = new List<Drawable>();
+            foreach (var drawable in _selectionDrawables)
+            {
+                bool erased;
+                try { erased = TransientManager.CurrentTransientManager.EraseTransient(drawable, _viewports); }
+                catch { erased = false; }
+                if (erased) RetireDrawable(drawable);
+                else survivors.Add(drawable);
+            }
+            _selectionDrawables.Clear();
+            _selectionDrawables.AddRange(survivors);
         }
 
         private void ClearCore()

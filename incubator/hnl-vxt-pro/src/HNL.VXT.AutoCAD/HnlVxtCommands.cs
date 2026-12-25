@@ -256,6 +256,7 @@ namespace HNL.VXT.AutoCAD
         public void LayInClear()
         {
             if (!VxtAuthorization.EnsureAuthorized()) return;
+            VxtTransientPreview.Instance.Clear();
             LayInCadRuntime.ClearPreview();
         }
 

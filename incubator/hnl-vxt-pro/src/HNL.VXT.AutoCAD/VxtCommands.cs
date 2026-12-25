@@ -222,168 +222,185 @@ namespace HNL.VXT.AutoCAD
             var accepted = new List<Boundary2>();
             var acceptedHoleGroups = new List<List<Boundary2>>();
 
-            while (true)
+            var selectionCommitted = false;
+            var provisionalShown = false;
+            try
             {
-                var options = new PromptPointOptions(
-                    "\nHNL Tool - Ceiling Framing Pro: Chọn điểm trong vùng trần [Enter để xong]: ")
+                while (true)
                 {
-                    AllowNone = true
-                };
-                var result = ed.GetPoint(options);
-                if (result.Status == PromptStatus.None)
-                    break;
-                if (result.Status == PromptStatus.Cancel)
-                {
-                    ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã hủy Chọn điểm; giữ nguyên vùng trần trước đó.");
-                    return;
-                }
-                if (result.Status != PromptStatus.OK)
-                {
-                    ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã hủy Chọn điểm; giữ nguyên vùng trần trước đó.");
-                    return;
-                }
-
-                var seedWorld3d = result.Value.TransformBy(ed.CurrentUserCoordinateSystem);
-                var seedWorld = new Point2(seedWorld3d.X, seedWorld3d.Y);
-                DBObjectCollection traced = null;
-                try
-                {
-                    // detectIslands=true is required for ring-shaped ceiling regions.
-                    // The picked seed remains in UCS per AutoCAD API contract; sampled loop
-                    // geometry is classified below in WCS before entering the pure Core.
-                    traced = ed.TraceBoundary(result.Value, true);
-                }
-                catch (System.Exception ex)
-                {
-                    ed.WriteMessage("\nHNL Tool - HCF: TraceBoundary không hoàn tất (" + ex.Message +
-                                    "); thử nhận đường bao kín trực tiếp.");
-                }
-
-                var loops = new List<Boundary2>();
-                try
-                {
-                    if (traced != null)
+                    var options = new PromptPointOptions(
+                        "\nHNL Tool - Ceiling Framing Pro: Chọn điểm trong vùng trần [Enter để xong]: ")
                     {
-                        foreach (DBObject item in traced)
-                        {
-                            var polyline = item as Polyline;
-                            if (polyline == null) continue;
+                        AllowNone = true
+                    };
+                    var result = ed.GetPoint(options);
+                    if (result.Status == PromptStatus.None)
+                        break;
+                    if (result.Status == PromptStatus.Cancel)
+                    {
+                        ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã hủy Chọn điểm; giữ nguyên vùng trần trước đó.");
+                        return;
+                    }
+                    if (result.Status != PromptStatus.OK)
+                    {
+                        ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã hủy Chọn điểm; giữ nguyên vùng trần trước đó.");
+                        return;
+                    }
 
-                            BoundarySampleInfo info;
-                            Boundary2 sampled;
-                            if (BoundarySampler.TryFromPolyline(polyline, out sampled, out info))
-                                loops.Add(sampled);
+                    var seedWorld3d = result.Value.TransformBy(ed.CurrentUserCoordinateSystem);
+                    var seedWorld = new Point2(seedWorld3d.X, seedWorld3d.Y);
+                    DBObjectCollection traced = null;
+                    try
+                    {
+                        // detectIslands=true is required for ring-shaped ceiling regions.
+                        // The picked seed remains in UCS per AutoCAD API contract; sampled loop
+                        // geometry is classified below in WCS before entering the pure Core.
+                        traced = ed.TraceBoundary(result.Value, true);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        ed.WriteMessage("\nHNL Tool - HCF: TraceBoundary không hoàn tất (" + ex.Message +
+                                        "); thử nhận đường bao kín trực tiếp.");
+                    }
+
+                    var loops = new List<Boundary2>();
+                    try
+                    {
+                        if (traced != null)
+                        {
+                            foreach (DBObject item in traced)
+                            {
+                                var polyline = item as Polyline;
+                                if (polyline == null) continue;
+
+                                BoundarySampleInfo info;
+                                Boundary2 sampled;
+                                if (BoundarySampler.TryFromPolyline(polyline, out sampled, out info))
+                                    loops.Add(sampled);
+                            }
                         }
                     }
-                }
-                finally
-                {
-                    if (traced != null)
+                    finally
                     {
-                        foreach (DBObject item in traced)
-                            item?.Dispose();
+                        if (traced != null)
+                        {
+                            foreach (DBObject item in traced)
+                                item?.Dispose();
+                        }
                     }
+
+                    // TraceBoundary requires source geometry visible in the editor.
+                    // It may also miss a closed SPLINE island while returning the
+                    // outer loop. Scan closed source loops once per Pick point and
+                    // prefer them only if they recover more loops; never auto-close
+                    // multiple unconnected entities.
+                    var sourceLoops = ReadClosedSourceLoopsAtPoint(doc, seedWorld);
+                    if (sourceLoops.Count > loops.Count)
+                    {
+                        loops = sourceLoops;
+                        ed.WriteMessage("\nHNL Tool - HCF: Đã nhận đường bao kín và lỗ trực tiếp từ bản vẽ.");
+                    }
+                    if (loops.Count == 0)
+                    {
+                        ed.WriteMessage("\nHNL Tool - HCF: Không tìm thấy đường bao kín chứa điểm. Kiểm tra khe hở, Z và Zoom.");
+                        continue;
+                    }
+
+                    // The selected region is bounded by the smallest traced loop containing the seed.
+                    // Larger containing loops are ancestors; loops immediately inside the selected outer
+                    // loop and not containing the seed are holes of this picked ceiling region.
+                    var boundary = loops
+                        .Where(loop => BoundaryContainsPoint(loop, seedWorld))
+                        .OrderBy(loop => Math.Abs(PolygonArea(loop.Vertices)))
+                        .FirstOrDefault();
+
+                    if (boundary == null)
+                    {
+                        // A returned contour that does not contain the chosen point
+                        // is not evidence of the requested ceiling region.
+                        ed.WriteMessage("\nHNL Tool - HCF: Không xác định được vùng chứa điểm đã chọn. Hãy Zoom và chọn điểm lại.");
+                        continue;
+                    }
+
+                    var nested = loops
+                        .Where(loop => !ReferenceEquals(loop, boundary) &&
+                                       BoundaryInside(loop, boundary) &&
+                                       !BoundaryContainsPoint(loop, seedWorld))
+                        .ToList();
+
+                    var holes = nested
+                        .Where(candidate => !nested.Any(parent =>
+                            !ReferenceEquals(parent, candidate) &&
+                            Math.Abs(PolygonArea(parent.Vertices)) > Math.Abs(PolygonArea(candidate.Vertices)) &&
+                            BoundaryInside(candidate, parent)))
+                        .ToList();
+
+                    if (ContainsEquivalentBoundary(accepted, boundary))
+                    {
+                        ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Vùng này đã được Chọn điểm trước đó; bỏ qua trùng.");
+                        continue;
+                    }
+
+                    accepted.Add(boundary);
+                    acceptedHoleGroups.Add(holes);
+                    provisionalShown = true;
+                    VxtTransientPreview.Instance.ShowBoundarySelection(doc.Database, accepted, acceptedHoleGroups);
+                    ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã nhận M" +
+                        accepted.Count.ToString("00") +
+                        " bằng Chọn điểm" +
+                        (holes.Count > 0 ? " • " + holes.Count + " lỗ" : string.Empty) +
+                        ". Chọn vùng khác hoặc Enter để xong.");
                 }
 
-                // TraceBoundary requires source geometry visible in the editor.
-                // It may also miss a closed SPLINE island while returning the
-                // outer loop. Scan closed source loops once per Pick point and
-                // prefer them only if they recover more loops; never auto-close
-                // multiple unconnected entities.
-                var sourceLoops = ReadClosedSourceLoopsAtPoint(doc, seedWorld);
-                if (sourceLoops.Count > loops.Count)
+                if (accepted.Count == 0) return;
+
+                var session = VxtSession.Current;
+                try { session.RememberPointPick(doc.Database); }
+                catch (System.Exception ex)
                 {
-                    loops = sourceLoops;
-                    ed.WriteMessage("\nHNL Tool - HCF: Đã nhận đường bao kín và lỗ trực tiếp từ bản vẽ.");
+                    ed.WriteMessage("\nHNL Tool - HCF: Không theo dõi được vùng Chọn điểm (" + ex.Message + "); giữ nguyên lựa chọn trước đó.");
+                    return;
                 }
-                if (loops.Count == 0)
-                {
-                    ed.WriteMessage("\nHNL Tool - HCF: Không tìm thấy đường bao kín chứa điểm. Kiểm tra khe hở, Z và Zoom.");
-                    continue;
-                }
+                session.Boundaries.Clear();
+                session.Boundaries.AddRange(accepted);
+                session.BoundaryIds.Clear();
+                session.SelectedBoundarySources.Clear();
+                for (var i = 0; i < accepted.Count; i++)
+                    session.BoundaryIds.Add(ObjectId.Null);
+                session.LayInExistingHatches.Clear();
+                session.ViewModel?.LayIn?.SetPolylineSourceSelected();
 
-                // The selected region is bounded by the smallest traced loop containing the seed.
-                // Larger containing loops are ancestors; loops immediately inside the selected outer
-                // loop and not containing the seed are holes of this picked ceiling region.
-                var boundary = loops
-                    .Where(loop => BoundaryContainsPoint(loop, seedWorld))
-                    .OrderBy(loop => Math.Abs(PolygonArea(loop.Vertices)))
-                    .FirstOrDefault();
+                session.BoundaryHoleGroups.Clear();
+                foreach (var holes in acceptedHoleGroups)
+                    session.BoundaryHoleGroups.Add(holes ?? new List<Boundary2>());
 
-                if (boundary == null)
-                {
-                    // A returned contour that does not contain the chosen point
-                    // is not evidence of the requested ceiling region.
-                    ed.WriteMessage("\nHNL Tool - HCF: Không xác định được vùng chứa điểm đã chọn. Hãy Zoom và chọn điểm lại.");
-                    continue;
-                }
+                session.Regions.Clear();
+                session.BoundaryRegionGroups.Clear();
+                session.BoundaryFurringFromFarEdges.Clear();
+                session.GlobalFurringFromFarEdge = false;
 
-                var nested = loops
-                    .Where(loop => !ReferenceEquals(loop, boundary) &&
-                                   BoundaryInside(loop, boundary) &&
-                                   !BoundaryContainsPoint(loop, seedWorld))
-                    .ToList();
+                var totalHoles = acceptedHoleGroups.Sum(x => x?.Count ?? 0);
+                session.ViewModel?.SetBoundaryStatus(
+                    "✓ Chọn điểm " + accepted.Count + " mảng trần" +
+                    (totalHoles > 0 ? " • " + totalHoles + " lỗ" : string.Empty), true);
 
-                var holes = nested
-                    .Where(candidate => !nested.Any(parent =>
-                        !ReferenceEquals(parent, candidate) &&
-                        Math.Abs(PolygonArea(parent.Vertices)) > Math.Abs(PolygonArea(candidate.Vertices)) &&
-                        BoundaryInside(candidate, parent)))
-                    .ToList();
+                ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã nhận " +
+                    accepted.Count + " mảng trần bằng Chọn điểm" +
+                    (totalHoles > 0 ? ", có " + totalHoles + " lỗ trong." : "."));
 
-                if (ContainsEquivalentBoundary(accepted, boundary))
-                {
-                    ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Vùng này đã được Chọn điểm trước đó; bỏ qua trùng.");
-                    continue;
-                }
-
-                accepted.Add(boundary);
-                acceptedHoleGroups.Add(holes);
-                ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã nhận M" +
-                    accepted.Count.ToString("00") +
-                    " bằng Chọn điểm" +
-                    (holes.Count > 0 ? " • " + holes.Count + " lỗ" : string.Empty) +
-                    ". Chọn vùng khác hoặc Enter để xong.");
+                selectionCommitted = true;
+                RefreshBoundaryPreviewForActiveTab(doc);
+                QueueBoundaryFollowUp(doc);
             }
-
-            if (accepted.Count == 0) return;
-
-            var session = VxtSession.Current;
-            try { session.RememberPointPick(doc.Database); }
-            catch (System.Exception ex)
+            finally
             {
-                ed.WriteMessage("\nHNL Tool - HCF: Không theo dõi được vùng Chọn điểm (" + ex.Message + "); giữ nguyên lựa chọn trước đó.");
-                return;
+                if (!selectionCommitted && provisionalShown)
+                {
+                    var previous = VxtSession.Current;
+                    VxtTransientPreview.Instance.ShowBoundarySelection(
+                        doc.Database, previous.Boundaries, previous.BoundaryHoleGroups);
+                }
             }
-            session.Boundaries.Clear();
-            session.Boundaries.AddRange(accepted);
-            session.BoundaryIds.Clear();
-            session.SelectedBoundarySources.Clear();
-            for (var i = 0; i < accepted.Count; i++)
-                session.BoundaryIds.Add(ObjectId.Null);
-            session.LayInExistingHatches.Clear();
-            session.ViewModel?.LayIn?.SetPolylineSourceSelected();
-
-            session.BoundaryHoleGroups.Clear();
-            foreach (var holes in acceptedHoleGroups)
-                session.BoundaryHoleGroups.Add(holes ?? new List<Boundary2>());
-
-            session.Regions.Clear();
-            session.BoundaryRegionGroups.Clear();
-            session.BoundaryFurringFromFarEdges.Clear();
-            session.GlobalFurringFromFarEdge = false;
-
-            var totalHoles = acceptedHoleGroups.Sum(x => x?.Count ?? 0);
-            session.ViewModel?.SetBoundaryStatus(
-                "✓ Chọn điểm " + accepted.Count + " mảng trần" +
-                (totalHoles > 0 ? " • " + totalHoles + " lỗ" : string.Empty), true);
-
-            ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã nhận " +
-                accepted.Count + " mảng trần bằng Chọn điểm" +
-                (totalHoles > 0 ? ", có " + totalHoles + " lỗ trong." : "."));
-
-            RefreshBoundaryPreviewForActiveTab(doc);
-            QueueBoundaryFollowUp(doc);
         }
 
         // Keep legacy preview behavior in the concealed tab. Lay-in always uses
@@ -395,6 +412,7 @@ namespace HNL.VXT.AutoCAD
             if (session.ViewModel?.SelectedCeilingTabIndex == 1)
             {
                 VxtTransientPreview.Instance.Clear();
+                VxtTransientPreview.Instance.ShowBoundarySelection(doc.Database, session.Boundaries, session.BoundaryHoleGroups);
                 session.LayInSettings = session.ViewModel.LayIn.Snapshot();
                 doc.SendStringToExecute(
                     session.HasBoundary ? "HNLCFLAYINPREVIEW " : "HNLCFLAYINCLEAR ",
@@ -404,12 +422,12 @@ namespace HNL.VXT.AutoCAD
 
             LayInCadRuntime.ClearPreview();
             var mode = session.Settings.MainDirection;
-            if (mode == MainDirectionMode.TwoPoints ||
+            var manualDirection = mode == MainDirectionMode.TwoPoints ||
                 mode == MainDirectionMode.PolylinePath ||
-                mode == MainDirectionMode.RectangleRegions)
-                VxtTransientPreview.Instance.Clear();
-            else
-                VxtTransientPreview.Instance.Refresh();
+                mode == MainDirectionMode.RectangleRegions;
+            if (manualDirection) VxtTransientPreview.Instance.Clear();
+            VxtTransientPreview.Instance.ShowBoundarySelection(doc.Database, session.Boundaries, session.BoundaryHoleGroups);
+            if (!manualDirection) VxtTransientPreview.Instance.Refresh();
         }
 
         internal static void QueueBoundaryFollowUp(Document doc)
@@ -549,6 +567,8 @@ namespace HNL.VXT.AutoCAD
             var doc = Application.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
 
+            var current = VxtSession.Current;
+            VxtTransientPreview.Instance.ShowBoundarySelection(doc.Database, current.Boundaries, current.BoundaryHoleGroups);
             var pathPoints = PromptMainDirectionPath(doc);
             if (pathPoints == null || pathPoints.Count < 2)
             {
@@ -674,6 +694,7 @@ namespace HNL.VXT.AutoCAD
             session.Regions.Clear();
             session.BoundaryRegionGroups.Clear();
             VxtTransientPreview.Instance.Clear();
+            VxtTransientPreview.Instance.ShowBoundarySelection(doc.Database, session.Boundaries, session.BoundaryHoleGroups);
 
             ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Chia vùng hình chữ nhật theo từng mảng trần. Nhấn Enter tại góc 1 để kết thúc mảng hiện tại.");
 
