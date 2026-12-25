@@ -49,6 +49,30 @@ namespace HnlLayout {
                 bool rejected=false;try{Core.DisableDsdPrompt(System.Text.Encoding.ASCII.GetBytes(bad));}catch(InvalidDataException){rejected=true;}
                 Check(rejected,"reject ambiguous DSD option");
             }
+            Check(Core.CsvCell("Công trình A")=="\"Công trình A\"","CSV Vietnamese text");
+            Check(Core.CsvCell("A\"B, C")=="\"A\"\"B, C\"","CSV quoted name");
+            Check(Core.CsvCell(" =SUM(A1)")=="\"' =SUM(A1)\"","CSV formula guard leading space");
+            Check(Core.CsvCell("\t@SUM(A1)")=="\"'\t@SUM(A1)\"","CSV formula guard tab");
+            Check(Core.CsvCell("-1+2")=="\"'-1+2\"","CSV formula guard minus");
+            Check(Core.CsvRow(new[]{"A","B"},';')=="\"A\";\"B\"","CSV semicolon delimiter");
+            Check(Core.CsvCell("\uFEFF=1")=="\"'\uFEFF=1\"","CSV formula guard BOM");
+            Check(Core.CsvCell("A\nB")=="\"A\nB\"","CSV multiline field");
+            Check(Core.CsvCell(null)=="\"\"","CSV blank field");
+            bool badSep=false;try{Core.CsvRow(new[]{"A"},'\t');}catch(ArgumentException){badSep=true;}Check(badSep,"CSV rejects unknown delimiter");
+            var csvFolder=Path.Combine(Path.GetTempPath(),"HNL-CSV-Test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(csvFolder);
+            try{
+                var target=Path.Combine(csvFolder,"index.csv");
+                Core.SaveCsvNew(target,new[]{new[]{"STT","Tên"}},',');
+                var bytes=File.ReadAllBytes(target);
+                Check(bytes.Take(3).SequenceEqual(new byte[]{0xEF,0xBB,0xBF}),"CSV UTF-8 BOM");
+                Check(System.Text.Encoding.UTF8.GetString(bytes.Skip(3).ToArray())=="\"STT\",\"Tên\"\r\n","CSV UTF-8 CRLF content");
+                bool exists=false;try{Core.SaveCsvNew(target,new[]{new[]{"Mới"}},',');}catch(IOException){exists=true;}
+                Check(exists&&File.ReadAllBytes(target).SequenceEqual(bytes),"CSV refuses overwrite");
+                Check(Directory.GetFiles(csvFolder).Length==1,"CSV no residual temp on collision");
+                var failed=Path.Combine(csvFolder,"failed.csv");bool incomplete=false;
+                try{Core.SaveCsvNew(failed,new[]{new[]{"OK"},null},',');}catch(ArgumentNullException){incomplete=true;}
+                Check(incomplete&&!File.Exists(failed)&&Directory.GetFiles(csvFolder).Length==1,"CSV cleans incomplete new output");
+            }finally{Directory.Delete(csvFolder,true);}
             Console.WriteLine(passed+" tests passed; no AutoCAD API tested.");
         }
     }

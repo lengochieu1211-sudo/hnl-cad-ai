@@ -115,7 +115,7 @@ for bad in (b'X=1',b'PromptForDwfName=TRUE\nPromptForDwfName=FALSE',b'DWG=Prompt
 check('HCF appearance themes present', all(x in panel for x in ['Cổ điển','Liquid Glass','Liquid Glass Premium','Titanium Graphite','Frosted Light']))
 check('native rail and settings overlay', 'rail.Dock=DockStyle.Right' in panel and 'gear.Dock=DockStyle.Bottom' in panel and 'dashboard.Visible=!value;settings.Visible=value' in panel)
 check('collapsible action groups preserve command routing', 'SetCollapsed(!collapsed)' in panel and 'ActionRequested' in panel and 'DispatchAction(string key)' in panel)
-check('exact 38 actions mapped to handlers', sorted(re.findall(r'AddAction\(\d,"([^"]+)"',panel))==sorted(re.findall(r'case "([^"]+)":',panel[:panel.index('internal class LayoutSurface')])))
+check('exact 41 actions mapped to handlers', sorted(re.findall(r'AddAction\(\d,"([^"]+)"',panel))==sorted(re.findall(r'case "([^"]+)":',panel[:panel.index('internal class LayoutSurface')])))
 check('appearance only uses LMP local preferences', 'Software\\HNL Tool\\LayoutManager\\Appearance' in panel and 'Registry.CurrentUser.CreateSubKey(SettingsKey)' in panel)
 check('no aliased button clipping region', 'b.Region=' not in panel and 'SmoothingMode.AntiAlias' in panel)
 check('installer bootstrap UI source exact', (root/'src/Panel.cs').read_bytes()==(root/'installer/payload/Panel.cs').read_bytes())

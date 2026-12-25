@@ -109,6 +109,9 @@ namespace HnlLayout {
                     case "legacyApplyVp": QueueLegacy("HNL_LMP_CVP2\n");break;
                     case "legacyMs2ps": QueueLegacy("HNL_LMP_MS2PS\n");break;
                     case "legacyDmbv": QueueLegacy("HNL_LMP_DMBV\n");break;
+                    case "legacyDmbvCsv": QueueLegacy("HNL_LMP_DMBVCSV\n");break;
+                    case "legacyClmCheck": QueueLegacy("HNL_LMP_CLMCHECK\n");break;
+                    case "legacyTcdCheck": QueueLegacy("HNL_LMP_TCDCHECK\n");break;
                     default: throw new InvalidOperationException("Công cụ không hợp lệ.");
                 }
             }catch(System.Exception ex){Say(ex.Message);}
@@ -276,6 +279,7 @@ namespace HnlLayout {
             AddAction(2,"merge","Gộp PDF",true);AddAction(2,"split","Tách PDF",true);AddAction(2,"save","Lưu hồ sơ");AddAction(2,"load","Mở hồ sơ");AddAction(2,"dsd","Lưu DSD");AddAction(2,"publish","Publish gốc");
             AddAction(3,"legacyRnl","Đổi tên Layout");
             AddAction(3,"legacyTkl","Tạo Layout từ khung",true);
+            AddAction(3,"legacyClmCheck","Kiểm tra DWG nhập");
             AddAction(3,"legacyClm","Nhập Model DWG");
             AddAction(3,"legacySap","Áp Page Setup");
             AddAction(3,"legacyPsl","Tỷ lệ nét đứt");
@@ -284,7 +288,9 @@ namespace HnlLayout {
             AddAction(4,"legacyCaptureVp","Ghi VP Freeze");
             AddAction(4,"legacyApplyVp","Áp VP Freeze");
             AddAction(4,"legacyMs2ps","Chuyển hình học 2D");
+            AddAction(4,"legacyTcdCheck","Kiểm tra chi tiết");
             AddAction(5,"legacyDmbv","Danh mục bản vẽ",true);
+            AddAction(5,"legacyDmbvCsv","Xuất danh mục CSV");
         }
         private void AddAction(int i,string key,string text,bool primary=false){
             var b=new UiButton{Name="action_"+key,AccessibleName=text,Text=text,Primary=primary,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(0,29),Margin=new Padding(3),Padding=new Padding(7,3,7,3)};

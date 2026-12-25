@@ -130,6 +130,41 @@ namespace HnlLayout {
                 return walk(reference(root,"Pages"),0);
             }
         }
+        // Spreadsheet-facing CSV: UTF-8 BOM, quoted fields, formula-safe text and atomic create-only output.
+        internal static string CsvCell(string value) {
+            value=(value??"").Replace("\0","");
+            int i=0;while(i<value.Length&&(char.IsWhiteSpace(value[i])||char.IsControl(value[i])||char.GetUnicodeCategory(value[i])==UnicodeCategory.Format))i++;
+            bool dangerous=(i<value.Length&&"=+-@".IndexOf(value[i])>=0)||(value.Length>0&&("\t\r\n".IndexOf(value[0])>=0));
+            if(dangerous)value="'"+value;
+            return "\""+value.Replace("\"","\"\"")+"\"";
+        }
+        internal static string CsvRow(IEnumerable<string> cells,char separator) {
+            if(separator!=','&&separator!=';')throw new ArgumentException("Dấu phân cách CSV phải là phẩy hoặc chấm phẩy.");
+            if(cells==null)throw new ArgumentNullException("cells");
+            return string.Join(separator.ToString(),cells.Select(CsvCell));
+        }
+        internal static void SaveCsvNew(string destination,IEnumerable<string[]> rows,char separator) {
+            if(rows==null)throw new ArgumentNullException("rows");
+            if(separator!=','&&separator!=';')throw new ArgumentException("Dấu phân cách CSV không hợp lệ.");
+            var full=Path.GetFullPath(destination);
+            if(!Cmp.Equals(Path.GetExtension(full),".csv"))throw new IOException("Chỉ xuất tập tin .csv.");
+            var parent=Path.GetDirectoryName(full);
+            if(!Directory.Exists(parent))throw new DirectoryNotFoundException("Thư mục đích không tồn tại.");
+            if(File.Exists(full)||Directory.Exists(full))throw new IOException("Tên tập tin đã tồn tại; chọn tên mới.");
+            var tmp=Path.Combine(parent,".hnl-index-"+Guid.NewGuid().ToString("N")+".tmp");
+            bool created=false;
+            try {
+                using(var f=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
+                    created=true;
+                    using(var w=new StreamWriter(f,new UTF8Encoding(true))) {
+                        w.NewLine="\r\n";
+                        foreach(var row in rows)w.WriteLine(CsvRow(row,separator));
+                    }
+                }
+                File.Move(tmp,full); // no overwrite even if another process created destination after preflight
+                created=false;
+            } finally { if(created&&File.Exists(tmp))File.Delete(tmp); }
+        }
         internal static bool PdfHeader(string path) {
             using(var f = File.OpenRead(path)) { var b = new byte[5]; return f.Length > 5 && f.Read(b,0,5)==5 && System.Text.Encoding.ASCII.GetString(b)=="%PDF-"; }
         }

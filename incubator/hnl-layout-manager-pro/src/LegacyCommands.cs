@@ -42,11 +42,11 @@ namespace HnlLayout {
             }
             foreach(WF.Control ch in c.Controls)Style(ch,theme);
         }
-        private static bool Show(WF.Form f){
+        private static bool Show(WF.Form f,bool readOnly=false){
             var footer=new WF.FlowLayoutPanel{Dock=WF.DockStyle.Bottom,Height=48,FlowDirection=WF.FlowDirection.RightToLeft,Padding=new WF.Padding(8,4,8,4)};
             var cancel=new UiButton{Text="Hủy",DialogResult=WF.DialogResult.Cancel,AutoSize=true,MinimumSize=new SD.Size(76,30)};
-            var ok=new UiButton{Text="Áp dụng",DialogResult=WF.DialogResult.OK,AutoSize=true,Primary=true,MinimumSize=new SD.Size(90,30)};
-            footer.Controls.Add(cancel);footer.Controls.Add(ok);f.Controls.Add(footer);footer.SendToBack();f.AcceptButton=ok;f.CancelButton=cancel;
+            var ok=new UiButton{Text=readOnly?"Đóng":"Áp dụng",DialogResult=WF.DialogResult.OK,AutoSize=true,Primary=true,MinimumSize=new SD.Size(90,30)};
+            if(!readOnly)footer.Controls.Add(cancel);else cancel.Dispose();footer.Controls.Add(ok);f.Controls.Add(footer);footer.SendToBack();f.AcceptButton=ok;f.CancelButton=readOnly?ok:cancel;
             string skin="Cổ điển";int pct=100;
             try{using(var r=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\HNL Tool\LayoutManager\Appearance")){
                 if(r!=null){skin=r.GetValue("Skin")as string??skin;int n;if(int.TryParse(Convert.ToString(r.GetValue("FontPercent")),out n)&&n>=90&&n<=120)pct=n;}
@@ -202,22 +202,36 @@ namespace HnlLayout {
             }catch{foreach(var n in changed.AsEnumerable().Reverse()){LayoutManager.Current.CurrentLayout=n;A.SetSystemVariable("PSLTSCALE",old[n]);}throw;}
             finally{LayoutManager.Current.CurrentLayout=original;}d.Editor.Regen();
         });
-        [CommandMethod("HNL_LMP_DMBV")]
-        public void Dmbv()=>Run("HNL_LMP_DMBV",d=>{
-            Cad.EnsurePaperSafe();if(d.Database.TileMode)throw new InvalidOperationException("Mở một Layout để đặt bảng.");
-            var p=new PromptEntityOptions("\nChọn TEXT/MTEXT mẫu trên layer tiêu đề: ");p.SetRejectMessage("\nChỉ chọn TEXT hoặc MTEXT.");p.AddAllowedClass(typeof(DBText),true);p.AddAllowedClass(typeof(MText),true);
-            var r=d.Editor.GetEntity(p);if(r.Status!=PromptStatus.OK)return;var names=PickLayouts(d,"Chọn các Layout lập danh mục");if(names==null||names.Length==0)return;
-            var at=d.Editor.GetPoint("\nĐiểm đặt bảng danh mục: ");if(at.Status!=PromptStatus.OK)return;
-            if(names.Length>1000)throw new InvalidOperationException("Tối đa 1.000 Layout mỗi bảng.");
+        private static List<string[]> ReadIndexRows(Document d,ObjectId sampleId,string[] names) {
+            if(names.Length==0||names.Length>1000)throw new InvalidOperationException("Chọn từ 1 đến 1.000 Layout.");
+            var rows=new List<string[]>();
             using(var tr=d.Database.TransactionManager.StartTransaction()){
-                var sample=(Entity)tr.GetObject(r.ObjectId,OpenMode.ForRead);if(sample.OwnerId!=d.Database.CurrentSpaceId)throw new InvalidOperationException("Mẫu phải thuộc Paper Space hiện tại.");
-                var rows=new List<string[]>();foreach(var l in Layouts(d.Database,tr).Where(x=>names.Contains(x.LayoutName,Core.Cmp))){
+                var sample=tr.GetObject(sampleId,OpenMode.ForRead)as Entity;
+                if(!(sample is DBText||sample is MText)||sample.OwnerId!=d.Database.CurrentSpaceId)throw new InvalidOperationException("Mẫu phải là TEXT/MTEXT thuộc Paper Space hiện tại.");
+                foreach(var l in Layouts(d.Database,tr).Where(x=>names.Contains(x.LayoutName,Core.Cmp))){
                     var b=(BlockTableRecord)tr.GetObject(l.BlockTableRecordId,OpenMode.ForRead);var titles=new List<string>();
                     foreach(ObjectId id in b){if(id.ObjectClass.DxfName!="TEXT"&&id.ObjectClass.DxfName!="MTEXT")continue;var e=(Entity)tr.GetObject(id,OpenMode.ForRead);
                         if(e.LayerId!=sample.LayerId)continue;string title=e is DBText?((DBText)e).TextString:((MText)e).Text;if(!string.IsNullOrWhiteSpace(title))titles.Add(title.Trim());}
                     rows.Add(new[]{l.LayoutName,string.Join(" / ",titles.Distinct(Core.Cmp))});
                 }
                 if(rows.Count!=names.Length)throw new InvalidOperationException("Layout đã thay đổi.");
+                tr.Commit();
+            }
+            return rows;
+        }
+        private static ObjectId? PickIndexSample(Document d){
+            Cad.EnsurePaperSafe();if(d.Database.TileMode)throw new InvalidOperationException("Mở Layout và chọn TEXT/MTEXT mẫu.");
+            var p=new PromptEntityOptions("\nChọn TEXT/MTEXT mẫu trên layer tiêu đề: ");p.SetRejectMessage("\nChỉ chọn TEXT hoặc MTEXT.");p.AddAllowedClass(typeof(DBText),true);p.AddAllowedClass(typeof(MText),true);
+            var r=d.Editor.GetEntity(p);return r.Status==PromptStatus.OK?(ObjectId?)r.ObjectId:null;
+        }
+        [CommandMethod("HNL_LMP_DMBV")]
+        public void Dmbv()=>Run("HNL_LMP_DMBV",d=>{
+            var sample=PickIndexSample(d);if(!sample.HasValue)return;
+            var names=PickLayouts(d,"Chọn các Layout lập danh mục");if(names==null||names.Length==0)return;
+            var rows=ReadIndexRows(d,sample.Value,names);var owner=d.Database.CurrentSpaceId;
+            var at=d.Editor.GetPoint("\nĐiểm đặt bảng danh mục: ");if(at.Status!=PromptStatus.OK)return;
+            Cad.EnsurePaperSafe();if(d.Database.CurrentSpaceId!=owner)throw new InvalidOperationException("Layout đã thay đổi; không tạo bảng.");
+            using(var tr=d.Database.TransactionManager.StartTransaction()){
                 var table=new Table{TableStyle=d.Database.Tablestyle,Position=at.Value.TransformBy(d.Editor.CurrentUserCoordinateSystem)};
                 table.SetSize(rows.Count+2,3);table.SetRowHeight(8);table.SetColumnWidth(42);table.Cells[0,0].TextString="DANH MỤC BẢN VẼ";
                 table.Cells[1,0].TextString="STT";table.Cells[1,1].TextString="Layout";table.Cells[1,2].TextString="Tên bản vẽ";
@@ -225,6 +239,33 @@ namespace HnlLayout {
                 table.GenerateLayout();var space=(BlockTableRecord)tr.GetObject(d.Database.CurrentSpaceId,OpenMode.ForWrite);space.AppendEntity(table);tr.AddNewlyCreatedDBObject(table,true);tr.Commit();
             }
         });
+        [CommandMethod("HNL_LMP_DMBVCSV")]
+        public void DmbvCsv()=>Run("HNL_LMP_DMBVCSV",d=>{
+            var sample=PickIndexSample(d);if(!sample.HasValue)return;
+            var names=PickLayouts(d,"Chọn Layout xuất danh mục CSV");if(names==null||names.Length==0)return;
+            var source=ReadIndexRows(d,sample.Value,names);
+            if(source.Any(row=>row.Any(cell=>cell!=null&&cell.Length>32760)))throw new InvalidOperationException("Có ô vượt giới hạn độ dài Excel; không xuất dữ liệu bị cắt.");
+            var rows=source.Select((r,i)=>new[]{(i+1).ToString(System.Globalization.CultureInfo.InvariantCulture),r[0],r[1]}).ToList();
+            char separator;
+            using(var f=Form("Danh mục bản vẽ - CSV",640,470)){
+                var grid=ReviewGrid(new[]{"STT","Layout","Tên bản vẽ"},rows);
+                var delimiter=Combo(new[]{"Dấu phẩy (CSV chuẩn)","Dấu chấm phẩy (Excel dùng dấu ;)"});
+                var info=new WF.Label{Text="Xuất UTF-8 BOM; không ghi đè tập tin, không sửa bản vẽ. Kiểm tra danh mục dưới đây.",Dock=WF.DockStyle.Top,Height=42};
+                f.Controls.Add(grid);f.Controls.Add(delimiter);f.Controls.Add(info);if(!Show(f))return;separator=delimiter.SelectedIndex==0?',':';';
+            }
+            using(var save=new WF.SaveFileDialog{Filter="Danh mục CSV (*.csv)|*.csv",DefaultExt="csv",AddExtension=true,OverwritePrompt=false,CheckPathExists=true,FileName="Danh-muc-ban-ve.csv"}){
+                if(save.ShowDialog()!=WF.DialogResult.OK)return;
+                Core.SaveCsvNew(save.FileName,new[]{new[]{"STT","Layout","Tên bản vẽ"}}.Concat(rows),separator);
+                d.Editor.WriteMessage("\nĐã xuất "+rows.Count+" dòng danh mục: "+save.FileName);
+            }
+        });
+        private static WF.DataGridView ReviewGrid(string[] columns,IEnumerable<string[]> rows){
+            var grid=new WF.DataGridView{Dock=WF.DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,
+                RowHeadersVisible=false,AutoSizeColumnsMode=WF.DataGridViewAutoSizeColumnsMode.Fill,SelectionMode=WF.DataGridViewSelectionMode.FullRowSelect};
+            for(int i=0;i<columns.Length;i++){grid.Columns.Add("c"+i,columns[i]);grid.Columns[i].SortMode=WF.DataGridViewColumnSortMode.NotSortable;}
+            foreach(var row in rows)grid.Rows.Add(row.Cast<object>().ToArray());
+            return grid;
+        }
         private sealed class Frame {internal Point3d Center;internal double W,H;}
         private static Frame Rect(Polyline p){
             if(p==null||!p.Closed||p.NumberOfVertices!=4||Math.Abs(p.Thickness)>1e-9||!p.Normal.IsEqualTo(Vector3d.ZAxis))throw new InvalidOperationException("Khung phải là Polyline chữ nhật kín trong mặt phẳng XY.");
@@ -329,6 +370,115 @@ namespace HnlLayout {
                     var b=new BlockReference(pos.Value.TransformBy(d.Editor.CurrentUserCoordinateSystem),id);dest.AppendEntity(b);tr.AddNewlyCreatedDBObject(b,true);tr.Commit();
                 }
             }d.Editor.Regen();
+        });
+        // Read-only inspection of external DWG before the user decides whether it can be imported.
+        private static string FileHash(string path) {
+            using(var stream=new System.IO.FileStream(path,System.IO.FileMode.Open,System.IO.FileAccess.Read,System.IO.FileShare.Read))
+            using(var sha=System.Security.Cryptography.SHA256.Create())return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();
+        }
+        private static Dictionary<string,HashSet<string>> ReadSymbols(Database db) {
+            var result=new Dictionary<string,HashSet<string>>(Core.Cmp);
+            var ids=new[]{new KeyValuePair<string,ObjectId>("Block",db.BlockTableId),
+                new KeyValuePair<string,ObjectId>("Layer",db.LayerTableId),new KeyValuePair<string,ObjectId>("Kiểu nét",db.LinetypeTableId),
+                new KeyValuePair<string,ObjectId>("Kiểu chữ",db.TextStyleTableId),new KeyValuePair<string,ObjectId>("Kiểu DIM",db.DimStyleTableId),
+                new KeyValuePair<string,ObjectId>("RegApp",db.RegAppTableId)};
+            using(var tr=db.TransactionManager.StartTransaction()){
+                foreach(var pair in ids){
+                    var names=new HashSet<string>(Core.Cmp);var table=(SymbolTable)tr.GetObject(pair.Value,OpenMode.ForRead);
+                    foreach(ObjectId id in table){
+                        var record=(SymbolTableRecord)tr.GetObject(id,OpenMode.ForRead);
+                        if(pair.Key=="Block"&&(record.Name.StartsWith("*",StringComparison.Ordinal)||((BlockTableRecord)record).IsLayout))continue;
+                        names.Add(record.Name);
+                    }result[pair.Key]=names;
+                }tr.Commit();
+            }return result;
+        }
+        [CommandMethod("HNL_LMP_CLMCHECK")]
+        public void ClmCheck()=>Run("HNL_LMP_CLMCHECK",d=>{
+            Cad.EnsurePaperSafe();string path;
+            using(var f=new WF.OpenFileDialog{Filter="AutoCAD DWG|*.dwg",Multiselect=false,CheckFileExists=true}){
+                if(f.ShowDialog()!=WF.DialogResult.OK)return;path=System.IO.Path.GetFullPath(f.FileName);
+            }
+            if(!Cad.IsSavedPath(path)||Cad.FindOpen(path)!=null)throw new InvalidOperationException("Chọn DWG nguồn khác đã lưu và đóng.");
+            string fingerprint=FileHash(path);
+            var collisions=new List<string[]>();var sheets=new List<string[]>();int modelCount=0,xrefs=0;bool sameUnits;
+            using(var source=new Database(false,true)){
+                source.ReadDwgFile(path,FileOpenMode.OpenForReadAndAllShare,false,null);source.CloseInput(true);
+                sameUnits=source.Insunits==d.Database.Insunits;
+                var own=new HashSet<string>(Names(d),Core.Cmp);
+                var rows=Cad.Scan(source,path,false);Cad.CheckDevices(rows);
+                using(var tr=source.TransactionManager.StartTransaction()){
+                    var bt=(BlockTable)tr.GetObject(source.BlockTableId,OpenMode.ForRead);
+                    foreach(ObjectId id in bt){var b=(BlockTableRecord)tr.GetObject(id,OpenMode.ForRead);if(b.IsFromExternalReference||b.IsFromOverlayReference)xrefs++;}
+                    var model=(BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(source),OpenMode.ForRead);modelCount=model.Cast<ObjectId>().Count();
+                    var layoutIndex=Layouts(source,tr).ToDictionary(l=>l.LayoutName,Core.Cmp);
+                    foreach(var row in rows){
+                        var l=layoutIndex[row.Name];var ids=l.GetViewports();string count;
+                        if(ids.Count>0)count=(ids.Count-1).ToString();
+                        else{var b=(BlockTableRecord)tr.GetObject(l.BlockTableRecordId,OpenMode.ForRead);count=b.Cast<ObjectId>().Any(id=>id.ObjectClass.DxfName=="VIEWPORT")?"Chưa rõ":"0";}
+                        sheets.Add(new[]{row.Name,count,row.Device??"",row.Media??"",row.Style??"",own.Contains(row.Name)?"Trùng tên Layout":row.Validation??"Chưa nghiệm thu in"});
+                    }tr.Commit();
+                }
+                var from=ReadSymbols(source);var to=ReadSymbols(d.Database);
+                foreach(var group in from.OrderBy(x=>x.Key,Core.Cmp))
+                    foreach(var name in group.Value.Where(n=>to[group.Key].Contains(n)).OrderBy(n=>n,Core.Cmp))
+                        collisions.Add(new[]{group.Key,name,"Trùng tên; chưa xác minh định nghĩa giống nhau"});
+            }
+            if(!Core.Cmp.Equals(fingerprint,FileHash(path)))throw new InvalidOperationException("DWG nguồn đã đổi trong khi đọc; hãy thử lại.");
+            using(var f=Form("Đối chiếu DWG nguồn - chỉ đọc",780,620)){
+                var tabs=new WF.TabControl{Dock=WF.DockStyle.Fill};
+                var layouts=new WF.TabPage("Layout ("+sheets.Count+")");layouts.Controls.Add(ReviewGrid(new[]{"Layout","VP","PC3","Khổ giấy","CTB/STB","Kiểm tra"},sheets.Take(2000)));tabs.TabPages.Add(layouts);
+                var symbols=new WF.TabPage("Tên trùng ("+collisions.Count+")");symbols.Controls.Add(ReviewGrid(new[]{"Loại","Tên","Cảnh báo"},collisions.Take(2000)));tabs.TabPages.Add(symbols);
+                var summary=new WF.Label{Dock=WF.DockStyle.Top,Height=92,
+                    Text=System.IO.Path.GetFileName(path)+" · "+modelCount+" đối tượng Model · "+(sameUnits?"Cùng":"KHÁC")+" INSUNITS · "+xrefs+" Xref/overlay\n"+
+                    "SHA-256: "+fingerprint.Substring(0,16)+"…\n"+
+                    "Trùng tên có thể dùng định nghĩa của bản vẽ đích; chưa xác nhận nội dung như nhau. Không nhập, không sửa DWG. "+(sheets.Count>2000||collisions.Count>2000?"Danh sách xem trước tối đa 2.000 dòng mỗi tab.":"")};
+                f.Controls.Add(tabs);f.Controls.Add(summary);Show(f,true);
+            }
+        });
+        [CommandMethod("HNL_LMP_TCDCHECK")]
+        public void TcdCheck()=>Run("HNL_LMP_TCDCHECK",d=>{
+            Cad.EnsurePaperSafe();if(d.Database.TileMode)throw new InvalidOperationException("Mở Layout chứa viewport nguồn.");
+            var p=new PromptEntityOptions("\nChọn viewport nguồn: ");p.SetRejectMessage("\nChỉ chọn viewport.");p.AddAllowedClass(typeof(Viewport),true);
+            var vr=d.Editor.GetEntity(p);if(vr.Status!=PromptStatus.OK)return;
+            var q=new PromptEntityOptions("\nChọn Polyline chữ nhật khoanh vùng chi tiết: ");q.SetRejectMessage("\nChỉ chọn Polyline chữ nhật.");q.AddAllowedClass(typeof(Polyline),true);
+            var rr=d.Editor.GetEntity(q);if(rr.Status!=PromptStatus.OK)return;
+            double multiplier;
+            using(var f=Form("Hệ số phóng chi tiết (chỉ kiểm tra)",440,200)){
+                var input=new WF.NumericUpDown{Minimum=0.1M,Maximum=100M,Value=2M,DecimalPlaces=2,Increment=0.1M,Dock=WF.DockStyle.Top};
+                var info=new WF.Label{Dock=WF.DockStyle.Top,Height=35,Text="Ví dụ: 2 = chi tiết lớn gấp đôi viewport nguồn."};
+                f.Controls.Add(input);f.Controls.Add(info);if(!Show(f))return;multiplier=(double)input.Value;
+            }
+            var result=new List<string[]>();
+            using(var tr=d.Database.TransactionManager.StartTransaction()){
+                var vp=Vp(tr,vr.ObjectId,d.Database.CurrentSpaceId,true);
+                var poly=tr.GetObject(rr.ObjectId,OpenMode.ForRead)as Polyline;
+                if(poly==null||poly.OwnerId!=d.Database.CurrentSpaceId)throw new InvalidOperationException("Khung phải thuộc Layout hiện tại.");
+                if(vp.NonRectClipOn||vp.PerspectiveOn||Math.Abs(vp.TwistAngle)>1e-9||!vp.ViewDirection.IsEqualTo(Vector3d.ZAxis))
+                    throw new InvalidOperationException("Chưa hỗ trợ viewport bị cắt, xoay, phối cảnh hoặc không nhìn thẳng từ trên.");
+                var region=Rect(poly);double scale=vp.CustomScale;
+                if(double.IsNaN(scale)||double.IsInfinity(scale)||scale<=0)throw new InvalidOperationException("Tỷ lệ viewport không hợp lệ.");
+                var center=vp.CenterPoint;var dx=region.Center.X-center.X;var dy=region.Center.Y-center.Y;
+                if(Math.Abs(dx)+region.W/2>vp.Width/2+1e-8||Math.Abs(dy)+region.H/2>vp.Height/2+1e-8||Math.Abs(region.Center.Z-center.Z)>1e-8)
+                    throw new InvalidOperationException("Vùng chi tiết nằm ngoài mặt phẳng/biên viewport.");
+                double x=vp.ViewTarget.X+vp.ViewCenter.X+dx/scale,y=vp.ViewTarget.Y+vp.ViewCenter.Y+dy/scale;
+                double targetScale=scale*multiplier,mw=region.W/scale,mh=region.H/scale;
+                if(targetScale<=0||mw<=0||mh<=0||new[]{x,y,targetScale,mw,mh,region.W*multiplier,region.H*multiplier}.Any(v=>double.IsInfinity(v)||double.IsNaN(v)))throw new InvalidOperationException("Kết quả vượt miền số.");
+                var fmt=new Func<double,string>(v=>v.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture));
+                result.Add(new[]{"Tỷ lệ viewport nguồn (paper/model)",fmt(scale)});
+                result.Add(new[]{"Hệ số phóng",fmt(multiplier)});
+                result.Add(new[]{"Tỷ lệ chi tiết dự kiến (paper/model)",fmt(targetScale)});
+                result.Add(new[]{"Khung chi tiết dự kiến",fmt(region.W*multiplier)+" × "+fmt(region.H*multiplier)});
+                result.Add(new[]{"Tâm Model dự kiến (X, Y)",fmt(x)+", "+fmt(y)});
+                result.Add(new[]{"Kích thước vùng Model",fmt(mw)+" × "+fmt(mh)});
+                result.Add(new[]{"Layer VP Freeze cần giữ",vp.GetFrozenLayers().Count.ToString()});
+                result.Add(new[]{"Trạng thái khóa VP nguồn",vp.Locked?"Đang khóa":"Chưa khóa"});
+                tr.Commit();
+            }
+            using(var f=Form("Kiểm tra trích chi tiết - chưa vẽ",600,450)){
+                f.Controls.Add(ReviewGrid(new[]{"Thông số","Kết quả dự kiến"},result));
+                var header=new WF.Label{Dock=WF.DockStyle.Top,Height=42,Text="Phân tích hình học 2D trực tiếp; không tạo viewport/Block, không sửa hay xóa nguồn."};f.Controls.Add(header);Show(f,true);
+            }
         });
     }
 }

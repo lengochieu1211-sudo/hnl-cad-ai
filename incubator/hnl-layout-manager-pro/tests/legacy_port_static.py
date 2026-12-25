@@ -3,13 +3,15 @@ import re, math
 root=Path(__file__).resolve().parents[1]
 panel=(root/'src/Panel.cs').read_text(encoding="utf-8")
 source=(root/'src/LegacyCommands.cs').read_text(encoding="utf-8")
-old={'APT','CVP1','CVP2','SAP','RNL','PSL','DMBV','TAOKHUNG','MS2PS','TKL','CLM'}
+old={'APT','CVP1','CVP2','SAP','RNL','PSL','DMBV','TAOKHUNG','MS2PS','TKL','CLM','DMBVCSV','CLMCHECK','TCDCHECK'}
 routes=set(re.findall(r'HNL_LMP_([A-Z0-9]+)\\n',panel))
 native=set(re.findall(r'CommandMethod\("HNL_LMP_([A-Z0-9]+)"',source))
 assert old==routes==native
+assert set(re.findall(r'QueueLegacy\("HNL_LMP_([A-Z0-9]+)\\n"\)',panel))==native
+assert set(re.findall(r'=>Run\("HNL_LMP_([A-Z0-9]+)",d=>\{',source))==native
 actions=re.findall(r'AddAction\(\d,"([^"]+)"',panel)
 cases=re.findall(r'case "([^"]+)":',panel[:panel.index('internal class LayoutSurface')])
-assert len(actions)==38 and sorted(actions)==sorted(cases)
+assert len(actions)==41 and sorted(actions)==sorted(cases)
 assert (root/'src/Panel.cs').read_bytes()==(root/'installer/payload/Panel.cs').read_bytes()
 assert (root/'src/LegacyCommands.cs').read_bytes()==(root/'installer/payload/LegacyCommands.cs').read_bytes()
 assert 'LegacyCommands.cs' in (root/'scripts/Pack-Offline.py').read_text(encoding="utf-8")
@@ -42,4 +44,19 @@ def transform(x,y,scale,vpx,vpy,targetx,targety,cx,cy):
     return (vpx+scale*(x-targetx-cx),vpy+scale*(y-targety-cy))
 assert transform(1100,2100,.1,100,80,1000,2000,100,100)==(100,80)
 assert transform(1200,2300,.1,100,80,1000,2000,100,100)==(110,100)
-print('PASS: 11 legacy command routes, 38 total actions, payload/source stamp and preflight patterns, 5 numerical model assertions. Native compilation and CAD runtime NOT tested.')
+print('PASS: 14 legacy command routes, 41 total actions, payload/source stamp and preflight patterns, 5 numerical model assertions. Native compilation and CAD runtime NOT tested.')
+
+# New read-only/CSV paths: source inspection, file identity and mutation guards.
+assert 'DMBVCSV' in native and 'CLMCHECK' in native and 'TCDCHECK' in native
+assert 'Core.SaveCsvNew' in source and 'UTF-8 BOM' in source
+assert 'FileHash(path)' in source and 'ReadSymbols(source)' in source
+review=source[source.index('[CommandMethod("HNL_LMP_CLMCHECK")]'):source.index('[CommandMethod("HNL_LMP_TCDCHECK")]')]
+assert 'OpenMode.ForWrite' not in review and 'Database.Insert' not in review and 'Command(' not in review
+detail=source[source.index('[CommandMethod("HNL_LMP_TCDCHECK")]'):]
+assert 'OpenMode.ForWrite' not in detail and 'AppendEntity' not in detail and '.Erase(' not in detail
+assert 'vp.NonRectClipOn||vp.PerspectiveOn' in detail and 'Math.Abs(dx)+region.W/2' in detail
+core=(root/'src/Core.cs').read_text(encoding="utf-8")
+assert 'new UTF8Encoding(true)' in core and 'FileMode.CreateNew' in core and 'File.Move(tmp,full)' in core
+assert 'File.Copy(tmp,full,true)' not in core and 'value.Replace' in core
+assert (root/'src/Core.cs').read_bytes()==(root/'installer/payload/Core.cs').read_bytes()
+print('PASS supplemental route/UTF-8 no-overwrite/read-only CLM & TCD source guards. No native CAD fixture run.')

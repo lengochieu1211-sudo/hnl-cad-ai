@@ -63,3 +63,6 @@ Six groups, 38 buttons, with eleven native command routes: RNL, TKL, CLM, SAP, P
 
 ## Isolated deeper audit successor
 Legacy palette dispatch uses a one-shot ticket bound to document object/path/command; stale, duplicate or direct internal requests are rejected. Native action completion clears busy and refreshes active DWG only without rebinding renamed missing selections. Viewport scale batch preserves on/off and lock state; missing selected layouts fail preflight; thick frame polyline rejected. Runtime AutoCAD undo/cancel still requires acceptance.
+
+## Supplemental isolated TEST
+41 buttons, 14 legacy routes using one-shot drawing tickets. Added CLMCHECK read-only external DWG layout/symbol collision report (does NOT import layouts), TCDCHECK read-only rectangular/top-view detail geometry preflight (does NOT create or change geometry), DMBVCSV UTF-8 BOM CSV with spreadsheet formula-escape and create-only output. No full CLM/TCD/APSSM/DST/Excel edit parity. Native CAD runtime pending; no hidden/split Layout concept in this candidate.
