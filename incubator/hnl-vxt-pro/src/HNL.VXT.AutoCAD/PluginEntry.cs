@@ -2,6 +2,8 @@ using Autodesk.AutoCAD.ApplicationServices.Core;
 using Autodesk.AutoCAD.Runtime;
 using HNL.VXT.UI.Infrastructure;
 using DocumentCollectionEventArgs = Autodesk.AutoCAD.ApplicationServices.DocumentCollectionEventArgs;
+using Document = Autodesk.AutoCAD.ApplicationServices.Document;
+using CommandEventArgs = Autodesk.AutoCAD.ApplicationServices.CommandEventArgs;
 
 [assembly: ExtensionApplication(typeof(HNL.VXT.AutoCAD.PluginEntry))]
 [assembly: CommandClass(typeof(HNL.VXT.AutoCAD.HnlVxtCommands))]
@@ -11,6 +13,7 @@ namespace HNL.VXT.AutoCAD
     public sealed class PluginEntry : IExtensionApplication
     {
         private static bool _runtimeHooksEnabled;
+        private static Document _draftHookDocument;
 
         public void Initialize()
         {
@@ -34,6 +37,7 @@ namespace HNL.VXT.AutoCAD
         internal static void DisableRuntimeHooks()
         {
             if (!_runtimeHooksEnabled) return;
+            DetachDraftCommandHooks();
             try
             {
                 var documents = Application.DocumentManager;
@@ -58,7 +62,10 @@ namespace HNL.VXT.AutoCAD
 
             var doc = documents.MdiActiveDocument;
             if (doc != null)
+            {
                 VxtSession.SynchronizeDocument(doc);
+                AttachDraftCommandHooks(doc);
+            }
 
             doc?.Editor.WriteMessage(
                 "\nHNL Tool - Ceiling Framing Pro | " + VxtBuildInfo.VersionLabel + " | Lệnh mở: HCF");
@@ -69,6 +76,7 @@ namespace HNL.VXT.AutoCAD
             var doc = e?.Document;
             if (doc == null) return;
 
+            AttachDraftCommandHooks(doc);
             if (VxtSession.SynchronizeDocument(doc))
             {
                 VxtTransientPreview.Instance.AbandonForDocumentTransition();
@@ -76,10 +84,47 @@ namespace HNL.VXT.AutoCAD
             }
         }
 
+        private static void AttachDraftCommandHooks(Document doc)
+        {
+            if(ReferenceEquals(_draftHookDocument,doc))return;
+            DetachDraftCommandHooks();
+            _draftHookDocument=doc;
+            try
+            {
+                doc.CommandCancelled+=OnDraftCommandTerminated;
+                doc.CommandFailed+=OnDraftCommandTerminated;
+            }
+            catch{DetachDraftCommandHooks();}
+        }
+
+        private static void DetachDraftCommandHooks()
+        {
+            var doc=_draftHookDocument;_draftHookDocument=null;
+            if(doc==null)return;
+            try{doc.CommandCancelled-=OnDraftCommandTerminated;}catch{}
+            try{doc.CommandFailed-=OnDraftCommandTerminated;}catch{}
+        }
+
+        private static void OnDraftCommandTerminated(object sender,CommandEventArgs e)
+        {
+            // Active-document callbacks never write entities or erase native transients.
+            // A queued operation is abandoned even if the command ahead of it was cancelled.
+            if(!_runtimeHooksEnabled||!ReferenceEquals(sender,_draftHookDocument)||
+               !ReferenceEquals(_draftHookDocument,Application.DocumentManager.MdiActiveDocument))return;
+            var gate=VxtSession.Current.DraftGate;
+            var name=e?.GlobalCommandName??"";
+            if(gate.HasPending||gate.HasActiveRequest&&(string.Equals(name,"HNLCFDRAFTPREVIEW",System.StringComparison.OrdinalIgnoreCase)||
+                string.Equals(name,"HNLCFDRAFTCREATE",System.StringComparison.OrdinalIgnoreCase)))
+            {
+                try{DraftCadRuntime.AbortPending("Lệnh AutoCAD đã hủy/lỗi. Chọn và xem trước lại.",false);}catch{}
+            }
+        }
+
         private static void OnDocumentToBeDestroyed(object sender, DocumentCollectionEventArgs e)
         {
             var doc = e?.Document;
             if (doc == null) return;
+            if(ReferenceEquals(_draftHookDocument,doc))DetachDraftCommandHooks();
             if (VxtSession.ReleaseDocument(doc))
             {
                 VxtTransientPreview.Instance.AbandonForDocumentTransition();

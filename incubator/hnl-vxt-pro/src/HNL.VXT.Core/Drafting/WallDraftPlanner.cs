@@ -37,6 +37,7 @@ namespace HNL.VXT.Core.Drafting
             for(var i=0;i<paths.Count;i++)for(var j=i+2;j<paths.Count;j++)
                 if(SegmentDistance(paths[i].a,centerline[i+1],paths[j].a,centerline[j+1])<=outer*2+T)
                     throw Invalid("Các đoạn không kề giao nhau/quá gần; chưa hỗ trợ nút giao phức tạp.");
+            if(sourceOpenings!=null&&sourceOpenings.Count>32)throw Invalid("Quá nhiều lỗ mở trong TEST (tối đa 32).");
             var openings=(sourceOpenings??Array.Empty<PlanOpening>()).OrderBy(o=>o.Segment).ThenBy(o=>o.Start).ToList();
             var jambWidth=settings.StudFlange*(settings.DoubleJamb?2:1);
             for(var i=0;i<openings.Count;i++)

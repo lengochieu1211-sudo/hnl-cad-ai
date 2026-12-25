@@ -51,7 +51,8 @@ namespace HNL.VXT.AutoCAD
             return true;
         }
 
-        internal HNL.VXT.Core.Drafting.DraftSettings DraftPending { get; set; }
+        internal HNL.VXT.Core.Drafting.DraftRequestGate<HNL.VXT.Core.Drafting.DraftSettings> DraftGate { get; } =
+            new HNL.VXT.Core.Drafting.DraftRequestGate<HNL.VXT.Core.Drafting.DraftSettings>();
         private DraftPreviewCache _draftCache;
         internal DraftPreviewCache DraftCache
         {
@@ -65,7 +66,7 @@ namespace HNL.VXT.AutoCAD
 
         private void ClearDrawingState()
         {
-            DraftPending=null; DraftCache=null;
+            DraftGate.Cancel(); DraftCache=null;
             ViewModel?.WallDraft?.SetStatus("Đổi bản vẽ; chọn lại nguồn.", false);
             ViewModel?.CeilingDraft?.SetStatus("Đổi bản vẽ; chọn lại nguồn.", false);
             ConfirmedManualDirectionMode = null;

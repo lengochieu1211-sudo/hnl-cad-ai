@@ -310,9 +310,23 @@ namespace HNL.VXT.AutoCAD
             DraftPlanActive = _drawables.Count == plan.Paths.Count + plan.Dimensions.Count;
         }
 
+        private void InvalidateDraftVisual()
+        {
+            if(!DraftPlanActive)return;
+            DraftPlanActive=false;
+            var session=VxtSession.Current;
+            bool wasCached=session.DraftCache!=null;
+            session.DraftCache=null;
+            if(wasCached&&!session.DraftGate.HasActiveRequest)
+            {
+                session.ViewModel?.WallDraft?.SetStatus("Xem trước đã bị thay thế/ẩn. Chọn và xem trước lại.",false);
+                session.ViewModel?.CeilingDraft?.SetStatus("Xem trước đã bị thay thế/ẩn. Chọn và xem trước lại.",false);
+            }
+        }
+
         public void Clear()
         {
-            DraftPlanActive=false;
+            InvalidateDraftVisual();
             if (_isMutating)
             {
                 _clearRequested = true;
@@ -478,7 +492,7 @@ namespace HNL.VXT.AutoCAD
 
         private void ClearCore()
         {
-            DraftPlanActive=false;
+            InvalidateDraftVisual();
             if (_drawables.Count == 0) return;
 
             var manager = TransientManager.CurrentTransientManager;

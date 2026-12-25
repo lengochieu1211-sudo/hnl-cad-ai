@@ -144,6 +144,11 @@ namespace HNL.VXT.UI.Smoke
                 Require(wall.CreateCommand.CanExecute(null),"fresh preview re-enables Create");
                 wall.CreateCommand.Execute(null);
                 Require(host.DraftCreate,"wall create request");
+                wall.SetStatus("Tạo xong",false);
+                wall.PreviewCommand.Execute(null);
+                wall.HideCommand.Execute(null);
+                wall.SetStatus("Late callback after Hide",true);
+                Require(!wall.CreateCommand.CanExecute(null),"Hide rejects late pending Preview result");
                 Drain(view);
                 Save(view,outDir,"08-wall-elevation.png",120);
                 view.ViewModel.WallDraft.WallMode="Mặt bằng";

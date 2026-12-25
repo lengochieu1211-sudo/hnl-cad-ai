@@ -23,7 +23,7 @@ namespace HNL.VXT.Core.Drafting
             public Domain(Boundary2 outer, IEnumerable<Boundary2> holes)
             {
                 Outer=Normalize(outer);
-                Holes=(holes??Enumerable.Empty<Boundary2>()).Select(Normalize).ToArray();
+                Holes=(holes??Enumerable.Empty<Boundary2>()).Take(33).Select(Normalize).ToArray();
                 if(Holes.Length>32) throw Invalid("Quá nhiều lỗ mở trong TEST.");
                 X=Unique(new[]{Outer}.Concat(Holes).SelectMany(a=>a).Select(p=>p.X));
                 Y=Unique(new[]{Outer}.Concat(Holes).SelectMany(a=>a).Select(p=>p.Y));
@@ -143,6 +143,8 @@ namespace HNL.VXT.Core.Drafting
                 output.PurchasedArea+=stock.stocks*s.SheetWidth*s.SheetLength;
                 output.ReusableRemainder+=stock.remainder;
             }
+            if(s.ReuseOffcuts&&layerThickness.GroupBy(v=>v).Any(g=>g.Count()>1))
+                output.Notes.Add("Phương án từng lớp tính riêng; tổng tấm nguyên có tái dùng phế cùng mặt/cùng chiều dày, không cộng trực tiếp các số từng lớp.");
             output.Notes.Add("Số tấm là phương án cắt chữ nhật khả thi được thử; không cam kết tối ưu toàn cục. Các mảnh lõm dự toán theo hộp bao, không tự nhận phế hình lõm là tấm tái sử dụng.");
         }
         internal readonly struct SeamToken
@@ -410,7 +412,7 @@ namespace HNL.VXT.Core.Drafting
         }
         private static List<Segment2> ValidateSupports(IEnumerable<Segment2> supports,bool vertical)
         {
-            var arr=(supports??Enumerable.Empty<Segment2>()).ToList();
+            var arr=(supports??Enumerable.Empty<Segment2>()).Take(10001).ToList();
             if(arr.Count>10000)throw Invalid("Quá nhiều xương nguồn.");
             foreach(var s in arr) if(new[]{s.A.X,s.A.Y,s.B.X,s.B.Y,s.Length}.Any(v=>double.IsNaN(v)||double.IsInfinity(v)) || s.Length<=Tol || (vertical?Math.Abs(s.A.X-s.B.X):Math.Abs(s.A.Y-s.B.Y))>Tol)
                 throw Invalid("Xương nguồn không cùng phương hoặc không phải đoạn thẳng hợp lệ.");
@@ -418,6 +420,7 @@ namespace HNL.VXT.Core.Drafting
         }
         private static Point2[] Normalize(Boundary2 b)
         {
+            if(b==null)throw Invalid("Thiếu biên kín.");
             var a=b.Vertices.ToList();
             if(a.Count>4&&a.First().DistanceTo(a.Last())<=Tol)a.RemoveAt(a.Count-1);
             if(a.Count<4||a.Count>MaximumAxis)throw Invalid("Chỉ hỗ trợ biên trực giao kín trong TEST.");
@@ -430,6 +433,18 @@ namespace HNL.VXT.Core.Drafting
             // Snap only floating-point noise, not project geometry.
             var x=Unique(a.Select(p=>p.X));var y=Unique(a.Select(p=>p.Y));
             a=a.Select(p=>new Point2(x.OrderBy(v=>Math.Abs(v-p.X)).First(),y.OrderBy(v=>Math.Abs(v-p.Y)).First())).ToList();
+            // Tolerance snapping can collapse a tiny diagonal or merge two nearby
+            // vertex coordinates. Recheck the resulting ring, not only its raw edges.
+            for(var i=0;i<a.Count;i++)
+            {
+                var prev=a[(i+a.Count-1)%a.Count];var p=a[i];var q=a[(i+1)%a.Count];
+                var incoming=p-prev;var outgoing=q-p;
+                if(p.DistanceTo(q)<=Tol || outgoing.X!=0&&outgoing.Y!=0)
+                    throw Invalid("Biên sau chuẩn hóa có cạnh quá nhỏ/chéo. Kiểm tra lại Polyline.");
+                if(Math.Abs(incoming.X*outgoing.Y-incoming.Y*outgoing.X)<=1e-9&&
+                    incoming.X*outgoing.X+incoming.Y*outgoing.Y<0)
+                    throw Invalid("Polyline có cạnh quay ngược/chồng lấn.");
+            }
             for(var i=0;i<a.Count;i++)for(var j=i+2;j<a.Count;j++)
             { if(i==0&&j==a.Count-1)continue;if(EdgesTouch(a[i],a[(i+1)%a.Count],a[j],a[(j+1)%a.Count]))throw Invalid("Polyline tự giao/chạm."); }
             if(Math.Abs(SignedArea(a))<=Tol)throw Invalid("Biên bằng 0.");
@@ -443,7 +458,13 @@ namespace HNL.VXT.Core.Drafting
              if((poly[i].Y>y)!=(poly[j].Y>y)&&x<(poly[j].X-poly[i].X)*(y-poly[i].Y)/(poly[j].Y-poly[i].Y)+poly[i].X)inside=!inside;
           return inside; }
         private static double SignedArea(IReadOnlyList<Point2> p)
-        {double a=0;for(int i=0;i<p.Count;i++){var q=p[(i+1)%p.Count];a+=p[i].X*q.Y-q.X*p[i].Y;}return a/2;}
+        {
+            // Local origin prevents catastrophic cancellation when CAD uses a far
+            // survey coordinate; no rounding or change to actual ring area.
+            var origin=p[0];double sum=0;
+            for(int i=0;i<p.Count;i++){var x=p[i]-origin;var q=p[(i+1)%p.Count]-origin;sum+=x.X*q.Y-q.X*x.Y;}
+            return sum/2;
+        }
         private static double[] Unique(IEnumerable<double> items)
         {
             var result=new List<double>();

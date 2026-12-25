@@ -39,11 +39,10 @@ namespace HNL.VXT.AutoCAD
         internal static void Preview()
         {
             var doc=Application.DocumentManager.MdiActiveDocument;
-            if(doc==null || !VxtPaletteService.IsActive)return;
+            if(doc==null||!VxtPaletteService.IsActive){AbortPending("HCF hoặc bản vẽ chưa sẵn sàng.",false);return;}
             var session=VxtSession.Current;
-            var s=session.DraftPending;
-            session.DraftPending=null;session.DraftCache=null;
-            if(s==null)return;
+            if(!session.DraftGate.TryTake(false,out var s,out var ticket))return;
+            session.DraftCache=null;
             try
             {
                 VxtTransientPreview.Instance.Clear();
@@ -100,10 +99,12 @@ namespace HNL.VXT.AutoCAD
                     }
                     if(plan.Paths.Count+plan.Dimensions.Count>Limit||plan.Paths.Count==0)
                         throw Invalid("Không có đối tượng hoặc quá giới hạn Preview TEST. Chia vùng.");
+                    RequireCurrent(session,ticket);
                     ValidateResources(doc.Database,tr,s,plan);
                     // No commit in the selection/preview read transaction.
                     VxtTransientPreview.Instance.ShowDraft(plan,s,doc.Database,tr);
                 }
+                RequireCurrent(session,ticket);
                 if(!VxtTransientPreview.Instance.DraftPlanActive)
                     throw Invalid("Preview không sẵn sàng.");
                 session.DraftCache=new DraftPreviewCache{Plan=plan,Settings=s.Clone(),Sources=sources,Watch=new VxtPointPickSnapshot(doc.Database)};
@@ -111,22 +112,29 @@ namespace HNL.VXT.AutoCAD
                     "\n"+string.Join("\n",plan.Notes),true);
                 doc.Editor.WriteMessage("\nHNL Tool - "+plan.Summary+"\n"+string.Join("\n",plan.Notes));
             }
-            catch(Cancelled){ Report(session,s,"Đã hủy chọn; không tạo đối tượng.",false); }
+            catch(Cancelled)
+            {
+                if(VxtTransientPreview.Instance.DraftPlanActive)VxtTransientPreview.Instance.Clear();
+                if(session.DraftGate.IsCurrent(ticket))
+                    Report(session,s,"Đã hủy chọn; không tạo đối tượng.",false);
+            }
             catch(System.Exception ex)
             {
                 VxtTransientPreview.Instance.Clear();session.DraftCache=null;
-                Report(session,s,ex.Message,false);
+                if(session.DraftGate.IsCurrent(ticket))
+                    Report(session,s,ex.Message,false);
                 doc.Editor.WriteMessage("\nHNL Tool - Draft TEST: "+ex.Message);
             }
+            finally{session.DraftGate.Finish(ticket);}
         }
 
         internal static void Create()
         {
             var doc=Application.DocumentManager.MdiActiveDocument;
-            if(doc==null||!VxtPaletteService.IsActive)return;
-            var session=VxtSession.Current;var request=session.DraftPending;session.DraftPending=null;
+            if(doc==null||!VxtPaletteService.IsActive){AbortPending("HCF hoặc bản vẽ chưa sẵn sàng.",false);return;}
+            var session=VxtSession.Current;
+            if(!session.DraftGate.TryTake(true,out var request,out var ticket))return;
             var cache=session.DraftCache;
-            if(request==null)return;
             bool committed=false;
             try
             {
@@ -164,36 +172,74 @@ namespace HNL.VXT.AutoCAD
                     }
                     foreach(var path in paths)
                     {
-                        var entity=PathEntity(path,db);
-                        VxtCadResources.ApplyByLayer(entity,Layer(path.Kind,path.LayerIndex));
-                        Append(entity,ms,tr);
+                        var layer=Layer(path.Kind,path.LayerIndex);
+                        AppendOnLayer(PathEntity(path,db),layer,ms,tr);
                     }
                     foreach(var dim in dims)
                     {
-                        var entity=DimensionEntity(dim,db,dimStyle);
-                        VxtCadResources.ApplyByLayer(entity,Layer(DraftKind.Dimension,0)); Append(entity,ms,tr);
+                        var layer=Layer(DraftKind.Dimension,0);
+                        AppendOnLayer(DimensionEntity(dim,db,dimStyle),layer,ms,tr);
                     }
+                    RequireCurrent(session,ticket);
                     tr.Commit();
                     committed=true;
                 }
                 // Commit is complete: do not call an update that can falsely report rollback.
                 session.DraftCache=null;
-                Report(session,request,"Đã tạo • "+cache.Plan.Summary+" • UNDO trong AutoCAD.",false);
+                if(session.DraftGate.IsCurrent(ticket))Report(session,request,"Đã tạo • "+cache.Plan.Summary+" • UNDO trong AutoCAD.",false);
                 doc.Editor.WriteMessage("\nHNL Tool - Đã tạo đúng Preview ("+cache.Plan.Paths.Count+" đường bao, "+cache.Plan.Dimensions.Count+" DIM). Dùng UNDO.");
             }
             catch(System.Exception ex)
             {
                 session.DraftCache=null;
-                if(committed) { Report(session,request,"Đã tạo đúng Preview; kiểm tra lại màn hình.",false);return; }
+                if(committed) 
+                {
+                    if(session.DraftGate.IsCurrent(ticket))Report(session,request,"Đã tạo đúng Preview; kiểm tra lại màn hình.",false);
+                    return;
+                }
                 VxtTransientPreview.Instance.Clear();
-                Report(session,request,ex.Message+" • Chọn lại và xem trước.",false);
-                doc.Editor.WriteMessage("\nHNL Tool - Không tạo: "+ex.Message);
+                if(session.DraftGate.IsCurrent(ticket))
+                    Report(session,request,ex is Cancelled?"Đã hủy; không tạo.":ex.Message+" • Chọn lại và xem trước.",false);
+                doc.Editor.WriteMessage("\nHNL Tool - Không tạo: "+(ex is Cancelled?"Đã hủy.":ex.Message));
             }
+            finally{session.DraftGate.Finish(ticket);}
         }
-        private static void Append(Entity e,BlockTableRecord ms,Transaction tr)
+        private static void RequireCurrent(VxtSession session,long ticket)
         {
-            try{ms.AppendEntity(e);tr.AddNewlyCreatedDBObject(e,true);}
-            catch{if(e.ObjectId.IsNull)e.Dispose();throw;}
+            if(!session.DraftGate.IsCurrent(ticket))throw new Cancelled();
+        }
+
+        // Called from a modal command on authorization/availability denial, or from the
+        // document cancellation hook. Event callbacks only invalidate managed ownership;
+        // native erasure is deferred to the existing safe modal clear command.
+        internal static void AbortPending(string message,bool modal)
+        {
+            var session=VxtSession.Current;
+            if(!session.DraftGate.HasActiveRequest)return;
+            var hadPreview=session.DraftCache!=null||VxtTransientPreview.Instance.DraftPlanActive;
+            session.DraftGate.Cancel();session.DraftCache=null;
+            session.ViewModel?.WallDraft?.SetStatus(message,false);
+            session.ViewModel?.CeilingDraft?.SetStatus(message,false);
+            if(!hadPreview)return;
+            if(modal)VxtTransientPreview.Instance.Clear();
+            else if(VxtPaletteService.IsActive)
+                Application.DocumentManager.MdiActiveDocument?.SendStringToExecute("HNLVXTCLEARPREVIEW ",false,false,false);
+        }
+
+        private static void AppendOnLayer(Entity e,ObjectId layer,BlockTableRecord ms,Transaction tr)
+        {
+            try
+            {
+                VxtCadResources.ApplyByLayer(e,layer);
+                ms.AppendEntity(e);tr.AddNewlyCreatedDBObject(e,true);
+            }
+            catch
+            {
+                // Only an unowned native entity may be disposed here. DB-owned
+                // geometry/layers are rolled back by the enclosing transaction.
+                if(e.ObjectId.IsNull)e.Dispose();
+                throw;
+            }
         }
         private static void Report(VxtSession session,DraftSettings settings,string text,bool ready)
         {
@@ -303,11 +349,12 @@ namespace HNL.VXT.AutoCAD
             var first=ed.GetPoint("\nChọn điểm đầu tuyến: ");if(first.Status!=PromptStatus.OK)throw new Cancelled();
             var points=new List<Point2>{P2(first.Value.TransformBy(ed.CurrentUserCoordinateSystem))};
             var last=first.Value;
-            while(points.Count<64)
+            while(true)
             {
                 var next=ed.GetPoint(new PromptPointOptions("\nChọn điểm tiếp hoặc Enter xong: "){AllowNone=true,UseBasePoint=true,BasePoint=last});
                 if(next.Status==PromptStatus.None)break;
                 if(next.Status!=PromptStatus.OK)throw new Cancelled();
+                if(points.Count>=64)throw Invalid("Tuyến tối đa 64 điểm. Enter kết thúc hoặc chia vùng.");
                 last=next.Value;points.Add(P2(last.TransformBy(ed.CurrentUserCoordinateSystem)));
             }
             if(points.Count<2)throw new Cancelled();
@@ -324,8 +371,8 @@ namespace HNL.VXT.AutoCAD
                 var a=v[1]-v[0];var b=v[2]-v[1];
                 if(a.DistanceTo(new Point2())<T||b.DistanceTo(new Point2())<T)throw Invalid("Biên nhỏ.");
                 for(var i=0;i<v.Count;i++){var d=v[(i+1)%v.Count]-v[i];if(Math.Abs(d.X)>T&&Math.Abs(d.Y)>T || d.DistanceTo(new Point2())<=T)throw Invalid("Biên mặt đứng không phải chữ nhật.");}
-                // Use the longer WCS-X-aligned edge as bottom only for a standard XY elevation.
-                // For rotated wall elevations, select two WCS corners at the desired output location.
+                // Only axis-aligned WCS XY elevations are supported; neither a
+                // rotated polyline nor two picked corners imply an arbitrary rotation.
                 var xs=v.Select(x=>x.X).OrderBy(x=>x).ToArray();var ys=v.Select(x=>x.Y).OrderBy(x=>x).ToArray();
                 if(Math.Abs(xs[0]-xs[1])>T||Math.Abs(xs[2]-xs[3])>T||
                     Math.Abs(ys[0]-ys[1])>T||Math.Abs(ys[2]-ys[3])>T)
@@ -343,11 +390,12 @@ namespace HNL.VXT.AutoCAD
         private static List<OpenRect> SelectOpenings(Editor ed,Func<Point2,Point2> local)
         {
             var result=new List<OpenRect>();
-            for(var i=0;i<32;i++)
+            for(var i=0;i<=32;i++)
             {
                 var a=ed.GetPoint(new PromptPointOptions("\nGóc cửa/ô mở hoặc Enter kết thúc: "){AllowNone=true});
                 if(a.Status==PromptStatus.None)break;
                 if(a.Status!=PromptStatus.OK)throw new Cancelled();
+                if(i==32)throw Invalid("Tối đa 32 lỗ mở; Enter kết thúc hoặc chia vùng.");
                 var b=ed.GetCorner(new PromptCornerOptions("\nGóc đối diện lỗ mở: ",a.Value));if(b.Status!=PromptStatus.OK)throw new Cancelled();
                 var p=local(P2(a.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
                 var q=local(P2(b.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
@@ -371,6 +419,7 @@ namespace HNL.VXT.AutoCAD
                 var r=EntityOption(ed,"Chọn Polyline kín lỗ mở hoặc Enter kết thúc: ",true);
                 if(r.Status==PromptStatus.None)break;
                 if(r.Status!=PromptStatus.OK)throw new Cancelled();
+                if(i==32)throw Invalid("Tối đa 32 lỗ mở; Enter kết thúc hoặc chia vùng.");
                 var p=(Polyline)Load(r.ObjectId,tr,space,sources);
                 if(!p.Closed)throw Invalid("Lỗ mở phải kín.");
                 loops.Add(PlainPolyline(p));
@@ -399,6 +448,7 @@ namespace HNL.VXT.AutoCAD
             {
                 var a=ed.GetPoint(new PromptPointOptions("\nĐiểm tim mép lỗ mở trên tuyến hoặc Enter xong: "){AllowNone=true});
                 if(a.Status==PromptStatus.None)break;if(a.Status!=PromptStatus.OK)throw new Cancelled();
+                if(i==32)throw Invalid("Tối đa 32 lỗ mở; Enter kết thúc hoặc chia vùng.");
                 var b=ed.GetPoint("\nĐiểm tim mép đối diện: ");if(b.Status!=PromptStatus.OK)throw new Cancelled();
                 var first=Locate(P2(a.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
                 var second=Locate(P2(b.Value.TransformBy(ed.CurrentUserCoordinateSystem)));

@@ -112,14 +112,14 @@ namespace HNL.VXT.UI.ViewModels
             Directions=ceiling?new[]{"Song song XP","Vuông góc XP","Tự động kết hợp"}:new[]{"Tấm đứng","Tấm ngang","Tự động kết hợp"};direction=Directions[0];
             PreviewCommand=new RelayCommand(()=>Request(false),()=>Available&&!busy);
             CreateCommand=new RelayCommand(()=>Request(true),()=>Available&&ready&&!busy);
-            HideCommand=new RelayCommand(()=>{host?.ClearDraft(); SetStatus("Đã ẩn xem trước.",false);},()=>Available);
+            HideCommand=new RelayCommand(()=>{pendingFingerprint=null;host?.ClearDraft();SetStatus("Đã ẩn xem trước.",false);},()=>Available);
         }
         public void SetStatus(string value,bool canCreate)
         {
-            if(canCreate&&pendingFingerprint!=null)
+            if(canCreate)
             {
                 bool same=false;
-                try{same=Snapshot().Fingerprint()==pendingFingerprint;}catch{}
+                try{same=pendingFingerprint!=null&&Snapshot().Fingerprint()==pendingFingerprint;}catch{}
                 if(!same)
                 {
                     canCreate=false;value="Thông số đã đổi trong lúc xem trước. Chọn và xem trước lại.";

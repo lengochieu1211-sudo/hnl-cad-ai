@@ -211,32 +211,39 @@ namespace HNL.VXT.AutoCAD
 
         public void RequestDraft(HNL.VXT.Core.Drafting.DraftSettings settings, bool create)
         {
-            if (_stopRequested || settings == null || Application.DocumentManager.MdiActiveDocument == null)
+            var document=Application.DocumentManager.MdiActiveDocument;
+            if (_stopRequested || settings == null || document == null)
                 throw new InvalidOperationException("HCF hoặc bản vẽ chưa sẵn sàng.");
-            CancelPendingPreview();
-            CancelPendingLayInPreview();
-            var session = VxtSession.Current;
-            if(!create)
+            var session=VxtSession.Current;
+            var ticket=session.DraftGate.Queue(settings.Clone(),create);
+            try
             {
-                // There is only one native draft-preview cache. The other tab
-                // must not show an enabled Create for geometry about to be replaced.
-                var other=settings.Mode==HNL.VXT.Core.Drafting.DraftMode.ConcealedSheets
-                    ?session.ViewModel?.WallDraft:session.ViewModel?.CeilingDraft;
-                other?.SetStatus("Xem trước khác đang hoạt động; chọn lại nguồn.",false);
+                CancelPendingPreview();
+                CancelPendingLayInPreview();
+                if(!create)
+                {
+                    var other=settings.Mode==HNL.VXT.Core.Drafting.DraftMode.ConcealedSheets
+                        ?session.ViewModel?.WallDraft:session.ViewModel?.CeilingDraft;
+                    other?.SetStatus("Xem trước khác đang hoạt động; chọn lại nguồn.",false);
+                }
+                document.SendStringToExecute(create?"HNLCFDRAFTCREATE ":"HNLCFDRAFTPREVIEW ",true,false,false);
             }
-            session.DraftPending = settings.Clone();
-            Send(create ? "HNLCFDRAFTCREATE " : "HNLCFDRAFTPREVIEW ");
+            catch
+            {
+                if(session.DraftGate.Owns(ticket))session.DraftGate.Cancel();
+                throw;
+            }
         }
 
         public void ClearDraft()
         {
-            var session = VxtSession.Current;
-            var hadDraft = session.DraftCache != null;
-            session.DraftPending = null;
-            session.DraftCache = null;
+            var session=VxtSession.Current;
+            var hadDraft=session.DraftCache!=null||VxtTransientPreview.Instance.DraftPlanActive;
+            session.DraftGate.Cancel();
+            session.DraftCache=null;
             session.ViewModel?.WallDraft?.SetStatus("Đã ẩn xem trước; chọn lại nguồn.",false);
             session.ViewModel?.CeilingDraft?.SetStatus("Đã ẩn xem trước; chọn lại nguồn.",false);
-            if (hadDraft) Send("HNLVXTCLEARPREVIEW ");
+            if(hadDraft)Send("HNLVXTCLEARPREVIEW ");
         }
 
         public void ClearPreview()

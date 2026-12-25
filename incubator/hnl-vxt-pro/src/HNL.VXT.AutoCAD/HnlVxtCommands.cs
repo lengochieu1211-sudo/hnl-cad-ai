@@ -36,13 +36,21 @@ namespace HNL.VXT.AutoCAD
         [CommandMethod("HNLCFDRAFTPREVIEW", CommandFlags.Modal)]
         public void DraftPreview()
         {
-            if (!VxtAuthorization.EnsureAuthorized()) return;
+            if (!VxtAuthorization.EnsureAuthorized())
+            {
+                DraftCadRuntime.AbortPending("Chưa được xác thực; lệnh vẽ đã hủy.",true);
+                return;
+            }
             DraftCadRuntime.Preview();
         }
         [CommandMethod("HNLCFDRAFTCREATE", CommandFlags.Modal)]
         public void DraftCreate()
         {
-            if (!VxtAuthorization.EnsureAuthorized()) return;
+            if (!VxtAuthorization.EnsureAuthorized())
+            {
+                DraftCadRuntime.AbortPending("Chưa được xác thực; lệnh vẽ đã hủy.",true);
+                return;
+            }
             DraftCadRuntime.Create();
         }
 
