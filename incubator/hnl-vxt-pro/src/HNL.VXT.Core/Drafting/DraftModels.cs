@@ -70,6 +70,25 @@ namespace HNL.VXT.Core.Drafting
                 default: return DimLayer;
             }
         }
+        public void ValidateOutputLayers(DraftPlan plan)
+        {
+            if(plan==null)throw new ArgumentNullException(nameof(plan));
+            var roles=new Dictionary<string,(DraftKind kind,int index)>(StringComparer.OrdinalIgnoreCase);
+            void Register(DraftKind kind,int index)
+            {
+                var layer=Layer(kind,index);
+                if(string.IsNullOrWhiteSpace(layer))throw new InvalidOperationException("Thiếu tên layer đầu ra.");
+                if(roles.TryGetValue(layer,out var prior))
+                {
+                    if(prior.kind!=kind||prior.index!=index)
+                        throw new InvalidOperationException("Layer '"+layer+"' dùng chung cho hai nhóm/lớp đầu ra; đặt tên riêng để giữ đúng màu và quản lý từng lớp.");
+                    return;
+                }
+                roles.Add(layer,(kind,index));
+            }
+            foreach(var path in plan.Paths)Register(path.Kind,path.LayerIndex);
+            if(plan.Dimensions.Count>0)Register(DraftKind.Dimension,0);
+        }
         public string Fingerprint()
         {
             // Canonical independent of UI formatting, comparison culture and array identity.

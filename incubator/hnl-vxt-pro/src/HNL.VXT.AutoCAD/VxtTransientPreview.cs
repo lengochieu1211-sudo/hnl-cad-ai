@@ -284,30 +284,69 @@ namespace HNL.VXT.AutoCAD
         internal bool DraftPlanActive { get; private set; }
 
         internal void ShowDraft(HNL.VXT.Core.Drafting.DraftPlan plan,
-            HNL.VXT.Core.Drafting.DraftSettings settings, Database db, Transaction tr)
+            HNL.VXT.Core.Drafting.DraftSettings settings,
+            Autodesk.AutoCAD.ApplicationServices.Document document,Transaction tr)
         {
+            if(_isMutating)throw new InvalidOperationException("Preview đang cập nhật; chưa thể vẽ tấm/vách.");
+            if(document==null||!ReferenceEquals(document,Application.DocumentManager.MdiActiveDocument))
+                throw new InvalidOperationException("Đã đổi bản vẽ; chọn lại nguồn.");
             Clear();
             if (_drawables.Count != 0 || _selectionDrawables.Count != 0)
                 throw new InvalidOperationException("Preview trước chưa giải phóng.");
-            var table = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
-            foreach (var path in plan.Paths)
+            var db=document.Database;
+            _isMutating=true;
+            try
             {
-                var entity = DraftCadRuntime.PathEntity(path, db);
-                var name = settings.Layer(path.Kind, path.LayerIndex);
-                if (table.Has(name)) VxtCadResources.ApplyByLayer(entity, table[name]);
-                else entity.Color = Color.FromColorIndex(ColorMethod.ByAci,DraftCadRuntime.ColorIndex(path.Kind));
-                AddDrawable(entity);
+                void CheckContext()
+                {
+                    if(_abandonRequested||_clearRequested||!ReferenceEquals(document,Application.DocumentManager.MdiActiveDocument))
+                        throw new InvalidOperationException("Preview đã hủy hoặc đổi bản vẽ.");
+                }
+                var table=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);
+                var ltypes=(LinetypeTable)tr.GetObject(db.LinetypeTableId,OpenMode.ForRead);
+                var byLayer=ltypes["ByLayer"];var continuous=ltypes["Continuous"];
+                void Style(Entity entity,string name,short color)
+                {
+                    var layer=table.Has(name)?table[name]:ObjectId.Null;
+                    DraftCadRuntime.ApplyDraftStyle(entity,layer,layer.IsNull?continuous:byLayer,color);
+                }
+                foreach(var path in plan.Paths)
+                {
+                    CheckContext();
+                    var entity=DraftCadRuntime.PathEntity(path,db);
+                    try{Style(entity,settings.Layer(path.Kind,path.LayerIndex),DraftCadRuntime.ColorIndex(path.Kind));}
+                    catch{DisposeDrawable(entity);throw;}
+                    // AddDrawable takes ownership or disposes on failure.
+                    AddDrawable(entity);
+                }
+                foreach(var item in plan.Dimensions)
+                {
+                    CheckContext();
+                    var dim=DraftCadRuntime.DimensionEntity(item,db,DraftCadRuntime.DimStyle(db,tr,settings.DimStyle));
+                    try{Style(dim,settings.DimLayer,151);dim.GenerateLayout();}
+                    catch{DisposeDrawable(dim);throw;}
+                    AddDrawable(dim);
+                }
+                CheckContext();
+                DraftPlanActive=_drawables.Count==plan.Paths.Count+plan.Dimensions.Count;
             }
-            foreach (var item in plan.Dimensions)
+            finally
             {
-                var dim = DraftCadRuntime.DimensionEntity(item, db,
-                    DraftCadRuntime.DimStyle(db,tr,settings.DimStyle));
-                if (table.Has(settings.DimLayer)) VxtCadResources.ApplyByLayer(dim,table[settings.DimLayer]);
-                else dim.Color=Color.FromColorIndex(ColorMethod.ByAci,151);
-                try { dim.GenerateLayout(); } catch { dim.Dispose(); throw; }
-                AddDrawable(dim);
+                // Reuse the regular renderer's native ownership/quarantine contract.
+                // A document callback never erases native graphics while AddTransient
+                // is executing; complete the deferred action after releasing mutation.
+                _isMutating=false;
+                if(_abandonRequested)
+                {
+                    _abandonRequested=false;
+                    AbandonForDocumentTransition();
+                }
+                else if(_clearRequested)
+                {
+                    _clearRequested=false;
+                    Clear();
+                }
             }
-            DraftPlanActive = _drawables.Count == plan.Paths.Count + plan.Dimensions.Count;
         }
 
         private void InvalidateDraftVisual()

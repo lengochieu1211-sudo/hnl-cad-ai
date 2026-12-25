@@ -124,6 +124,7 @@ namespace HNL.VXT.Core.Drafting
                 foreach(var p in paths) plan.Dimensions.Add(new DraftDim(p.a,p.a+p.u*p.len,p.a+p.n*(outer+150)));
             if(paths.Count>1)plan.Notes.Add("Góc vuông: mép vách đã nối miter, xương không đè nhau. Nút liên kết/gia cố đặc thù hãng cần hoàn thiện từ hồ sơ duyệt.");
             plan.Notes.Add("Mặt bằng chỉ ngắt tại lỗ mở do người dùng chọn; không suy diễn cao độ hoặc loại cửa.");
+            settings.ValidateOutputLayers(plan);
             return plan;
         }
 
@@ -274,6 +275,7 @@ namespace HNL.VXT.Core.Drafting
                     settings.FaceB,DraftKind.SheetB,settings.SheetDirection,avoid,seams,avoidY);
             }
             plan.Notes.Add("C/U và jamb là hình học minh họa theo tiết diện nhập; xác nhận loại gia cố, tải trọng, chiều cao và mối nối theo hồ sơ được duyệt.");
+            settings.ValidateOutputLayers(plan);
             return plan;
         }
 

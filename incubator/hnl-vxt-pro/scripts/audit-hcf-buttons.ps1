@@ -450,6 +450,22 @@ foreach ($sourceFile in (Get-ChildItem -LiteralPath $sourceRoot -Recurse -File |
 }
 Write-Host 'HNL HCF navigation rail and user-visible brand label audit PASS.'
 
+# Draft-specific native resource/ownership contract. Actual installed AutoCAD
+# transient lifecycle remains a runtime acceptance test, not this static audit.
+$draftRuntimeParity = Source 'src/HNL.VXT.AutoCAD/DraftCadRuntime.cs'
+$draftTransientParity = Source 'src/HNL.VXT.AutoCAD/VxtTransientPreview.cs'
+$draftStartParity = $draftTransientParity.IndexOf('internal void ShowDraft(')
+$draftEndParity = $draftTransientParity.IndexOf('private void InvalidateDraftVisual()', $draftStartParity)
+if($draftStartParity -lt 0 -or $draftEndParity -lt $draftStartParity){throw 'HCF audit: draft transient renderer missing.'}
+$draftVisualParity = $draftTransientParity.Substring($draftStartParity,$draftEndParity-$draftStartParity)
+foreach($needle in @('_isMutating=true;','CheckContext();','_abandonRequested','AbandonForDocumentTransition();','DisposeDrawable(entity);throw;','DisposeDrawable(dim);throw;','DraftCadRuntime.ApplyDraftStyle','AddDrawable(entity);','AddDrawable(dim);')){
+    if(-not $draftVisualParity.Contains($needle)){throw "HCF audit: draft transient ownership/style contract missing $needle"}
+}
+foreach($needle in @('ApplyDraftStyle(e,layer,byLayerType,0);','e.LinetypeScale=1.0;','e.LinetypeId=linetype;','e.DimensionStyle=style;','s.ValidateOutputLayers(plan);','"Continuous","-3"')){
+    if(-not $draftRuntimeParity.Contains($needle)){throw "HCF audit: draft Create resource parity missing $needle"}
+}
+Write-Host 'HNL HCF draft transient ownership/resource parity source guard PASS.'
+
 Write-Host "HNL HCF button audit PASS: $($bindings.Count) XAML command bindings, $($called.Count) host command calls, $($registered.Count) registered commands, 3 manifests."
 
 # Complete UI/localization audit: both tabs must be traversed even when one is inactive.

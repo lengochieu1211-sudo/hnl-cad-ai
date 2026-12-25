@@ -120,6 +120,7 @@ namespace HNL.VXT.Core.Drafting
                 result.Dimensions.Add(new DraftDim(b.Min,new Point2(b.Max.X,b.Min.Y), new Point2(b.Min.X,b.Min.Y-150)));
                 result.Dimensions.Add(new DraftDim(b.Min,new Point2(b.Min.X,b.Max.Y), new Point2(b.Min.X-150,b.Min.Y)));
             }
+            settings.ValidateOutputLayers(result);
             return result;
         }
 

@@ -102,7 +102,7 @@ namespace HNL.VXT.AutoCAD
                     RequireCurrent(session,ticket);
                     ValidateResources(doc.Database,tr,s,plan);
                     // No commit in the selection/preview read transaction.
-                    VxtTransientPreview.Instance.ShowDraft(plan,s,doc.Database,tr);
+                    VxtTransientPreview.Instance.ShowDraft(plan,s,doc,tr);
                 }
                 RequireCurrent(session,ticket);
                 if(!VxtTransientPreview.Instance.DraftPlanActive)
@@ -163,22 +163,24 @@ namespace HNL.VXT.AutoCAD
                     var paths=cache.Plan.Paths;var dims=cache.Plan.Dimensions;
                     var dimStyle=dims.Count>0?DimStyle(db,tr,request.DimStyle):ObjectId.Null;
                     var layerIds=new Dictionary<string,ObjectId>(StringComparer.OrdinalIgnoreCase);
+                    var ltypes=(LinetypeTable)tr.GetObject(db.LinetypeTableId,OpenMode.ForRead);
+                    var byLayerType=ltypes["ByLayer"];
                     ObjectId Layer(DraftKind kind,int index)
                     {
                         var name=request.Layer(kind,index);
                         if(!layerIds.TryGetValue(name,out var id))
-                            layerIds[name]=id=VxtCadResources.EnsureLayInLayer(db,tr,name,ColorIndex(kind),null,null);
+                            layerIds[name]=id=VxtCadResources.EnsureLayInLayer(db,tr,name,ColorIndex(kind),"Continuous","-3");
                         return id;
                     }
                     foreach(var path in paths)
                     {
                         var layer=Layer(path.Kind,path.LayerIndex);
-                        AppendOnLayer(PathEntity(path,db),layer,ms,tr);
+                        AppendOnLayer(PathEntity(path,db),layer,ms,tr,byLayerType);
                     }
                     foreach(var dim in dims)
                     {
                         var layer=Layer(DraftKind.Dimension,0);
-                        AppendOnLayer(DimensionEntity(dim,db,dimStyle),layer,ms,tr);
+                        AppendOnLayer(DimensionEntity(dim,db,dimStyle),layer,ms,tr,db);
                     }
                     RequireCurrent(session,ticket);
                     tr.Commit();
@@ -226,11 +228,11 @@ namespace HNL.VXT.AutoCAD
                 Application.DocumentManager.MdiActiveDocument?.SendStringToExecute("HNLVXTCLEARPREVIEW ",false,false,false);
         }
 
-        private static void AppendOnLayer(Entity e,ObjectId layer,BlockTableRecord ms,Transaction tr)
+        private static void AppendOnLayer(Entity e,ObjectId layer,BlockTableRecord ms,Transaction tr,ObjectId byLayerType)
         {
             try
             {
-                VxtCadResources.ApplyByLayer(e,layer);
+                ApplyDraftStyle(e,layer,byLayerType,0);
                 ms.AppendEntity(e);tr.AddNewlyCreatedDBObject(e,true);
             }
             catch
@@ -256,6 +258,24 @@ namespace HNL.VXT.AutoCAD
             { case DraftKind.Stud:return 2;case DraftKind.Track:return 4;case DraftKind.Opening:return 30;
                 case DraftKind.Dimension:return 151;case DraftKind.SheetB:return 6;default:return 5; }
         }
+        internal static void ApplyDraftStyle(Entity e,ObjectId layer,ObjectId linetype,short previewColor)
+        {
+            // Do not inherit a changing CELTYPE/CELTSCALE from the active CAD
+            // drawing between Preview/Create. New resources are Continuous/default,
+            // existing layers retain their exact ByLayer style.
+            e.LinetypeScale=1.0;
+            if(!layer.IsNull)
+            {
+                VxtCadResources.ApplyByLayer(e,layer);
+                e.LinetypeId=linetype;
+            }
+            else
+            {
+                e.Color=Color.FromColorIndex(ColorMethod.ByAci,previewColor);
+                e.LinetypeId=linetype;
+                e.LineWeight=LineWeight.ByLineWeightDefault;
+            }
+        }
         internal static Polyline PathEntity(DraftPath path,Database db)
         {
             var e=new Polyline(path.Points.Count);
@@ -271,17 +291,25 @@ namespace HNL.VXT.AutoCAD
         {
             var angle=Math.Atan2(d.B.Y-d.A.Y,d.B.X-d.A.X);
             var e=new RotatedDimension(angle,P3(d.A),P3(d.B),P3(d.Offset),"",style);
-            try{e.SetDatabaseDefaults(db);return e;}catch{e.Dispose();throw;}
+            try{e.SetDatabaseDefaults(db);e.DimensionStyle=style;return e;}catch{e.Dispose();throw;}
         }
         internal static ObjectId DimStyle(Database db,Transaction tr,string name)
         {
-            if(string.IsNullOrWhiteSpace(name))return db.Dimstyle;
-            var table=(DimStyleTable)tr.GetObject(db.DimStyleTableId,OpenMode.ForRead);
-            if(!table.Has(name))throw Invalid("Kiểu DIM không tồn tại.");
-            return table[name];
+            ObjectId id;
+            if(string.IsNullOrWhiteSpace(name))id=db.Dimstyle;
+            else
+            {
+                var table=(DimStyleTable)tr.GetObject(db.DimStyleTableId,OpenMode.ForRead);
+                if(!table.Has(name))throw Invalid("Kiểu DIM không tồn tại.");
+                id=table[name];
+            }
+            var record=tr.GetObject(id,OpenMode.ForRead,false) as DimStyleTableRecord;
+            if(record==null||record.IsDependent)throw Invalid("Kiểu DIM thuộc xref hoặc không đọc được.");
+            return id;
         }
         private static void ValidateResources(Database db,Transaction tr,DraftSettings s,DraftPlan plan)
         {
+            s.ValidateOutputLayers(plan);
             if(plan.Dimensions.Count>0)DimStyle(db,tr,s.DimStyle);
             var layers=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);
             var names=plan.Paths.Select(p=>s.Layer(p.Kind,p.LayerIndex))
