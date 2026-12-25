@@ -180,7 +180,7 @@ namespace HNL.VXT.AutoCAD
                     foreach(var dim in dims)
                     {
                         var layer=Layer(DraftKind.Dimension,0);
-                        AppendOnLayer(DimensionEntity(dim,db,dimStyle),layer,ms,tr,db);
+                        AppendOnLayer(DimensionEntity(dim,db,dimStyle),layer,ms,tr,byLayerType);
                     }
                     RequireCurrent(session,ticket);
                     tr.Commit();
