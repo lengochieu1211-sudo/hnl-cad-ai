@@ -171,6 +171,9 @@ namespace HnlLayout {
         private string skin="Cổ điển";
         private UiTheme theme=UiTheme.Resolve("Cổ điển");
         private Font ownedFont, titleFont;
+        // WinForms can retain an equal old Font instance when assigning Font. Keep all four
+        // size variants alive until the native control tree is disposed, then release them.
+        private readonly Dictionary<int,Font> contentFonts=new Dictionary<int,Font>(), headingFonts=new Dictionary<int,Font>();
         private static readonly string[] Names={"Hồ sơ","Tăng tốc","Xuất PDF"};
         private static readonly string[] Skins={"Cổ điển","Liquid Glass","Liquid Glass Premium","Titanium Graphite","Frosted Light"};
         private const string SettingsKey=@"Software\HNL Tool\LayoutManager\Appearance";
@@ -296,9 +299,8 @@ namespace HnlLayout {
             if(applying)return;applying=true;SuspendLayout();
             try {
                 theme=UiTheme.Resolve(skin);
-                var old=ownedFont;var oldTitle=titleFont;
-                ownedFont=new Font("Segoe UI",9F*fontPct/100F,FontStyle.Regular);
-                titleFont=new Font("Segoe UI",10F*fontPct/100F,FontStyle.Bold);
+                if(!contentFonts.TryGetValue(fontPct,out ownedFont)){ownedFont=new Font("Segoe UI",9F*fontPct/100F,FontStyle.Regular);contentFonts.Add(fontPct,ownedFont);}
+                if(!headingFonts.TryGetValue(fontPct,out titleFont)){titleFont=new Font("Segoe UI",10F*fontPct/100F,FontStyle.Bold);headingFonts.Add(fontPct,titleFont);}
                 Font=ownedFont;title.Font=titleFont;settingsTitle.Font=titleFont;
                 ApplyControl(this);
                 title.ForeColor=theme.AccentText;summary.ForeColor=theme.Muted;status.ForeColor=theme.Muted;settingsTitle.ForeColor=theme.AccentText;
@@ -306,7 +308,6 @@ namespace HnlLayout {
                 ConfigureGridTheme();
                 skinList.SelectedIndex=Array.IndexOf(Skins,skin);fontList.SelectedIndex=(fontPct-90)/10;densityList.SelectedIndex=compact?0:1;
                 UpdateSizes();
-                if(old!=null)old.Dispose();if(oldTitle!=null)oldTitle.Dispose();
             }finally{ResumeLayout(true);applying=false;}
             Invalidate(true);
         }
@@ -348,7 +349,7 @@ namespace HnlLayout {
         protected override void Dispose(bool disposing){
             if(disposing)hints.Dispose();
             base.Dispose(disposing);
-            if(disposing){if(ownedFont!=null){ownedFont.Dispose();ownedFont=null;}if(titleFont!=null){titleFont.Dispose();titleFont=null;}}
+            if(disposing){foreach(var f in contentFonts.Values)f.Dispose();foreach(var f in headingFonts.Values)f.Dispose();contentFonts.Clear();headingFonts.Clear();ownedFont=null;titleFont=null;}
         }
     }
 

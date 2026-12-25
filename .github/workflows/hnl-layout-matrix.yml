@@ -1,4 +1,4 @@
-name: HNL Layout expanded matrix (HCF appearance TEST / CAD aliases)
+name: HNL Layout expanded matrix (HCF appearance TEST / CAD aliases + font lifetime)
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.

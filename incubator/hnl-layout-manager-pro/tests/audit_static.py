@@ -120,4 +120,5 @@ check('appearance only uses LMP local preferences', 'Software\\HNL Tool\\LayoutM
 check('no aliased button clipping region', 'b.Region=' not in panel and 'SmoothingMode.AntiAlias' in panel)
 check('installer bootstrap UI source exact', (root/'src/Panel.cs').read_bytes()==(root/'installer/payload/Panel.cs').read_bytes())
 check('smoke compiles the same native shell', 'HNL_LAYOUT_UI_SMOKE' in (root/'tests/UiSmoke.csproj').read_text() and '../src/Panel.cs' in (root/'tests/UiSmoke.csproj').read_text())
+check('appearance font objects retained across repeated skin switches', 'contentFonts.TryGetValue(fontPct,out ownedFont)' in panel and 'foreach(var f in contentFonts.Values)f.Dispose()' in panel and 'old.Dispose()' not in panel)
 print(f'\n{len(passed)}/{len(passed)} PASS – static and Python model only. No C# compilation, CI or CAD runtime.')
