@@ -281,8 +281,38 @@ namespace HNL.VXT.AutoCAD
             }
         }
 
+        internal bool DraftPlanActive { get; private set; }
+
+        internal void ShowDraft(HNL.VXT.Core.Drafting.DraftPlan plan,
+            HNL.VXT.Core.Drafting.DraftSettings settings, Database db, Transaction tr)
+        {
+            Clear();
+            if (_drawables.Count != 0 || _selectionDrawables.Count != 0)
+                throw new InvalidOperationException("Preview trước chưa giải phóng.");
+            var table = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+            foreach (var path in plan.Paths)
+            {
+                var entity = DraftCadRuntime.PathEntity(path, db);
+                var name = settings.Layer(path.Kind, path.LayerIndex);
+                if (table.Has(name)) VxtCadResources.ApplyByLayer(entity, table[name]);
+                else entity.Color = Color.FromColorIndex(ColorMethod.ByAci,DraftCadRuntime.ColorIndex(path.Kind));
+                AddDrawable(entity);
+            }
+            foreach (var item in plan.Dimensions)
+            {
+                var dim = DraftCadRuntime.DimensionEntity(item, db,
+                    DraftCadRuntime.DimStyle(db,tr,settings.DimStyle));
+                if (table.Has(settings.DimLayer)) VxtCadResources.ApplyByLayer(dim,table[settings.DimLayer]);
+                else dim.Color=Color.FromColorIndex(ColorMethod.ByAci,151);
+                try { dim.GenerateLayout(); } catch { dim.Dispose(); throw; }
+                AddDrawable(dim);
+            }
+            DraftPlanActive = _drawables.Count == plan.Paths.Count + plan.Dimensions.Count;
+        }
+
         public void Clear()
         {
+            DraftPlanActive=false;
             if (_isMutating)
             {
                 _clearRequested = true;
@@ -320,6 +350,7 @@ namespace HNL.VXT.AutoCAD
         /// </summary>
         internal void AbandonForDocumentTransition()
         {
+            DraftPlanActive=false;
             if (_isMutating)
             {
                 _abandonRequested = true;
@@ -447,6 +478,7 @@ namespace HNL.VXT.AutoCAD
 
         private void ClearCore()
         {
+            DraftPlanActive=false;
             if (_drawables.Count == 0) return;
 
             var manager = TransientManager.CurrentTransientManager;

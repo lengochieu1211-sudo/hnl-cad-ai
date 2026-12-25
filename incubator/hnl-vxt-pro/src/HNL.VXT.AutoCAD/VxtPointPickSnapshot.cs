@@ -36,7 +36,7 @@ namespace HNL.VXT.AutoCAD
 
         private void Mark(DBObject obj)
         {
-            if (obj is Entity || obj is LayerTableRecord || obj is BlockTableRecord)
+            if (obj is Entity || obj is LayerTableRecord || obj is BlockTableRecord || obj is DimStyleTableRecord)
                 IsStale=true;
         }
 

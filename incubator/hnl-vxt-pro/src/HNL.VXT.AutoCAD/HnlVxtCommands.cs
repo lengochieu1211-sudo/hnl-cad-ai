@@ -33,6 +33,19 @@ namespace HNL.VXT.AutoCAD
             return true;
         }
 
+        [CommandMethod("HNLCFDRAFTPREVIEW", CommandFlags.Modal)]
+        public void DraftPreview()
+        {
+            if (!VxtAuthorization.EnsureAuthorized()) return;
+            DraftCadRuntime.Preview();
+        }
+        [CommandMethod("HNLCFDRAFTCREATE", CommandFlags.Modal)]
+        public void DraftCreate()
+        {
+            if (!VxtAuthorization.EnsureAuthorized()) return;
+            DraftCadRuntime.Create();
+        }
+
         [CommandMethod("HNLVXTCREATE", CommandFlags.Modal | CommandFlags.UsePickSet)]
         public void Create()
         {

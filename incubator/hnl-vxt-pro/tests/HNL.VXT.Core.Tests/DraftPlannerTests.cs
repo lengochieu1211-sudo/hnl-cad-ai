@@ -1,0 +1,165 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HNL.VXT.Core.Drafting;
+using HNL.VXT.Core.Geometry;
+
+namespace HNL.VXT.Core.Tests
+{
+    [TestClass]
+    public class DraftPlannerTests
+    {
+        private static Point2 P(double x,double y)=>new Point2(x,y);
+        private static Boundary2 Rect(double w,double h)=>new Boundary2(new[]{P(0,0),P(w,0),P(w,h),P(0,h)});
+        private static DraftSettings Ceil()=>new DraftSettings{Mode=DraftMode.ConcealedSheets,
+            SheetWidth=1200,SheetLength=2400,MaxXpGap=400,MinimumPiece=100,MinimumStagger=100,
+            AllowCrossSeamsWithoutContinuousBacking=true,DrawDimensions=true,SheetDirection=SheetDirection.Parallel};
+        private static List<Segment2> XP(double w,double h)
+        {
+            var list=new List<Segment2>();
+            for(double x=0;x<=w+.1;x+=400)list.Add(new Segment2(P(x,0),P(x,h)));
+            return list;
+        }
+        [TestMethod]
+        public void RectangleFourOriginalSheetsAndExactArea()
+        {
+            var p=SheetDraftPlanner.BuildCeiling(Rect(4800,2400),null,XP(4800,2400),null,Ceil());
+            Assert.AreEqual(4,p.OriginalSheets);
+            Assert.AreEqual(4800*2400.0,p.CoveredArea,.01);
+            Assert.AreEqual(p.PurchasedArea,p.CoveredArea,.01);
+        }
+        [TestMethod]
+        public void LShapeClipsAndDoesNotCountMissingQuarter()
+        {
+            var b=new Boundary2(new[]{P(0,0),P(4800,0),P(4800,1200),P(3600,1200),P(3600,2400),P(0,2400)});
+            var xp=XP(4800,2400).Select(s=> s.A.X>3600?new Segment2(s.A,P(s.A.X,1200)):s).ToList();
+            var p=SheetDraftPlanner.BuildCeiling(b,null,xp,null,Ceil());
+            Assert.AreEqual(4800*2400.0-1200*1200.0,p.CoveredArea,.01);
+            Assert.IsTrue(p.Paths.SelectMany(x=>x.Points).All(v=>v.X<=3600+.01||v.Y<=1200+.01));
+            Assert.IsTrue(p.OriginalSheets>=4);
+        }
+        [TestMethod]
+        public void UShapeAndHoleArea()
+        {
+            var b=new Boundary2(new[]{P(0,0),P(4800,0),P(4800,3600),P(3600,3600),
+                P(3600,2400),P(1200,2400),P(1200,3600),P(0,3600)});
+            var hole=new Boundary2(new[]{P(1600,800),P(2000,800),P(2000,1200),P(1600,1200)});
+            var xp=XP(4800,3600).Select(s=>s.A.X>1200&&s.A.X<3600?new Segment2(s.A,P(s.A.X,2400)):s).ToList();
+            var p=SheetDraftPlanner.BuildCeiling(b,new[]{hole},xp,null,Ceil());
+            Assert.AreEqual(4800*3600.0-2400*1200.0-400*400.0,p.CoveredArea,.01);
+            Assert.IsTrue(p.Paths.SelectMany(t=>t.Points).All(q=>!(q.X>1200+.1&&q.X<3600-.1&&q.Y>2400+.1)));
+        }
+        [TestMethod]
+        public void Agreed1220SheetLShapeSixStockBoards()
+        {
+            var s=Ceil();s.SheetWidth=1220;s.SheetLength=2440;s.MaxXpGap=1220.0/3;s.SheetDirection=SheetDirection.Mixed;
+            var b=new Boundary2(new[]{P(0,0),P(4880,0),P(4880,2440),P(3660,2440),P(3660,3660),P(0,3660)});
+            var xp=Enumerable.Range(0,13).Select(i=>{var x=i*1220.0/3;return new Segment2(P(x,0),P(x,x>3660+.001?2440:3660));}).ToArray();
+            var p=SheetDraftPlanner.BuildCeiling(b,null,xp,null,s);
+            Assert.AreEqual(6,p.OriginalSheets);
+            Assert.AreEqual(4880*3660.0-1220*1220.0,p.CoveredArea,.01);
+            Assert.AreEqual(1.4884e6,p.ReusableRemainder,.1);
+        }
+        [TestMethod]
+        public void SourceSupportGapBlocksWithoutFabricatingXp()
+        {
+            Assert.ThrowsException<InvalidOperationException>(()=>SheetDraftPlanner.BuildCeiling(Rect(4800,2400),null,
+                new[]{new Segment2(P(400,0),P(400,2400))},null,Ceil()));
+        }
+        [TestMethod]
+        public void UnsupportedCrossSeamBlockedByDefault()
+        {
+            var s=Ceil();s.AllowCrossSeamsWithoutContinuousBacking=false;
+            Assert.ThrowsException<InvalidOperationException>(()=>SheetDraftPlanner.BuildCeiling(Rect(4800,4000),null,XP(4800,4000),null,s));
+        }
+        [TestMethod]
+        public void ObliqueOrSelfIntersectingBoundaryBlocked()
+        {
+            var b=new Boundary2(new[]{P(0,0),P(4800,0),P(4700,2400),P(0,2400)});
+            Assert.ThrowsException<InvalidOperationException>(()=>SheetDraftPlanner.BuildCeiling(b,null,XP(4800,2400),null,Ceil()));
+        }
+        [TestMethod]
+        public void PlannerSelectsFeasibleCandidateWithoutClaimingGlobalOptimum()
+        {
+            var s=Ceil();s.SheetDirection=SheetDirection.Mixed;
+            var p=SheetDraftPlanner.BuildCeiling(Rect(4800,2400),null,XP(4800,2400),null,s);
+            Assert.AreEqual(3,p.Candidates.Count);
+            Assert.AreEqual(1,p.Candidates.Count(x=>x.Selected));
+            Assert.AreEqual(p.Candidates.Where(x=>x.Error==null).Min(x=>x.OriginalSheets),p.OriginalSheets);
+            Assert.IsTrue(p.ScrapArea>=0 && p.ReusableRemainder<=p.PurchasedArea-p.CoveredArea+.1);
+        }
+        [TestMethod]
+        public void WallStraightLAndOpeningFootprints()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,DrawSheets=true,StudSpacing=400};
+            var p=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(6000,0),P(6000,1800)},s,
+                new[]{new PlanOpening(0,1600,2500)});
+            Assert.AreEqual(1,p.OpeningCount);
+            Assert.IsTrue(p.StudCount>0);
+            Assert.IsTrue(p.Paths.Where(x=>x.Kind==DraftKind.Stud||x.Kind==DraftKind.Opening)
+                .SelectMany(x=>x.Points).All(v=>v.X<=1600+.1||v.X>=2500-.1));
+        }
+        [TestMethod]
+        public void WallDoorBreaksFloorTrackAndWindowKeepsIt()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,StudSpacing=400};
+            var p=WallDraftPlanner.BuildElevation(6000,2800,new[]{new OpenRect(1200,0,2100,2100),new OpenRect(3600,900,4800,2100)},s);
+            var bottom=p.Paths.Where(x=>x.Kind==DraftKind.Track&&x.Points.Min(v=>v.Y)==0).ToList();
+            Assert.AreEqual(2,bottom.Count);
+            Assert.IsFalse(bottom.Any(x=>x.Points.Min(v=>v.X)<2100&&x.Points.Max(v=>v.X)>1200));
+            Assert.IsTrue(bottom.Any(x=>x.Points.Min(v=>v.X)<=3600&&x.Points.Max(v=>v.X)>=4800));
+            Assert.IsTrue(p.Paths.Where(x=>x.Kind==DraftKind.Stud||x.Kind==DraftKind.Opening)
+                .All(x=>!x.Points.Any(v=>v.X>1200+.1&&v.X<2100-.1&&v.Y>0&&v.Y<2100-.1)));
+        }
+        [TestMethod]
+        public void ArbitraryCProfileAndNoBranchOverlap()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,StudWidth=93,TrackWidth=93,
+                StudFlange=37,StudLip=9,StudGauge=.6,StudSpacing=400};
+            var p=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4000,0)},s);
+            var first=p.Paths.First(x=>x.Kind==DraftKind.Stud);
+            Assert.AreEqual(93,first.Points.Max(v=>v.Y)-first.Points.Min(v=>v.Y),.001);
+            Assert.ThrowsException<InvalidOperationException>(()=>WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4000,0),P(4000,3000),P(0,3000),P(0,0)},s));
+        }
+        [TestMethod]
+        public void WallSingleFaceLayersAndIndependentThickness()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=true,FaceA=new[]{9.0},FaceB=Array.Empty<double>(),
+                StudSpacing=400,SheetWidth=1200,SheetLength=2400,AllowCrossSeamsWithoutContinuousBacking=true};
+            var p=WallDraftPlanner.BuildElevation(4000,2400,null,s);
+            Assert.IsTrue(p.Paths.Any(x=>x.Kind==DraftKind.SheetA));
+            Assert.IsFalse(p.Paths.Any(x=>x.Kind==DraftKind.SheetB));
+            Assert.AreEqual(4000*2400.0,p.CoveredArea,.1);
+        }
+        [TestMethod]
+        public void WallMockDoorsAndWindowsBothBoardFacesClippedAndStaggered()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,StudSpacing=305,
+                DrawSheets=true,AllowCrossSeamsWithoutContinuousBacking=true};
+            var p=WallDraftPlanner.BuildElevation(6100,2800,new[]{new OpenRect(1220,0,2120,2100),new OpenRect(3660,900,4880,2100)},s);
+            Assert.IsTrue(p.Paths.Any(x=>x.Kind==DraftKind.SheetA));
+            Assert.IsTrue(p.Paths.Any(x=>x.Kind==DraftKind.SheetB));
+            Assert.AreEqual(2*(6100*2800.0-900*2100.0-1220*1200.0),p.CoveredArea,.01);
+        }
+        [TestMethod]
+        public void WallMockOneFace406AndNoBlindSecondFace()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,StudSpacing=1220.0/3,
+                DrawSheets=true,AllowCrossSeamsWithoutContinuousBacking=true,FaceB=Array.Empty<double>()};
+            var openings=new[]{new OpenRect(1220,0,2120,2100),new OpenRect(3660,900,4880,2100)};
+            var p=WallDraftPlanner.BuildElevation(6100,2800,openings,s);
+            Assert.AreEqual(6100*2800.0-900*2100.0-1220*1200.0,p.CoveredArea,.01);
+            s.FaceB=new[]{12.7};
+            // At this pitch/100mm setback the candidate search cannot meet both faces.
+            // It must refuse rather than invent support or reduce the approved setback.
+            Assert.ThrowsException<InvalidOperationException>(()=>WallDraftPlanner.BuildElevation(6100,2800,openings,s));
+        }
+        [TestMethod]
+        public void InputFingerprintContainsPerLayerThicknessAndIndependentResourceNames()
+        {
+            var s=Ceil();var c=s.Clone();c.CeilingLayers[0]=12.7;Assert.AreNotEqual(s.Fingerprint(),c.Fingerprint());
+            c=s.Clone();c.CeilingSheetLayer="CUSTOM";Assert.AreNotEqual(s.Fingerprint(),c.Fingerprint());
+        }
+    }
+}

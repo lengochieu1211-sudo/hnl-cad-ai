@@ -1,0 +1,438 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Autodesk.AutoCAD.ApplicationServices.Core;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Colors;
+using Autodesk.AutoCAD.Geometry;
+using HNL.VXT.Core.Drafting;
+using HNL.VXT.Core.Geometry;
+using HNL.VXT.UI.ViewModels;
+using HNL.VXT.UI.Infrastructure;
+
+namespace HNL.VXT.AutoCAD
+{
+    internal sealed class DraftSource
+    {
+        internal ObjectId Id;
+        internal string Fingerprint;
+    }
+    internal sealed class DraftPreviewCache
+    {
+        internal DraftSettings Settings;
+        internal DraftPlan Plan;
+        internal List<DraftSource> Sources;
+        internal VxtPointPickSnapshot Watch;
+    }
+
+    /// <summary>Explicit modal draft session. Never opens source objects for write. Preview and
+    /// Create consume the same immutable-after-build plan; source edits force a new preview.</summary>
+    internal static class DraftCadRuntime
+    {
+        private const double T=.1;
+        private const int Limit=3000;
+        private sealed class Cancelled : System.Exception { }
+
+        internal static void Preview()
+        {
+            var doc=Application.DocumentManager.MdiActiveDocument;
+            if(doc==null || !VxtPaletteService.IsActive)return;
+            var session=VxtSession.Current;
+            var s=session.DraftPending;
+            session.DraftPending=null;session.DraftCache=null;
+            if(s==null)return;
+            try
+            {
+                VxtTransientPreview.Instance.Clear();
+                LayInCadRuntime.ClearPreview();
+                if(VxtTransientPreview.Instance.TrackedDrawableCount>0||LayInCadRuntime.ActiveDrawableCount>0)
+                    throw Invalid("Không thể giải phóng Preview cũ an toàn.");
+                var sources=new List<DraftSource>();
+                DraftPlan plan;
+                using(var tr=doc.Database.TransactionManager.StartTransaction())
+                {
+                    var space=VxtSelectedBoundaryGuard.RequireModelSpace(doc.Database,tr);
+                    if(doc.Database.Insunits!=UnitsValue.Millimeters && doc.Database.Insunits!=UnitsValue.Undefined)
+                        throw Invalid("TEST chỉ vẽ bản vẽ đơn vị mm. Không tự quy đổi bản vẽ.");
+                    if(s.Mode==DraftMode.WallPlan)
+                    {
+                        var path=SelectPath(doc.Editor,tr,space,sources);
+                        plan=WallDraftPlanner.BuildPlan(path,s,SelectPlanOpenings(doc.Editor,path));
+                    }
+                    else if(s.Mode==DraftMode.WallElevation)
+                    {
+                        var rect=SelectElevation(doc.Editor,tr,space,sources);
+                        var origin=rect.origin;var angle=rect.angle;
+                        Point2 Local(Point2 p)=>Transform2.Rotate(p-origin,-angle);
+                        var opens=SelectOpenings(doc.Editor,Local);
+                        plan=WallDraftPlanner.BuildElevation(rect.width,rect.height,opens,s);
+                        plan.Transform(p=>origin+Transform2.Rotate(p,angle));
+                    }
+                    else
+                    {
+                        // A single physical region and actual XP linework, not guessed block bounds.
+                        var outer=ReadSelectedClosed(doc.Editor,tr,space,sources,"Chọn Polyline kín biên trần: ");
+                        var holes=ReadOptionalLoops(doc.Editor,tr,space,sources);
+                        var xp=ReadSupports(doc.Editor,tr,space,sources,false,"Chọn tim XP thật (LINE/Polyline thẳng, không dùng block): ");
+                        if(xp.Count==0)throw Invalid("Chưa chọn XP.");
+                        var backing=ReadSupports(doc.Editor,tr,space,sources,true,
+                            "Chọn tim các thanh đỡ nối ngang thực tế, Enter nếu không có: ");
+                        var origin=outer[0];
+                        var d=xp[0].B-xp[0].A;
+                        var angle=Math.Atan2(d.Y,d.X)-Math.PI/2;
+                        Point2 Local(Point2 p)=>Transform2.Rotate(p-origin,-angle);
+                        Segment2 LocalAxis(Segment2 x,bool vertical)
+                        {
+                            var a=Local(x.A);var b=Local(x.B);
+                            if((vertical?Math.Abs(a.X-b.X):Math.Abs(a.Y-b.Y))>T)
+                                throw Invalid("XP không cùng phương hoặc thanh đỡ không trực giao. Chọn từng vùng cùng hướng; TEST không tự suy ra.");
+                            // Do not extend the source axis past its actual endpoints.
+                            return vertical?new Segment2(new Point2((a.X+b.X)/2,a.Y),new Point2((a.X+b.X)/2,b.Y)):
+                                new Segment2(new Point2(a.X,(a.Y+b.Y)/2),new Point2(b.X,(a.Y+b.Y)/2));
+                        }
+                        plan=SheetDraftPlanner.BuildCeiling(new Boundary2(outer.Select(Local)),
+                            holes.Select(h=>new Boundary2(h.Select(Local))), xp.Select(x=>LocalAxis(x,true)),
+                            backing.Select(x=>LocalAxis(x,false)),s);
+                        plan.Transform(p=>origin+Transform2.Rotate(p,angle));
+                    }
+                    if(plan.Paths.Count+plan.Dimensions.Count>Limit||plan.Paths.Count==0)
+                        throw Invalid("Không có đối tượng hoặc quá giới hạn Preview TEST. Chia vùng.");
+                    ValidateResources(doc.Database,tr,s,plan);
+                    // No commit in the selection/preview read transaction.
+                    VxtTransientPreview.Instance.ShowDraft(plan,s,doc.Database,tr);
+                }
+                if(!VxtTransientPreview.Instance.DraftPlanActive)
+                    throw Invalid("Preview không sẵn sàng.");
+                session.DraftCache=new DraftPreviewCache{Plan=plan,Settings=s.Clone(),Sources=sources,Watch=new VxtPointPickSnapshot(doc.Database)};
+                Report(session,s,plan.Summary+"\n"+string.Join("\n",plan.Candidates.Select(c=>c.ToString()))+
+                    "\n"+string.Join("\n",plan.Notes),true);
+                doc.Editor.WriteMessage("\nHNL Tool - "+plan.Summary+"\n"+string.Join("\n",plan.Notes));
+            }
+            catch(Cancelled){ Report(session,s,"Đã hủy chọn; không tạo đối tượng.",false); }
+            catch(System.Exception ex)
+            {
+                VxtTransientPreview.Instance.Clear();session.DraftCache=null;
+                Report(session,s,ex.Message,false);
+                doc.Editor.WriteMessage("\nHNL Tool - Draft TEST: "+ex.Message);
+            }
+        }
+
+        internal static void Create()
+        {
+            var doc=Application.DocumentManager.MdiActiveDocument;
+            if(doc==null||!VxtPaletteService.IsActive)return;
+            var session=VxtSession.Current;var request=session.DraftPending;session.DraftPending=null;
+            var cache=session.DraftCache;
+            if(request==null)return;
+            bool committed=false;
+            try
+            {
+                if(cache==null||cache.Watch==null||cache.Watch.IsStale||!VxtTransientPreview.Instance.DraftPlanActive||
+                    request.Fingerprint()!=cache.Settings.Fingerprint())
+                    throw Invalid("Preview hoặc thông số đã đổi. Chọn và xem trước lại trước khi Tạo.");
+                // Same world geometry, same Layer/DIM and cached planner result. Validate source
+                // under the creation transaction; never substitute a fresh unrelated plan.
+                using(var tr=doc.Database.TransactionManager.StartTransaction())
+                {
+                    var db=doc.Database;
+                    var space=VxtSelectedBoundaryGuard.RequireModelSpace(db,tr);
+                    foreach(var src in cache.Sources)
+                    {
+                        if(src.Id.IsNull||!src.Id.IsValid||src.Id.IsErased)
+                            throw Invalid("Nguồn đã xóa/đổi; xem trước lại.");
+                        var e=tr.GetObject(src.Id,OpenMode.ForRead,false) as Entity;
+                        if(e==null||e.OwnerId!=space||Fingerprint(e)!=src.Fingerprint)
+                            throw Invalid("Hình học nguồn đã thay đổi; xem trước lại.");
+                    }
+                    ValidateResources(db,tr,request,cache.Plan);
+                    VxtTransientPreview.Instance.Clear();
+                    if(VxtTransientPreview.Instance.TrackedDrawableCount>0)
+                        throw Invalid("Không thể xóa Preview cũ, chưa tạo.");
+                    var ms=(BlockTableRecord)tr.GetObject(space,OpenMode.ForWrite);
+                    var paths=cache.Plan.Paths;var dims=cache.Plan.Dimensions;
+                    var dimStyle=DimStyle(db,tr,request.DimStyle);
+                    var layerIds=new Dictionary<string,ObjectId>(StringComparer.OrdinalIgnoreCase);
+                    ObjectId Layer(DraftKind kind,int index)
+                    {
+                        var name=request.Layer(kind,index);
+                        if(!layerIds.TryGetValue(name,out var id))
+                            layerIds[name]=id=VxtCadResources.EnsureLayInLayer(db,tr,name,ColorIndex(kind),null,null);
+                        return id;
+                    }
+                    foreach(var path in paths)
+                    {
+                        var entity=PathEntity(path,db);
+                        VxtCadResources.ApplyByLayer(entity,Layer(path.Kind,path.LayerIndex));
+                        Append(entity,ms,tr);
+                    }
+                    foreach(var dim in dims)
+                    {
+                        var entity=DimensionEntity(dim,db,dimStyle);
+                        VxtCadResources.ApplyByLayer(entity,Layer(DraftKind.Dimension,0)); Append(entity,ms,tr);
+                    }
+                    tr.Commit();
+                    committed=true;
+                }
+                // Commit is complete: do not call an update that can falsely report rollback.
+                session.DraftCache=null;
+                Report(session,request,"Đã tạo • "+cache.Plan.Summary+" • UNDO trong AutoCAD.",false);
+                doc.Editor.WriteMessage("\nHNL Tool - Đã tạo đúng Preview ("+cache.Plan.Paths.Count+" đường bao, "+cache.Plan.Dimensions.Count+" DIM). Dùng UNDO.");
+            }
+            catch(System.Exception ex)
+            {
+                session.DraftCache=null;
+                if(committed) { Report(session,request,"Đã tạo đúng Preview; kiểm tra lại màn hình.",false);return; }
+                VxtTransientPreview.Instance.Clear();
+                Report(session,request,ex.Message+" • Chọn lại và xem trước.",false);
+                doc.Editor.WriteMessage("\nHNL Tool - Không tạo: "+ex.Message);
+            }
+        }
+        private static void Append(Entity e,BlockTableRecord ms,Transaction tr)
+        {
+            try{ms.AppendEntity(e);tr.AddNewlyCreatedDBObject(e,true);}
+            catch{if(e.ObjectId.IsNull)e.Dispose();throw;}
+        }
+        private static void Report(VxtSession session,DraftSettings settings,string text,bool ready)
+        {
+            try
+            {
+                var vm=settings.Mode==DraftMode.ConcealedSheets?session.ViewModel?.CeilingDraft:session.ViewModel?.WallDraft;
+                vm?.SetStatus(text,ready);
+            }
+            catch { /* presentation cannot change transaction outcome */ }
+        }
+        internal static short ColorIndex(DraftKind kind)
+        {
+            switch(kind)
+            { case DraftKind.Stud:return 2;case DraftKind.Track:return 4;case DraftKind.Opening:return 30;
+                case DraftKind.Dimension:return 151;case DraftKind.SheetB:return 6;default:return 5; }
+        }
+        internal static Polyline PathEntity(DraftPath path,Database db)
+        {
+            var e=new Polyline(path.Points.Count);
+            try
+            {
+                e.SetDatabaseDefaults(db);
+                for(int i=0;i<path.Points.Count;i++)e.AddVertexAt(i,new Point2d(path.Points[i].X,path.Points[i].Y),0,0,0);
+                e.Closed=path.Closed; return e;
+            }
+            catch{e.Dispose();throw;}
+        }
+        internal static RotatedDimension DimensionEntity(DraftDim d,Database db,ObjectId style)
+        {
+            var angle=Math.Atan2(d.B.Y-d.A.Y,d.B.X-d.A.X);
+            var e=new RotatedDimension(angle,P3(d.A),P3(d.B),P3(d.Offset),"",style);
+            try{e.SetDatabaseDefaults(db);return e;}catch{e.Dispose();throw;}
+        }
+        internal static ObjectId DimStyle(Database db,Transaction tr,string name)
+        {
+            if(string.IsNullOrWhiteSpace(name))return db.Dimstyle;
+            var table=(DimStyleTable)tr.GetObject(db.DimStyleTableId,OpenMode.ForRead);
+            if(!table.Has(name))throw Invalid("Kiểu DIM không tồn tại.");
+            return table[name];
+        }
+        private static void ValidateResources(Database db,Transaction tr,DraftSettings s,DraftPlan plan)
+        {
+            DimStyle(db,tr,s.DimStyle);
+            var layers=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);
+            var names=plan.Paths.Select(p=>s.Layer(p.Kind,p.LayerIndex))
+                .Concat(plan.Dimensions.Count>0?new[]{s.DimLayer}:Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase);
+            foreach(var name in names)
+            {
+                if(!layers.Has(name))continue;
+                var layer=(LayerTableRecord)tr.GetObject(layers[name],OpenMode.ForRead);
+                if(layer.IsLocked||layer.IsFrozen||layer.IsOff||layer.IsDependent)
+                    throw Invalid("Layer khóa/tắt/đóng băng/xref: "+name);
+            }
+        }
+        private static List<Point2> PlainPolyline(Polyline p)
+        {
+            if(p.NumberOfVertices<2||p.NumberOfVertices>256||p.Normal.GetAngleTo(Vector3d.ZAxis)>1e-8||Math.Abs(p.Elevation)>1e-6)
+                throw Invalid("Chỉ nhận Polyline phẳng WCS XY, Z=0.");
+            var vertices=new List<Point2>();
+            for(var i=0;i<p.NumberOfVertices;i++)
+            {
+                if(Math.Abs(p.GetBulgeAt(i))>1e-8)throw Invalid("Đường cong chưa hỗ trợ trong TEST.");
+                var pt=p.GetPoint3dAt(i);vertices.Add(P2(pt));
+            }
+            return vertices;
+        }
+        private static Point2 P2(Point3d p)
+        { if(Math.Abs(p.Z)>1e-6)throw Invalid("Chỉ hỗ trợ WCS XY Z=0.");return new Point2(p.X,p.Y); }
+        private static Point3d P3(Point2 p)=>new Point3d(p.X,p.Y,0);
+        private static string Fingerprint(Entity e)
+        {
+            IEnumerable<Point2> geo;
+            string kind;
+            if(e is Line l){geo=new[]{P2(l.StartPoint),P2(l.EndPoint)};kind="Line";}
+            else if(e is Polyline p){geo=PlainPolyline(p);kind="Polyline:"+p.Closed;}
+            else throw Invalid("Chỉ chọn LINE/Polyline, không suy ra block/hatch.");
+            return e.Layer+"|"+kind+"|"+string.Join(";",geo.Select(v=>v.X.ToString("R",CultureInfo.InvariantCulture)+","+v.Y.ToString("R",CultureInfo.InvariantCulture)));
+        }
+        private static Entity Load(ObjectId id,Transaction tr,ObjectId space,List<DraftSource> sources)
+        {
+            if(sources.Any(s=>s.Id==id))throw Invalid("Đối tượng nguồn trùng.");
+            var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;
+            if(e==null||e.OwnerId!=space)throw Invalid("Nguồn phải nằm trong Model Space.");
+            sources.Add(new DraftSource{Id=id,Fingerprint=Fingerprint(e)});
+            return e;
+        }
+        private static PromptEntityResult EntityOption(Editor ed,string prompt,bool allowNone)
+        {
+            var opt=new PromptEntityOptions("\nHNL Tool - "+prompt){AllowNone=allowNone};
+            opt.SetRejectMessage("\nChỉ chọn Polyline.");
+            opt.AddAllowedClass(typeof(Polyline),true);
+            return ed.GetEntity(opt);
+        }
+        private static List<Point2> SelectPath(Editor ed,Transaction tr,ObjectId space,List<DraftSource> sources)
+        {
+            var result=EntityOption(ed,"Chọn Polyline hở tuyến vách hoặc Enter để chọn điểm: ",true);
+            if(result.Status==PromptStatus.OK)
+            {
+                var p=(Polyline)Load(result.ObjectId,tr,space,sources);
+                if(p.Closed)throw Invalid("Tuyến mặt bằng phải hở; tuyến kín chưa hỗ trợ.");
+                return PlainPolyline(p);
+            }
+            if(result.Status!=PromptStatus.None)throw new Cancelled();
+            var first=ed.GetPoint("\nChọn điểm đầu tuyến: ");if(first.Status!=PromptStatus.OK)throw new Cancelled();
+            var points=new List<Point2>{P2(first.Value.TransformBy(ed.CurrentUserCoordinateSystem))};
+            var last=first.Value;
+            while(points.Count<64)
+            {
+                var next=ed.GetPoint(new PromptPointOptions("\nChọn điểm tiếp hoặc Enter xong: "){AllowNone=true,UseBasePoint=true,BasePoint=last});
+                if(next.Status==PromptStatus.None)break;
+                if(next.Status!=PromptStatus.OK)throw new Cancelled();
+                last=next.Value;points.Add(P2(last.TransformBy(ed.CurrentUserCoordinateSystem)));
+            }
+            if(points.Count<2)throw new Cancelled();
+            return points;
+        }
+        private static (Point2 origin,double angle,double width,double height) SelectElevation(Editor ed,Transaction tr,ObjectId space,List<DraftSource> sources)
+        {
+            var selected=EntityOption(ed,"Chọn hình chữ nhật mặt đứng hoặc Enter để chọn 2 góc (WCS): ",true);
+            if(selected.Status==PromptStatus.OK)
+            {
+                var p=(Polyline)Load(selected.ObjectId,tr,space,sources);
+                var v=PlainPolyline(p);
+                if(!p.Closed||v.Count!=4)throw Invalid("TEST mặt đứng cần chữ nhật kín 4 đỉnh.");
+                var a=v[1]-v[0];var b=v[2]-v[1];
+                if(a.DistanceTo(new Point2())<T||b.DistanceTo(new Point2())<T)throw Invalid("Biên nhỏ.");
+                for(var i=0;i<v.Count;i++){var d=v[(i+1)%v.Count]-v[i];if(Math.Abs(d.X)>T&&Math.Abs(d.Y)>T || d.DistanceTo(new Point2())<=T)throw Invalid("Biên mặt đứng không phải chữ nhật.");}
+                // Use the longer WCS-X-aligned edge as bottom only for a standard XY elevation.
+                // For rotated wall elevations, select two WCS corners at the desired output location.
+                var xs=v.Select(x=>x.X).OrderBy(x=>x).ToArray();var ys=v.Select(x=>x.Y).OrderBy(x=>x).ToArray();
+                if(Math.Abs(xs[0]-xs[1])>T||Math.Abs(xs[2]-xs[3])>T||
+                    Math.Abs(ys[0]-ys[1])>T||Math.Abs(ys[2]-ys[3])>T)
+                    throw Invalid("Mặt đứng TEST phải song song WCS XY.");
+                return(new Point2(xs[0],ys[0]),0,xs[3]-xs[0],ys[3]-ys[0]);
+            }
+            if(selected.Status!=PromptStatus.None)throw new Cancelled();
+            var ux=Vector3d.XAxis.TransformBy(ed.CurrentUserCoordinateSystem);var uy=Vector3d.YAxis.TransformBy(ed.CurrentUserCoordinateSystem);
+            if(Math.Abs(ux.Y)>1e-8||Math.Abs(ux.Z)>1e-8||Math.Abs(uy.X)>1e-8||Math.Abs(uy.Z)>1e-8)throw Invalid("Chọn 2 góc mặt đứng trong UCS song song WCS.");
+            var a1=ed.GetPoint("\nGóc thứ nhất: ");if(a1.Status!=PromptStatus.OK)throw new Cancelled();
+            var a2=ed.GetCorner(new PromptCornerOptions("\nGóc đối diện: ",a1.Value));if(a2.Status!=PromptStatus.OK)throw new Cancelled();
+            var p1=P2(a1.Value.TransformBy(ed.CurrentUserCoordinateSystem));var p2=P2(a2.Value.TransformBy(ed.CurrentUserCoordinateSystem));
+            return(new Point2(Math.Min(p1.X,p2.X),Math.Min(p1.Y,p2.Y)),0,Math.Abs(p2.X-p1.X),Math.Abs(p2.Y-p1.Y));
+        }
+        private static List<OpenRect> SelectOpenings(Editor ed,Func<Point2,Point2> local)
+        {
+            var result=new List<OpenRect>();
+            for(var i=0;i<32;i++)
+            {
+                var a=ed.GetPoint(new PromptPointOptions("\nGóc cửa/ô mở hoặc Enter kết thúc: "){AllowNone=true});
+                if(a.Status==PromptStatus.None)break;
+                if(a.Status!=PromptStatus.OK)throw new Cancelled();
+                var b=ed.GetCorner(new PromptCornerOptions("\nGóc đối diện lỗ mở: ",a.Value));if(b.Status!=PromptStatus.OK)throw new Cancelled();
+                var p=local(P2(a.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
+                var q=local(P2(b.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
+                var bottom=Math.Min(p.Y,q.Y);
+                if(Math.Abs(bottom)<=T)bottom=0;
+                result.Add(new OpenRect(Math.Min(p.X,q.X),bottom,Math.Max(p.X,q.X),Math.Max(p.Y,q.Y)));
+            }
+            return result;
+        }
+        private static List<Point2> ReadSelectedClosed(Editor ed,Transaction tr,ObjectId space,List<DraftSource> sources,string prompt)
+        {
+            var r=EntityOption(ed,prompt,false);if(r.Status!=PromptStatus.OK)throw new Cancelled();
+            var p=(Polyline)Load(r.ObjectId,tr,space,sources);if(!p.Closed)throw Invalid("Polyline phải kín.");
+            return PlainPolyline(p);
+        }
+        private static List<List<Point2>> ReadOptionalLoops(Editor ed,Transaction tr,ObjectId space,List<DraftSource> sources)
+        {
+            var loops=new List<List<Point2>>();
+            for(var i=0;i<32;i++)
+            {
+                var r=EntityOption(ed,"Chọn Polyline kín lỗ mở hoặc Enter kết thúc: ",true);
+                if(r.Status==PromptStatus.None)break;
+                if(r.Status!=PromptStatus.OK)throw new Cancelled();
+                var p=(Polyline)Load(r.ObjectId,tr,space,sources);
+                if(!p.Closed)throw Invalid("Lỗ mở phải kín.");
+                loops.Add(PlainPolyline(p));
+            }
+            return loops;
+        }
+        private static List<PlanOpening> SelectPlanOpenings(Editor ed,IReadOnlyList<Point2> path)
+        {
+            var openings=new List<PlanOpening>();
+            (int segment,double t) Locate(Point2 p)
+            {
+                var best=double.MaxValue;var seg=-1;double along=0;
+                for(var i=0;i<path.Count-1;i++)
+                {
+                    var d=path[i+1]-path[i];var len=path[i].DistanceTo(path[i+1]);
+                    if(len<=T)continue;
+                    var t=((p.X-path[i].X)*d.X+(p.Y-path[i].Y)*d.Y)/len;
+                    if(t<=T||t>=len-T)continue;
+                    var q=path[i]+d*(t/len);var dist=p.DistanceTo(q);
+                    if(dist<best){best=dist;seg=i;along=t;}
+                }
+                if(seg<0||best>T)throw Invalid("Chọn đúng tim một đoạn tuyến tại hai mép lỗ mở.");
+                return(seg,along);
+            }
+            for(var i=0;i<32;i++)
+            {
+                var a=ed.GetPoint(new PromptPointOptions("\nĐiểm tim mép lỗ mở trên tuyến hoặc Enter xong: "){AllowNone=true});
+                if(a.Status==PromptStatus.None)break;if(a.Status!=PromptStatus.OK)throw new Cancelled();
+                var b=ed.GetPoint("\nĐiểm tim mép đối diện: ");if(b.Status!=PromptStatus.OK)throw new Cancelled();
+                var first=Locate(P2(a.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
+                var second=Locate(P2(b.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
+                if(first.segment!=second.segment)throw Invalid("Lỗ mở không được vượt qua góc.");
+                openings.Add(new PlanOpening(first.segment,first.t,second.t));
+            }
+            return openings;
+        }
+        private static List<Segment2> ReadSupports(Editor ed,Transaction tr,ObjectId space,List<DraftSource> sources,bool optional,string prompt)
+        {
+            var result=new List<Segment2>();
+            if(optional)
+            {
+                var question=new PromptKeywordOptions("\nChọn thêm thanh đỡ ngang có sẵn?"){AllowNone=true};
+                question.Keywords.Add("Co","Co","Có");question.Keywords.Add("Khong","Khong","Không");
+                question.Keywords.Default="Khong";
+                var choice=ed.GetKeywords(question);
+                if(choice.Status==PromptStatus.None||choice.Status==PromptStatus.OK&&choice.StringResult=="Khong")return result;
+                if(choice.Status!=PromptStatus.OK)throw new Cancelled();
+            }
+            var options=new PromptSelectionOptions{MessageForAdding="\nHNL Tool - "+prompt};
+            var filter=new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"LINE,LWPOLYLINE")});
+            var selection=ed.GetSelection(options,filter);
+            if(selection.Status!=PromptStatus.OK)throw new Cancelled();
+            if(selection.Value.Count>10000)throw Invalid("Quá nhiều nguồn XP.");
+            foreach(var id in selection.Value.GetObjectIds())
+            {
+                var entity=Load(id,tr,space,sources);
+                if(entity is Line line)result.Add(new Segment2(P2(line.StartPoint),P2(line.EndPoint)));
+                else
+                {
+                    var p=(Polyline)entity;var v=PlainPolyline(p);
+                    if(p.Closed||v.Count!=2)throw Invalid("XP phải là đường tim thẳng, 2 đỉnh.");
+                    result.Add(new Segment2(v[0],v[1]));
+                }
+            }
+            return result;
+        }
+        private static InvalidOperationException Invalid(string reason)=>new InvalidOperationException(reason);
+    }
+}

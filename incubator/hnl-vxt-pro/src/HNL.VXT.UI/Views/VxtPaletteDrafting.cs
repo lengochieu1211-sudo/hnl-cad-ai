@@ -1,0 +1,122 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using HNL.VXT.UI.ViewModels;
+
+namespace HNL.VXT.UI.Views
+{
+    public partial class VxtPaletteView
+    {
+        private void InitializeDrafting()
+        {
+            WallDraftHost.Content=BuildDraftForm(ViewModel.WallDraft,false);
+            ConcealedSheetHost.Content=BuildDraftForm(ViewModel.CeilingDraft,true);
+        }
+
+        private FrameworkElement BuildDraftForm(DraftViewModel vm,bool ceiling)
+        {
+            var root=new StackPanel{DataContext=vm,IsEnabled=vm.Available};
+            StackPanel Card(string title,bool expanded=true)
+            {
+                var border=new Border{Style=(Style)Resources["SectionCard"]};
+                var panel=new StackPanel{Margin=new Thickness(0,4,0,0)};
+                var expander=new Expander{Header=title,IsExpanded=expanded,Content=panel};
+                border.Child=expander;root.Children.Add(border);return panel;
+            }
+            void Hint(Panel p,string text)
+            {
+                p.Children.Add(new TextBlock{Text=text,Style=(Style)Resources["HintText"],Margin=new Thickness(0,3,0,4)});
+            }
+            Grid Row(Panel p,string label)
+            {
+                var g=new Grid{Margin=new Thickness(0,2,0,2)};
+                g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(115)});
+                g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+                var t=new TextBlock{Text=label,Style=(Style)Resources["FieldLabel"],TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,5,0)};
+                g.Children.Add(t);p.Children.Add(g);return g;
+            }
+            void Input(Panel p,string title,string property)
+            {
+                var g=Row(p,title);var tb=new TextBox{MinWidth=0};
+                tb.SetBinding(TextBox.TextProperty,new Binding(property){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged});
+                Grid.SetColumn(tb,1);g.Children.Add(tb);
+            }
+            void Combo(Panel p,string title,string options,string selected)
+            {
+                var g=Row(p,title);var cb=new ComboBox{MinWidth=0};
+                cb.SetBinding(ItemsControl.ItemsSourceProperty,new Binding(options));
+                cb.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty,new Binding(selected){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged});
+                Grid.SetColumn(cb,1);g.Children.Add(cb);
+            }
+            void Check(Panel p,string title,string property)
+            {
+                var cb=new CheckBox{Content=new TextBlock{Text=title,TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,3,0,3)};
+                cb.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new Binding(property){Mode=BindingMode.TwoWay});
+                p.Children.Add(cb);
+            }
+            if(!ceiling)
+            {
+                var main=Card("1. Chế độ vẽ vách");
+                Combo(main,"Cách vẽ",nameof(vm.WallModes),nameof(vm.WallMode));
+                Hint(main,"TEST: tuyến vuông góc liên tục; mặt đứng chữ nhật. Khung đơn.");
+                Check(main,"Vẽ xương đứng",nameof(vm.DrawStuds));
+                Check(main,"Vẽ xương nằm",nameof(vm.DrawTracks));
+                Check(main,"Vẽ tấm",nameof(vm.DrawSheets));
+                var c=Card("2. Xương đứng C");
+                Input(c,"Bản C (mm)",nameof(vm.StudWidth));Input(c,"Cánh C",nameof(vm.StudFlange));
+                Input(c,"Mép gập C",nameof(vm.StudLip));Input(c,"Dày thép C",nameof(vm.StudGauge));
+                Input(c,"Bước xương",nameof(vm.StudSpacing));Input(c,"Lệch đầu",nameof(vm.StartOffset));
+                Check(c,"Đảo hướng rải",nameof(vm.Reverse));Check(c,"Đảo tiết diện C",nameof(vm.FlipProfile));
+                var u=Card("3. Xương nằm U",false);
+                Input(u,"Bản U (mm)",nameof(vm.TrackWidth));Input(u,"Cánh U",nameof(vm.TrackFlange));Input(u,"Dày thép U",nameof(vm.TrackGauge));
+                var holes=Card("4. Lỗ mở (mặt đứng)",false);
+                Check(holes,"Gia cố C đôi hai bên",nameof(vm.DoubleJamb));
+                Hint(holes,"Chọn cửa/ô mở bằng 2 điểm khi xem trước. Enter kết thúc.");
+            }
+            var sheets=Card(ceiling?"Nâng cao • Vẽ tấm (TEST)":"5. Tấm thạch cao",!ceiling);
+            if(ceiling)
+            {
+                Hint(sheets,"Vẽ độc lập từ biên kín và tim XP thực (LINE/Polyline thẳng). Không đổi xương hiện có.");
+                Check(sheets,"Vẽ tấm",nameof(vm.DrawSheets));
+                Combo(sheets,"Hướng tấm",nameof(vm.Directions),nameof(vm.Direction));
+                Combo(sheets,"Điểm bắt đầu",nameof(vm.SheetStarts),nameof(vm.SheetStart));
+                Input(sheets,"Bước XP max",nameof(vm.MaxXpGap));
+                Input(sheets,"Dày từng lớp",nameof(vm.CeilingLayers));
+            }
+            else
+            {
+                Input(sheets,"Mặt A – các lớp",nameof(vm.FaceA));
+                Input(sheets,"Mặt B – các lớp",nameof(vm.FaceB));
+            }
+            Hint(sheets,"Dày từng lớp: 9;12,7. Nhập 0 để bỏ một mặt vách.");
+            Input(sheets,"Rộng tấm",nameof(vm.SheetWidth));Input(sheets,"Dài tấm",nameof(vm.SheetLength));
+            Input(sheets,"Mảnh tối thiểu",nameof(vm.MinimumPiece));Input(sheets,"So le tối thiểu",nameof(vm.MinimumStagger));
+            Input(sheets,"Khe cắt",nameof(vm.Kerf));
+            Check(sheets,"Đã đối chiếu cấu tạo hãng cho hướng và mối nối",nameof(vm.AssemblyVerified));
+            Check(sheets,"Cho phép mép ngang không có thanh liên tục (theo cấu tạo duyệt)",nameof(vm.AllowCrossSeams));
+            Hint(sheets,"Mặc định kiểm tra đỡ mối nối ngang. Không tự công nhận EI/chịu lực.");
+            Panel resource=ceiling?sheets:Card("6. Layer và DIM",false);
+            if(!ceiling)
+            {
+                Input(resource,"Layer C",nameof(vm.StudLayer));Input(resource,"Layer U",nameof(vm.TrackLayer));
+                Input(resource,"Layer gia cố",nameof(vm.OpeningLayer));Input(resource,"Layer tấm A",nameof(vm.SheetLayerA));Input(resource,"Layer tấm B",nameof(vm.SheetLayerB));
+            }
+            else Input(resource,"Layer tấm",nameof(vm.CeilingSheetLayer));
+            Check(resource,"Vẽ DIM",nameof(vm.DrawDimensions));Input(resource,"Layer DIM",nameof(vm.DimLayer));
+            Input(resource,"Kiểu DIM",nameof(vm.DimStyle));
+            var actions=ceiling?sheets:Card("7. Xem trước / vật tư");
+            var output=new TextBlock{Style=(Style)Resources["HintText"],TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,4)};
+            output.SetBinding(TextBlock.TextProperty,new Binding(nameof(vm.Status)));actions.Children.Add(output);
+            var btns=new Grid{Margin=new Thickness(0,5,0,0)};
+            btns.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+            btns.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+            var preview=new Button{Content="Chọn và xem trước",Style=(Style)Resources["CompactButton"],Command=vm.PreviewCommand,Margin=new Thickness(0,0,3,0)};
+            var hide=new Button{Content="Ẩn",Style=(Style)Resources["CompactButton"],Command=vm.HideCommand,Margin=new Thickness(3,0,0,0)};
+            Grid.SetColumn(hide,1);btns.Children.Add(preview);btns.Children.Add(hide);actions.Children.Add(btns);
+            if(ceiling)actions.Children.Add(new Button{Content="Tạo tấm",Style=(Style)Resources["PrimaryButton"],Command=vm.CreateCommand,Margin=new Thickness(0,5,0,0)});
+            Hint(actions,"Tạo dùng đúng Preview; thay đổi thông số hoặc đối tượng nguồn phải xem trước lại.");
+            return root;
+        }
+    }
+}

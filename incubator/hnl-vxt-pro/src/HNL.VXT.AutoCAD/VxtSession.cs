@@ -51,8 +51,23 @@ namespace HNL.VXT.AutoCAD
             return true;
         }
 
+        internal HNL.VXT.Core.Drafting.DraftSettings DraftPending { get; set; }
+        private DraftPreviewCache _draftCache;
+        internal DraftPreviewCache DraftCache
+        {
+            get => _draftCache;
+            set
+            {
+                if(ReferenceEquals(_draftCache,value))return;
+                var old=_draftCache;_draftCache=value;old?.Watch?.Dispose();
+            }
+        }
+
         private void ClearDrawingState()
         {
+            DraftPending=null; DraftCache=null;
+            ViewModel?.WallDraft?.SetStatus("Đổi bản vẽ; chọn lại nguồn.", false);
+            ViewModel?.CeilingDraft?.SetStatus("Đổi bản vẽ; chọn lại nguồn.", false);
             ConfirmedManualDirectionMode = null;
             ClearPointPickSnapshot();
             Boundaries.Clear();

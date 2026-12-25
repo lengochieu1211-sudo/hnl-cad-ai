@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HNL.VXT.Core.Geometry;
+
+namespace HNL.VXT.Core.Drafting
+{
+    /// <summary>Drafting-only model. It does not assert load-bearing, fire, acoustics or assembly certification.</summary>
+    public readonly struct PlanOpening
+    {
+        public PlanOpening(int segment,double start,double end){Segment=segment;Start=Math.Min(start,end);End=Math.Max(start,end);}
+        public int Segment{get;} public double Start{get;} public double End{get;}
+    }
+    public static class WallDraftPlanner
+    {
+        private const double T=0.1;
+        private const int MaximumStuds=2000;
+        public static DraftPlan BuildPlan(IReadOnlyList<Point2> centerline,DraftSettings settings, IReadOnlyList<PlanOpening> sourceOpenings=null)
+        {
+            settings.Validate();
+            if(settings.Mode!=DraftMode.WallPlan)throw Invalid("Sai chế độ mặt bằng.");
+            if(centerline==null||centerline.Count<2||centerline.Count>64)throw Invalid("Tuyến cần 2–64 điểm.");
+            if(centerline.First().DistanceTo(centerline.Last())<T)throw Invalid("Tuyến kín/nhánh T/X chưa hỗ trợ trong TEST.");
+            var paths=new List<(Point2 a,Point2 u,Point2 n,double len)>();
+            for(int i=0;i<centerline.Count-1;i++)
+            {
+                var a=centerline[i];var d=centerline[i+1]-a;var len=a.DistanceTo(centerline[i+1]);
+                if(double.IsInfinity(len)||double.IsNaN(len)||len<settings.StudFlange+T)
+                    throw Invalid("Tuyến không hữu hạn hoặc đoạn quá ngắn.");
+                var u=d*(1/len);var n=new Point2(-u.Y,u.X);
+                if(paths.Count>0 && Math.Abs(Dot(paths.Last().u,u))>1e-6)
+                    throw Invalid("TEST chỉ hỗ trợ tuyến thẳng hoặc gấp khúc vuông góc; bỏ đỉnh thừa cùng phương.");
+                paths.Add((a,u,n,len));
+            }
+            double half=Math.Max(settings.StudWidth,settings.TrackWidth)/2;
+            var outer=half+Math.Max(settings.FaceA.Sum(),settings.FaceB.Sum());
+            for(var i=0;i<paths.Count;i++)for(var j=i+2;j<paths.Count;j++)
+                if(SegmentDistance(paths[i].a,centerline[i+1],paths[j].a,centerline[j+1])<=outer*2+T)
+                    throw Invalid("Các đoạn không kề giao nhau/quá gần; chưa hỗ trợ nút giao phức tạp.");
+            var openings=(sourceOpenings??Array.Empty<PlanOpening>()).OrderBy(o=>o.Segment).ThenBy(o=>o.Start).ToList();
+            var jambWidth=settings.StudFlange*(settings.DoubleJamb?2:1);
+            for(var i=0;i<openings.Count;i++)
+            {
+                var o=openings[i];
+                if(o.Segment<0||o.Segment>=paths.Count||double.IsNaN(o.Start)||double.IsNaN(o.End)||
+                   o.Start<jambWidth+(o.Segment>0?outer+T:T)||o.End>paths[o.Segment].len-jambWidth-(o.Segment<paths.Count-1?outer+T:T)||
+                   o.End-o.Start<=T||(i>0&&o.Segment==openings[i-1].Segment&&o.Start-openings[i-1].End<2*jambWidth+T))
+                    throw Invalid("Lỗ mở mặt bằng ngoài tuyến, quá gần nút góc hoặc chồng lấn.");
+            }
+            var plan=new DraftPlan{OpeningCount=openings.Count};
+            var offsets=new List<(double off,DraftKind kind,int layer)>();
+            if(settings.DrawTracks)offsets.AddRange(new[]{(-settings.TrackWidth/2,DraftKind.Track,0),(settings.TrackWidth/2,DraftKind.Track,0)});
+            if(settings.DrawSheets)
+            {
+                // Every board layer has its own contiguous plan edge; no overlapping wall outline.
+                var a=half;for(int i=0;i<settings.FaceA.Length;i++){a+=settings.FaceA[i];offsets.Add((a,DraftKind.SheetA,i));}
+                var b=-half;for(int i=0;i<settings.FaceB.Length;i++){b-=settings.FaceB[i];offsets.Add((b,DraftKind.SheetB,i));}
+            }
+            foreach(var item in offsets)
+            {
+                var pts=new List<Point2>{centerline[0]+paths[0].n*item.off};
+                for(int i=1;i<centerline.Count-1;i++)
+                    pts.Add(centerline[i]+(paths[i-1].n+paths[i].n)*item.off);
+                pts.Add(centerline.Last()+paths.Last().n*item.off);
+                // A short return may reverse an offset segment and create intersecting geometry.
+                for(var i=0;i<paths.Count;i++)if(Dot(pts[i+1]-pts[i],paths[i].u)<=T)
+                    throw Invalid("Nhánh quá ngắn để nối mép chính xác.");
+                // Slice continuous offset contour only at explicitly picked openings.
+                var chain=new List<Point2>{pts[0]};
+                for(var seg=0;seg<paths.Count;seg++)
+                {
+                    var p=paths[seg];
+                    foreach(var o in openings.Where(x=>x.Segment==seg))
+                    {
+                        chain.Add(p.a+p.u*o.Start+p.n*item.off);
+                        if(chain.Count>=2)plan.Paths.Add(new DraftPath(chain,false,item.kind,item.layer));
+                        chain=new List<Point2>{p.a+p.u*o.End+p.n*item.off};
+                    }
+                    chain.Add(pts[seg+1]);
+                }
+                if(chain.Count>=2)plan.Paths.Add(new DraftPath(chain,false,item.kind,item.layer));
+                if(item.kind==DraftKind.Track)plan.TrackCount++;
+            }
+            if(settings.DrawStuds)
+            {
+                for(var i=0;i<paths.Count;i++)
+                {
+                    var p=paths[i];
+                    // Keep profile footprints outside the shared L-corner zone. That join is visible
+                    // as a continuous mitered envelope; no invented manufacturer-specific corner stud.
+                    var start=settings.StudFlange/2+(i>0?outer:0);
+                    var end=p.len-settings.StudFlange/2-(i<paths.Count-1?outer:0);
+                    if(end<start+T)throw Invalid("Đoạn quá ngắn cho xương và nút góc.");
+                    var segOpen=openings.Where(o=>o.Segment==i).ToList();
+                    void AddProfile(double x,bool jamb)
+                    {
+                        var center=p.a+p.u*x;
+                        var u=settings.FlipProfile?p.u*(-1):p.u;
+                        var n=settings.FlipProfile?p.n*(-1):p.n;
+                        plan.Paths.Add(new DraftPath(CSection(settings).Select(v=>center+u*v.X+n*v.Y),true,jamb?DraftKind.Opening:DraftKind.Stud));
+                        if(++plan.StudCount>MaximumStuds)throw Invalid("Quá nhiều xương.");
+                    }
+                    foreach(var x in Grid(start,end,settings.StudSpacing,settings.StartOffset,settings.Reverse,settings.StudFlange))
+                    {
+                        var f=settings.StudFlange/2;
+                        if(segOpen.Any(o=>x+f>o.Start-jambWidth+T&&x-f<o.End+jambWidth-T))continue;
+                        AddProfile(x,false);
+                    }
+                    foreach(var o in segOpen)
+                        for(int j=0;j<(settings.DoubleJamb?2:1);j++)
+                        {
+                            AddProfile(o.Start-settings.StudFlange*(j+.5),true);
+                            AddProfile(o.End+settings.StudFlange*(j+.5),true);
+                        }
+                }
+            }
+            if(settings.DrawDimensions)
+                foreach(var p in paths) plan.Dimensions.Add(new DraftDim(p.a,p.a+p.u*p.len,p.a+p.n*(outer+150)));
+            if(paths.Count>1)plan.Notes.Add("Góc vuông: mép vách đã nối miter, xương không đè nhau. Nút liên kết/gia cố đặc thù hãng cần hoàn thiện từ hồ sơ duyệt.");
+            plan.Notes.Add("Mặt bằng chỉ ngắt tại lỗ mở do người dùng chọn; không suy diễn cao độ hoặc loại cửa.");
+            return plan;
+        }
+
+        public static DraftPlan BuildElevation(double width,double height,IReadOnlyList<OpenRect> input,DraftSettings settings)
+        {
+            settings.Validate();
+            if(settings.Mode!=DraftMode.WallElevation)throw Invalid("Sai chế độ mặt đứng.");
+            if(width<settings.StudFlange*2||height<settings.TrackFlange*2||width>100000||height>30000||
+                double.IsNaN(width)||double.IsNaN(height)) throw Invalid("Kích thước mặt đứng không hợp lệ.");
+            var opens=(input??Array.Empty<OpenRect>()).OrderBy(o=>o.Left).ToList();
+            if(opens.Count>32)throw Invalid("Quá nhiều lỗ mở.");
+            var f=settings.StudFlange;var u=settings.TrackFlange;
+            var jambWidth=f*(settings.DoubleJamb?2:1);
+            for(var i=0;i<opens.Count;i++)
+            {
+                var o=opens[i];
+                if(new[]{o.Left,o.Right,o.Bottom,o.Top}.Any(v=>double.IsNaN(v)||double.IsInfinity(v))||
+                    o.Left<jambWidth+T||o.Right>width-jambWidth-T||o.Right-o.Left<=T||
+                    o.Bottom<0||o.Top<=o.Bottom+T||o.Top>height-2*u-T||
+                    (o.Bottom>T&&o.Bottom<2*u+T)||
+                    (i>0&&o.Left<opens[i-1].Right+2*jambWidth+T))
+                    throw Invalid("Lỗ mở/khung gia cố ngoài biên hoặc chồng lấn. TEST không nhận lỗ xếp đứng.");
+            }
+
+            var plan=new DraftPlan{OpeningCount=opens.Count};
+            var support=new List<Segment2>();
+            var backing=new List<Segment2>();
+            void Rect(double a,double b,double c,double d,DraftKind kind)
+            {
+                if(c-a<=T||d-b<=T)throw Invalid("Mảnh khung bằng 0.");
+                plan.Paths.Add(new DraftPath(new[]{new Point2(a,b),new Point2(c,b),new Point2(c,d),new Point2(a,d)},true,kind));
+            }
+            void Stud(double x,double bottom,double top,bool jamb)
+            {
+                if(top-bottom<=T)return;
+                support.Add(new Segment2(new Point2(x,bottom),new Point2(x,top)));
+                if(settings.DrawStuds)
+                {
+                    // Elevation displays actual flange footprint width; no fictitious area for the channel web.
+                    Rect(x-f/2,bottom,x+f/2,top,jamb?DraftKind.Opening:DraftKind.Stud);
+                    if(++plan.StudCount>MaximumStuds)throw Invalid("Quá nhiều xương.");
+                }
+            }
+            void Track(double a,double b,double y,bool opening)
+            {
+                if(b-a<=T)return;
+                backing.Add(new Segment2(new Point2(a,y+u/2),new Point2(b,y+u/2)));
+                if(settings.DrawTracks){ Rect(a,y,b,y+u,opening?DraftKind.Opening:DraftKind.Track); plan.TrackCount++; }
+            }
+            // The wall elevation support envelope reaches the approved perimeter.
+            // Vertical studs are drawn inside the upper/lower U footprints.
+            var grid=Grid(f/2,width-f/2,settings.StudSpacing,settings.StartOffset,settings.Reverse,f);
+            foreach(var x in grid)
+            {
+                var blocked=opens.FirstOrDefault(o=>x+f/2>o.Left-jambWidth+T&&x-f/2<o.Right+jambWidth-T);
+                if(blocked.Right>blocked.Left)
+                {
+                    if(x-f/2>=blocked.Left-T && x+f/2<=blocked.Right+T)
+                    {
+                        if(blocked.Bottom>T)Stud(x,u,blocked.Bottom-u,false);
+                        Stud(x,blocked.Top+u,height-u,false);
+                    }
+                    // Footprints overlapping jambs are intentionally dropped, not doubled.
+                    continue;
+                }
+                Stud(x,u,height-u,false);
+            }
+            foreach(var o in opens)
+            {
+                for(var j=0;j<(settings.DoubleJamb?2:1);j++)
+                {
+                    Stud(o.Left-f*(j+.5),u,height-u,true);
+                    Stud(o.Right+f*(j+.5),u,height-u,true);
+                }
+                Track(o.Left,o.Right,o.Top,true);
+                if(o.Bottom>T)Track(o.Left,o.Right,o.Bottom-u,true);
+            }
+            // Bottom U is broken only for the door at floor level; window keeps the bottom U.
+            var current=0.0;
+            foreach(var o in opens.Where(x=>x.Bottom<=T))
+            { Track(current,o.Left,0,false);current=o.Right; }
+            Track(current,width,0,false);
+            Track(0,width,height-u,false);
+            if(settings.DrawDimensions)
+            {
+                plan.Dimensions.Add(new DraftDim(new Point2(0,0),new Point2(width,0),new Point2(0,-150)));
+                plan.Dimensions.Add(new DraftDim(new Point2(0,0),new Point2(0,height),new Point2(-150,0)));
+                foreach(var o in opens)
+                {
+                    plan.Dimensions.Add(new DraftDim(new Point2(o.Left,o.Top),new Point2(o.Right,o.Top),new Point2(o.Left,o.Top+80)));
+                    plan.Dimensions.Add(new DraftDim(new Point2(o.Left,o.Bottom),new Point2(o.Left,o.Top),new Point2(o.Left+80,o.Bottom)));
+                }
+            }
+            if(settings.DrawSheets)
+            {
+                // Outer boundary integrates door notches; floating window rectangles are holes.
+                var perimeter=new List<Point2>{new Point2(0,0)};
+                foreach(var o in opens.Where(x=>x.Bottom<=T))
+                {
+                    perimeter.Add(new Point2(o.Left,0));perimeter.Add(new Point2(o.Left,o.Top));
+                    perimeter.Add(new Point2(o.Right,o.Top));perimeter.Add(new Point2(o.Right,0));
+                }
+                perimeter.Add(new Point2(width,0));perimeter.Add(new Point2(width,height));perimeter.Add(new Point2(0,height));
+                var holes=opens.Where(x=>x.Bottom>T).Select(o=>new Boundary2(new[]{new Point2(o.Left,o.Bottom),new Point2(o.Right,o.Bottom),
+                    new Point2(o.Right,o.Top),new Point2(o.Left,o.Top)})).ToList();
+                // Board seam can be fastened to actual vertical stud footprint, not a made-up grid.
+                // Extend only to the surrounding continuous U interface, not through openings.
+                var boardSupport=support.Select(seg=>new Segment2(
+                    new Point2(seg.A.X,Math.Abs(seg.A.Y-u)<T?0:seg.A.Y),
+                    new Point2(seg.B.X,Math.Abs(seg.B.Y-(height-u))<T?height:seg.B.Y))).ToList();
+                // Short studs above/below a window abut the header/sill, extend to that boundary
+                // with the same x-coordinate; no crossing the opening.
+                foreach(var o in opens)
+                {
+                    for(int i=0;i<boardSupport.Count;i++)
+                    {
+                        var seg=boardSupport[i];
+                        if(seg.A.X>o.Left&&seg.A.X<o.Right)
+                        {
+                            if(Math.Abs(seg.A.Y-(o.Top+u))<T)
+                                boardSupport[i]=new Segment2(new Point2(seg.A.X,o.Top),seg.B);
+                            else if(Math.Abs(seg.B.Y-(o.Bottom-u))<T)
+                                boardSupport[i]=new Segment2(seg.A,new Point2(seg.B.X,o.Bottom));
+                        }
+                    }
+                }
+                var avoid=opens.SelectMany(o=>new[]{o.Left,o.Right}).ToArray();
+                var avoidY=opens.SelectMany(o=>new[]{o.Bottom,o.Top}).Where(y=>y>T&&y<height-T).ToArray();
+                var seams=new List<SheetDraftPlanner.SeamToken>();
+                SheetDraftPlanner.AppendLayers(plan,new Boundary2(perimeter),holes,boardSupport,backing,settings,
+                    settings.FaceA,DraftKind.SheetA,SheetDirection.Parallel,avoid,seams,avoidY);
+                SheetDraftPlanner.AppendLayers(plan,new Boundary2(perimeter),holes,boardSupport,backing,settings,
+                    settings.FaceB,DraftKind.SheetB,SheetDirection.Parallel,avoid,seams,avoidY);
+            }
+            plan.Notes.Add("C/U và jamb là hình học minh họa theo tiết diện nhập; xác nhận loại gia cố, tải trọng, chiều cao và mối nối theo hồ sơ được duyệt.");
+            return plan;
+        }
+
+        private static List<double> Grid(double a,double b,double step,double offset,bool reverse,double profile)
+        {
+            if(b<=a+T)throw Invalid("Không đủ chiều dài cho xương.");
+            var values=new List<double>{a,b};var start=a+(offset>T?offset:step);
+            for(var x=start;x<b-T;x+=step)
+            {
+                if(x-a>=profile-T&&b-x>=profile-T)values.Add(x);
+                if(values.Count>MaximumStuds)throw Invalid("Quá nhiều xương.");
+            }
+            values.Sort();
+            if(reverse)values=values.Select(v=>a+b-v).OrderBy(v=>v).ToList();
+            if(values.Zip(values.Skip(1),(x,y)=>y-x).Any(g=>g>step+T||g<profile-T))
+                throw Invalid("Không bố trí được xương biên theo bước/cánh đã nhập. Điều chỉnh lệch đầu.");
+            return values;
+        }
+        private static IEnumerable<Point2> CSection(DraftSettings s)
+        {
+            // True closed thin-wall shape, not filled bounding box. Open side faces +local X.
+            var f=s.StudFlange; var h=s.StudWidth/2; var g=s.StudGauge; var l=s.StudLip;
+            var x=-f/2;var z=f/2;
+            if(l<=g+T)
+                return new[]{new Point2(z,-h),new Point2(x,-h),new Point2(x,h),new Point2(z,h),new Point2(z,h-g),new Point2(x+g,h-g),new Point2(x+g,-h+g),new Point2(z,-h+g)};
+            return new[]{new Point2(z,-h+l),new Point2(z,-h),new Point2(x,-h),new Point2(x,h),new Point2(z,h),
+                new Point2(z,h-l),new Point2(z-g,h-l),new Point2(z-g,h-g),new Point2(x+g,h-g),
+                new Point2(x+g,-h+g),new Point2(z-g,-h+g),new Point2(z-g,-h+l)};
+        }
+        private static double Dot(Point2 p,Point2 q)=>p.X*q.X+p.Y*q.Y;
+        private static double PointSegment(Point2 p,Point2 a,Point2 b)
+        {var v=b-a;var q=Math.Max(0,Math.Min(1,Dot(p-a,v)/Dot(v,v)));return p.DistanceTo(a+v*q);}
+        private static double Cross(Point2 p,Point2 q)=>p.X*q.Y-p.Y*q.X;
+        private static double SegmentDistance(Point2 a,Point2 b,Point2 c,Point2 d)
+        {
+            var u=b-a;var v=d-c;var den=Cross(u,v);
+            if(Math.Abs(den)>1e-7)
+            {var s=Cross(c-a,v)/den;var t=Cross(c-a,u)/den;if(s>=0&&s<=1&&t>=0&&t<=1)return 0;}
+            return new[]{PointSegment(a,c,d),PointSegment(b,c,d),PointSegment(c,a,b),PointSegment(d,a,b)}.Min();
+        }
+        private static InvalidOperationException Invalid(string x)=>new InvalidOperationException(x);
+    }
+}

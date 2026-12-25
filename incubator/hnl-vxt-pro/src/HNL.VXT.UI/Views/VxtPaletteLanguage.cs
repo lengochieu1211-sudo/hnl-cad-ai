@@ -41,7 +41,7 @@ namespace HNL.VXT.UI.Views
             "Presets", "OptimizationModeOptions", "MainDirectionOptions", "MainLayoutOptions",
             "HangerLayoutOptions", "DimensionPositionOptions", "DirectionOptions", "StartOptions",
             "DimensionOptions", "HorizontalPositionOptions", "VerticalPositionOptions",
-            "QuickColorOptions", "LineweightOptions"
+            "QuickColorOptions", "LineweightOptions", "WallModes", "Directions", "SheetStarts"
         };
 
         private static readonly DataTemplate LocaleTextTemplate = CreateLocaleTextTemplate();

@@ -11,7 +11,7 @@ using HNL.VXT.UI.Hosting;
 
 namespace HNL.VXT.AutoCAD
 {
-    internal sealed class VxtHostBridge : IVxtHostBridge, IVxtLayerCatalog
+    internal sealed class VxtHostBridge : IVxtHostBridge, IVxtLayerCatalog, IVxtDraftHost
     {
         private readonly DispatcherTimer _previewTimer;
         private readonly DispatcherTimer _layInPreviewTimer;
@@ -207,6 +207,26 @@ namespace HNL.VXT.AutoCAD
             _pendingPreviewDocument = previewDocument;
             _previewTimer.Stop();
             _previewTimer.Start();
+        }
+
+        public void RequestDraft(HNL.VXT.Core.Drafting.DraftSettings settings, bool create)
+        {
+            if (_stopRequested || settings == null || Application.DocumentManager.MdiActiveDocument == null)
+                throw new InvalidOperationException("HCF hoặc bản vẽ chưa sẵn sàng.");
+            CancelPendingPreview();
+            CancelPendingLayInPreview();
+            var session = VxtSession.Current;
+            session.DraftPending = settings.Clone();
+            Send(create ? "HNLCFDRAFTCREATE " : "HNLCFDRAFTPREVIEW ");
+        }
+
+        public void ClearDraft()
+        {
+            var session = VxtSession.Current;
+            var hadDraft = session.DraftCache != null;
+            session.DraftPending = null;
+            session.DraftCache = null;
+            if (hadDraft) Send("HNLVXTCLEARPREVIEW ");
         }
 
         public void ClearPreview()

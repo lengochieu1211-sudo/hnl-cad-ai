@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using HNL.VXT.Core.Models;
+using HNL.VXT.Core.Drafting;
 using HNL.VXT.UI.Hosting;
 using HNL.VXT.UI.Views;
 using HNL.VXT.UI.Infrastructure;
@@ -107,6 +108,22 @@ namespace HNL.VXT.UI.Smoke
                 Require(view.IsSettingsOpen && ReferenceEquals(language, Find<ComboBox>(view, c => Equals(c.Tag, "Ngôn ngữ"))),
                     "same language/settings control available from both tabs");
                 Save(view, outDir, "07-shared-settings-from-lay-in.png", 144);
+                view.ViewModel.SelectedCeilingTabIndex = 2;
+                Drain(view);
+                Require(!view.IsSettingsOpen, "wall navigation closes shared settings");
+                Require(view.ViewModel.WallDraft.Available && view.ViewModel.CeilingDraft.Available, "optional drafting bridge enabled");
+                Require(Find<Button>(view,b=>b.Command==view.ViewModel.WallDraft.CreateCommand)!=null,"wall footer wired");
+                view.ViewModel.WallDraft.StudSpacing="1210/3";
+                view.ViewModel.WallDraft.WallMode="Mặt đứng";
+                view.ViewModel.WallDraft.PreviewCommand.Execute(null);
+                Require(host.LastDraft!=null && host.LastDraft.Mode==DraftMode.WallElevation && Math.Abs(host.LastDraft.StudSpacing-1210.0/3)<1e-7,"wall command uses exact formula");
+                view.ViewModel.WallDraft.SetStatus("TEST preview",true);
+                view.ViewModel.WallDraft.CreateCommand.Execute(null);
+                Require(host.DraftCreate,"wall create request");
+                Save(view,outDir,"08-wall-elevation.png",120);
+                view.ViewModel.WallDraft.WallMode="Mặt bằng";
+                Save(view,outDir,"09-wall-plan.png",96);
+                Console.WriteLine("PASS drafting UI: separate wall tab, formula, preview/create bridge (fake host).");
                 Console.WriteLine("PASS actual WPF shared settings: 5 skins, Vi/En, both tabs, no accidental geometry or preview calls, rendering at 96/120/144 DPI.");
                 return 0;
             }
@@ -154,9 +171,13 @@ namespace HNL.VXT.UI.Smoke
             return null;
         }
 
-        private sealed class FakeHost : IVxtHostBridge, IVxtLayerCatalog
+        private sealed class FakeHost : IVxtHostBridge, IVxtLayerCatalog, IVxtDraftHost
         {
             public int PreviewCalls { get; private set; }
+            public DraftSettings LastDraft {get;private set;}
+            public bool DraftCreate {get;private set;}
+            public void RequestDraft(DraftSettings settings,bool create){LastDraft=settings;DraftCreate=create;}
+            public void ClearDraft(){ }
             public bool IsDarkTheme => true;
             public string[] GetLinetypeNames() => new[] { "Continuous", "HIDDEN" };
             public string[] GetDimStyleNames() => new[] { "Standard" };

@@ -20,6 +20,7 @@ namespace HNL.VXT.UI.Views
             ApplyTheme(host.IsDarkTheme);
             ViewModel = new VxtPaletteViewModel(host);
             DataContext = ViewModel;
+            InitializeDrafting();
             AddDimensionResourceFields();
             AddDiagnosticCenter();
             VxtPaletteEnhancer.Apply(this, host, ViewModel);

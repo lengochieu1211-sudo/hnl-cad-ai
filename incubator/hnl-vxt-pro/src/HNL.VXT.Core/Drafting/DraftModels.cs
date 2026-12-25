@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using HNL.VXT.Core.Geometry;
+
+namespace HNL.VXT.Core.Drafting
+{
+    public enum DraftMode { WallPlan, WallElevation, ConcealedSheets }
+    public enum SheetDirection { Parallel, Perpendicular, Mixed }
+    public enum DraftKind { Stud, Track, Opening, SheetA, SheetB, SheetCeiling, Dimension }
+
+    public sealed class DraftSettings
+    {
+        public DraftMode Mode { get; set; }
+        public double StudWidth { get; set; } = 76;
+        public double StudFlange { get; set; } = 35;
+        public double StudLip { get; set; } = 8;
+        public double StudGauge { get; set; } = .55;
+        public double TrackWidth { get; set; } = 76;
+        public double TrackFlange { get; set; } = 35;
+        public double TrackGauge { get; set; } = .55;
+        public double StudSpacing { get; set; } = 1220.0 / 3;
+        public double MaxXpGap { get; set; } = 1220.0 / 3;
+        public double StartOffset { get; set; } = 0;
+        public bool Reverse { get; set; }
+        public bool FlipProfile { get; set; }
+        public bool DrawStuds { get; set; } = true;
+        public bool DrawTracks { get; set; } = true;
+        public bool DrawSheets { get; set; }
+        public bool DrawDimensions { get; set; } = true;
+        public bool DoubleJamb { get; set; } = true;
+        public bool AllowCrossSeamsWithoutContinuousBacking { get; set; }
+        public double SheetWidth { get; set; } = 1220;
+        public double SheetLength { get; set; } = 2440;
+        public double MinimumPiece { get; set; } = 100;
+        public double MinimumStagger { get; set; } = 100;
+        public double Kerf { get; set; } = 0;
+        public int PreferredStart { get; set; }
+        public SheetDirection SheetDirection { get; set; } = SheetDirection.Parallel;
+        public double[] FaceA { get; set; } = new[] { 12.7 };
+        public double[] FaceB { get; set; } = new[] { 12.7 };
+        public double[] CeilingLayers { get; set; } = new[] { 9.0 };
+        public string StudLayer { get; set; } = "HNL-VACH-C";
+        public string TrackLayer { get; set; } = "HNL-VACH-U";
+        public string OpeningLayer { get; set; } = "HNL-VACH-GIA-CO";
+        public string SheetLayerA { get; set; } = "HNL-VACH-TAM-A";
+        public string SheetLayerB { get; set; } = "HNL-VACH-TAM-B";
+        public string CeilingSheetLayer { get; set; } = "HNL-TRAN-CHIM-TAM";
+        public string DimLayer { get; set; } = "HNL-TAM-DIM";
+        public string DimStyle { get; set; } = "";
+        public DraftSettings Clone()
+        {
+            var clone = (DraftSettings)MemberwiseClone();
+            clone.FaceA = (double[])FaceA.Clone(); clone.FaceB = (double[])FaceB.Clone();
+            clone.CeilingLayers = (double[])CeilingLayers.Clone();
+            return clone;
+        }
+        public string Layer(DraftKind kind, int layer = 0)
+        {
+            switch (kind)
+            {
+                case DraftKind.Stud: return StudLayer;
+                case DraftKind.Track: return TrackLayer;
+                case DraftKind.Opening: return OpeningLayer;
+                case DraftKind.SheetA: return SheetLayerA + "-L" + (layer + 1);
+                case DraftKind.SheetB: return SheetLayerB + "-L" + (layer + 1);
+                case DraftKind.SheetCeiling: return CeilingSheetLayer + "-L" + (layer + 1);
+                default: return DimLayer;
+            }
+        }
+        public string Fingerprint()
+        {
+            // Canonical independent of UI formatting, comparison culture and array identity.
+            string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
+            return string.Join("|", new [] {
+                Mode.ToString(), N(StudWidth), N(StudFlange), N(StudLip), N(StudGauge),
+                N(TrackWidth), N(TrackFlange), N(TrackGauge), N(StudSpacing), N(MaxXpGap), N(StartOffset),
+                Reverse.ToString(), FlipProfile.ToString(), DrawStuds.ToString(), DrawTracks.ToString(),
+                DrawSheets.ToString(), DrawDimensions.ToString(), DoubleJamb.ToString(),
+                AllowCrossSeamsWithoutContinuousBacking.ToString(), N(SheetWidth), N(SheetLength),
+                N(MinimumPiece), N(MinimumStagger), N(Kerf), PreferredStart.ToString(), SheetDirection.ToString(),
+                string.Join(",", FaceA.Select(N)), string.Join(",", FaceB.Select(N)), string.Join(",", CeilingLayers.Select(N)),
+                StudLayer, TrackLayer, OpeningLayer, SheetLayerA, SheetLayerB, CeilingSheetLayer, DimLayer, DimStyle
+            });
+        }
+        internal void Validate()
+        {
+            void Range(double x, double min, double max, string label)
+            {
+                if (double.IsNaN(x) || double.IsInfinity(x) || x < min || x > max)
+                    throw new InvalidOperationException("Thông số ngoài phạm vi: " + label);
+            }
+            Range(StudWidth, 10, 1000, "C rộng"); Range(StudFlange, 5, 500, "C cánh");
+            Range(StudLip, 0, StudWidth / 2 - .01, "C mép"); Range(StudGauge, .1, Math.Min(StudFlange, StudWidth) / 3, "C dày thép");
+            Range(TrackWidth, 10, 1000, "U rộng"); Range(TrackFlange, 5, 500, "U cánh");
+            Range(TrackGauge, .1, Math.Min(TrackFlange, TrackWidth) / 3, "U dày thép");
+            Range(StudSpacing, StudFlange + .1, 5000, "Bước C"); Range(MaxXpGap, 20, 2000, "Bước XP tối đa"); Range(StartOffset, 0, StudSpacing, "Lệch đầu");
+            Range(SheetWidth, 100, 5000, "Rộng tấm"); Range(SheetLength, SheetWidth, 10000, "Dài tấm");
+            Range(MinimumPiece, 1, SheetWidth, "Mảnh nhỏ nhất"); Range(MinimumStagger, 0, SheetWidth, "So le nhỏ nhất");
+            Range(Kerf, 0, 10, "Khe cắt");
+            foreach (var list in new[]{FaceA, FaceB, CeilingLayers})
+            {
+                if (list == null || list.Length > 4) throw new InvalidOperationException("Tối đa 4 lớp cho mỗi mặt trong TEST.");
+                foreach (var t in list) Range(t, 1, 100, "Dày tấm");
+            }
+            if(PreferredStart<0||PreferredStart>2)throw new InvalidOperationException("Điểm bắt đầu không hợp lệ.");
+            if (Mode == DraftMode.ConcealedSheets && CeilingLayers.Length == 0)
+                throw new InvalidOperationException("Chọn ít nhất một lớp tấm trần chìm.");
+            if (Mode != DraftMode.ConcealedSheets && !DrawStuds && !DrawTracks && !DrawSheets)
+                throw new InvalidOperationException("Chưa chọn nhóm đối tượng cần vẽ.");
+            if (Mode == DraftMode.WallElevation && DrawSheets && FaceA.Length + FaceB.Length == 0)
+                throw new InvalidOperationException("Chọn ít nhất một lớp tấm vách.");
+            if (Mode != DraftMode.ConcealedSheets && Math.Abs(StudWidth - TrackWidth) > 5)
+                throw new InvalidOperationException("C và U không đồng quy cách; kiểm tra trước khi tạo (TEST).");
+            foreach (var layer in new[]{StudLayer, TrackLayer, OpeningLayer, SheetLayerA, SheetLayerB, CeilingSheetLayer, DimLayer})
+                if (string.IsNullOrWhiteSpace(layer) || layer.Length > 180 ||
+                    layer.Any(c => char.IsControl(c) || "<>/\\\":;?*|,=".IndexOf(c) >= 0))
+                    throw new InvalidOperationException("Tên layer không hợp lệ.");
+        }
+    }
+    public sealed class DraftPath
+    {
+        public List<Point2> Points { get; } = new List<Point2>();
+        public bool Closed { get; }
+        public DraftKind Kind { get; }
+        public int LayerIndex { get; }
+        public DraftPath(IEnumerable<Point2> points, bool closed, DraftKind kind, int layerIndex = 0)
+        { Points.AddRange(points); Closed = closed; Kind = kind; LayerIndex = layerIndex; }
+    }
+    public sealed class DraftDim
+    {
+        public Point2 A { get; }
+        public Point2 B { get; }
+        public Point2 Offset { get; }
+        public DraftDim(Point2 a, Point2 b, Point2 offset) { A = a; B = b; Offset = offset; }
+    }
+    public sealed class DraftPlan
+    {
+        public List<DraftPath> Paths { get; } = new List<DraftPath>();
+        public List<DraftDim> Dimensions { get; } = new List<DraftDim>();
+        public List<string> Notes { get; } = new List<string>();
+        public List<SheetPick> Candidates { get; } = new List<SheetPick>();
+        public int StudCount { get; internal set; }
+        public int TrackCount { get; internal set; }
+        public int OpeningCount { get; internal set; }
+        public int SheetCount { get; internal set; }
+        public int OriginalSheets { get; internal set; }
+        public double PurchasedArea { get; internal set; }
+        public double CoveredArea { get; internal set; }
+        public double ReusableRemainder { get; internal set; }
+        public double ScrapArea => Math.Max(0, PurchasedArea - CoveredArea - ReusableRemainder);
+        public string Summary => string.Format(CultureInfo.InvariantCulture,
+            "C/U {0}/{1} • Lỗ mở {2} • Mảnh tấm {3} • Tấm nguyên {4} • Dư {5:0.###} m² • Hao {6:0.###} m²",
+            StudCount, TrackCount, OpeningCount, SheetCount, OriginalSheets,
+            ReusableRemainder / 1e6, ScrapArea / 1e6);
+        public void Transform(Func<Point2, Point2> map)
+        {
+            foreach (var path in Paths)
+                for (var i=0; i<path.Points.Count; i++) path.Points[i] = map(path.Points[i]);
+            for (var i=0;i<Dimensions.Count;i++)
+            { var d=Dimensions[i]; Dimensions[i]=new DraftDim(map(d.A),map(d.B),map(d.Offset)); }
+        }
+    }
+    public sealed class SheetPick
+    {
+        public string Direction { get; internal set; }
+        public int OriginalSheets { get; internal set; }
+        public double CoveredArea { get; internal set; }
+        public double ReusableArea { get; internal set; }
+        public int Pieces { get; internal set; }
+        public bool Selected { get; internal set; }
+        public string Error { get; internal set; }
+        public override string ToString() => Error == null ?
+            string.Format(CultureInfo.InvariantCulture,"{0}: {1} tấm nguyên, {2} mảnh, dư {3:0.###} m²{4}",
+                Direction,OriginalSheets,Pieces,ReusableArea/1e6, Selected ? " ✓" : "") :
+            Direction + ": " + Error;
+    }
+    public readonly struct OpenRect
+    {
+        public OpenRect(double left,double bottom,double right,double top)
+        { Left=left; Bottom=bottom; Right=right; Top=top; }
+        public double Left { get; }
+        public double Bottom { get; }
+        public double Right { get; }
+        public double Top { get; }
+        public bool Contains(double x,double y) => x>Left && x<Right && y>Bottom && y<Top;
+    }
+}

@@ -28,6 +28,8 @@ namespace HNL.VXT.UI.ViewModels
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
             LayIn = new LayInCeilingViewModel(_host);
+            WallDraft = new DraftViewModel(_host, false);
+            CeilingDraft = new DraftViewModel(_host, true);
 
             SelectBoundaryCommand = new RelayCommand(() => _host.SelectBoundary());
             PickBoundaryPointCommand = new RelayCommand(() => _host.PickBoundaryPoint());
@@ -79,6 +81,8 @@ namespace HNL.VXT.UI.ViewModels
         public string VersionLabel => VxtBuildInfo.VersionLabel;
         public string Subtitle => VxtLanguage.Display("Xem trước trực tiếp • tương thích V6.7.4 • AutoCAD 2019–2027");
         public LayInCeilingViewModel LayIn { get; }
+        public DraftViewModel WallDraft { get; }
+        public DraftViewModel CeilingDraft { get; }
 
         public int SelectedCeilingTabIndex
         {
@@ -89,7 +93,13 @@ namespace HNL.VXT.UI.ViewModels
 
                 // Each tab owns one transient renderer. A tab change must not
                 // leave the other ceiling system's graphics overlaid on the DWG.
-                if (value == 1)
+                if (_host is IVxtDraftHost draft) { draft.ClearDraft(); WallDraft.SetStatus("Chọn lại tuyến hoặc biên để xem trước.", false); CeilingDraft.SetStatus("Chọn lại biên và XP để xem trước.", false); }
+                if (value == 2)
+                {
+                    _host.ClearPreview();
+                    _host.ClearLayInPreview();
+                }
+                else if (value == 1)
                 {
                     _host.ClearPreview();
                     if (HasBoundary)
@@ -477,6 +487,7 @@ namespace HNL.VXT.UI.ViewModels
 
         private void RequestPreview()
         {
+            if (SelectedCeilingTabIndex == 2) return;
             if (!HasBoundary && !VxtWorkflowEligibility.IsManualDimensionOnlyStart(_settings)) return;
             if (SelectedCeilingTabIndex == 0 && LayIn.HasExistingHatchSource)
             {
