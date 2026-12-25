@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
 using HNL.VXT.UI.Hosting;
+using HNL.VXT.UI.Infrastructure;
 using HNL.VXT.Core.Preview;
 using HNL.VXT.UI.ViewModels;
 
@@ -22,6 +23,7 @@ namespace HNL.VXT.UI.Views
             AddDimensionResourceFields();
             AddDiagnosticCenter();
             VxtPaletteEnhancer.Apply(this, host, ViewModel);
+            InitializePaletteLanguage();
         }
 
         public VxtPaletteViewModel ViewModel { get; }
@@ -29,8 +31,8 @@ namespace HNL.VXT.UI.Views
         private void StopHcfButton_Click(object sender, RoutedEventArgs e)
         {
             var result = MessageBox.Show(
-                "Tắt công cụ vẽ trần và dừng xem trước? AutoCAD vẫn tiếp tục chạy.",
-                "HNL Tool - Tắt công cụ vẽ trần",
+                VxtLanguage.Pick("Tắt công cụ vẽ trần và dừng xem trước? AutoCAD vẫn tiếp tục chạy.", "Stop ceiling framing and remove preview? AutoCAD will remain open."),
+                VxtLanguage.Pick("HNL Tool - Tắt công cụ vẽ trần", "HNL Tool - Stop ceiling framing"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
             if (result == MessageBoxResult.Yes)
                 _host.RequestStopHcf();

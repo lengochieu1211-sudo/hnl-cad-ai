@@ -90,7 +90,7 @@ namespace HNL.VXT.AutoCAD
                 LayInCadRuntime.ActiveDrawableCount > 0)
             {
                 _bridge?.ResumePreviews();
-                doc.Editor.WriteMessage("\nHNL Tool - Không thể tắt HCF: Preview cũ chưa xóa an toàn.");
+                doc.Editor.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Không thể tắt HCF: Preview cũ chưa xóa an toàn.", "\nHNL Tool - Cannot stop HCF: the previous preview could not be safely erased."));
                 return;
             }
 
@@ -101,7 +101,19 @@ namespace HNL.VXT.AutoCAD
                 _palette.Visible = false;
             PluginEntry.DisableRuntimeHooks();
             VxtSession.ReleaseDocument(null);
-            doc.Editor.WriteMessage("\nHNL Tool - Đã tắt HCF; AutoCAD vẫn chạy. Gõ HCF để mở lại.");
+            // Clear transients in modal context first, then repaint the CAD viewport.
+            // A successful erase does not guarantee that the stale pixels disappear.
+            // No persistent DWG entity is selected or erased.
+            try
+            {
+                doc.Editor.Regen();
+                doc.Editor.UpdateScreen();
+            }
+            catch (Exception ex)
+            {
+                doc.Editor.WriteMessage(VxtLanguage.Pick("\nHNL Tool - HCF đã tắt. Nếu còn nét xem trước, gõ REGEN: ", "\nHNL Tool - HCF is off. If preview pixels remain, run REGEN: ") + ex.Message);
+            }
+            doc.Editor.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Đã tắt HCF; AutoCAD vẫn chạy. Gõ HCF để mở lại.", "\nHNL Tool - HCF stopped; AutoCAD remains open. Type HCF to reopen."));
         }
 
         private static void ScheduleUiPolish(VxtHostBridge bridge)
@@ -152,6 +164,7 @@ namespace HNL.VXT.AutoCAD
                     // Previously some Layer/DIM choices retained white stock templates.
                     VxtPaletteView.RefreshLayerDimComboTheme(_view);
                     VxtPaletteView.RefreshAllComboTheme(_view);
+                    _view.CompletePaletteLanguage();
                 }));
 
             RunNextUiStage(stages, generation);

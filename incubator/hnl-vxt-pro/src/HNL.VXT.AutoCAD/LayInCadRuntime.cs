@@ -11,6 +11,8 @@ using HNL.VXT.Core.Geometry;
 using HNL.VXT.Core.Models;
 using HNL.VXT.Core.Preview;
 
+using HNL.VXT.UI.Infrastructure;
+
 namespace HNL.VXT.AutoCAD
 {
     /// <summary>
@@ -896,8 +898,8 @@ namespace HNL.VXT.AutoCAD
             if (doc == null) return;
             var options = new PromptSelectionOptions
             {
-                MessageForAdding = "\nHNL Tool - Trần nổi: Chọn một hoặc nhiều Hatch lưới HCF có sẵn: ",
-                MessageForRemoval = "\nHNL Tool - Trần nổi: Bỏ Hatch khỏi tập chọn: "
+                MessageForAdding = VxtLanguage.Pick("\nHNL Tool - Trần nổi: Chọn một hoặc nhiều Hatch lưới HCF có sẵn: ", "\nHNL Tool - Lay-in: Select one or more existing HCF grid hatches: "),
+                MessageForRemoval = VxtLanguage.Pick("\nHNL Tool - Trần nổi: Bỏ Hatch khỏi tập chọn: ", "\nHNL Tool - Lay-in: Remove hatch from selection: ")
             };
             var filter = new SelectionFilter(new[]
             {
@@ -1051,8 +1053,8 @@ namespace HNL.VXT.AutoCAD
             if (doc == null) return;
 
             var options = new PromptEntityOptions(
-                "\nHNL Tool - Trần nổi: Chọn block cửa mẫu (tự tìm các cửa cùng tên): ");
-            options.SetRejectMessage("\nHNL Tool - Hãy chọn một BlockReference.");
+                VxtLanguage.Pick("\nHNL Tool - Trần nổi: Chọn block cửa mẫu (tự tìm các cửa cùng tên): ", "\nHNL Tool - Lay-in: Select sample door block (find matching doors): "));
+            options.SetRejectMessage(VxtLanguage.Pick("\nHNL Tool - Hãy chọn một BlockReference.", "\nHNL Tool - Select a BlockReference."));
             options.AddAllowedClass(typeof(BlockReference), true);
             var selected = doc.Editor.GetEntity(options);
             if (selected.Status != PromptStatus.OK) return;

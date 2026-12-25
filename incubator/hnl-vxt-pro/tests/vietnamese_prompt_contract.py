@@ -12,7 +12,9 @@ for s in (a,b):
     assert 'value == "Phai" || value == "Tren"' in s
 assert 'Keywords.Add("Doc", "Doc", "Dọc")' in a
 assert 'Keywords.Default = "Ngang"' in a
-assert 'key == "Doc" ? 90.0 : 0.0' in a
+assert '(key == "Doc" || key == "Vertical") ? 90.0 : 0.0' in a
+assert 'Keywords.Add("Doc", "Vertical", "Vertical")' in a
+assert 'Keywords.Add("Ngang", "Horizontal", "Horizontal")' in a
 assert 'Keywords.Add("Co", "Co", "Có")' in b and 'Keywords.Add("Khong", "Khong", "Không")' in b
 assert 'settings.AutoShadowline ? "Co" : "Khong"' in b
 assert 'Keywords.Add("Yes", "Yes", "Yes", false, true)' in b

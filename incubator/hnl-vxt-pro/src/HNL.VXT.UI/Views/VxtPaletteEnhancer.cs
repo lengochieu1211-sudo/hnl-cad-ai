@@ -215,6 +215,7 @@ namespace HNL.VXT.UI.Views
             if (view.Resources["CompactButton"] is Style compact) reset.Style = compact;
             reset.Click += (sender, args) =>
             {
+                if (!HNL.VXT.UI.Infrastructure.VxtLanguage.ConfirmAppearanceReset()) return;
                 state.Preferences.Reset();
                 state.Preferences.Save();
                 RefreshPreferenceCombos(panel, state.Preferences);

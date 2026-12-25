@@ -9,6 +9,8 @@ using HNL.VXT.Core.Geometry;
 using HNL.VXT.Core.Layout;
 using HNL.VXT.Core.Models;
 
+using HNL.VXT.UI.Infrastructure;
+
 namespace HNL.VXT.AutoCAD
 {
     public sealed class VxtCommands
@@ -103,8 +105,8 @@ namespace HNL.VXT.AutoCAD
             var ed = doc.Editor;
             var options = new PromptSelectionOptions
             {
-                MessageForAdding = "\nHNL Tool - HCF: Quét chọn Polyline/Circle/Spline kín/MLINE kín làm biên trần: ",
-                MessageForRemoval = "\nHNL Tool - HCF: Bỏ đối tượng khỏi tập chọn: "
+                MessageForAdding = VxtLanguage.Pick("\nHNL Tool - HCF: Quét chọn Polyline/Circle/Spline kín/MLINE kín làm biên trần: ", "\nHNL Tool - HCF: Select closed polyline/circle/spline/MLINE ceiling boundaries: "),
+                MessageForRemoval = VxtLanguage.Pick("\nHNL Tool - HCF: Bỏ đối tượng khỏi tập chọn: ", "\nHNL Tool - HCF: Remove object from selection: ")
             };
             var filter = new SelectionFilter(new[]
             {
@@ -230,7 +232,7 @@ namespace HNL.VXT.AutoCAD
                 while (true)
                 {
                     var options = new PromptPointOptions(
-                        "\nHNL Tool - Ceiling Framing Pro: Chọn điểm trong vùng trần [Enter để xong]: ")
+                        VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chọn điểm trong vùng trần [Enter để xong]: ", "\nHNL Tool - Ceiling Framing Pro: Pick point inside ceiling [Enter to finish]: "))
                     {
                         AllowNone = true
                     };
@@ -239,12 +241,12 @@ namespace HNL.VXT.AutoCAD
                         break;
                     if (result.Status == PromptStatus.Cancel)
                     {
-                        ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã hủy Chọn điểm; giữ nguyên vùng trần trước đó.");
+                        ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Đã hủy Chọn điểm; giữ nguyên vùng trần trước đó.", "\nHNL Tool - Ceiling Framing Pro: Point selection cancelled; previous ceiling regions retained."));
                         return;
                     }
                     if (result.Status != PromptStatus.OK)
                     {
-                        ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã hủy Chọn điểm; giữ nguyên vùng trần trước đó.");
+                        ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Đã hủy Chọn điểm; giữ nguyên vùng trần trước đó.", "\nHNL Tool - Ceiling Framing Pro: Point selection cancelled; previous ceiling regions retained."));
                         return;
                     }
 
@@ -303,7 +305,7 @@ namespace HNL.VXT.AutoCAD
                     }
                     if (loops.Count == 0)
                     {
-                        ed.WriteMessage("\nHNL Tool - HCF: Không tìm thấy đường bao kín chứa điểm. Kiểm tra khe hở, Z và Zoom.");
+                        ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - HCF: Không tìm thấy đường bao kín chứa điểm. Kiểm tra khe hở, Z và Zoom.", "\nHNL Tool - HCF: No closed boundary containing this point. Check gaps, Z and zoom."));
                         continue;
                     }
 
@@ -319,7 +321,7 @@ namespace HNL.VXT.AutoCAD
                     {
                         // A returned contour that does not contain the chosen point
                         // is not evidence of the requested ceiling region.
-                        ed.WriteMessage("\nHNL Tool - HCF: Không xác định được vùng chứa điểm đã chọn. Hãy Zoom và chọn điểm lại.");
+                        ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - HCF: Không xác định được vùng chứa điểm đã chọn. Hãy Zoom và chọn điểm lại.", "\nHNL Tool - HCF: Could not identify the selected region. Zoom and pick again."));
                         continue;
                     }
 
@@ -338,7 +340,7 @@ namespace HNL.VXT.AutoCAD
 
                     if (ContainsEquivalentBoundary(accepted, boundary))
                     {
-                        ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Vùng này đã được Chọn điểm trước đó; bỏ qua trùng.");
+                        ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Vùng này đã được Chọn điểm trước đó; bỏ qua trùng.", "\nHNL Tool - Ceiling Framing Pro: Region already picked; duplicate ignored."));
                         continue;
                     }
 
@@ -574,13 +576,13 @@ namespace HNL.VXT.AutoCAD
             var pathPoints = PromptMainDirectionPath(doc);
             if (pathPoints == null || pathPoints.Count < 2)
             {
-                doc.Editor.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Chưa xác định hướng; giữ thiết lập trước đó.");
+                doc.Editor.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chưa xác định hướng; giữ thiết lập trước đó.", "\nHNL Tool - Ceiling Framing Pro: No direction confirmed; previous setting retained."));
                 return;
             }
 
             if (pathPoints[0].DistanceTo(pathPoints[1]) <= 1.0)
             {
-                doc.Editor.WriteMessage("\nHNL Tool - HCF: Hai điểm hướng quá gần; chưa thay đổi thiết lập.");
+                doc.Editor.WriteMessage(VxtLanguage.Pick("\nHNL Tool - HCF: Hai điểm hướng quá gần; chưa thay đổi thiết lập.", "\nHNL Tool - HCF: Direction points are too close; setting unchanged."));
                 return;
             }
 
@@ -695,7 +697,7 @@ namespace HNL.VXT.AutoCAD
             var session = VxtSession.Current;
             if (!session.HasBoundary)
             {
-                ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Hãy chọn biên trần trước khi chia vùng.");
+                ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Hãy chọn biên trần trước khi chia vùng.", "\nHNL Tool - Ceiling Framing Pro: Select ceiling boundary before dividing regions."));
                 return;
             }
 
@@ -707,7 +709,7 @@ namespace HNL.VXT.AutoCAD
             if ((vx - Autodesk.AutoCAD.Geometry.Vector3d.XAxis).Length > 1e-8 ||
                 (vy - Autodesk.AutoCAD.Geometry.Vector3d.YAxis).Length > 1e-8)
             {
-                ed.WriteMessage("\nHNL Tool - HCF: Chia vùng HCN cần trục UCS song song WCS. Chuyển về UCS World rồi thử lại.");
+                ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - HCF: Chia vùng HCN cần trục UCS song song WCS. Chuyển về UCS World rồi thử lại.", "\nHNL Tool - HCF: Rectangle regions require UCS axes parallel to WCS. Switch to UCS World and retry."));
                 return;
             }
 
@@ -715,7 +717,7 @@ namespace HNL.VXT.AutoCAD
             VxtTransientPreview.Instance.Clear();
             VxtTransientPreview.Instance.ShowBoundarySelection(doc, session.Boundaries, session.BoundaryHoleGroups);
 
-            ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Chia vùng hình chữ nhật theo từng mảng trần. Nhấn Enter tại góc 1 để kết thúc mảng hiện tại.");
+            ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chia vùng hình chữ nhật theo từng mảng trần. Nhấn Enter tại góc 1 để kết thúc mảng hiện tại.", "\nHNL Tool - Ceiling Framing Pro: Divide each ceiling into rectangular regions. Press Enter at corner 1 to finish the current ceiling."));
 
             var accepted = false;
             try
@@ -732,14 +734,14 @@ namespace HNL.VXT.AutoCAD
                     TryHighlight(doc, boundaryId, true);
                     try
                     {
-                        ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Mảng trần " + (boundaryIndex + 1) + "/" +
-                            session.Boundaries.Count + " đang được thiết lập.");
+                        ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Mảng trần ", "\nHNL Tool - Ceiling Framing Pro: Ceiling ") + (boundaryIndex + 1) + "/" +
+                            session.Boundaries.Count + VxtLanguage.Pick(" đang được thiết lập.", " is being configured."));
 
                         while (true)
                         {
                             var firstOptions = new PromptPointOptions(
-                                "\nHNL Tool - -> Chọn góc 1 của vùng " + regionNumber +
-                                " (Enter = xong mảng hiện tại): ")
+                                VxtLanguage.Pick("\nHNL Tool - -> Chọn góc 1 của vùng ", "\nHNL Tool - -> Pick corner 1 of region ") + regionNumber +
+                                VxtLanguage.Pick(" (Enter = xong mảng hiện tại): ", " (Enter = finish current ceiling): "))
                             {
                                 AllowNone = true
                             };
@@ -747,12 +749,12 @@ namespace HNL.VXT.AutoCAD
                             if (first.Status == PromptStatus.None) break;
                             if (first.Status != PromptStatus.OK) return;
 
-                            var cornerOptions = new PromptCornerOptions("\nHNL Tool - -> Chọn góc 2: ", first.Value);
+                            var cornerOptions = new PromptCornerOptions(VxtLanguage.Pick("\nHNL Tool - -> Chọn góc 2: ", "\nHNL Tool - -> Pick corner 2: "), first.Value);
                             var second = ed.GetCorner(cornerOptions);
                             if (second.Status == PromptStatus.Cancel) return;
                             if (second.Status != PromptStatus.OK)
                             {
-                                ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Không chọn được góc 2. Thử lại vùng hiện tại.");
+                                ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Không chọn được góc 2. Thử lại vùng hiện tại.", "\nHNL Tool - Ceiling Framing Pro: Corner 2 not selected. Retry this region."));
                                 continue;
                             }
 
@@ -764,21 +766,23 @@ namespace HNL.VXT.AutoCAD
                             var maxY = Math.Max(firstWorld.Y, secondWorld.Y);
                             if (maxX - minX < 1e-6 || maxY - minY < 1e-6)
                             {
-                                ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Vùng quá nhỏ, bỏ qua.");
+                                ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Vùng quá nhỏ, bỏ qua.", "\nHNL Tool - Ceiling Framing Pro: Region too small; skipped."));
                                 continue;
                             }
 
                             // V6.7.4 Manual_Split offers exactly Ngang/Doc for each rectangle.
                             var direction = new PromptKeywordOptions(
-                                "\nHNL Tool - -> Hướng rải xương chính cho vùng " + regionNumber +
+                                VxtLanguage.Pick("\nHNL Tool - -> Hướng rải xương chính cho vùng ", "\nHNL Tool - -> Main channel direction for region ") + regionNumber +
                                 " ");
-                            direction.Keywords.Add("Ngang", "Ngang", "Ngang");
-                            direction.Keywords.Add("Doc", "Doc", "Dọc");
+                            if (VxtLanguage.Instance.IsEnglish) direction.Keywords.Add("Ngang", "Horizontal", "Horizontal");
+                            else direction.Keywords.Add("Ngang", "Ngang", "Ngang");
+                            if (VxtLanguage.Instance.IsEnglish) direction.Keywords.Add("Doc", "Vertical", "Vertical");
+                            else direction.Keywords.Add("Doc", "Doc", "Dọc");
                             direction.Keywords.Default = "Ngang";
                             var directionResult = ed.GetKeywords(direction);
                             if (directionResult.Status != PromptStatus.OK && directionResult.Status != PromptStatus.None) return;
                             var key = directionResult.Status == PromptStatus.None ? "Ngang" : directionResult.StringResult;
-                            var angle = key == "Doc" ? 90.0 : 0.0;
+                            var angle = (key == "Doc" || key == "Vertical") ? 90.0 : 0.0;
 
                             var region = new VxtLayoutRegion(new Box2(minX, minY, maxX, maxY), angle);
 
@@ -837,7 +841,7 @@ namespace HNL.VXT.AutoCAD
             {
                 if (!accepted)
                 {
-                    ed.WriteMessage("\nHNL Tool - HCF: Đã hủy chia vùng; không lưu vùng đang nhập.");
+                    ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - HCF: Đã hủy chia vùng; không lưu vùng đang nhập.", "\nHNL Tool - HCF: Region selection cancelled; incomplete regions were not saved."));
                     if (session.ConfirmedManualDirectionMode == session.Settings.MainDirection &&
                         VxtWorkflowEligibility.HasCompleteManualRegionGroups(
                         session.Settings.MainDirection, session.Boundaries.Count, session.BoundaryRegionGroups))
@@ -900,23 +904,27 @@ namespace HNL.VXT.AutoCAD
             PromptKeywordOptions options;
             if (verticalLike)
             {
-                options = new PromptKeywordOptions("\nHNL Tool - Chọn hướng rải xương phụ cho " + label + " ");
-                options.Keywords.Add("Duoi", "Duoi", "Dưới");
-                options.Keywords.Add("Tren", "Tren", "Trên");
+                options = new PromptKeywordOptions(VxtLanguage.Pick("\nHNL Tool - Chọn hướng rải xương phụ cho ", "\nHNL Tool - Choose furring start side for ") + label + " ");
+                if (VxtLanguage.Instance.IsEnglish) options.Keywords.Add("Duoi", "Below", "Below");
+                else options.Keywords.Add("Duoi", "Duoi", "Dưới");
+                if (VxtLanguage.Instance.IsEnglish) options.Keywords.Add("Tren", "Above", "Above");
+                else options.Keywords.Add("Tren", "Tren", "Trên");
                 options.Keywords.Default = "Duoi";
             }
             else
             {
-                options = new PromptKeywordOptions("\nHNL Tool - Chọn hướng rải xương phụ cho " + label + " ");
-                options.Keywords.Add("Trai", "Trai", "Trái");
-                options.Keywords.Add("Phai", "Phai", "Phải");
+                options = new PromptKeywordOptions(VxtLanguage.Pick("\nHNL Tool - Chọn hướng rải xương phụ cho ", "\nHNL Tool - Choose furring start side for ") + label + " ");
+                if (VxtLanguage.Instance.IsEnglish) options.Keywords.Add("Trai", "Left", "Left");
+                else options.Keywords.Add("Trai", "Trai", "Trái");
+                if (VxtLanguage.Instance.IsEnglish) options.Keywords.Add("Phai", "Right", "Right");
+                else options.Keywords.Add("Phai", "Phai", "Phải");
                 options.Keywords.Default = "Trai";
             }
 
             var result = ed.GetKeywords(options);
             if (result.Status != PromptStatus.OK && result.Status != PromptStatus.None) return false;
             var value = result.Status == PromptStatus.None ? options.Keywords.Default : result.StringResult;
-            fromFarEdge = value == "Phai" || value == "Tren";
+            fromFarEdge = value == "Phai" || value == "Tren" || value == "Right" || value == "Above";
             return true;
         }
 
@@ -950,11 +958,11 @@ namespace HNL.VXT.AutoCAD
         private static List<Point2> ReadDirectionPoints(Editor ed)
         {
             var first = ed.GetPoint(
-                "\nHNL Tool - Ceiling Framing Pro: Chọn điểm 1 của hướng Xương chính: ");
+                VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chọn điểm 1 của hướng Xương chính: ", "\nHNL Tool - Ceiling Framing Pro: Pick first main channel direction point: "));
             if (first.Status != PromptStatus.OK) return null;
 
             var secondOptions = new PromptPointOptions(
-                "\nHNL Tool - Ceiling Framing Pro: Chọn điểm 2: ")
+                VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chọn điểm 2: ", "\nHNL Tool - Ceiling Framing Pro: Pick second point: "))
             {
                 BasePoint = first.Value,
                 UseBasePoint = true
@@ -975,7 +983,7 @@ namespace HNL.VXT.AutoCAD
             while (true)
             {
                 var nextOptions = new PromptPointOptions(
-                    "\nHNL Tool - Ceiling Framing Pro: Chọn điểm tiếp theo, có thể khép về điểm đầu, hoặc Enter để kết thúc hướng: ")
+                    VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chọn điểm tiếp theo, có thể khép về điểm đầu, hoặc Enter để kết thúc hướng: ", "\nHNL Tool - Ceiling Framing Pro: Pick next point, close to first point, or Enter to finish direction: "))
                 {
                     AllowNone = true,
                     BasePoint = lastUcsPoint,
@@ -995,7 +1003,7 @@ namespace HNL.VXT.AutoCAD
                 {
                     points.Add(points[0]);
                     ed.WriteMessage(
-                        "\nHNL Tool - Ceiling Framing Pro: Đã khép tuyến hướng về điểm đầu.");
+                        VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Đã khép tuyến hướng về điểm đầu.", "\nHNL Tool - Ceiling Framing Pro: Direction path closed to first point."));
                     break;
                 }
 
@@ -1010,9 +1018,9 @@ namespace HNL.VXT.AutoCAD
         {
             var ed = doc.Editor;
             var options = new PromptEntityOptions(
-                "\nHNL Tool - Ceiling Framing Pro: Chọn Line hoặc Polyline mở làm tuyến hướng: ");
+                VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chọn Line hoặc Polyline mở làm tuyến hướng: ", "\nHNL Tool - Ceiling Framing Pro: Select line or open polyline as direction path: "));
             options.SetRejectMessage(
-                "\nHNL Tool - Ceiling Framing Pro: Chỉ nhận Line hoặc Polyline 2D mở.");
+                VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chỉ nhận Line hoặc Polyline 2D mở.", "\nHNL Tool - Ceiling Framing Pro: Only line or open 2D polyline accepted."));
             options.AddAllowedClass(typeof(Line), true);
             options.AddAllowedClass(typeof(Polyline), true);
 
@@ -1034,7 +1042,7 @@ namespace HNL.VXT.AutoCAD
                 var polyline = entity as Polyline;
                 if (polyline == null || polyline.NumberOfVertices < 2)
                 {
-                    ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đường hướng không hợp lệ.");
+                    ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Đường hướng không hợp lệ.", "\nHNL Tool - Ceiling Framing Pro: Invalid direction path."));
                     return null;
                 }
 
@@ -1068,9 +1076,9 @@ namespace HNL.VXT.AutoCAD
 
         private static double? PromptAngleByTwoPoints(Editor ed, string label)
         {
-            var p1 = ed.GetPoint("\nHNL Tool - Ceiling Framing Pro: Chọn điểm thứ 1 xác định " + label + ": ");
+            var p1 = ed.GetPoint(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chọn điểm thứ 1 xác định ", "\nHNL Tool - Ceiling Framing Pro: Pick first point to define ") + label + ": ");
             if (p1.Status != PromptStatus.OK) return null;
-            var p2opt = new PromptPointOptions("\nHNL Tool - Ceiling Framing Pro: Chọn điểm thứ 2 xác định " + label + ": ")
+            var p2opt = new PromptPointOptions(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chọn điểm thứ 2 xác định ", "\nHNL Tool - Ceiling Framing Pro: Pick second point to define ") + label + ": ")
             {
                 BasePoint = p1.Value,
                 UseBasePoint = true
@@ -1081,7 +1089,7 @@ namespace HNL.VXT.AutoCAD
             var dy = p2.Value.Y - p1.Value.Y;
             if (Math.Sqrt(dx * dx + dy * dy) < 1e-8)
             {
-                ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Hai điểm quá gần nhau.");
+                ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Hai điểm quá gần nhau.", "\nHNL Tool - Ceiling Framing Pro: Points are too close."));
                 return null;
             }
             return Math.Atan2(dy, dx) * 180.0 / Math.PI;
@@ -1186,11 +1194,11 @@ namespace HNL.VXT.AutoCAD
             var session = VxtSession.Current;
             if (!session.HasBoundary)
             {
-                ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Hãy chọn biên trần trước.");
+                ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Hãy chọn biên trần trước.", "\nHNL Tool - Ceiling Framing Pro: Select ceiling boundary first."));
                 return;
             }
 
-            var result = ed.GetPoint("\nHNL Tool - Ceiling Framing Pro: Chọn vị trí đặt đường Dim: ");
+            var result = ed.GetPoint(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chọn vị trí đặt đường Dim: ", "\nHNL Tool - Ceiling Framing Pro: Pick dimension line location: "));
             if (result.Status != PromptStatus.OK) return;
             var settings = session.Settings;
             var angle = ResolveCurrentMainAngle(settings);

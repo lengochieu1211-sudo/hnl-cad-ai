@@ -4,6 +4,8 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using HNL.VXT.Core.Models;
 
+using HNL.VXT.UI.Infrastructure;
+
 namespace HNL.VXT.AutoCAD
 {
     internal static class VxtSelectionParity
@@ -18,7 +20,7 @@ namespace HNL.VXT.AutoCAD
             // GetNestedEntity is intentionally used instead of GetEntity so users can pick a
             // block through nested geometry / dynamic block content / associative-array items.
             var options = new PromptNestedEntityOptions(
-                "\nHNL Tool - HCF: Chọn Block mẫu " + label + " (có thể chọn Block lồng/Array): ");
+                VxtLanguage.Pick("\nHNL Tool - HCF: Chọn Block mẫu ", "\nHNL Tool - HCF: Select sample block for ") + label + VxtLanguage.Pick(" (có thể chọn Block lồng/Array): ", " (nested block/array accepted): "));
             var result = ed.GetNestedEntity(options);
             if (result.Status != PromptStatus.OK) return;
 
@@ -27,7 +29,7 @@ namespace HNL.VXT.AutoCAD
                 var br = ResolveSelectedBlockReference(result, tr);
                 if (br == null)
                 {
-                    ed.WriteMessage("\nHNL Tool - HCF: Không tìm thấy BlockReference tại vị trí chọn.");
+                    ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - HCF: Không tìm thấy BlockReference tại vị trí chọn.", "\nHNL Tool - HCF: No BlockReference at picked location."));
                     return;
                 }
 
@@ -104,8 +106,8 @@ namespace HNL.VXT.AutoCAD
             var label = target == EquipmentTarget.General ? "dùng chung" : target == EquipmentTarget.Main ? "cho Xương chính" : "cho Xương phụ";
             var options = new PromptSelectionOptions
             {
-                MessageForAdding = "\nHNL Tool - HCF: Quét chọn đối tượng thiết bị " + label + " (Block/Polyline/Circle/Spline/Hatch/Line): ",
-                MessageForRemoval = "\nHNL Tool - HCF: Bỏ đối tượng khỏi tập chọn: "
+                MessageForAdding = VxtLanguage.Pick("\nHNL Tool - HCF: Quét chọn đối tượng thiết bị ", "\nHNL Tool - HCF: Select equipment objects ") + label + " (Block/Polyline/Circle/Spline/Hatch/Line): ",
+                MessageForRemoval = VxtLanguage.Pick("\nHNL Tool - HCF: Bỏ đối tượng khỏi tập chọn: ", "\nHNL Tool - HCF: Remove object from selection: ")
             };
             var filter = new SelectionFilter(new[]
             {

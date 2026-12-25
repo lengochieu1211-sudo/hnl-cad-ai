@@ -15,19 +15,19 @@ namespace HNL.VXT.UI.ViewModels
 
         public string DiagnosticState
         {
-            get => _diagnosticState;
+            get => VxtLanguage.Status(_diagnosticState);
             private set => Set(ref _diagnosticState, value);
         }
 
         public string DiagnosticStatus
         {
-            get => _diagnosticStatus;
+            get => VxtLanguage.Status(_diagnosticStatus);
             private set => Set(ref _diagnosticStatus, value);
         }
 
         public string DiagnosticPackagePath
         {
-            get => _diagnosticPackagePath;
+            get => VxtLanguage.Status(_diagnosticPackagePath);
             private set => Set(ref _diagnosticPackagePath, value);
         }
 

@@ -60,8 +60,24 @@ namespace HNL.VXT.UI.ViewModels
                 () => CanCreateWithWarning);
         }
 
+        public void NotifyLanguageChanged()
+        {
+            OnPropertyChanged(nameof(BoundaryStatus));
+            OnPropertyChanged(nameof(PreviewStatus));
+            OnPropertyChanged(nameof(Summary));
+            OnPropertyChanged(nameof(GeneralEquipmentStatus));
+            OnPropertyChanged(nameof(MainEquipmentStatus));
+            OnPropertyChanged(nameof(FurringEquipmentStatus));
+            OnPropertyChanged(nameof(DiagnosticState));
+            OnPropertyChanged(nameof(DiagnosticStatus));
+            OnPropertyChanged(nameof(DiagnosticPackagePath));
+            OnPropertyChanged(nameof(ConstraintSummary));
+            OnPropertyChanged(nameof(Subtitle));
+            LayIn?.NotifyLanguageChanged();
+        }
+
         public string VersionLabel => VxtBuildInfo.VersionLabel;
-        public string Subtitle => "Xem trước trực tiếp • tương thích V6.7.4 • AutoCAD 2019–2027";
+        public string Subtitle => VxtLanguage.Display("Xem trước trực tiếp • tương thích V6.7.4 • AutoCAD 2019–2027");
         public LayInCeilingViewModel LayIn { get; }
 
         public int SelectedCeilingTabIndex
@@ -173,12 +189,12 @@ namespace HNL.VXT.UI.ViewModels
         // then asks for existing XC and distributes Ty on those members.
         public bool CanCreate => VxtWorkflowEligibility.CanStartCreate(HasBoundary, _settings);
 
-        public string BoundaryStatus { get => _boundaryStatus; private set => Set(ref _boundaryStatus, value); }
-        public string PreviewStatus { get => _previewStatus; private set => Set(ref _previewStatus, value); }
-        public string Summary { get => _summary; private set => Set(ref _summary, value); }
-        public string GeneralEquipmentStatus { get => _generalEquipmentStatus; private set => Set(ref _generalEquipmentStatus, value); }
-        public string MainEquipmentStatus { get => _mainEquipmentStatus; private set => Set(ref _mainEquipmentStatus, value); }
-        public string FurringEquipmentStatus { get => _furringEquipmentStatus; private set => Set(ref _furringEquipmentStatus, value); }
+        public string BoundaryStatus { get => VxtLanguage.Status(_boundaryStatus); private set => Set(ref _boundaryStatus, value); }
+        public string PreviewStatus { get => VxtLanguage.Status(_previewStatus); private set => Set(ref _previewStatus, value); }
+        public string Summary { get => VxtLanguage.Status(_summary); private set => Set(ref _summary, value); }
+        public string GeneralEquipmentStatus { get => VxtLanguage.Status(_generalEquipmentStatus); private set => Set(ref _generalEquipmentStatus, value); }
+        public string MainEquipmentStatus { get => VxtLanguage.Status(_mainEquipmentStatus); private set => Set(ref _mainEquipmentStatus, value); }
+        public string FurringEquipmentStatus { get => VxtLanguage.Status(_furringEquipmentStatus); private set => Set(ref _furringEquipmentStatus, value); }
 
         // XƯƠNG CHÍNH
         public bool DrawMain { get => _settings.DrawMain; set => SetSetting(ref _settings.DrawMain, value); }
@@ -488,6 +504,7 @@ namespace HNL.VXT.UI.ViewModels
 
         private void ResetDefaults()
         {
+            if (!VxtLanguage.ConfirmReset(false)) return;
             // Original V6.7.2 reset restores numeric/layer defaults but does not silently throw
             // away the user's current Dim style or Cad equipment selection sets. Preserve those
             // runtime choices so the status text never lies about still-active obstacle IDs.

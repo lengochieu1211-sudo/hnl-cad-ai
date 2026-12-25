@@ -17,7 +17,7 @@ namespace HNL.VXT.UI.ViewModels
 
         public string ConstraintSummary
         {
-            get => _constraintSummary;
+            get => VxtLanguage.Status(_constraintSummary);
             private set => Set(ref _constraintSummary, value);
         }
 

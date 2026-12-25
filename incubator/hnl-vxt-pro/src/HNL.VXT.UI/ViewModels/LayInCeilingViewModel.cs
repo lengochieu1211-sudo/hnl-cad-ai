@@ -54,6 +54,14 @@ namespace HNL.VXT.UI.ViewModels
                 () => _host.PickLayInDimensionPosition(false, Snapshot()), () => HasBoundary);
         }
 
+        public void NotifyLanguageChanged()
+        {
+            OnPropertyChanged(nameof(BoundaryStatus));
+            OnPropertyChanged(nameof(PreviewStatus));
+            OnPropertyChanged(nameof(Summary));
+            OnPropertyChanged(nameof(DoorBlockSummary));
+        }
+
         public event PropertyChangedEventHandler PropertyChanged;
 
         public string[] GridOptions { get; } =
@@ -145,19 +153,19 @@ namespace HNL.VXT.UI.ViewModels
 
         public string BoundaryStatus
         {
-            get => _boundaryStatus;
+            get => VxtLanguage.Status(_boundaryStatus);
             private set => Set(ref _boundaryStatus, value);
         }
 
         public string PreviewStatus
         {
-            get => _previewStatus;
+            get => VxtLanguage.Status(_previewStatus);
             private set => Set(ref _previewStatus, value);
         }
 
         public string Summary
         {
-            get => _summary;
+            get => VxtLanguage.Status(_summary);
             private set => Set(ref _summary, value);
         }
 
@@ -797,7 +805,7 @@ namespace HNL.VXT.UI.ViewModels
         public string DoorBlockSummary => _settings.DoorCandidates?.Count > 0
             ? "Cửa mẫu: " + _settings.DoorBlockName + " (" +
               _settings.DoorCandidates.Count + " block cùng tên)"
-            : "Chọn một block cửa mẫu để tự tìm các cửa cùng tên trong DWG.";
+            : VxtLanguage.Display("Chọn một block cửa mẫu để tự tìm các cửa cùng tên trong DWG.");
 
         public void SetDoorBlocks(string blockName,
             IReadOnlyList<HNL.VXT.Core.Geometry.Point2> points)
@@ -865,6 +873,7 @@ namespace HNL.VXT.UI.ViewModels
 
         private void ResetDefaults()
         {
+            if (!VxtLanguage.ConfirmReset(true)) return;
             var selectedGrid = _settings.GridSystem;
             _settings = new LayInCeilingSettings();
             // Reset options but preserve the currently selected DWG hatch source.

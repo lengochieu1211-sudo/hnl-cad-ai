@@ -9,6 +9,8 @@ using HNL.VXT.Core.Layout;
 using HNL.VXT.Core.Models;
 using HNL.VXT.Core.Preview;
 
+using HNL.VXT.UI.Infrastructure;
+
 namespace HNL.VXT.AutoCAD
 {
     /// <summary>
@@ -164,14 +166,22 @@ namespace HNL.VXT.AutoCAD
 
             var defaultKeyword = settings.AutoShadowline ? "Co" : "Khong";
             var prefix = fallbackFromCreate
-                ? "\nHNL Tool - Ceiling Framing Pro: Chưa thiết lập hướng tự động. Trần có khe âm không? "
-                : "\nHNL Tool - Ceiling Framing Pro - Thiết lập hướng tự động: Trần có khe âm không? ";
+                ? VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chưa thiết lập hướng tự động. Trần có khe âm không? ", "\nHNL Tool - Ceiling Framing Pro: Auto direction not configured. Is there a shadow gap? ")
+                : VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro - Thiết lập hướng tự động: Trần có khe âm không? ", "\nHNL Tool - Ceiling Framing Pro - Auto direction: Is there a shadow gap? ");
             var options = new PromptKeywordOptions(prefix) { AllowNone = true };
-            options.Keywords.Add("Co", "Co", "Có");
-            options.Keywords.Add("Khong", "Khong", "Không");
-            // Keep legacy Y/N keyboard input hidden from the Vietnamese choices.
-            options.Keywords.Add("Yes", "Yes", "Yes", false, true);
-            options.Keywords.Add("No", "No", "No", false, true);
+            if (VxtLanguage.Instance.IsEnglish)
+            {
+                options.Keywords.Add("Co", "Yes", "Yes");
+                options.Keywords.Add("Khong", "No", "No");
+            }
+            else
+            {
+                options.Keywords.Add("Co", "Co", "Có");
+                options.Keywords.Add("Khong", "Khong", "Không");
+                // Keep legacy Y/N keyboard input hidden from the Vietnamese choices.
+                options.Keywords.Add("Yes", "Yes", "Yes", false, true);
+                options.Keywords.Add("No", "No", "No", false, true);
+            }
             options.Keywords.Default = defaultKeyword;
 
             var result = doc.Editor.GetKeywords(options);
@@ -199,8 +209,8 @@ namespace HNL.VXT.AutoCAD
             ids = Array.Empty<ObjectId>();
             var options = new PromptSelectionOptions
             {
-                MessageForAdding = "\nHNL Tool - Ceiling Framing Pro: Chọn đối tượng có sẵn <Enter = bỏ qua, Esc = hủy>: ",
-                MessageForRemoval = "\nHNL Tool - Ceiling Framing Pro: Bỏ đối tượng khỏi tập chọn: "
+                MessageForAdding = VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chọn đối tượng có sẵn <Enter = bỏ qua, Esc = hủy>: ", "\nHNL Tool - Ceiling Framing Pro: Select existing objects <Enter = skip, Esc = cancel>: "),
+                MessageForRemoval = VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Bỏ đối tượng khỏi tập chọn: ", "\nHNL Tool - Ceiling Framing Pro: Remove object from selection: ")
             };
             var filter = new SelectionFilter(new[]
             {
@@ -276,23 +286,27 @@ namespace HNL.VXT.AutoCAD
             PromptKeywordOptions options;
             if (verticalLike)
             {
-                options = new PromptKeywordOptions("\nHNL Tool - Ceiling Framing Pro: Chọn hướng rải xương phụ cho " + label + " ");
-                options.Keywords.Add("Duoi", "Duoi", "Dưới");
-                options.Keywords.Add("Tren", "Tren", "Trên");
+                options = new PromptKeywordOptions(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chọn hướng rải xương phụ cho ", "\nHNL Tool - Ceiling Framing Pro: Choose furring start side for ") + label + " ");
+                if (VxtLanguage.Instance.IsEnglish) options.Keywords.Add("Duoi", "Below", "Below");
+                else options.Keywords.Add("Duoi", "Duoi", "Dưới");
+                if (VxtLanguage.Instance.IsEnglish) options.Keywords.Add("Tren", "Above", "Above");
+                else options.Keywords.Add("Tren", "Tren", "Trên");
                 options.Keywords.Default = "Duoi";
             }
             else
             {
-                options = new PromptKeywordOptions("\nHNL Tool - Ceiling Framing Pro: Chọn hướng rải xương phụ cho " + label + " ");
-                options.Keywords.Add("Trai", "Trai", "Trái");
-                options.Keywords.Add("Phai", "Phai", "Phải");
+                options = new PromptKeywordOptions(VxtLanguage.Pick("\nHNL Tool - Ceiling Framing Pro: Chọn hướng rải xương phụ cho ", "\nHNL Tool - Ceiling Framing Pro: Choose furring start side for ") + label + " ");
+                if (VxtLanguage.Instance.IsEnglish) options.Keywords.Add("Trai", "Left", "Left");
+                else options.Keywords.Add("Trai", "Trai", "Trái");
+                if (VxtLanguage.Instance.IsEnglish) options.Keywords.Add("Phai", "Right", "Right");
+                else options.Keywords.Add("Phai", "Phai", "Phải");
                 options.Keywords.Default = "Trai";
             }
 
             var result = ed.GetKeywords(options);
             if (result.Status != PromptStatus.OK && result.Status != PromptStatus.None) return false;
             var value = result.Status == PromptStatus.None ? options.Keywords.Default : result.StringResult;
-            fromFarEdge = value == "Phai" || value == "Tren";
+            fromFarEdge = value == "Phai" || value == "Tren" || value == "Right" || value == "Above";
             return true;
         }
 
@@ -377,12 +391,12 @@ namespace HNL.VXT.AutoCAD
             var reverseVertical = false;
             if (hasHorizontal && !PromptReverse(
                     doc.Editor,
-                    "\nHNL Tool - HCF: Dồn Ty một phía (Xương ngang) - hướng dồn ",
+                    VxtLanguage.Pick("\nHNL Tool - HCF: Dồn Ty một phía (Xương ngang) - hướng dồn ", "\nHNL Tool - HCF: Shift hangers to one side (horizontal channel) - side "),
                     "Trai", "Phai", out reverseHorizontal)) return false;
 
             if (hasVertical && !PromptReverse(
                     doc.Editor,
-                    "\nHNL Tool - HCF: Dồn Ty một phía (Xương dọc) - hướng dồn ",
+                    VxtLanguage.Pick("\nHNL Tool - HCF: Dồn Ty một phía (Xương dọc) - hướng dồn ", "\nHNL Tool - HCF: Shift hangers to one side (vertical channel) - side "),
                     "Duoi", "Tren", out reverseVertical)) return false;
 
             session.ManualHangerReverseHorizontal = reverseHorizontal;
@@ -395,13 +409,24 @@ namespace HNL.VXT.AutoCAD
         {
             reverse = false;
             var options = new PromptKeywordOptions(message) { AllowNone = true };
-            options.Keywords.Add(normalKeyword, normalKeyword, normalKeyword == "Trai" ? "Trái" : "Dưới");
-            options.Keywords.Add(reverseKeyword, reverseKeyword, reverseKeyword == "Phai" ? "Phải" : "Trên");
+            var reverseEnglish = reverseKeyword == "Phai" ? "Right" : "Above";
+            if (VxtLanguage.Instance.IsEnglish)
+            {
+                var normalEnglish = normalKeyword == "Trai" ? "Left" : "Below";
+                options.Keywords.Add(normalKeyword, normalEnglish, normalEnglish);
+                options.Keywords.Add(reverseKeyword, reverseEnglish, reverseEnglish);
+            }
+            else
+            {
+                options.Keywords.Add(normalKeyword, normalKeyword, normalKeyword == "Trai" ? "Trái" : "Dưới");
+                options.Keywords.Add(reverseKeyword, reverseKeyword, reverseKeyword == "Phai" ? "Phải" : "Trên");
+            }
             options.Keywords.Default = normalKeyword;
             var result = ed.GetKeywords(options);
             if (result.Status != PromptStatus.OK && result.Status != PromptStatus.None) return false;
             reverse = result.Status == PromptStatus.OK &&
-                   string.Equals(result.StringResult, reverseKeyword, StringComparison.OrdinalIgnoreCase);
+                   (string.Equals(result.StringResult, reverseKeyword, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(result.StringResult, reverseEnglish, StringComparison.OrdinalIgnoreCase));
             return true;
         }
     }
