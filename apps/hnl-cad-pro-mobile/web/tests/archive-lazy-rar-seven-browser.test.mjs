@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import SevenZip from '7z-wasm';
+const origin=process.env.HNL_CAD_TEST_URL||'http://127.0.0.1:4173';
+const browser=await chromium.launch({executablePath:process.env.HNL_TEST_CHROMIUM||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
+const errors=[];
+try{
+ const page=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(origin);
+ await page.locator('input[type=file]').setInputFiles(new URL('./fixtures/archive-unrar/FolderTest.rar',import.meta.url).pathname);
+ await page.getByText('Folder1',{exact:true}).click({timeout:30000});
+ await page.getByText('Folder 中文',{exact:true}).click();
+ await page.getByText('2中文.txt',{exact:true}).click();
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('textarea')).some(t=>t.value.includes('中文中文')),null,{timeout:30000});
+ await page.close();
+ const encrypted=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});encrypted.on('pageerror',e=>errors.push(e.message));
+ await encrypted.goto(origin);await encrypted.locator('input[type=file]').setInputFiles(new URL('./fixtures/archive-unrar/HeaderEnc1234.rar',import.meta.url).pathname);
+ await encrypted.locator('input[type=password]').fill('1234',{timeout:30000});
+ await encrypted.getByRole('button',{name:'Mở khóa',exact:true}).click();
+ await encrypted.getByText('1File.txt',{exact:true}).click({timeout:30000});
+ await encrypted.waitForFunction(()=>Array.from(document.querySelectorAll('textarea')).some(t=>t.value==='1File'),null,{timeout:30000});
+ await encrypted.close();
+ const p=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});p.on('pageerror',e=>errors.push(e.message));
+ const z=await SevenZip({print:()=>{},printErr:()=>{}});z.FS.mkdir('/src');z.FS.mkdir('/archive');z.FS.mkdir('/src/sub');
+ z.FS.writeFile('/src/sub/detail.txt',new TextEncoder().encode('7z lazy member text'));z.FS.writeFile('/src/other.txt',new TextEncoder().encode('unselected'));
+ z.FS.chdir('/src');assert.equal(z.callMain(['a','/archive/test.7z','sub','other.txt','-y']),0);
+ await p.goto(origin);await p.locator('input[type=file]').setInputFiles({name:'test.7z',mimeType:'application/x-7z-compressed',buffer:Buffer.from(z.FS.readFile('/archive/test.7z'))});
+ await p.getByText('sub',{exact:true}).click({timeout:30000});
+ await p.getByText('detail.txt',{exact:true}).click();
+ await p.waitForFunction(()=>Array.from(document.querySelectorAll('textarea')).some(t=>t.value.includes('7z lazy member text')),null,{timeout:30000});
+ assert.deepEqual(errors,[]);await p.close();console.log('PASS 393px actual RAR/password and 7z UI list + selected TXT opening, no browser errors');
+}finally{await browser.close();}

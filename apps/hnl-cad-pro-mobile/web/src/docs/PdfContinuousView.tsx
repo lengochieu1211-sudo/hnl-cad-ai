@@ -1,6 +1,7 @@
 import { pdfPageRotation } from './pdfPageRotation';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PdfNativeTextLayer from './PdfNativeTextLayer';
+import PdfContinuousDetail from './PdfContinuousDetail';
 import { ZoomIn, ZoomOut } from 'lucide-react';
 import { capturePdfZoomAnchor, capturePdfReadingAnchor, restorePdfReadingAnchor, clampContinuousZoom, continuousLayout, continuousWidth, pageIndex, restorePdfZoomAnchor, CONTINUOUS_PAGE_GAP, type PdfScrollGeometry, type PdfZoomAnchor, type PdfReadingAnchor } from './pdfContinuousZoom';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
@@ -283,6 +284,8 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
           <PageCanvas pdf={pdf} pageNumber={i + 1} rotation={rotation} width={width} contentConfig={contentConfig}
             revision={revision} onSize={onSize} priority={i === visible} eligible={focusDrawn}
             onReady={onReady} onRelease={onRelease} />
+          {i === visible && focusDrawn && <PdfContinuousDetail pdf={pdf} pageNumber={i + 1} rotation={rotation}
+            width={width} contentConfig={contentConfig} revision={revision} scrollRef={scroll}/>}
           {allowText && i >= visible && i <= last && drawn.scope === canvasScope && drawn.pages.has(i + 1) && (
             <PdfNativeTextLayer key={revision} pdf={pdf} pageNumber={i+1} rotation={rotation} width={width}
               contentConfig={contentConfig} />

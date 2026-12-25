@@ -1,4 +1,5 @@
 import { zipMemberSize, readBoundedZipMember } from './archiveZipBytes';
+import { listRarMembers, readSelectedRar, parseSevenZipList, readSelectedSevenZip } from './lazyArchiveMembers';
 import { readViewerState, useRestoreScroll, useViewerCheckpoint } from '../bridge/viewerResume';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -110,11 +111,16 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [needsPassword, setNeedsPassword] = useState(false);
   const [password, setPassword] = useState('');
+  const [passwordDraft,setPasswordDraft]=useState('');
   const [attempt, setAttempt] = useState(0);
   const [entries, setEntries] = useState<ArchiveEntry[]>([]);
   const [currentDir, setCurrentDir] = useState(typeof saved?.directory === 'string' ? saved.directory : '');
   const [searchQuery, setSearchQuery] = useState('');
   const folderBusyRef = React.useRef(false);
+  const memberBusyRef=React.useRef(false);
+  const memberGeneration=React.useRef(0);
+  const [memberBusy,setMemberBusy]=useState(false);
+  useEffect(()=>()=>{memberGeneration.current++;memberBusyRef.current=false;},[]);
   const [folderBusy, setFolderBusy] = useState(false);
   const [folderStatus, setFolderStatus] = useState('');
   useEffect(() => {
@@ -192,34 +198,30 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
           const wasmResp = await fetch(unrarWasmUrl);
           const wasmBinary = await wasmResp.arrayBuffer();
           const dataAb = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-          const extractor = await createExtractorFromData({
-            wasmBinary,
-            data: dataAb,
-            password: password || undefined,
-          });
-          const extracted = extractor.extract();
-          for (const f of extracted.files) {
-            const clean = f.fileHeader.name.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-            if (!clean) continue;
-            const parts = clean.split('/');
-            const name = parts[parts.length - 1];
-            const dir = parts.slice(0, -1).join('/');
-            const isDir = f.fileHeader.flags.directory;
-            const data = f.extraction == null ? null : new Uint8Array(f.extraction);
-            list.push({
-              path: clean,
-              originalPath: f.fileHeader.name,
-              name,
-              dir,
-              size: isDir ? 0 : f.fileHeader.unpSize ?? NaN,
-              isDir,
-              getBytes: async () => {
-                if (!data || (Number.isFinite(f.fileHeader.unpSize) && data.length !== f.fileHeader.unpSize)) {
-                  throw new Error('Không lấy được đầy đủ dữ liệu của tệp RAR.');
-                }
-                return data;
-              },
-            });
+          const makeExtractor = () => createExtractorFromData({wasmBinary,data:dataAb,password:password||undefined});
+          const members=listRarMembers(await makeExtractor());
+          for(const m of members){
+            const parts=m.path.split('/');
+            list.push({path:m.path,originalPath:m.rawPath,name:parts.at(-1)!,dir:parts.slice(0,-1).join('/'),size:m.size,isDir:m.isDir,
+              getBytes:async()=>m.isDir?new Uint8Array(0):readSelectedRar(await makeExtractor(),m,password||undefined)});
+          }
+        } else if (ext === '7z') {
+          const {default:SevenZip} = await import('7z-wasm');
+          const input='/in/archive.7z';
+          const create=async(print:(line:string)=>void)=>{
+            const z=await SevenZip({locateFile:()=>sevenZipWasmUrl,print,printErr:()=>{},stdin:()=>null as unknown as number});
+            z.FS.mkdir('/in');z.FS.mkdir('/out');z.FS.writeFile(input,bytes);
+            return z;
+          };
+          const lines:string[]=[];let listChars=0,listOverflow=false;
+          const reader=await create(line=>{listChars+=line.length+1;if(listChars>8*1024*1024){listOverflow=true;return;}lines.push(line);});
+          const result=reader.callMain(['l','-slt','-ba','-bd',...(password?['-p'+password]:[]),input]) as unknown as number;
+          if(listOverflow)throw new Error('Danh sách tệp 7z quá lớn để xem trên thiết bị.');
+          if(result!==0)throw new Error('Mật khẩu không đúng hoặc tệp nén không hợp lệ.');
+          for(const m of parseSevenZipList(lines)){
+            const parts=m.path.split('/');
+            list.push({path:m.path,originalPath:m.rawPath,name:parts.at(-1)!,dir:parts.slice(0,-1).join('/'),size:m.size,isDir:m.isDir,
+              getBytes:async()=>m.isDir?new Uint8Array(0):readSelectedSevenZip(await create(()=>{}),input,m,password||undefined)});
           }
         } else {
           // 7z, tar, gz, tgz, bz2, xz, cab, iso via official 7z-wasm
@@ -352,12 +354,15 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
   const totalFileCount = useMemo(() => entries.filter((e) => !e.isDir).length, [entries]);
 
   const handleOpenItem = async (item: ArchiveEntry) => {
+    if(memberBusyRef.current||folderBusyRef.current)return;
     if (item.isDir) {
       setCurrentDir(item.path);
       return;
     }
+    memberBusyRef.current=true;setMemberBusy(true);const generation=memberGeneration.current;
     try {
       const data = await item.getBytes();
+      if(memberGeneration.current!==generation)return;
       const itemExt = (item.name.split('.').pop() || '').toLowerCase();
       if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg'].includes(itemExt)) {
         const ab = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
@@ -367,22 +372,31 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
       }
       onOpenExtractedFile(item.name, data);
     } catch (err) {
-      notifyUser(err instanceof Error ? err.message : 'Không thể đọc tệp trong gói nén');
-    }
+      if(memberGeneration.current!==generation)return;
+      const message=err instanceof Error ? err.message : 'Không thể đọc tệp trong gói nén';
+      if(/password|encrypt|mật khẩu/i.test(message))setNeedsPassword(true);
+      notifyUser(message);
+    } finally {if(memberGeneration.current===generation){memberBusyRef.current=false;setMemberBusy(false);}}
   };
 
   const handleExtractItem = async (item: ArchiveEntry) => {
+    if(memberBusyRef.current||folderBusyRef.current)return;
+    memberBusyRef.current=true;setMemberBusy(true);const generation=memberGeneration.current;
     try {
       const data = await item.getBytes();
+      if(memberGeneration.current!==generation)return;
       saveOrDownloadFile(item.name, data, guessMime(item.name));
 
     } catch (err) {
-      notifyUser(err instanceof Error ? err.message : 'Lỗi giải nén tệp');
-    }
+      if(memberGeneration.current!==generation)return;
+      const message=err instanceof Error ? err.message : 'Lỗi giải nén tệp';
+      if(/password|encrypt|mật khẩu/i.test(message))setNeedsPassword(true);
+      notifyUser(message);
+    } finally {if(memberGeneration.current===generation){memberBusyRef.current=false;setMemberBusy(false);}}
   };
 
   const handleExtractFolder = async () => {
-    if (folderBusyRef.current || loading || !bulkSupported) return;
+    if (folderBusyRef.current || memberBusyRef.current || loading || !bulkSupported) return;
     const bridge = window.AndroidBridge as (NonNullable<typeof window.AndroidBridge> & {
       extractArchiveFolder?: (archiveName: string, payloadJson: string) => void;
     }) | undefined;
@@ -518,13 +532,13 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
             </div>
             <input
               type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              value={passwordDraft}
+              onChange={(e) => setPasswordDraft(e.target.value)}
               placeholder="Nhập mật khẩu giải nén..."
               className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white outline-none focus:border-sky-500"
             />
             <button
-              onClick={() => setAttempt((a) => a + 1)}
+              onClick={() => {setPassword(passwordDraft);setAttempt((a) => a + 1);}}
               className="w-full py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold"
             >
               Mở khóa
@@ -541,7 +555,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
               className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#141c27] border border-slate-800/80"
             >
               <button
-                onClick={() => handleOpenItem(item)}
+                onClick={() => handleOpenItem(item)} disabled={memberBusy||folderBusy}
                 className="flex-1 min-w-0 flex items-center gap-2.5 text-left"
               >
                 {item.isDir ? (
@@ -560,14 +574,14 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
               {!item.isDir && (
                 <div className="flex items-center gap-1 shrink-0">
                   <button
-                    onClick={() => handleOpenItem(item)}
+                    onClick={() => handleOpenItem(item)} disabled={memberBusy||folderBusy}
                     className="px-2 py-1.5 rounded-lg bg-sky-600/25 border border-sky-500/40 text-sky-300 text-[10px] font-semibold flex items-center gap-1"
                     title="Mở xem trực tiếp"
                   >
                     <ExternalLink className="w-3 h-3" /> Mở
                   </button>
                   <button
-                    onClick={() => handleExtractItem(item)}
+                    onClick={() => handleExtractItem(item)} disabled={memberBusy||folderBusy}
                     className="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center"
                     title="Giải nén lưu về máy"
                   >
