@@ -66,22 +66,22 @@ namespace HNL.VXT.Core.Models
         // Hướng preview theo góc thực tế. Horizontal=0, Vertical=90, TwoPoints cập nhật runtime.
         public double DirectionDegrees { get; set; } = 0.0;
 
-        public string MainLayer { get; set; } = "AP_TC_THANH CHINH (KT)";
+        public string MainLayer { get; set; } = HcfLayerNames.TcMain;
         public short MainColorIndex { get; set; } = 6;
         public string MainLinetype { get; set; } = "Continuous";
         public string MainLineweight { get; set; } = "-3";
 
-        public string FurringLayer { get; set; } = "AP_TC_THANH PHU (KT)";
+        public string FurringLayer { get; set; } = HcfLayerNames.TcFurring;
         public short FurringColorIndex { get; set; } = 4;
         public string FurringLinetype { get; set; } = "Continuous";
         public string FurringLineweight { get; set; } = "-3";
 
-        public string HangerLayer { get; set; } = "AP_TC_DIEM TY (KT)";
+        public string HangerLayer { get; set; } = HcfLayerNames.TcHanger;
         public short HangerColorIndex { get; set; } = 1;
         public string HangerLinetype { get; set; } = "Continuous";
         public string HangerLineweight { get; set; } = "-3";
 
-        public string DimensionLayer { get; set; } = "AP_TC_DIM (KT)";
+        public string DimensionLayer { get; set; } = HcfLayerNames.TcDim;
         public short DimensionColorIndex { get; set; } = 8;
         public string DimensionLinetype { get; set; } = "Continuous";
         public string DimensionLineweight { get; set; } = "-3";

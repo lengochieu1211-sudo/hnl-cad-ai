@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using HNL.VXT.Core.Geometry;
+using HNL.VXT.Core.Models;
 
 namespace HNL.VXT.Core.Drafting
 {
@@ -42,13 +43,14 @@ namespace HNL.VXT.Core.Drafting
         public double[] FaceA { get; set; } = new[] { 12.7 };
         public double[] FaceB { get; set; } = new[] { 12.7 };
         public double[] CeilingLayers { get; set; } = new[] { 9.0 };
-        public string StudLayer { get; set; } = "HNL-VACH-C";
-        public string TrackLayer { get; set; } = "HNL-VACH-U";
-        public string OpeningLayer { get; set; } = "HNL-VACH-GIA-CO";
-        public string SheetLayerA { get; set; } = "HNL-VACH-TAM-A";
-        public string SheetLayerB { get; set; } = "HNL-VACH-TAM-B";
-        public string CeilingSheetLayer { get; set; } = "HNL-TRAN-CHIM-TAM";
-        public string DimLayer { get; set; } = "HNL-TAM-DIM";
+        public string StudLayer { get; set; } = HcfLayerNames.WallStud;
+        public string TrackLayer { get; set; } = HcfLayerNames.WallTrack;
+        public string OpeningLayer { get; set; } = HcfLayerNames.WallOpening;
+        public string SheetLayerA { get; set; } = HcfLayerNames.WallSheetA;
+        public string SheetLayerB { get; set; } = HcfLayerNames.WallSheetB;
+        public string CeilingSheetLayer { get; set; } = HcfLayerNames.TcSheet;
+        private string dimLayer;
+        public string DimLayer { get => dimLayer ?? (Mode == DraftMode.ConcealedSheets ? HcfLayerNames.TcSheetDim : HcfLayerNames.WallDim); set => dimLayer = value; }
         public string DimStyle { get; set; } = "";
         public DraftSettings Clone()
         {
@@ -64,9 +66,9 @@ namespace HNL.VXT.Core.Drafting
                 case DraftKind.Stud: return StudLayer;
                 case DraftKind.Track: return TrackLayer;
                 case DraftKind.Opening: return OpeningLayer;
-                case DraftKind.SheetA: return SheetLayerA + "-L" + (layer + 1);
-                case DraftKind.SheetB: return SheetLayerB + "-L" + (layer + 1);
-                case DraftKind.SheetCeiling: return CeilingSheetLayer + "-L" + (layer + 1);
+                case DraftKind.SheetA: return HcfLayerNames.SheetLayer(SheetLayerA, layer);
+                case DraftKind.SheetB: return HcfLayerNames.SheetLayer(SheetLayerB, layer);
+                case DraftKind.SheetCeiling: return HcfLayerNames.SheetLayer(CeilingSheetLayer, layer);
                 default: return DimLayer;
             }
         }

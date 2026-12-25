@@ -52,31 +52,19 @@ namespace HNL.VXT.AutoCAD
                 {
                     case BlockTarget.Main:
                         session.Settings.MainBlockName = blockName;
-                        session.Settings.MainLayer = layer;
                         break;
                     case BlockTarget.Furring:
                         session.Settings.FurringBlockName = blockName;
-                        session.Settings.FurringLayer = layer;
                         break;
                     case BlockTarget.Hanger:
                         session.Settings.HangerBlockName = blockName;
-                        session.Settings.HangerLayer = layer;
                         break;
                 }
 
-                // RequestCreate snapshots the ViewModel. Update both the block name and source
-                // layer so the selected block is not reverted by a later Snapshot().
+                // Selecting a sample changes the block definition only, not the output layer.
+                session.ViewModel?.SetBlock(target, blockName);
                 var vm = session.ViewModel;
-                if (vm != null)
-                {
-                    vm.SetBlock(target, blockName);
-                    switch (target)
-                    {
-                        case BlockTarget.Main: vm.MainLayer = layer; break;
-                        case BlockTarget.Furring: vm.FurringLayer = layer; break;
-                        case BlockTarget.Hanger: vm.HangerLayer = layer; break;
-                    }
-                }
+                var outputLayer = target == BlockTarget.Main ? (vm?.MainLayer ?? session.Settings.MainLayer) : target == BlockTarget.Furring ? (vm?.FurringLayer ?? session.Settings.FurringLayer) : (vm?.HangerLayer ?? session.Settings.HangerLayer);
 
                 var adapterText = string.Empty;
                 if (target == BlockTarget.Main || target == BlockTarget.Furring)
@@ -91,7 +79,7 @@ namespace HNL.VXT.AutoCAD
 
                 ed.WriteMessage(
                     "\nHNL Tool - HCF: Đã chọn Block " + label + ": " + blockName +
-                    " • Layer: " + layer + adapterText);
+                    " • Layer nguồn: " + layer + " • Layer đầu ra (giữ nguyên): " + outputLayer + adapterText);
                 tr.Commit();
             }
             VxtTransientPreview.Instance.Refresh();

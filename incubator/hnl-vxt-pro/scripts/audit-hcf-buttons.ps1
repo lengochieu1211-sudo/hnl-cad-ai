@@ -528,3 +528,9 @@ if (-not $propertiesLayoutUi.Contains('private const double PropertyRowMinHeight
     -not $propertiesLayoutUi.Contains('private const double EditorHeight = 27.0;')) {
     throw 'HCF UI: final Properties pass must keep 29 px property rows and 27 px editors.'
 }
+
+# Output layer defaults do not alter selected block source layers.
+$pickLayerSource = Source 'src/HNL.VXT.AutoCAD/VxtSelectionParity.cs'
+if ($pickLayerSource -match '(MainLayer|FurringLayer|HangerLayer)\s*=\s*layer;' -or -not $pickLayerSource.Contains('Layer đầu ra (giữ nguyên)')) {
+    throw 'HCF audit: sample block selection silently changed the output layer.'
+}

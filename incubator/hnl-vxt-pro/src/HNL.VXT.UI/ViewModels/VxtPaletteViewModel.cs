@@ -122,7 +122,7 @@ namespace HNL.VXT.UI.ViewModels
         }
         public bool IsDarkTheme => _host.IsDarkTheme;
 
-        public string[] Presets { get; } = { "Trần chìm tiêu chuẩn", "Tùy chỉnh" };
+        public string[] Presets { get; } = { "Trần chìm tiêu chuẩn", "Layer cũ", "Tùy chỉnh" };
         public string[] MainDirectionOptions { get; } =
         {
             "Theo phương ngang",
@@ -159,6 +159,12 @@ namespace HNL.VXT.UI.ViewModels
                 if (!Set(ref _selectedPreset, value)) return;
                 if (!_applyingPreset && value == "Trần chìm tiêu chuẩn")
                     ApplyStandardPreset();
+                else if (!_applyingPreset && value == "Layer cũ")
+                {
+                    HcfLayerNames.UseLegacyConcealed(_settings);
+                    OnPropertyChanged(string.Empty);
+                    RequestPreview();
+                }
             }
         }
 

@@ -59,7 +59,8 @@ namespace HNL.VXT.AutoCAD
             if (layers.Has(name))
             {
                 id = layers[name];
-                record = (LayerTableRecord)tr.GetObject(id, OpenMode.ForWrite);
+                // Preserve the existing DWG layer, including user-authored properties.
+                return id;
             }
             else
             {
@@ -85,7 +86,7 @@ namespace HNL.VXT.AutoCAD
         }
 
         // Lay-in must never restyle a layer already used by unrelated DWG entities.
-        // The legacy EnsureLayer behavior is retained for concealed-ceiling workflows.
+        // Both drawing modes now preserve existing layer properties.
         public static ObjectId EnsureLayInLayer(
             Database db, Transaction tr, string name, short colorIndex,
             string linetype, string lineweightText)

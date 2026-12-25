@@ -446,7 +446,7 @@ namespace HNL.VXT.AutoCAD
             {
                 var stroke = MakeSymbolPolyline(path);
                 stroke.SetDatabaseDefaults(db);
-                stroke.ColorIndex = 0; // ByBlock; inherits HNL-CF-START layer.
+                stroke.ColorIndex = 0; // ByBlock; inherits the configured start-marker layer.
                 definition.AppendEntity(stroke);
                 tr.AddNewlyCreatedDBObject(stroke, true);
             }

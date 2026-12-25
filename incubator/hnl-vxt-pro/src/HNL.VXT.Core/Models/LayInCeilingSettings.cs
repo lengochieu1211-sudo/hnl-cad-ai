@@ -95,11 +95,11 @@ namespace HNL.VXT.Core.Models
         public LayInHorizontalDimSide HangerDimSide { get; set; } = LayInHorizontalDimSide.Auto;
         public double HangerDimDistance { get; set; } = 180.0;
 
-        public string HatchLayer { get; set; } = "HNL-CF-LAYIN";
+        public string HatchLayer { get; set; } = HcfLayerNames.TnGrid;
         public short HatchColorIndex { get; set; } = 7;
         public string HatchLinetype { get; set; } = "Continuous";
         public string HatchLineweight { get; set; } = "25";
-        public string HangerLayer { get; set; } = "HNL-CF-HANGER";
+        public string HangerLayer { get; set; } = HcfLayerNames.TnHanger;
         public short HangerColorIndex { get; set; } = 2;
         public string HangerLinetype { get; set; } = "Continuous";
         public string HangerLineweight { get; set; } = "25";
@@ -107,7 +107,7 @@ namespace HNL.VXT.Core.Models
         // circle only when this standard block is absent from the current DWG.
         public const string DefaultHangerBlockName = "AP_DIEM TY 06.2026";
         public string HangerBlockName { get; set; } = DefaultHangerBlockName;
-        public string DimensionLayer { get; set; } = "HNL-CF-DIM";
+        public string DimensionLayer { get; set; } = HcfLayerNames.TnDim;
         public short DimensionColorIndex { get; set; } = 4;
         public string DimensionLinetype { get; set; } = "Continuous";
         public string DimensionLineweight { get; set; } = "25";
@@ -116,7 +116,7 @@ namespace HNL.VXT.Core.Models
         // One start-panel symbol per ceiling region. Blank custom block uses
         // the built-in HNL_CF_FIRST_TILE geometry, sized to the selected module.
         public bool DrawStartTileBlock { get; set; } = true;
-        public string StartMarkerLayer { get; set; } = "HNL-CF-START";
+        public string StartMarkerLayer { get; set; } = HcfLayerNames.TnStart;
         public short StartMarkerColorIndex { get; set; } = 3;
         public string StartMarkerLinetype { get; set; } = "Continuous";
         public string StartMarkerLineweight { get; set; } = "25";

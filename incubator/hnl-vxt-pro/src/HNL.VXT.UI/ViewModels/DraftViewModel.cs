@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Windows.Input;
 using HNL.VXT.Core.Drafting;
+using HNL.VXT.Core.Models;
 using HNL.VXT.Core.Utilities;
 using HNL.VXT.UI.Hosting;
 using HNL.VXT.UI.Infrastructure;
@@ -87,19 +88,19 @@ namespace HNL.VXT.UI.ViewModels
         public string FaceB{get=>_draftFaceB;set=>Assign(ref _draftFaceB,value,nameof(FaceB));}
         private string _draftCeilingLayers="9";
         public string CeilingLayers{get=>_draftCeilingLayers;set=>Assign(ref _draftCeilingLayers,value,nameof(CeilingLayers));}
-        private string _draftStudLayer="HNL-VACH-C";
+        private string _draftStudLayer=HcfLayerNames.WallStud;
         public string StudLayer{get=>_draftStudLayer;set=>Assign(ref _draftStudLayer,value,nameof(StudLayer));}
-        private string _draftTrackLayer="HNL-VACH-U";
+        private string _draftTrackLayer=HcfLayerNames.WallTrack;
         public string TrackLayer{get=>_draftTrackLayer;set=>Assign(ref _draftTrackLayer,value,nameof(TrackLayer));}
-        private string _draftOpeningLayer="HNL-VACH-GIA-CO";
+        private string _draftOpeningLayer=HcfLayerNames.WallOpening;
         public string OpeningLayer{get=>_draftOpeningLayer;set=>Assign(ref _draftOpeningLayer,value,nameof(OpeningLayer));}
-        private string _draftSheetLayerA="HNL-VACH-TAM-A";
+        private string _draftSheetLayerA=HcfLayerNames.WallSheetA;
         public string SheetLayerA{get=>_draftSheetLayerA;set=>Assign(ref _draftSheetLayerA,value,nameof(SheetLayerA));}
-        private string _draftSheetLayerB="HNL-VACH-TAM-B";
+        private string _draftSheetLayerB=HcfLayerNames.WallSheetB;
         public string SheetLayerB{get=>_draftSheetLayerB;set=>Assign(ref _draftSheetLayerB,value,nameof(SheetLayerB));}
-        private string _draftCeilingSheetLayer="HNL-TRAN-CHIM-TAM";
+        private string _draftCeilingSheetLayer=HcfLayerNames.TcSheet;
         public string CeilingSheetLayer{get=>_draftCeilingSheetLayer;set=>Assign(ref _draftCeilingSheetLayer,value,nameof(CeilingSheetLayer));}
-        private string _draftDimLayer="HNL-TAM-DIM";
+        private string _draftDimLayer;
         public string DimLayer{get=>_draftDimLayer;set=>Assign(ref _draftDimLayer,value,nameof(DimLayer));}
         private string _draftDimStyle="";
         public string DimStyle{get=>_draftDimStyle;set=>Assign(ref _draftDimStyle,value,nameof(DimStyle));}
@@ -109,6 +110,7 @@ namespace HNL.VXT.UI.ViewModels
         public DraftViewModel(IVxtHostBridge bridge,bool ceiling)
         {
             host=bridge as IVxtDraftHost;IsCeiling=ceiling;
+            _draftDimLayer=ceiling?HcfLayerNames.TcSheetDim:HcfLayerNames.WallDim;
             Directions=ceiling?new[]{"Song song XP","Vuông góc XP","Tự động kết hợp"}:new[]{"Tấm đứng","Tấm ngang","Tự động kết hợp"};direction=Directions[0];
             PreviewCommand=new RelayCommand(()=>Request(false),()=>Available&&!busy);
             CreateCommand=new RelayCommand(()=>Request(true),()=>Available&&ready&&!busy);
@@ -154,7 +156,7 @@ namespace HNL.VXT.UI.ViewModels
             {
                 Mode=IsCeiling?DraftMode.ConcealedSheets:IsWallElevation?DraftMode.WallElevation:DraftMode.WallPlan,
                 DrawStuds=!IsCeiling&&DrawStuds,DrawTracks=!IsCeiling&&DrawTracks,DrawSheets=IsCeiling||DrawSheets,
-                DrawDimensions=DrawDimensions,DimLayer=DrawDimensions?DimLayer:"HNL-TAM-DIM",DimStyle=DrawDimensions?DimStyle:""
+                DrawDimensions=DrawDimensions,DimLayer=DrawDimensions?DimLayer:(IsCeiling?HcfLayerNames.TcSheetDim:HcfLayerNames.WallDim),DimStyle=DrawDimensions?DimStyle:""
             };
             if(!IsCeiling)
             {

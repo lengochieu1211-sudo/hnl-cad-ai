@@ -1141,9 +1141,9 @@ namespace HNL.VXT.AutoCAD
                 var settings = VxtSession.Current.Settings;
                 switch (target)
                 {
-                    case BlockTarget.Main: settings.MainBlockName = blockName; settings.MainLayer = br.Layer; break;
-                    case BlockTarget.Furring: settings.FurringBlockName = blockName; settings.FurringLayer = br.Layer; break;
-                    case BlockTarget.Hanger: settings.HangerBlockName = blockName; settings.HangerLayer = br.Layer; break;
+                    case BlockTarget.Main: settings.MainBlockName = blockName; break;
+                    case BlockTarget.Furring: settings.FurringBlockName = blockName; break;
+                    case BlockTarget.Hanger: settings.HangerBlockName = blockName; break;
                 }
                 VxtSession.Current.ViewModel?.SetBlock(target, blockName);
                 ed.WriteMessage($"\nHNL Tool - Ceiling Framing Pro: Đã chọn Block {label}: {blockName}");
