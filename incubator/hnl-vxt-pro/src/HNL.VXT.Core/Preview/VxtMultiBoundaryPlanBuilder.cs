@@ -27,6 +27,8 @@ namespace HNL.VXT.Core.Preview
             if (boundaryList.Count == 0)
                 throw new InvalidOperationException("Không có Polyline kín hợp lệ để rải xương.");
 
+            VxtRegionOverlapGuard.Validate(boundaryList, context.BoundaryHoleGroups);
+
             if (settings.OptimizationMode != VxtOptimizationMode.Legacy &&
                 settings.MainDirection == MainDirectionMode.Auto &&
                 boundaryList.Count > 1)

@@ -349,6 +349,12 @@ namespace HNL.VXT.AutoCAD
             if (accepted.Count == 0) return;
 
             var session = VxtSession.Current;
+            try { session.RememberPointPick(doc.Database); }
+            catch (System.Exception ex)
+            {
+                ed.WriteMessage("\nHNL Tool - HCF: Không theo dõi được vùng Chọn điểm (" + ex.Message + "); giữ nguyên lựa chọn trước đó.");
+                return;
+            }
             session.Boundaries.Clear();
             session.Boundaries.AddRange(accepted);
             session.BoundaryIds.Clear();

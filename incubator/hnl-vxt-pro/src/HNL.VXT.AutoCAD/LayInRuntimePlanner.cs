@@ -56,7 +56,7 @@ namespace HNL.VXT.AutoCAD
                     "HNL Tool - Trần nổi: Đã chọn Hatch có sẵn. Chọn Polyline trước khi bật Vẽ Hatch.");
             }
 
-            if(settings.DrawHatch && session.SelectedBoundarySources.Count>0)
+            if(settings.DrawHatch && (session.SelectedBoundarySources.Count>0 || session.PointPickSnapshot!=null))
             {
                 var doc = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
                 if (doc == null) throw new InvalidOperationException("HNL Tool - Trần nổi: Không có DWG đang mở.");
@@ -66,6 +66,8 @@ namespace HNL.VXT.AutoCAD
                     tr.Commit();
                 }
             }
+
+            VxtRegionOverlapGuard.Validate(session.Boundaries, session.BoundaryHoleGroups);
 
             for (var i = 0; i < session.Boundaries.Count; i++)
             {

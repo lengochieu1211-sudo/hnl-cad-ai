@@ -22,6 +22,7 @@ namespace HNL.VXT.AutoCAD
         {
             if(ids.Count!=geometry.Count || ids.Count!=layers.Count)
                 throw new InvalidOperationException("Dữ liệu biên không đồng bộ.");
+            session.ClearPointPickSnapshot();
             session.SelectedBoundarySources.Clear();
             for(var i=0;i<ids.Count;i++)
                 session.SelectedBoundarySources.Add(new VxtBoundarySourceSnapshot
@@ -39,6 +40,8 @@ namespace HNL.VXT.AutoCAD
 
         internal static void Validate(VxtSession session,Transaction tr)
         {
+            if(session.PointPickSnapshot != null && session.PointPickSnapshot.IsStale)
+                throw new InvalidOperationException("HCF: Bản vẽ đã thay đổi sau khi Chọn điểm. Chọn lại điểm trước khi Preview/Tạo.");
             if(session.SelectedBoundarySources.Count==0) return;
             foreach(var source in session.SelectedBoundarySources)
             {

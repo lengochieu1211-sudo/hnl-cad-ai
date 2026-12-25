@@ -53,6 +53,7 @@ namespace HNL.VXT.AutoCAD
 
         private void ClearDrawingState()
         {
+            ClearPointPickSnapshot();
             Boundaries.Clear();
             BoundaryIds.Clear();
             SelectedBoundarySources.Clear();
@@ -102,6 +103,21 @@ namespace HNL.VXT.AutoCAD
         // closed ceiling polylines. Each polygon remains an independent ceiling area.
         public List<Boundary2> Boundaries { get; } = new List<Boundary2>();
         public List<ObjectId> BoundaryIds { get; } = new List<ObjectId>();
+        internal VxtPointPickSnapshot PointPickSnapshot { get; private set; }
+
+        internal void RememberPointPick(Database db)
+        {
+            // Create the replacement before disposing the previous selection's watch.
+            var replacement=new VxtPointPickSnapshot(db);
+            ClearPointPickSnapshot();
+            PointPickSnapshot=replacement;
+        }
+        internal void ClearPointPickSnapshot()
+        {
+            var old=PointPickSnapshot;
+            PointPickSnapshot=null;
+            old?.Dispose();
+        }
         public List<VxtBoundarySourceSnapshot> SelectedBoundarySources { get; } = new List<VxtBoundarySourceSnapshot>();
         public List<LayInExistingHatchInfo> LayInExistingHatches { get; } =
             new List<LayInExistingHatchInfo>();
@@ -116,6 +132,7 @@ namespace HNL.VXT.AutoCAD
             get => Boundaries.Count == 0 ? null : Boundaries[0];
             set
             {
+                ClearPointPickSnapshot();
                 Boundaries.Clear();
                 BoundaryIds.Clear();
                 SelectedBoundarySources.Clear();

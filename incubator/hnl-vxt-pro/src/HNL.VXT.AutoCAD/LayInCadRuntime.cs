@@ -963,6 +963,7 @@ namespace HNL.VXT.AutoCAD
 
                 var session = VxtSession.Current;
                 // One atomic replacement after all source Hatches are validated.
+                session.ClearPointPickSnapshot();
                 session.Boundaries.Clear();
                 session.Boundaries.AddRange(boundaries);
                 session.BoundaryIds.Clear();
