@@ -47,6 +47,13 @@ internal static class UiSmoke {
             view.Filter.Text="vách";view.Warning.Checked=true;
             Button(view,"appearance").PerformClick();Flush(form);
             Check("settings overlay hides dashboard without executing commands",Combo(view,"pref1").Visible&&!view.Grid.Visible&&clicks==48);
+            Check("HCF settings controls present",new[]{1,2,3,4,5,6,7,8}.All(i=>Combo(view,"pref"+i).Items.Count>=3));
+            Combo(view,"pref4").SelectedIndex=2;Flush(form);Check("HCF light mode changes shared palette",view.AppearanceForDialogs.Theme.Light);
+            Combo(view,"pref5").SelectedIndex=4;Flush(form);Check("HCF accent selector updates theme",view.AppearanceForDialogs.Theme.Accent==ColorTranslator.FromHtml("#F97316"));
+            Combo(view,"pref6").SelectedIndex=3;Flush(form);Check("HCF text selector changes Ink",view.AppearanceForDialogs.Theme.Ink==ColorTranslator.FromHtml("#1D4ED8"));
+            Combo(view,"pref7").SelectedIndex=0;Combo(view,"pref8").SelectedIndex=2;Flush(form);Check("HCF spacing preferences propagate to dialogs",view.AppearanceForDialogs.ColumnSpacing=="Gọn"&&view.AppearanceForDialogs.CardSpacing=="Thoáng");
+            Combo(view,"pref6").SelectedIndex=0;Combo(view,"pref7").SelectedIndex=1;Combo(view,"pref8").SelectedIndex=0;Combo(view,"pref1").SelectedIndex=1;Combo(view,"pref1").SelectedIndex=0;Flush(form);
+
             for(int i=0;i<5;i++){
                 Combo(view,"pref1").SelectedIndex=i;Flush(form);
                 Save(view,dest,"appearance_"+i);
@@ -58,7 +65,7 @@ internal static class UiSmoke {
                 view.Filter.Text="vách";view.Warning.Checked=true;
                 Button(view,"appearance").PerformClick();Flush(form);
             }
-            Combo(view,"pref1").SelectedIndex=0;Combo(view,"pref2").SelectedIndex=3;Combo(view,"pref3").SelectedIndex=1;Button(view,"closeAppearance").PerformClick();Flush(form);
+            Combo(view,"pref1").SelectedIndex=0;Combo(view,"pref2").SelectedIndex=3;Combo(view,"pref3").SelectedIndex=2;Button(view,"closeAppearance").PerformClick();Flush(form);
             form.ClientSize=new Size(390,480);Flush(form);
             Check("390x480 / 120% keeps grid present",view.Grid.ClientSize.Height>32&&view.Grid.ClientSize.Width>120);
             var expanded=view.Grid.Height;Button(view,"collapseActions").PerformClick();Flush(form);
@@ -93,6 +100,10 @@ internal static class UiSmoke {
             }
             // Use the exact same dialog constructors and shared style helpers as production.
             string[] skins={"Cổ điển","Liquid Glass","Liquid Glass Premium","Titanium Graphite","Frosted Light"};
+            var classic=UiTheme.Resolve("Cổ điển");var liquid=UiTheme.Resolve("Liquid Glass");var frost=UiTheme.Resolve("Frosted Light");
+            Check("exact HCF classic colors and radius",classic.Surface==ColorTranslator.FromHtml("#1B1F23")&&classic.Card==ColorTranslator.FromHtml("#252A30")&&classic.InputBorder==ColorTranslator.FromHtml("#4A535D")&&classic.ControlRadius==4);
+            Check("exact HCF gradient stops and radius",liquid.SurfaceTop==ColorTranslator.FromHtml("#193044")&&liquid.CardBottom==ColorTranslator.FromHtml("#21313F")&&liquid.InputTop==ColorTranslator.FromHtml("#293F50")&&liquid.CardRadius==8&&frost.Light);
+
             foreach(int pct in new[]{100,120})for(int si=0;si<skins.Length;si++)using(var fnt=new Font("Segoe UI",9F*pct/100F)){
                 var look=new UiAppearance(UiTheme.Resolve(skins[si]),fnt,true);
                 using(var pdf=new PdfExportOptionsDialog(sheets,false,new[]{"DWG To PDF.pc3","AutoCAD PDF (High Quality Print).pc3"},new[]{"monochrome.ctb"},d=>new[]{"ISO_A3_(297.00_x_420.00_MM)"},look)){

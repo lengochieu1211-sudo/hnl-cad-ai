@@ -99,3 +99,10 @@ assert 'Entry.ActiveAppearance' in source and 'UiKit.LegacyFooter' in source and
 assert 'private static void Style(' not in source and 'OpenSubKey(' not in source[source.index('private static bool Show('):source.index('private static string Pick(')]
 assert 'AppearanceForDialogs' in panel and 'UiKit.ApplyDialog(this,look)' in panel and 'UiKit.ApplyControl(c,AppearanceForDialogs,false)' in panel
 print('PASS one shared dialog appearance and density; PDF, Sheet Set, split all use actual common controls.')
+
+assert 'UiTheme.Resolve(skin,themeMode=="Tối"' in panel and 'Color.Transparent' in panel
+assert 'class UiCardTable' in panel and 'UiPaint.Fill' in panel and 'Theme.ControlRadius' in panel
+assert 'PaintChrome(g)' in panel and 'WM_PRINTCLIENT' not in panel # numeric message constant 0x0318
+assert '#193044' in panel and '#21313F' in panel and '#4A535D' in panel
+assert all(x in panel for x in ("Kiểu giao diện","Chế độ màu","Màu nhấn HNL","Khoảng cách dòng","Khoảng cách cột","Khoảng cách các khối"))
+print('PASS HCF exact resource port, rounded material cards, themed combo chrome and genuine local appearance preferences.')

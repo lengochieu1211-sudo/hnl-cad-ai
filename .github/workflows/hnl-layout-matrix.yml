@@ -1,4 +1,4 @@
-name: HNL Layout TEST matrix (shared dialog appearance across five skins)
+name: HNL Layout TEST matrix (HCF exact visual material and settings parity)
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.

@@ -45,6 +45,7 @@ namespace HnlLayout {
                 palette.MinimumSize=new Size(390,480); palette.Size=new Size(620,760);
                 palette.Add("Quản lý hồ sơ",view);
             }
+            try{view.SetHostDark(Convert.ToInt32(A.GetSystemVariable("COLORTHEME"))==0);}catch(System.Exception){}
             palette.Visible=true; view.Start();
         }
     }
@@ -261,7 +262,7 @@ namespace HnlLayout {
 #endif
 
     // Same native UI in fixture and AutoCAD. Only the caller supplies verified device/media catalogue.
-    internal sealed class PdfExportOptionsDialog : Form {
+    internal sealed class PdfExportOptionsDialog : UiDialogBase {
         private const string Keep="Theo Page Setup";
         private readonly List<Sheet> sheets;private readonly Func<string,string[]> mediaSource;
         private readonly UiOption device=new UiOption(),media=new UiOption(),style=new UiOption(),orientation=new UiOption(),order=new UiOption(),mode=new UiOption();
@@ -275,12 +276,12 @@ namespace HnlLayout {
             sheets=rows.ToList();mediaSource=getMedia;look=appearance;palette=appearance.Theme;var theme=palette;
             Name="pdfExportOptions";Text="Xuất PDF nhanh · xem trước thiết lập";ClientSize=new Size(680,630);MinimumSize=new Size(420,480);StartPosition=FormStartPosition.CenterParent;MaximizeBox=false;MinimizeBox=false;
             Font=look.Font;BackColor=theme.Surface;ForeColor=theme.Ink;AutoScaleMode=AutoScaleMode.Dpi;
-            var panel=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(look.Pad),ColumnCount=2,RowCount=12,AutoScroll=true,BackColor=theme.Surface};
+            var panel=new UiCardTable{Dock=DockStyle.Fill,Padding=new Padding(look.Pad),ColumnCount=2,RowCount=12,AutoScroll=true,BackColor=theme.Surface};
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,Math.Max(155,(int)(168*look.Scale))));panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             panel.RowStyles.Add(new RowStyle(SizeType.Absolute,look.HeaderHeight));
             for(int i=0;i<8;i++)panel.RowStyles.Add(new RowStyle(SizeType.Absolute,look.FieldHeight));
             panel.RowStyles.Add(new RowStyle(SizeType.Absolute,look.FieldHeight));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,look.FooterHeight));
-            var heading=UiKit.Heading(this,"HNL  /  XUẤT PDF NHANH",look);panel.Controls.Add(heading,0,0);panel.SetColumnSpan(heading,2);
+            var heading=UiKit.Heading(this,"Xuất PDF nhanh",look);panel.Controls.Add(heading,0,0);panel.SetColumnSpan(heading,2);
             AddRow(panel,1,"Chế độ",mode,"pdfMode",new[]{"Gộp tất cả Layout","Mỗi Layout một PDF"},split?1:0);
             AddRow(panel,2,"Máy in PDF / chất lượng",device,"pdfDevice",new[]{Keep}.Concat(devices).ToArray(),0);
             AddRow(panel,3,"Khổ giấy",media,"pdfMedia",new[]{Keep},0);
@@ -352,22 +353,25 @@ namespace HnlLayout {
         protected readonly List<Button> buttons=new List<Button>();
         private readonly Panel content=new Panel(), rail=new Panel(), moduleStack=new Panel();
         private readonly TableLayoutPanel dashboard=new TableLayoutPanel(), settings=new TableLayoutPanel();
-        private readonly TableLayoutPanel search=new TableLayoutPanel(), actionCard=new TableLayoutPanel(), settingsHeader=new TableLayoutPanel();
-        private readonly Label title=new Label(), settingsTitle=new Label();
+        private readonly TableLayoutPanel search=new TableLayoutPanel();private readonly UiCardTable actionCard=new UiCardTable(), settingsHeader=new UiCardTable(), settingsFields=new UiCardTable();
+        private readonly Label title=new Label(), settingsTitle=new Label(), settingsSubtitle=new Label();
         private readonly UiButton header=new UiButton(), gear=new UiButton(), closeSettings=new UiButton(), resetUi=new UiButton();
         private readonly UiButton[] railButtons=new UiButton[7];
         private readonly Panel[] modules=new Panel[7];
         private readonly FlowLayoutPanel[] flows=new FlowLayoutPanel[7];
-        private readonly UiOption skinList=new UiOption(), fontList=new UiOption(), densityList=new UiOption();
+        private readonly UiOption skinList=new UiOption(), fontList=new UiOption(), densityList=new UiOption(), themeModeList=new UiOption(), accentList=new UiOption(), textColorList=new UiOption(), columnList=new UiOption(), cardGapList=new UiOption();
         private readonly ToolTip hints=new ToolTip();
         private readonly bool persist;
         private bool applying, collapsed, showingSettings;
         private int module, fontPct=100;
         private bool compact=true;
-        private string skin="Cổ điển";
+        private string skin="Cổ điển", themeMode="Theo AutoCAD", accent="Xanh HNL", textColor="Theo giao diện", rowSpacing="Gọn", columnSpacing="Tiêu chuẩn", cardSpacing="Gọn";
+        private bool hostDark=true;
+        private static readonly string[] ThemeModes={"Theo AutoCAD","Tối","Sáng"}, AccentColors={"Xanh HNL","Cyan","Xanh lá","Tím","Cam"}, TextColors={"Theo giao diện","Sáng","Tối","Xanh HNL"}, Spacings={"Gọn","Tiêu chuẩn","Thoáng"};
+        internal void SetHostDark(bool dark){if(hostDark==dark)return;hostDark=dark;ApplyAppearance();}
         private UiTheme theme=UiTheme.Resolve("Cổ điển");
         protected UiTheme CurrentUiTheme=>theme;
-        internal UiAppearance AppearanceForDialogs=>new UiAppearance(theme,ownedFont??Font,compact);
+        internal UiAppearance AppearanceForDialogs=>new UiAppearance(theme,ownedFont??Font,compact,rowSpacing,columnSpacing,cardSpacing);
         private Font ownedFont, titleFont;
         // WinForms can retain an equal old Font instance when assigning Font. Keep all four
         // size variants alive until the native control tree is disposed, then release them.
@@ -394,19 +398,19 @@ namespace HnlLayout {
             content.Dock=DockStyle.Fill;Controls.Add(content);Controls.Add(rail);
             dashboard.Dock=DockStyle.Fill;dashboard.Padding=new Padding(8,6,7,5);dashboard.ColumnCount=1;dashboard.RowCount=6;dashboard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,30));dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,34));dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,30));dashboard.RowStyles.Add(new RowStyle(SizeType.Percent,100));dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,168));dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute,34));
-            title.Text="HNL  /  LAYOUT MANAGER PRO";title.Dock=DockStyle.Fill;title.TextAlign=ContentAlignment.MiddleLeft;title.AutoEllipsis=true;title.Margin=new Padding(2,0,0,0);title.Name="productTitle";
+            title.Text="Layout Manager Pro";title.Dock=DockStyle.Fill;title.TextAlign=ContentAlignment.MiddleLeft;title.AutoEllipsis=true;title.Margin=new Padding(2,0,0,0);title.Name="productTitle";
             dashboard.Controls.Add(title,0,0);
             search.Dock=DockStyle.Fill;search.ColumnCount=3;search.RowCount=1;search.Margin=new Padding(0,1,0,4);search.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,39));search.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));search.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));search.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            var findLabel=new Label {Text="Tìm:",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(2,0,0,0)};
+            var findLabel=new Label {Text="Tìm:",Tag="muted",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(2,0,0,0)};
             filter.Name="layoutFilter";filter.AccessibleName="Tìm kiếm layout";filter.Dock=DockStyle.Fill;filter.Margin=new Padding(0,2,7,0);filter.BorderStyle=BorderStyle.FixedSingle;
             warning.Name="warningFilter";warning.Anchor=AnchorStyles.Left;warning.Margin=new Padding(0);
             search.Controls.Add(findLabel,0,0);search.Controls.Add(filter,1,0);search.Controls.Add(warning,2,0);dashboard.Controls.Add(search,0,1);
             summary.Name="summary";summary.Text="Layout: 0 | Đã chọn: 0 | DWG: 0";summary.Dock=DockStyle.Fill;summary.TextAlign=ContentAlignment.MiddleLeft;summary.AutoEllipsis=true;summary.Margin=new Padding(3,0,0,3);
             dashboard.Controls.Add(summary,0,2);
             ConfigureGrid();dashboard.Controls.Add(grid,0,3);
-            actionCard.Dock=DockStyle.Fill;actionCard.ColumnCount=1;actionCard.RowCount=2;actionCard.Margin=new Padding(0,5,0,0);actionCard.Padding=new Padding(1);
+            actionCard.Dock=DockStyle.Fill;actionCard.ColumnCount=1;actionCard.RowCount=2;actionCard.Margin=new Padding(0,5,0,0);actionCard.Padding=new Padding(7);
             actionCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));actionCard.RowStyles.Add(new RowStyle(SizeType.Absolute,31));actionCard.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            header.Name="collapseActions";header.AccessibleName="Thu gọn hoặc mở rộng nhóm công cụ";header.Dock=DockStyle.Fill;header.TextAlign=ContentAlignment.MiddleLeft;header.Margin=new Padding(0);header.Click+=(s,e)=>SetCollapsed(!collapsed);
+            header.SectionHeader=true;header.Name="collapseActions";header.AccessibleName="Thu gọn hoặc mở rộng nhóm công cụ";header.Dock=DockStyle.Fill;header.TextAlign=ContentAlignment.MiddleLeft;header.Margin=new Padding(0);header.Click+=(s,e)=>SetCollapsed(!collapsed);
             actionCard.Controls.Add(header,0,0);
             moduleStack.Dock=DockStyle.Fill;moduleStack.Margin=new Padding(0);actionCard.Controls.Add(moduleStack,0,1);
             for(int i=0;i<modules.Length;i++){
@@ -432,10 +436,10 @@ namespace HnlLayout {
         }
         private void Col(string name,int w){grid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText=name,Width=w,ReadOnly=true,SortMode=DataGridViewColumnSortMode.NotSortable});}
         private void PopulateActions(){
-            AddAction(0,"current","DWG hiện tại");AddAction(0,"add","Thêm DWG",true);AddAction(0,"refresh","Làm mới");AddAction(0,"count","Đếm VP");AddAction(0,"open","Mở Layout",true);AddAction(0,"model","Model");
+            AddAction(0,"current","DWG hiện tại");AddAction(0,"add","Thêm DWG",true);AddAction(0,"refresh","Làm mới");AddAction(0,"count","Đếm VP");AddAction(0,"open","Mở Layout");AddAction(0,"model","Model");
             AddAction(0,"all","Chọn tất cả");AddAction(0,"visibleYes","Chọn lọc");AddAction(0,"visibleNo","Bỏ chọn lọc");AddAction(0,"none","Bỏ tất cả");AddAction(0,"up","Lên");AddAction(0,"down","Xuống");AddAction(0,"order","Theo tab");AddAction(0,"hideSheets","Ẩn Layout");AddAction(0,"restoreSheets","Hiện lại Layout");AddAction(0,"remove","Loại khỏi danh sách xuất");
             AddAction(1,"balanced","Cân bằng",true);AddAction(1,"fast","Nhanh");AddAction(1,"lowRam","Ít RAM");AddAction(1,"display","Tắt nét in màn hình");AddAction(1,"suspendVp","Tạm tắt viewport");AddAction(1,"restoreVp","Khôi phục viewport");AddAction(1,"restore","Khôi phục");AddAction(1,"benchmark","Đo tốc độ");AddAction(1,"audit","Audit");
-            AddAction(2,"merge","Gộp PDF",true);AddAction(2,"split","Tách PDF",true);AddAction(2,"save","Lưu hồ sơ");AddAction(2,"load","Mở hồ sơ");AddAction(2,"dsd","Lưu DSD");AddAction(2,"publish","Publish gốc");
+            AddAction(2,"merge","Gộp PDF",true);AddAction(2,"split","Tách PDF");AddAction(2,"save","Lưu hồ sơ");AddAction(2,"load","Mở hồ sơ");AddAction(2,"dsd","Lưu DSD");AddAction(2,"publish","Publish gốc");
             AddAction(3,"legacyRnl","Đổi tên Layout");
             AddAction(3,"legacyTkl","Tạo Layout từ khung",true);
             AddAction(3,"splitDwg","Tách Layout sang DWG");
@@ -471,63 +475,79 @@ namespace HnlLayout {
             if(!collapsed)modules[module].BringToFront();
             UpdateHeader();UpdateSizes();
         }
-        private void UpdateHeader(){header.Text=(collapsed?"▸  ":"▾  ")+Names[module]+"  ·  "+flows[module].Controls.Count+" công cụ";}
+        private void UpdateHeader(){header.Collapsed=collapsed;header.Text=(Array.IndexOf(new[]{0,3,4,5,6,2,1},module)+1)+".  "+Names[module]+"  ·  "+flows[module].Controls.Count+" công cụ";header.Invalidate();}
         private void ShowSettings(bool value){
             showingSettings=value;dashboard.Visible=!value;settings.Visible=value;
             if(value)settings.BringToFront();else dashboard.BringToFront();
             gear.Selected=value;gear.Invalidate();
         }
         private void BuildSettings(){
-            settings.Dock=DockStyle.Fill;settings.Padding=new Padding(9,7,8,6);settings.ColumnCount=2;settings.RowCount=6;settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,42));settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,58));
-            settings.RowStyles.Add(new RowStyle(SizeType.Absolute,34));for(int i=1;i<=3;i++)settings.RowStyles.Add(new RowStyle(SizeType.Absolute,39));
-            settings.RowStyles.Add(new RowStyle(SizeType.Absolute,42));settings.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            settingsHeader.Dock=DockStyle.Fill;settingsHeader.ColumnCount=2;settingsHeader.RowCount=1;settingsHeader.Margin=new Padding(0);settingsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));settingsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,76));settingsHeader.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            settingsTitle.Text="Cài đặt giao diện";settingsTitle.Name="settingsTitle";settingsTitle.Dock=DockStyle.Fill;settingsTitle.TextAlign=ContentAlignment.MiddleLeft;settingsTitle.Margin=new Padding(3,0,0,0);settingsHeader.Controls.Add(settingsTitle,0,0);
-            closeSettings.Text="Đóng";closeSettings.Name="closeAppearance";closeSettings.Dock=DockStyle.Fill;closeSettings.Margin=new Padding(2,0,0,2);closeSettings.Click+=(s,e)=>ShowSettings(false);settingsHeader.Controls.Add(closeSettings,1,0);settings.Controls.Add(settingsHeader,0,0);settings.SetColumnSpan(settingsHeader,2);
-            SettingRow(1,"Giao diện",skinList,Skins);SettingRow(2,"Cỡ chữ",fontList,new[]{"90%","100%","110%","120%"});SettingRow(3,"Khoảng cách",densityList,new[]{"Gọn","Thoải mái"});
-            resetUi.Name="resetAppearance";resetUi.Text="Khôi phục giao diện mặc định";resetUi.Primary=true;resetUi.Dock=DockStyle.Fill;resetUi.Click+=(s,e)=>{
+            // HCF layout: separate header card, X close, scrollable settings card.
+            settings.Dock=DockStyle.Fill;settings.Padding=new Padding(8,5,8,5);settings.ColumnCount=1;settings.RowCount=2;
+            settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));settings.RowStyles.Add(new RowStyle(SizeType.Absolute,54));settings.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            settingsHeader.Dock=DockStyle.Fill;settingsHeader.ColumnCount=2;settingsHeader.RowCount=2;settingsHeader.Margin=new Padding(0,0,0,5);settingsHeader.Padding=new Padding(8,3,5,4);
+            settingsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));settingsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,34));settingsHeader.RowStyles.Add(new RowStyle(SizeType.Percent,55));settingsHeader.RowStyles.Add(new RowStyle(SizeType.Percent,45));
+            settingsTitle.Text="Cài đặt";settingsTitle.Name="settingsTitle";settingsTitle.Tag="heading";settingsTitle.Dock=DockStyle.Fill;settingsTitle.TextAlign=ContentAlignment.MiddleLeft;settingsTitle.Margin=new Padding(0);settingsHeader.Controls.Add(settingsTitle,0,0);
+            settingsSubtitle.Text="Dùng chung mọi công cụ Layout";settingsSubtitle.Dock=DockStyle.Fill;settingsSubtitle.TextAlign=ContentAlignment.MiddleLeft;settingsSubtitle.Tag="muted";settingsSubtitle.Margin=new Padding(0);settingsHeader.Controls.Add(settingsSubtitle,0,1);
+            closeSettings.Text="×";closeSettings.Name="closeAppearance";closeSettings.AccessibleName="Đóng cài đặt";closeSettings.Dock=DockStyle.Fill;closeSettings.Margin=new Padding(2,5,2,5);closeSettings.Click+=(s,e)=>ShowSettings(false);settingsHeader.Controls.Add(closeSettings,1,0);settingsHeader.SetRowSpan(closeSettings,2);settings.Controls.Add(settingsHeader,0,0);
+            var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Margin=new Padding(0)};
+            settingsFields.Dock=DockStyle.Top;settingsFields.Padding=new Padding(9,6,9,8);settingsFields.ColumnCount=2;settingsFields.RowCount=10;
+            settingsFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,34));settingsFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,66));
+            for(int i=0;i<9;i++)settingsFields.RowStyles.Add(new RowStyle(SizeType.Absolute,32));settingsFields.RowStyles.Add(new RowStyle(SizeType.Absolute,60));
+            scroll.Controls.Add(settingsFields);settings.Controls.Add(scroll,0,1);
+            SettingRow(0,"Kiểu giao diện",skinList,Skins,"pref1");SettingRow(1,"Chế độ màu",themeModeList,ThemeModes,"pref4");
+            SettingRow(2,"Màu nhấn HNL",accentList,AccentColors,"pref5");SettingRow(3,"Màu chữ",textColorList,TextColors,"pref6");
+            SettingRow(4,"Cỡ chữ",fontList,new[]{"90%","100%","110%","120%"},"pref2");SettingRow(5,"Khoảng cách dòng",densityList,Spacings,"pref3");
+            SettingRow(6,"Khoảng cách cột",columnList,Spacings,"pref7");SettingRow(7,"Khoảng cách các khối",cardGapList,Spacings,"pref8");
+            resetUi.Name="resetAppearance";resetUi.Text="Khôi phục giao diện mặc định";resetUi.Primary=false;resetUi.Dock=DockStyle.Fill;resetUi.Margin=new Padding(0,4,0,0);resetUi.Click+=(s,e)=>{
                 if(MessageBox.Show("Khôi phục riêng giao diện? Không đổi dữ liệu Layout hoặc thiết lập AutoCAD.","HNL Tool",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-                skin="Cổ điển";fontPct=100;compact=true;ApplyAppearance();StorePreferences();
-            };settings.Controls.Add(resetUi,0,4);settings.SetColumnSpan(resetUi,2);
-            var info=new Label{Text="Chỉ thay đổi giao diện của Layout Manager Pro.\r\nDữ liệu DWG, bộ lọc và thứ tự Layout được giữ nguyên.",Dock=DockStyle.Fill,TextAlign=ContentAlignment.TopLeft,Padding=new Padding(2,10,4,0),Name="appearanceNote"};
-            settings.Controls.Add(info,0,5);settings.SetColumnSpan(info,2);
-            skinList.SelectedIndexChanged+=(s,e)=>{if(applying||skinList.SelectedItem==null)return;skin=(string)skinList.SelectedItem;ApplyAppearance();StorePreferences();};
+                skin="Cổ điển";themeMode="Theo AutoCAD";accent="Xanh HNL";textColor="Theo giao diện";fontPct=100;rowSpacing=cardSpacing="Gọn";columnSpacing="Tiêu chuẩn";compact=true;ApplyAppearance();StorePreferences();
+            };settingsFields.Controls.Add(resetUi,0,8);settingsFields.SetColumnSpan(resetUi,2);
+            var info=new Label{Text="Chỉ thay đổi giao diện LMP. Dữ liệu DWG, bộ lọc và thứ tự Layout được giữ nguyên. Ngôn ngữ hiện tại: Vi.",Dock=DockStyle.Fill,TextAlign=ContentAlignment.TopLeft,Padding=new Padding(2,6,2,0),Name="appearanceNote",Tag="muted"};
+            settingsFields.Controls.Add(info,0,9);settingsFields.SetColumnSpan(info,2);
+            skinList.SelectedIndexChanged+=(s,e)=>{if(applying||skinList.SelectedItem==null)return;skin=(string)skinList.SelectedItem;themeMode=skin=="Frosted Light"?"Sáng":skin=="Cổ điển"?"Theo AutoCAD":"Tối";accent="Xanh HNL";ApplyAppearance();StorePreferences();};
             fontList.SelectedIndexChanged+=(s,e)=>{if(applying||fontList.SelectedIndex<0)return;fontPct=90+10*fontList.SelectedIndex;ApplyAppearance();StorePreferences();};
-            densityList.SelectedIndexChanged+=(s,e)=>{if(applying||densityList.SelectedIndex<0)return;compact=densityList.SelectedIndex==0;ApplyAppearance();StorePreferences();};
+            densityList.SelectedIndexChanged+=(s,e)=>{if(applying||densityList.SelectedIndex<0)return;rowSpacing=(string)densityList.SelectedItem;compact=rowSpacing=="Gọn";ApplyAppearance();StorePreferences();};
+            Watch(themeModeList,v=>themeMode=v);Watch(accentList,v=>accent=v);Watch(textColorList,v=>textColor=v);Watch(columnList,v=>columnSpacing=v);Watch(cardGapList,v=>cardSpacing=v);
         }
-        private void SettingRow(int row,string label,ComboBox input,string[] values){
-            var l=new Label{Text=label,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};
-            input.Name="pref"+row;input.AccessibleName=label;input.Dock=DockStyle.Fill;input.DropDownStyle=ComboBoxStyle.DropDownList;input.FlatStyle=FlatStyle.Flat;input.Margin=new Padding(0,4,0,0);
-            input.Items.AddRange(values);settings.Controls.Add(l,0,row);settings.Controls.Add(input,1,row);
+        private void Watch(ComboBox box,Action<string> assign){box.SelectedIndexChanged+=(s,e)=>{if(applying||box.SelectedItem==null)return;assign((string)box.SelectedItem);ApplyAppearance();StorePreferences();};}
+        private void SettingRow(int row,string label,ComboBox input,string[] values,string id){
+            var l=new Label{Text=label,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,Margin=new Padding(0,0,3,0),Tag="muted"};hints.SetToolTip(l,label);
+            input.Name=id;input.AccessibleName=label;input.Dock=DockStyle.Fill;input.DropDownStyle=ComboBoxStyle.DropDownList;input.FlatStyle=FlatStyle.Flat;input.Margin=new Padding(0,2,0,0);
+            input.Items.AddRange(values);settingsFields.Controls.Add(l,0,row);settingsFields.Controls.Add(input,1,row);
         }
+        private static string Choice(Microsoft.Win32.RegistryKey r,string key,string fallback,string[] choices){var v=r.GetValue(key) as string;return Array.IndexOf(choices,v)>=0?v:fallback;}
         private void LoadPreferences(){
             if(!persist)return;
             try{using(var r=Registry.CurrentUser.OpenSubKey(SettingsKey)){
                 if(r==null)return;var kind=r.GetValue("Skin") as string;if(Array.IndexOf(Skins,kind)>=0)skin=kind;
                 int size;if(int.TryParse(Convert.ToString(r.GetValue("FontPercent"),CultureInfo.InvariantCulture),out size)&&size>=90&&size<=120&&size%10==0)fontPct=size;
-                compact=!string.Equals(r.GetValue("Density") as string,"Comfort",StringComparison.Ordinal);
+                rowSpacing=Choice(r,"RowSpacing",string.Equals(r.GetValue("Density") as string,"Comfort",StringComparison.Ordinal)?"Thoáng":"Gọn",Spacings);compact=rowSpacing=="Gọn";
+                themeMode=Choice(r,"ThemeMode",skin=="Frosted Light"?"Sáng":skin=="Cổ điển"?"Theo AutoCAD":"Tối",ThemeModes);accent=Choice(r,"AccentColor","Xanh HNL",AccentColors);textColor=Choice(r,"TextColor","Theo giao diện",TextColors);
+                columnSpacing=Choice(r,"ColumnSpacing","Tiêu chuẩn",Spacings);cardSpacing=Choice(r,"CardSpacing","Gọn",Spacings);
             }}catch(System.Exception){}
         }
         private void StorePreferences(){
             if(!persist)return;
-            try{using(var r=Registry.CurrentUser.CreateSubKey(SettingsKey)){if(r==null)return;r.SetValue("Skin",skin);r.SetValue("FontPercent",fontPct);r.SetValue("Density",compact?"Compact":"Comfort");}}catch(System.Exception ex){ShowStatus("Không lưu được giao diện: "+ex.Message);}
+            try{using(var r=Registry.CurrentUser.CreateSubKey(SettingsKey)){if(r==null)return;r.SetValue("Skin",skin);r.SetValue("FontPercent",fontPct);r.SetValue("Density",compact?"Compact":"Comfort");r.SetValue("ThemeMode",themeMode);r.SetValue("AccentColor",accent);r.SetValue("TextColor",textColor);r.SetValue("RowSpacing",rowSpacing);r.SetValue("ColumnSpacing",columnSpacing);r.SetValue("CardSpacing",cardSpacing);}}catch(System.Exception ex){ShowStatus("Không lưu được giao diện: "+ex.Message);}
         }
         private void ApplyAppearance(){
             if(applying)return;applying=true;SuspendLayout();
             try {
-                theme=UiTheme.Resolve(skin);
+                theme=UiTheme.Resolve(skin,themeMode=="Tối"||(themeMode=="Theo AutoCAD"&&hostDark),accent,textColor);
                 if(!contentFonts.TryGetValue(fontPct,out ownedFont)){ownedFont=new Font("Segoe UI",9F*fontPct/100F,FontStyle.Regular);contentFonts.Add(fontPct,ownedFont);}
-                if(!headingFonts.TryGetValue(fontPct,out titleFont)){titleFont=new Font("Segoe UI",10F*fontPct/100F,FontStyle.Bold);headingFonts.Add(fontPct,titleFont);}
+                if(!headingFonts.TryGetValue(fontPct,out titleFont)){titleFont=new Font("Segoe UI",9.75F*fontPct/100F,FontStyle.Bold);headingFonts.Add(fontPct,titleFont);}
                 Font=ownedFont;title.Font=titleFont;settingsTitle.Font=titleFont;
                 ApplyControl(this);
-                title.ForeColor=theme.AccentText;summary.ForeColor=theme.Muted;status.ForeColor=theme.Muted;settingsTitle.ForeColor=theme.AccentText;
-                rail.BackColor=theme.Card;actionCard.BackColor=theme.Border;summary.BackColor=theme.Card;header.Selected=true;
+                title.ForeColor=theme.Ink;summary.ForeColor=theme.Muted;status.ForeColor=theme.Muted;settingsTitle.ForeColor=theme.Ink;
+                rail.BackColor=theme.CardBottom;actionCard.BackColor=theme.CardBottom;summary.BackColor=theme.Selection;header.Selected=false;
                 ConfigureGridTheme();
-                skinList.SelectedIndex=Array.IndexOf(Skins,skin);fontList.SelectedIndex=(fontPct-90)/10;densityList.SelectedIndex=compact?0:1;
+                skinList.SelectedIndex=Array.IndexOf(Skins,skin);fontList.SelectedIndex=(fontPct-90)/10;densityList.SelectedIndex=Array.IndexOf(Spacings,rowSpacing);themeModeList.SelectedIndex=Array.IndexOf(ThemeModes,themeMode);accentList.SelectedIndex=Array.IndexOf(AccentColors,accent);textColorList.SelectedIndex=Array.IndexOf(TextColors,textColor);columnList.SelectedIndex=Array.IndexOf(Spacings,columnSpacing);cardGapList.SelectedIndex=Array.IndexOf(Spacings,cardSpacing);
                 UpdateSizes();
             }finally{ResumeLayout(true);applying=false;}
             Invalidate(true);
         }
+        protected override void OnPaintBackground(PaintEventArgs e){if(Width<1||Height<1)return;using(var brush=UiPaint.Fill(ClientRectangle,theme.SurfaceTop,theme.Surface))e.Graphics.FillRectangle(brush,ClientRectangle);}
         private void ApplyControl(Control c){
             UiKit.ApplyControl(c,AppearanceForDialogs,false);
         }
@@ -543,19 +563,22 @@ namespace HnlLayout {
         private void UpdateSizes(){
             float dpi=Math.Max(1F,CurrentAutoScaleDimensions.Width/96F);
             var scale=fontPct/100F*dpi;
-            rail.Width=(int)(66*dpi);gear.Height=(int)(40*dpi);foreach(var b in railButtons){b.Width=(int)(43*dpi);b.Height=(int)(83*dpi);}
+            rail.Width=(int)(56*dpi);gear.Height=(int)(40*dpi);foreach(var b in railButtons){b.Width=(int)(40*dpi);b.Height=(int)(88*dpi);}
             search.ColumnStyles[0].Width=(int)(39*scale);
             int[] widths={47,48,132,125,44,155,142,95,80,155};
-            for(int i=0;i<grid.Columns.Count;i++)grid.Columns[i].Width=Math.Max(38,(int)(widths[i]*scale));
+            float colFactor=columnSpacing=="Gọn"?.9F:columnSpacing=="Thoáng"?1.12F:1F;for(int i=0;i<grid.Columns.Count;i++)grid.Columns[i].Width=Math.Max(38,(int)(widths[i]*scale*colFactor));
             dashboard.RowStyles[0].Height=Math.Max(28,(int)(30*scale));
             dashboard.RowStyles[1].Height=Math.Max(33,(int)(34*scale));dashboard.RowStyles[2].Height=Math.Max(29,(int)(30*scale));
             
             dashboard.RowStyles[5].Height=Math.Max(30,(int)(34*scale));
-            actionCard.RowStyles[0].Height=Math.Max(30,(int)(31*scale));settings.RowStyles[0].Height=Math.Max(34,(int)(34*scale));settingsHeader.ColumnStyles[1].Width=(int)(76*scale);
-            for(int i=1;i<=3;i++)settings.RowStyles[i].Height=Math.Max(39,(int)(39*scale));settings.RowStyles[4].Height=Math.Max(42,(int)(42*scale));
-            foreach(var option in new[]{skinList,fontList,densityList})option.ItemHeight=Math.Max(18,(int)(20*scale));
-            foreach(var b in buttons){b.MinimumSize=new Size(0,(int)((compact?29:35)*scale));b.Margin=new Padding(compact?3:4);}
-            int rh=Math.Max(24,(int)((compact?28:33)*scale));grid.RowTemplate.Height=rh;grid.ColumnHeadersHeight=Math.Max(30,(int)(31*scale));
+            int rg=rowSpacing=="Gọn"?4:rowSpacing=="Tiêu chuẩn"?6:8;int cg=cardSpacing=="Gọn"?5:cardSpacing=="Tiêu chuẩn"?7:9;
+            actionCard.Margin=new Padding(0,cg,0,0);dashboard.Padding=new Padding(cg+2,cg+1,cg+2,cg);
+            actionCard.RowStyles[0].Height=Math.Max(29,(int)(29*scale));settings.RowStyles[0].Height=Math.Max(50,(int)(54*scale));settingsHeader.ColumnStyles[1].Width=(int)(34*scale);
+            int row=Math.Max(31,(int)((27+rg)*scale)), reset=Math.Max(35,(int)(37*scale)), note=Math.Max(55,(int)(60*scale));
+            for(int i=0;i<8;i++)settingsFields.RowStyles[i].Height=row;settingsFields.RowStyles[8].Height=reset;settingsFields.RowStyles[9].Height=note;settingsFields.Height=row*8+reset+note+settingsFields.Padding.Vertical;
+            foreach(var option in new[]{skinList,fontList,densityList,themeModeList,accentList,textColorList,columnList,cardGapList})option.ItemHeight=Math.Max(21,(int)(23*scale));
+            foreach(var b in buttons){b.MinimumSize=new Size(0,(int)(27*scale));b.Margin=new Padding(Math.Max(2,rg/2));}
+            int rh=Math.Max(24,(int)((24+rg)*scale));grid.RowTemplate.Height=rh;grid.ColumnHeadersHeight=Math.Max(30,(int)(31*scale));
             foreach(DataGridViewRow r in grid.Rows)r.Height=rh;
             ResizeActionCard();
         }
@@ -574,7 +597,7 @@ namespace HnlLayout {
                     if(line>0&&line+width>available){total+=lineHeight;line=0;lineHeight=0;}
                     line+=width;lineHeight=Math.Max(lineHeight,Math.Max(size.Height,c.MinimumSize.Height)+c.Margin.Vertical);
                 }
-                int needed=headerHeight+total+lineHeight+13;
+                int needed=headerHeight+total+lineHeight+24;
                 int cap=Math.Max(headerHeight+40,dashboard.ClientSize.Height-dashboard.Padding.Vertical-(int)(dashboard.RowStyles[0].Height+dashboard.RowStyles[1].Height+dashboard.RowStyles[2].Height+dashboard.RowStyles[5].Height)-Math.Max(90,(int)(150*scale)));
                 dashboard.RowStyles[4].Height=Math.Min(Math.Max(headerHeight+42,needed),cap);
             }finally{sizingCard=false;}
@@ -589,28 +612,29 @@ namespace HnlLayout {
 
     // One font/theme/density profile from the active LMP surface, no per-dialog registry reads.
     internal sealed class UiAppearance {
-        internal readonly UiTheme Theme;internal readonly Font Font;internal readonly bool Compact;
+        internal readonly UiTheme Theme;internal readonly Font Font;internal readonly bool Compact;internal readonly string RowSpacing,ColumnSpacing,CardSpacing;
         internal float Scale=>Math.Max(.9F,Font.SizeInPoints/9F);
-        internal int Pad=>Math.Max(8,(int)((Compact?8:11)*Scale));
-        internal int ButtonHeight=>Math.Max(27,(int)((Compact?29:35)*Scale));
-        internal int FieldHeight=>Math.Max(31,(int)((Compact?34:39)*Scale));
+        internal int Pad=>Math.Max(8,(int)((CardSpacing=="Gọn"?8:CardSpacing=="Tiêu chuẩn"?10:12)*Scale));
+        internal int ButtonHeight=>Math.Max(25,(int)(27*Scale));
+        internal int FieldHeight=>Math.Max(29,(int)((27+(RowSpacing=="Gọn"?4:RowSpacing=="Tiêu chuẩn"?6:8))*Scale));
         internal int HeaderHeight=>Math.Max(32,(int)(35*Scale));
         internal int FooterHeight=>Math.Max(42,(int)((Compact?45:52)*Scale));
-        internal int ItemHeight=>Math.Max(18,(int)(20*Scale));
-        internal UiAppearance(UiTheme theme,Font font,bool compact){Theme=theme;Font=font;Compact=compact;}
+        internal int ItemHeight=>Math.Max(21,(int)(23*Scale));
+        internal UiAppearance(UiTheme theme,Font font,bool compact,string row=null,string column="Tiêu chuẩn",string card="Gọn"){Theme=theme;Font=font;Compact=compact;RowSpacing=row??(compact?"Gọn":"Thoáng");ColumnSpacing=column;CardSpacing=card;}
     }
     internal static class UiKit {
         internal static Label Heading(Form owner,string text,UiAppearance look){
-            var font=new Font(look.Font.FontFamily,10F*look.Scale,FontStyle.Bold);owner.Disposed+=(s,e)=>font.Dispose();
-            return new Label{Text=text,Dock=DockStyle.Fill,Font=font,ForeColor=look.Theme.AccentText,TextAlign=ContentAlignment.MiddleLeft,Tag="heading",AutoEllipsis=true,Margin=new Padding(2,0,0,0)};
+            var font=new Font(look.Font.FontFamily,9.75F*look.Scale,FontStyle.Bold);owner.Disposed+=(s,e)=>font.Dispose();
+            return new Label{Text=text,Dock=DockStyle.Fill,Font=font,ForeColor=look.Theme.Ink,TextAlign=ContentAlignment.MiddleLeft,Tag="heading",AutoEllipsis=true,Margin=new Padding(2,0,0,0)};
         }
         internal static void ApplyDialog(Form form,UiAppearance look){
-            form.Font=look.Font;form.AutoScaleMode=AutoScaleMode.Dpi;
+            form.Font=look.Font;form.AutoScaleMode=AutoScaleMode.Dpi;if(form is UiDialogBase host)host.Theme=look.Theme;
             ApplyControl(form,look,true);
         }
         internal static void ApplyControl(Control c,UiAppearance look,bool dialog){
             var theme=look.Theme;
-            if(c is UiButton b){b.Theme=theme;b.ForeColor=theme.Ink;if(dialog){b.MinimumSize=new Size(b.MinimumSize.Width,Math.Max(b.MinimumSize.Height,look.ButtonHeight));b.Margin=new Padding(look.Compact?3:4);}b.Invalidate();}
+            if(c is UiCardTable card){card.Theme=theme;card.BackColor=theme.CardBottom;card.Invalidate();}
+            else if(c is UiButton b){b.Theme=theme;b.ForeColor=theme.Ink;if(dialog){b.MinimumSize=new Size(b.MinimumSize.Width,Math.Max(b.MinimumSize.Height,look.ButtonHeight));b.Margin=new Padding(look.Compact?3:4);}b.Invalidate();}
             else if(c is UiOption option){option.Theme=theme;option.BackColor=theme.Input;option.ForeColor=theme.Ink;if(dialog)option.ItemHeight=look.ItemHeight;option.Invalidate();}
             else if(c is TextBox tb){tb.BackColor=theme.Input;tb.ForeColor=theme.Ink;if(dialog)tb.BorderStyle=BorderStyle.FixedSingle;}
             else if(c is NumericUpDown num){num.BackColor=theme.Input;num.ForeColor=theme.Ink;if(dialog)num.BorderStyle=BorderStyle.FixedSingle;}
@@ -627,10 +651,10 @@ namespace HnlLayout {
                     grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;grid.ColumnHeadersHeight=Math.Max(30,(int)(31*look.Scale));
                 }return;
             }
-            else{c.BackColor=theme.Surface;c.ForeColor=Convert.ToString(c.Tag)=="heading"?theme.AccentText:Convert.ToString(c.Tag)=="muted"?theme.Muted:theme.Ink;}
+            else{c.BackColor=(c is Panel||c is Label||c is CheckBox)&&!(c is Form)?Color.Transparent:theme.Surface;c.ForeColor=Convert.ToString(c.Tag)=="heading"?theme.Ink:Convert.ToString(c.Tag)=="accent"?theme.AccentText:c is Label?theme.Muted:theme.Ink;}
             foreach(Control child in c.Controls)ApplyControl(child,look,dialog);
         }
-        internal static Form LegacyForm(string title,int width,int height)=>new Form{
+        internal static Form LegacyForm(string title,int width,int height)=>new UiDialogBase{
             Text=title,Width=width,Height=height,StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false,
             MinimumSize=new Size(Math.Min(width,390),Math.Min(height,290)),AutoScaleMode=AutoScaleMode.Dpi};
         internal static CheckedListBox LayoutChecklist(Form form,IEnumerable<string> names,string current,UiAppearance look){
@@ -645,36 +669,102 @@ namespace HnlLayout {
             var cancel=new UiButton{Text="Hủy",DialogResult=DialogResult.Cancel,AutoSize=true,MinimumSize=new Size((int)(76*look.Scale),look.ButtonHeight)};
             var ok=new UiButton{Text=readOnly?"Đóng":"Áp dụng",DialogResult=DialogResult.OK,AutoSize=true,Primary=true,MinimumSize=new Size((int)(90*look.Scale),look.ButtonHeight)};
             if(!readOnly)footer.Controls.Add(cancel);else cancel.Dispose();footer.Controls.Add(ok);form.Controls.Add(footer);footer.SendToBack();
-            var header=Heading(form,"HNL  /  "+form.Text,look);header.Dock=DockStyle.Top;header.Height=look.HeaderHeight;header.Padding=new Padding(look.Pad/2,0,0,0);form.Controls.Add(header);header.SendToBack();
+            var header=Heading(form,form.Text,look);header.Dock=DockStyle.Top;header.Height=look.HeaderHeight;header.Padding=new Padding(look.Pad/2,0,0,0);form.Controls.Add(header);header.SendToBack();
             form.AcceptButton=ok;form.CancelButton=readOnly?ok:cancel;ApplyDialog(form,look);
         }
     }
 
+    // Port of HCF ba8687d VxtPaletteMaterials + VxtPaletteEnhancer.ApplyTheme/Accent.
+    // All exact gradient stops, borders, radii and accent choices, no acrylic or window transparency.
     internal sealed class UiTheme {
-        internal Color Surface,Card,Input,Border,Header,Ink,Muted,Accent,AccentText,Selection,Hover;
-        internal bool Light;
-        internal static UiTheme Resolve(string skin){
-            // Exact HCF reference palettes sampled from VxtPaletteMaterials, 532168a.
-            // WinForms uses lightweight vector painting (not native blur/acrylic).
+        internal Color Surface,SurfaceTop,Card,CardBottom,Input,InputTop,Border,InputBorder,Header,HeaderBottom,Ink,Muted,Accent,AccentText,AccentBorder,Selection,Hover,ScrollThumb,PrimaryTop,PrimaryBottom,PrimaryInk;
+        internal bool Light,Glass;internal float CardRadius,ControlRadius,RailRadius;
+        private static UiTheme Material(string appTop,string appBottom,string cardTop,string cardBottom,string inputTop,string inputBottom,string border,string inputBorder,string hover,string headerTop,string headerBottom,string scrollThumb,float cardRadius=7,float controlRadius=5,float railRadius=6)=>new UiTheme{
+            SurfaceTop=C(appTop),Surface=C(appBottom),Card=C(cardTop),CardBottom=C(cardBottom),InputTop=C(inputTop),Input=C(inputBottom),Border=C(border),InputBorder=C(inputBorder),Hover=C(hover),Header=C(headerTop),HeaderBottom=C(headerBottom),ScrollThumb=C(scrollThumb),CardRadius=cardRadius,ControlRadius=controlRadius,RailRadius=railRadius,Glass=true};
+        internal static UiTheme Resolve(string skin)=>Resolve(skin,skin!="Frosted Light","Xanh HNL","Theo giao diện");
+        private static UiTheme ResolveMaterial(string skin,bool dark){
             switch(skin){
-            case "Liquid Glass": return Make("#14212E","#304A5C","#1B2734","#4B6679","#304557","#E9F3FC","#B8CDDE","#34495C","#20465C",false);
-            case "Liquid Glass Premium":return Make("#171F29","#2D3946","#1B242E","#405261","#273542","#ECF2F8","#BECAD3","#35424F","#233F53",false);
-            case "Titanium Graphite":return Make("#1B1E24","#353B44","#21252B","#48505B","#313840","#EDF0F4","#C0C8D2","#3B444E","#253F54",false);
-            case "Frosted Light":return Make("#CCDCE9","#F7FAFC","#FFFFFF","#B8CCDB","#E0EAF2","#172F42","#30495E","#D6EAF7","#B6DCF0",true);
-            default:return Make("#24292F","#293139","#1D232A","#3F4B58","#2C3641","#E7EDF3","#B8C5D0","#34414B","#183A4B",false);
+                case "Liquid Glass": return dark?Material("#193044", "#14212E", "#304A5C", "#21313F", "#293F50", "#1B2734", "#4B6679", "#496275", "#34495C", "#304557", "#1E3040", "#7895A7", 8, 6, 7):Material("#DCECF7", "#C8DCEB", "#F3FAFF", "#DCEAF5", "#FFFFFF", "#E7F1F8", "#A7C5DA", "#97B4CA", "#D2E8F6", "#E9F5FD", "#D0E4F2", "#799CB7", 8, 6, 7);
+                case "Liquid Glass Premium": return dark?Material("#1E2B39", "#171F29", "#2D3946", "#222B35", "#26323E", "#1B242E", "#405261", "#405160", "#35424F", "#273542", "#1A2631", "#657D8C"):Material("#E1EDF6", "#D1E1EE", "#F6FAFD", "#E3EDF5", "#FFFFFF", "#EAF2F7", "#B5CAD9", "#A7C0D1", "#DDECF7", "#EDF5FB", "#D6E6F1", "#829EAF");
+                case "Titanium Graphite": return dark?Material("#252A31", "#1B1E24", "#353B44", "#272C33", "#2D323A", "#21252B", "#48505B", "#474E58", "#3B444E", "#313840", "#252930", "#758493", 7, 5, 6):Material("#D8DFE7", "#C7D0DA", "#F1F4F7", "#DCE3EB", "#FAFCFE", "#E8EEF3", "#ABB9C6", "#A0AEBC", "#D5E1EC", "#E9EDF2", "#D4DDE6", "#8297A8", 7, 5, 6);
+                case "Frosted Light": return dark?Material("#263646", "#1B2532", "#384858", "#293543", "#303D4A", "#222D38", "#506276", "#52667A", "#405369", "#38495A", "#273543", "#899EAF", 8, 6, 7):Material("#DCE6EF", "#CCDCE9", "#F7FAFC", "#E0EAF2", "#FFFFFF", "#EEF4F8", "#B8CCDB", "#A6BFD0", "#D6EAF7", "#F0F6FA", "#D9E6EF", "#819BAF", 8, 6, 7);
+
+                default:
+                    var t=Material(dark?"#1B1F23":"#F3F6F8",dark?"#1B1F23":"#F3F6F8",dark?"#252A30":"#FFFFFF",dark?"#252A30":"#FFFFFF",dark?"#1E2328":"#FFFFFF",dark?"#1E2328":"#FFFFFF",dark?"#3B424A":"#D7E0E7",dark?"#4A535D":"#C7D2DC",dark?"#323941":"#EEF4F8",dark?"#0B1118":"#0F172A",dark?"#0B1118":"#0F172A",dark?"#72889B":"#819BAF",6,4,5);t.Glass=false;return t;
             }
         }
-        private static UiTheme Make(string surface,string card,string input,string border,string header,string ink,string muted,string hover,string selection,bool light){return new UiTheme{
-            Surface=C(surface),Card=C(card),Input=C(input),Border=C(border),Header=C(header),Ink=C(ink),Muted=C(muted),Hover=C(hover),Selection=C(selection),Light=light,
-            Accent=C("#31B9E9"),AccentText=C(light?"#075B87":"#3AC6F6")};}
-        private static Color C(string hex){return ColorTranslator.FromHtml(hex);}
+        internal static UiTheme Resolve(string skin,bool dark,string accent,string text){
+            var t=ResolveMaterial(skin,dark);t.Light=!dark;
+            t.Ink=C(dark?"#F1F5F9":"#172033");t.Muted=C(dark?"#AEB8C4":skin=="Cổ điển"?"#64748B":"#43576B");
+            if(text=="Sáng"&&dark){t.Ink=C("#F8FAFC");t.Muted=C("#CBD5E1");}
+            if(text=="Tối"&&!dark){t.Ink=C("#172033");t.Muted=C("#475569");}
+            if(text=="Xanh HNL"){t.Ink=C(dark?"#93C5FD":"#1D4ED8");t.Muted=C(skin=="Cổ điển"?(dark?"#60A5FA":"#3B82F6"):(dark?"#93C5FD":"#24548A"));}
+            string strong,soft,border;
+            switch(accent){
+                case "Cyan":strong="#22D3EE";soft=dark?"#12343B":"#ECFEFF";border=dark?"#155E75":"#A5F3FC";break;
+                case "Xanh lá":strong="#22C55E";soft=dark?"#153622":"#F0FDF4";border=dark?"#166534":"#BBF7D0";break;
+                case "Tím":strong="#A855F7";soft=dark?"#2D1B3D":"#FAF5FF";border=dark?"#6B21A8":"#E9D5FF";break;
+                case "Cam":strong="#F97316";soft=dark?"#3B2415":"#FFF7ED";border=dark?"#9A3412":"#FED7AA";break;
+                default:strong=dark?"#38BDF8":"#0284C7";soft=dark?"#102F3E":"#EAF8FE";border=dark?"#155E75":"#BAE6FD";break;
+            }
+            t.Accent=C(strong);t.AccentText=t.Accent;t.Selection=C(soft);t.AccentBorder=C(border);
+            // Same HCF contrast correction, including light variants of all five materials.
+            if(t.Glass){var surfaces=new[]{t.SurfaceTop,t.Surface,t.Card,t.CardBottom,t.InputTop,t.Input};for(int i=0;i<=20;i++){t.AccentText=Blend(t.Accent,dark?Color.White:Color.Black,i/20.0);if(surfaces.All(x=>Contrast(t.AccentText,x)>=4.5))break;}}
+            t.PrimaryInk=Contrast(Color.Black,t.Accent)>=Contrast(Color.White,t.Accent)?Color.Black:Color.White;
+            t.PrimaryTop=t.PrimaryBottom=t.Accent;if(t.Glass){var a=Blend(t.Accent,Color.White,.09);var b=Blend(t.Accent,Color.Black,.06);if(Contrast(t.PrimaryInk,a)>=4.5&&Contrast(t.PrimaryInk,b)>=4.5){t.PrimaryTop=a;t.PrimaryBottom=b;}}
+            return t;
+        }
+        internal static Color Blend(Color a,Color b,double n)=>Color.FromArgb((int)Math.Round(a.R+(b.R-a.R)*n),(int)Math.Round(a.G+(b.G-a.G)*n),(int)Math.Round(a.B+(b.B-a.B)*n));
+        private static double Channel(byte v){var s=v/255.0;return s<=.04045?s/12.92:Math.Pow((s+.055)/1.055,2.4);}
+        private static double Luminance(Color c)=>.2126*Channel(c.R)+.7152*Channel(c.G)+.0722*Channel(c.B);
+        private static double Contrast(Color a,Color b){double x=Luminance(a),y=Luminance(b);return(Math.Max(x,y)+.05)/(Math.Min(x,y)+.05);}
+        private static Color C(string hex)=>ColorTranslator.FromHtml(hex);
     }
 
+    internal static class UiPaint {
+        internal static Brush Fill(RectangleF r,Color top,Color bottom)=>top==bottom||r.Width<1||r.Height<1?(Brush)new SolidBrush(top):new LinearGradientBrush(r,top,bottom,LinearGradientMode.Vertical);
+        internal static GraphicsPath Rounded(RectangleF r,float radius){var p=new GraphicsPath();radius=Math.Max(.5F,Math.Min(radius,Math.Min(r.Width,r.Height)/2));float d=2*radius;p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;}
+        internal static void Card(Graphics g,Rectangle r,UiTheme t,bool accented=false){
+            if(r.Width<4||r.Height<4)return;
+            g.SmoothingMode=SmoothingMode.AntiAlias;var rr=new RectangleF(r.X+.5F,r.Y+.5F,r.Width-1,r.Height-1);
+            using(var path=Rounded(rr,t.CardRadius))using(var brush=Fill(rr,accented?t.Selection:t.Card,accented?t.Selection:t.CardBottom))using(var pen=new Pen(accented?t.AccentBorder:t.Border,1)){g.FillPath(brush,path);g.DrawPath(pen,path);}
+        }
+    }
+    internal sealed class UiCardTable:TableLayoutPanel {
+        internal UiTheme Theme=UiTheme.Resolve("Cổ điển");
+        internal bool Accented;
+        internal UiCardTable(){SetStyle(ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint|ControlStyles.ResizeRedraw,true);}
+        protected override void OnPaintBackground(PaintEventArgs e){if(Width<1||Height<1)return;using(var brush=UiPaint.Fill(ClientRectangle,Theme.SurfaceTop,Theme.Surface))e.Graphics.FillRectangle(brush,ClientRectangle);UiPaint.Card(e.Graphics,ClientRectangle,Theme,Accented);}
+    }
+    internal class UiDialogBase:Form {
+        internal UiTheme Theme=UiTheme.Resolve("Cổ điển");
+        protected override void OnPaintBackground(PaintEventArgs e){if(Width<1||Height<1)return;using(var brush=UiPaint.Fill(ClientRectangle,Theme.SurfaceTop,Theme.Surface))e.Graphics.FillRectangle(brush,ClientRectangle);}
+    }
     // Owner-drawn native dropdown. Windows defaults would paint white fields on dark
     // themes; keep the OS combo arrow/menu and keyboard behavior, theme its actual content.
     internal sealed class UiOption : ComboBox {
         internal UiTheme Theme=UiTheme.Resolve("Cổ điển");
-        internal UiOption(){DrawMode=System.Windows.Forms.DrawMode.OwnerDrawFixed;DropDownStyle=ComboBoxStyle.DropDownList;}
+        internal UiOption(){DrawMode=System.Windows.Forms.DrawMode.OwnerDrawFixed;DropDownStyle=ComboBoxStyle.DropDownList;FlatStyle=FlatStyle.Flat;}
+        protected override void WndProc(ref System.Windows.Forms.Message m){
+            base.WndProc(ref m);
+            if(Theme==null||!IsHandleCreated||Width<5||Height<5||DropDownStyle!=ComboBoxStyle.DropDownList)return;
+            if(m.Msg==0x000F){using(var g=Graphics.FromHwnd(Handle))PaintChrome(g);}
+            else if(m.Msg==0x0318&&m.WParam!=IntPtr.Zero){using(var g=Graphics.FromHdc(m.WParam))PaintChrome(g);}
+        }
+        private void PaintChrome(Graphics g){
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            using(var background=new SolidBrush(Parent==null||Parent.BackColor==Color.Transparent?Theme.CardBottom:Parent.BackColor))g.FillRectangle(background,ClientRectangle);
+            var r=new RectangleF(.5F,.5F,Width-1,Height-1);int arrow=Math.Max(25,SystemInformation.VerticalScrollBarWidth+8);
+            using(var path=UiPaint.Rounded(r,Theme.ControlRadius))using(var fill=UiPaint.Fill(r,Theme.InputTop,Theme.Input))using(var pen=new Pen(Focused||DroppedDown?Theme.AccentText:Theme.InputBorder,1)){
+                g.FillPath(fill,path);g.DrawPath(pen,path);g.DrawLine(pen,Width-arrow,2,Width-arrow,Height-3);
+            }
+            var fg=Enabled?Theme.Ink:Theme.Muted;float x=Width-arrow/2F,y=Height/2F;
+            using(var brush=new SolidBrush(fg))g.FillPolygon(brush,new[]{new PointF(x-4,y-2),new PointF(x+4,y-2),new PointF(x,y+3)});
+            if(SelectedIndex>=0){
+                int left=8;if(Name=="pref1"){var sample=UiTheme.Resolve(GetItemText(SelectedItem));var swatch=new RectangleF(left,(Height-14)/2F,14,14);using(var path=UiPaint.Rounded(swatch,3))using(var brush=UiPaint.Fill(swatch,sample.Card,sample.CardBottom))using(var pen=new Pen(Theme.AccentText,1)){g.FillPath(brush,path);g.DrawPath(pen,path);}left+=20;}
+                TextRenderer.DrawText(g,GetItemText(SelectedItem),Font,new Rectangle(left,1,Math.Max(1,Width-arrow-left-4),Height-2),fg,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+            }
+        }
         protected override void OnDrawItem(DrawItemEventArgs e){
             if(e.Bounds.Width<1||e.Bounds.Height<1)return;
             bool edit=(e.State&System.Windows.Forms.DrawItemState.ComboBoxEdit)!=0;
@@ -693,7 +783,7 @@ namespace HnlLayout {
     // One anti-aliased vector template. No clipped Region, no image/DPI raster resampling.
     internal sealed class UiButton : Button {
         internal UiTheme Theme=UiTheme.Resolve("Cổ điển");
-        internal bool Primary,Selected;
+        internal bool Primary,Selected,SectionHeader,Collapsed;
         internal int RailKind=-1;
         private bool hover,pressed;
         internal UiButton(){FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;UseVisualStyleBackColor=false;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);}
@@ -710,17 +800,23 @@ namespace HnlLayout {
         protected override void OnPaint(PaintEventArgs e){
             if(Width<4||Height<4)return;
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-            g.Clear(Parent==null?Theme.Surface:Parent.BackColor);
-            var r=new RectangleF(1,1,Width-2,Height-2);float radius=Math.Min(5,Math.Min(r.Width,r.Height)/4);
-            Color fill=Primary&&Enabled?Theme.Accent:Selected?Theme.Selection:Theme.Card;
-            if(hover&&Enabled&&!Primary)fill=Theme.Hover;
-            if(pressed&&Enabled)fill=ControlPaint.Dark(fill,.09F);
-            if(!Enabled)fill=Theme.Surface;
-            Color fg=!Enabled?Theme.Muted:Primary?Color.FromArgb(12,38,53):Selected?Theme.AccentText:Theme.Ink;
-            using(var path=Rounded(r,radius)){
-                using(var brush=new SolidBrush(fill))g.FillPath(brush,path);
-                using(var pen=new Pen(Selected||Focused?Theme.Accent:Theme.Border,1))g.DrawPath(pen,path);
+            g.Clear(Parent==null||Parent.BackColor==Color.Transparent?Theme.CardBottom:Parent.BackColor);
+            var r=new RectangleF(.5F,.5F,Width-1,Height-1);float radius=RailKind>=0?Theme.RailRadius:Theme.ControlRadius;
+            if(SectionHeader){using(var b=UiPaint.Fill(r,Theme.Card,Theme.CardBottom))g.FillRectangle(b,r);using(var f=new Font(Font,FontStyle.Bold))TextRenderer.DrawText(g,Text,f,new Rectangle(6,0,Math.Max(1,Width-26),Height),Theme.Ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);float x=Width-13,y=Height/2F;using(var pen=new Pen(Theme.AccentText,1.7F)){if(Collapsed)g.DrawLines(pen,new[]{new PointF(x-2,y-4),new PointF(x+2,y),new PointF(x-2,y+4)});else g.DrawLines(pen,new[]{new PointF(x-4,y-2),new PointF(x,y+2),new PointF(x+4,y-2)});}return;}
+            bool rail=RailKind>=0&&RailKind!=3,active=Selected||Focused;
+            Color top=Primary&&Enabled?Theme.PrimaryTop:Selected?Theme.Selection:Theme.InputTop;
+            Color bottom=Primary&&Enabled?Theme.PrimaryBottom:Selected?Theme.Selection:Theme.Input;
+            Color stroke=Primary||active?Theme.AccentText:Theme.InputBorder;
+            if(rail&&!Selected&&!hover){top=bottom=Theme.CardBottom;stroke=Color.Transparent;}
+            if(hover&&Enabled){top=bottom=rail?Theme.Selection:Theme.Hover;stroke=Theme.AccentText;}
+            if(pressed&&Enabled){top=UiTheme.Blend(top,Color.Black,.12);bottom=UiTheme.Blend(bottom,Color.Black,.12);}
+            if(!Enabled){top=bottom=Theme.CardBottom;stroke=Theme.Border;}
+            Color fg=!Enabled?Theme.Muted:Primary&&!hover?Theme.PrimaryInk:Selected?Theme.AccentText:rail?Theme.Muted:Theme.Ink;
+            using(var path=UiPaint.Rounded(r,radius)){
+                using(var brush=UiPaint.Fill(r,top,bottom))g.FillPath(brush,path);
+                if(stroke.A!=0)using(var pen=new Pen(stroke,1))g.DrawPath(pen,path);
             }
+            Color fill=bottom;
             if(RailKind>=0)DrawRail(g,fg);
             else{
                 var tr=new Rectangle(Padding.Left+4,1,Math.Max(1,Width-Padding.Horizontal-8),Height-2);
@@ -732,7 +828,7 @@ namespace HnlLayout {
         private static GraphicsPath Rounded(RectangleF r,float radius){var p=new GraphicsPath();float d=2*radius;p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;}
         private void DrawRail(Graphics g,Color fg){
             float x=Width/2F,y=RailKind==3?Height/2F:16F;
-            using(var pen=new Pen(fg,1.6F)){pen.StartCap=LineCap.Round;pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
+            using(var pen=new Pen(fg,1.8F)){pen.StartCap=LineCap.Round;pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
                 if(RailKind==0){g.DrawRectangle(pen,x-7,y-7,14,14);g.DrawLine(pen,x-4,y-2,x+4,y-2);g.DrawLine(pen,x-4,y+2,x+4,y+2);}
                 else if(RailKind==1){g.DrawArc(pen,x-8,y-8,16,16,175,190);g.DrawLine(pen,x,y,x+4,y-4);g.DrawLine(pen,x-7,y+5,x+7,y+5);}
                 else if(RailKind==2){g.DrawRectangle(pen,x-6,y-8,12,16);g.DrawLine(pen,x-3,y-1,x+3,y-1);g.DrawLine(pen,x-3,y+3,x+3,y+3);}
@@ -746,7 +842,7 @@ namespace HnlLayout {
             var state=g.Save();try{g.TranslateTransform(x,Height/2F+11);g.RotateTransform(-90);using(var brush=new SolidBrush(fg))using(var sf=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter})g.DrawString(Text,Font,brush,new RectangleF(-(Height-29)/2F,-Width/2F,Height-29,Width),sf);}finally{g.Restore(state);}
         }
     }
-    internal sealed class SheetSetPlanDialog:Form {
+    internal sealed class SheetSetPlanDialog:UiDialogBase {
         private readonly SheetSetPlan plan;private readonly DataGridView table=new DataGridView();private readonly Label status=new Label();
         private readonly UiOption subset=new UiOption();
         private readonly TextBox prefix=new TextBox(),suffix=new TextBox(),find=new TextBox(),repl=new TextBox(),titlePrefix=new TextBox(),titleSuffix=new TextBox();
@@ -757,10 +853,10 @@ namespace HnlLayout {
             plan=p;look=appearance;theme=appearance.Theme;var t=theme;properties=p.After[0].Custom.Keys.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
             Text="Sheet Set · Bản xem trước (không ghi DST)";Width=1050;Height=690;MinimumSize=new Size(630,480);StartPosition=FormStartPosition.CenterScreen;
             Font=look.Font;AutoScaleMode=AutoScaleMode.Dpi;BackColor=t.Surface;ForeColor=t.Ink;
-            var host=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(look.Pad)};
+            var host=new UiCardTable{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(look.Pad)};
             host.RowStyles.Add(new RowStyle(SizeType.Absolute,look.HeaderHeight));host.RowStyles.Add(new RowStyle(SizeType.Absolute,Math.Max(42,(int)(42*look.Scale))));
             host.RowStyles.Add(new RowStyle(SizeType.Absolute,look.FieldHeight+8));host.RowStyles.Add(new RowStyle(SizeType.Percent,100));host.RowStyles.Add(new RowStyle(SizeType.Absolute,Math.Max(130,(int)(130*look.Scale))));host.RowStyles.Add(new RowStyle(SizeType.Absolute,look.FooterHeight));
-            host.Controls.Add(UiKit.Heading(this,"HNL  /  SHEET SET · PHƯƠNG ÁN CSV",look),0,0);
+            host.Controls.Add(UiKit.Heading(this,"Sheet Set · phương án CSV",look),0,0);
             var notice=new Label{Text="Dữ liệu từ CSV do người dùng cung cấp, chưa xác minh trực tiếp Sheet Set Manager. Sửa Number, Title, thuộc tính riêng chỉ lập phương án; DST và DWG không bị thay đổi.",Dock=DockStyle.Fill,Tag="muted"};host.Controls.Add(notice,0,1);
             var selection=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};subset.Name="sheetSetSubset";subset.Theme=t;subset.DropDownStyle=ComboBoxStyle.DropDownList;subset.Width=220;subset.Items.Add("(Tất cả subset)");
             foreach(var s in p.After.Select(x=>x.Subset).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x))subset.Items.Add(s.Length==0?"(Sheet gốc)":s);
