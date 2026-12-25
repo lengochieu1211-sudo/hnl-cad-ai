@@ -26,7 +26,7 @@ namespace HNL.VXT.Core.Tests
             foreach (bool reverse in new[]{false,true})
             {
                 var b=U(skew);
-                var path=reverse ? UPath.Reverse().ToArray() : UPath;
+                var path=reverse ? Enumerable.Reverse(UPath).ToArray() : UPath;
                 var r=VxtPolylineDirectionPartitioner.Partition(b,path);
                 Assert.AreEqual(3,r.Count);
                 Assert.AreEqual(0,r[1].MainAngleDegrees,1e-6);

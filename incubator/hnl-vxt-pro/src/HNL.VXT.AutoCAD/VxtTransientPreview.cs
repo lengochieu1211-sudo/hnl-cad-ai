@@ -398,7 +398,7 @@ namespace HNL.VXT.AutoCAD
             if (boundary == null) return true;
             if (_selectionDrawables.Count >= SelectionContourLimit ||
                 vertices + boundary.Vertices.Count > SelectionVertexLimit) return false;
-            var line = new Polyline(boundary.Vertices.Count);
+            var line = new Autodesk.AutoCAD.DatabaseServices.Polyline(boundary.Vertices.Count);
             try
             {
                 line.SetDatabaseDefaults(db);
