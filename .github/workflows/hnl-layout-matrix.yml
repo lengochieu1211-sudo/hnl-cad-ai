@@ -1,4 +1,4 @@
-name: HNL Layout TEST matrix (HCF exact visual material and settings parity)
+name: HNL Layout TEST matrix (HCF visual parity and card spacing fit)
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.

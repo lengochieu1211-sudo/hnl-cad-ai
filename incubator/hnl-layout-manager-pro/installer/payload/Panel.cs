@@ -590,14 +590,14 @@ namespace HnlLayout {
                 float scale=fontPct/100F*Math.Max(1F,CurrentAutoScaleDimensions.Width/96F);
                 int headerHeight=Math.Max(34,(int)(35*scale));
                 if(collapsed){dashboard.RowStyles[4].Height=headerHeight;return;}
-                int available=Math.Max(100,dashboard.ClientSize.Width-dashboard.Padding.Horizontal-SystemInformation.VerticalScrollBarWidth-10);
+                int available=Math.Max(100,dashboard.ClientSize.Width-dashboard.Padding.Horizontal-actionCard.Padding.Horizontal-SystemInformation.VerticalScrollBarWidth-18);
                 int line=0,lineHeight=0,total=0;
                 foreach(Control c in flows[module].Controls){
                     var size=c.GetPreferredSize(Size.Empty);int width=Math.Min(available,size.Width+c.Margin.Horizontal);
                     if(line>0&&line+width>available){total+=lineHeight;line=0;lineHeight=0;}
                     line+=width;lineHeight=Math.Max(lineHeight,Math.Max(size.Height,c.MinimumSize.Height)+c.Margin.Vertical);
                 }
-                int needed=headerHeight+total+lineHeight+24;
+                int needed=headerHeight+total+lineHeight+actionCard.Padding.Vertical+modules[module].Padding.Vertical+flows[module].Padding.Vertical+24;
                 int cap=Math.Max(headerHeight+40,dashboard.ClientSize.Height-dashboard.Padding.Vertical-(int)(dashboard.RowStyles[0].Height+dashboard.RowStyles[1].Height+dashboard.RowStyles[2].Height+dashboard.RowStyles[5].Height)-Math.Max(90,(int)(150*scale)));
                 dashboard.RowStyles[4].Height=Math.Min(Math.Max(headerHeight+42,needed),cap);
             }finally{sizingCard=false;}
