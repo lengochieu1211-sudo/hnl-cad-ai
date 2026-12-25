@@ -20,7 +20,7 @@ namespace HNL.VXT.Core.Tests
         {
             var measured=Enumerable.Range(0,5000).SelectMany(i=>new[]{S(i*400,0,3000),S(i*400,3000,0)}).ToArray();
             var a=ExplicitSupportAxisSet.Validate(measured);
-            var b=ExplicitSupportAxisSet.Validate(measured.Reverse());
+            var b=ExplicitSupportAxisSet.Validate(Enumerable.Reverse(measured));
             Assert.AreEqual(5000,a.Count);
             Assert.AreEqual(ExplicitSupportAxisSet.Fingerprint(a),ExplicitSupportAxisSet.Fingerprint(b));
         }
@@ -30,7 +30,7 @@ namespace HNL.VXT.Core.Tests
         {
             var duplicates=Enumerable.Range(0,10000).Select(i=>S(400+(i%5)*.001,0,3000)).ToArray();
             var a=ExplicitSupportAxisSet.Validate(duplicates);
-            var b=ExplicitSupportAxisSet.Validate(duplicates.Reverse());
+            var b=ExplicitSupportAxisSet.Validate(Enumerable.Reverse(duplicates));
             Assert.AreEqual(1,a.Count);
             Assert.AreEqual(ExplicitSupportAxisSet.Fingerprint(a),ExplicitSupportAxisSet.Fingerprint(b));
             Assert.ThrowsException<InvalidOperationException>(()=>ExplicitSupportAxisSet.Validate(new[]{

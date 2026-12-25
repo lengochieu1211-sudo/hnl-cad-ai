@@ -35,6 +35,7 @@ namespace HNL.VXT.Core.Drafting
             public readonly double[] X, Y;
             private readonly Box2[] holeBounds;
             private readonly double area;
+            public readonly int VertexCount;
             public double Left => X[0]; public double Right => X[X.Length-1];
             public double Bottom => Y[0]; public double Top => Y[Y.Length-1];
             public Domain(Boundary2 outer, IEnumerable<Boundary2> holes)
@@ -43,6 +44,7 @@ namespace HNL.VXT.Core.Drafting
                 Holes=(holes??Enumerable.Empty<Boundary2>()).Take(33).Select(Normalize).ToArray();
                 if(Holes.Length>32) throw Invalid("Quá nhiều lỗ mở trong TEST.");
                 holeBounds=Holes.Select(h=>Box2.FromPoints(h)).ToArray();
+                VertexCount=Outer.Length+Holes.Sum(h=>h.Length);
                 X=Unique(new[]{Outer}.Concat(Holes).SelectMany(a=>a).Select(p=>p.X));
                 Y=Unique(new[]{Outer}.Concat(Holes).SelectMany(a=>a).Select(p=>p.Y));
                 if(X.Length>MaximumAxis || Y.Length>MaximumAxis || Right-Left>100000 || Top-Bottom>100000)
@@ -311,7 +313,7 @@ namespace HNL.VXT.Core.Drafting
         {
             var x=Unique(d.X.Where(v=>v>x0+Tol&&v<x1-Tol).Concat(new[]{x0,x1}));
             var y=Unique(d.Y.Where(v=>v>y0+Tol&&v<y1-Tol).Concat(new[]{y0,y1}));
-            budget.Spend((long)(x.Length-1)*(y.Length-1)*(d.Outer.Length+d.Holes.Length+1));
+            budget.Spend((long)(x.Length-1)*(y.Length-1)*(d.VertexCount+1));
             var remaining=new HashSet<(int,int)>();
             for(var i=0;i<x.Length-1;i++)for(var j=0;j<y.Length-1;j++)
                 if(d.Contains((x[i]+x[i+1])/2,(y[j]+y[j+1])/2))remaining.Add((i,j));
@@ -335,6 +337,7 @@ namespace HNL.VXT.Core.Drafting
                     var ax=x[a.Item1];var ay=y[a.Item2];var bx=x[b.Item1];var by=y[b.Item2];
                     var vertical=a.Item1==b.Item1;var mx=(ax+bx)/2;var my=(ay+by)/2;
                     var step=Tol/4;
+                    budget.Spend(2L*d.VertexCount);
                     // Shared interior edges (not external perimeter/lỗ rỗng) need approved support.
                     var interior=vertical?d.Contains(mx-step,my)&&d.Contains(mx+step,my):
                         d.Contains(mx,my-step)&&d.Contains(mx,my+step);
@@ -475,7 +478,7 @@ namespace HNL.VXT.Core.Drafting
             var ys=Unique(d.Y.Concat(relevant.SelectMany(v=>new[]{v.A.Y,v.B.Y})
                 .Where(y=>y>d.Bottom+Tol&&y<d.Top-Tol)));
             if(ys.Length>MaximumAxis*2)throw Invalid("Quá nhiều đoạn XP rời; chia vùng để kiểm tra.");
-            long vertices=d.Outer.Length+d.Holes.Sum(h=>h.Length);
+            long vertices=d.VertexCount;
             if((long)(ys.Length-1)*(d.X.Length+interior.Length)*vertices>80000000L)
                 throw Invalid("Vùng/lỗ mở quá phức tạp để kiểm tra XP an toàn; chia vùng trước khi vẽ tấm.");
             for(var j=0;j<ys.Length-1;j++)
