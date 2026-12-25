@@ -4,6 +4,7 @@ using System.Linq;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using HNL.VXT.Core.Layout;
+using HNL.VXT.Core.Geometry;
 
 namespace HNL.VXT.AutoCAD
 {
@@ -163,24 +164,96 @@ namespace HNL.VXT.AutoCAD
 
         private static double GetVisibleLength(BlockReference br)
         {
+            return TryGetAlignedBounds(br, out var bounds) ? bounds.MaxPoint.X - bounds.MinPoint.X : 0.0;
+        }
+
+        // Measure the evaluated reference in its longitudinal axes. Do not
+        // project a WCS AABB into the block axis: rotation can inflate length.
+        internal static bool TryGetAlignedBounds(BlockReference br, out Extents3d bounds)
+        {
+            bounds = default(Extents3d);
             try
             {
-                var ext = br.GeometricExtents;
-                var dir = new Vector2d(Math.Cos(br.Rotation), Math.Sin(br.Rotation));
+                if (br == null || Math.Abs(br.Normal.Z - 1.0) > 1e-8) return false;
+                var inverse = Matrix3d.Rotation(-br.Rotation, Vector3d.ZAxis, br.Position);
+                using (var aligned = br.GetTransformedCopy(inverse))
+                    bounds = aligned.GeometricExtents;
+                if (!Finite(bounds.MinPoint.X) || !Finite(bounds.MaxPoint.X) ||
+                    !Finite(bounds.MinPoint.Y) || !Finite(bounds.MaxPoint.Y) ||
+                    bounds.MaxPoint.X <= bounds.MinPoint.X || bounds.MaxPoint.Y < bounds.MinPoint.Y) return false;
+
+                // Reject a stale/undersized clone after dynamic evaluation.
+                var z = br.Position.Z;
+                var forward = inverse.Inverse();
                 var corners = new[]
                 {
-                    new Point2d(ext.MinPoint.X, ext.MinPoint.Y),
-                    new Point2d(ext.MinPoint.X, ext.MaxPoint.Y),
-                    new Point2d(ext.MaxPoint.X, ext.MinPoint.Y),
-                    new Point2d(ext.MaxPoint.X, ext.MaxPoint.Y)
+                    new Point3d(bounds.MinPoint.X, bounds.MinPoint.Y, z).TransformBy(forward),
+                    new Point3d(bounds.MaxPoint.X, bounds.MinPoint.Y, z).TransformBy(forward),
+                    new Point3d(bounds.MaxPoint.X, bounds.MaxPoint.Y, z).TransformBy(forward),
+                    new Point3d(bounds.MinPoint.X, bounds.MaxPoint.Y, z).TransformBy(forward)
                 };
-                var values = corners.Select(p => p.X * dir.X + p.Y * dir.Y).ToArray();
-                return values.Max() - values.Min();
+                var actual = br.GeometricExtents;
+                const double eps = 1e-7;
+                return Finite(actual.MinPoint.X) && Finite(actual.MaxPoint.X) &&
+                       Finite(actual.MinPoint.Y) && Finite(actual.MaxPoint.Y) &&
+                       actual.MinPoint.X >= corners.Min(p => p.X) - eps &&
+                       actual.MaxPoint.X <= corners.Max(p => p.X) + eps &&
+                       actual.MinPoint.Y >= corners.Min(p => p.Y) - eps &&
+                       actual.MaxPoint.Y <= corners.Max(p => p.Y) + eps;
             }
-            catch
+            catch { return false; }
+        }
+
+        private static bool Finite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
+        internal static bool TryAlignEvaluatedMember(BlockReference br, Point3d start, Point3d end,
+            out string detail)
+        {
+            detail = "Không đọc được biên hình học Block sau khi thay đổi chiều dài.";
+            try
             {
-                return 0.0;
+                if (!TryGetAlignedBounds(br, out var before)) return false;
+                var origin = br.Position;
+                var axis = end - start;
+                var len = axis.Length;
+                if (len <= VxtDynamicMemberAnchor.EndpointTolerance) return false;
+                var dir = axis.GetNormal();
+                // Aligned extents use the same WCS insertion point as the rotation pivot.
+                var lo = before.MinPoint.X - origin.X;
+                var hi = before.MaxPoint.X - origin.X;
+                detail = "Chiều dài hình học " + (hi - lo).ToString("0.###") +
+                         " / dự kiến " + len.ToString("0.###") + "; X-min " + lo.ToString("0.###") + ".";
+                if (!VxtDynamicMemberAnchor.TryShift(lo, hi, len, out var shift)) return false;
+                var properties = br.IsDynamicBlock
+                    ? br.DynamicBlockReferencePropertyCollection.Cast<DynamicBlockReferenceProperty>()
+                        .Select(p => new KeyValuePair<string, object>(p.PropertyName, p.Value)).ToArray()
+                    : new KeyValuePair<string, object>[0];
+                var scale = br.ScaleFactors;
+                var angle = br.Rotation;
+                // Only longitudinal translation; do not alter scale, angle, or property values.
+                if (Math.Abs(shift) > 1e-8) br.Position = origin + dir * shift;
+                if (!TryGetAlignedBounds(br, out var after)) return false;
+                var now = br.Position;
+                var postLo = after.MinPoint.X - now.X;
+                var postHi = after.MaxPoint.X - now.X;
+                var offset = (now - start).DotProduct(dir);
+                var lateral = (now - start) - dir * offset;
+                if (!VxtDynamicMemberAnchor.VerifyEndpoints(postLo, postHi, offset, len) ||
+                    lateral.Length > VxtDynamicMemberAnchor.EndpointTolerance ||
+                    Math.Abs((after.MinPoint.Y - now.Y) - (before.MinPoint.Y - origin.Y)) > VxtDynamicMemberAnchor.EndpointTolerance ||
+                    Math.Abs((after.MaxPoint.Y - now.Y) - (before.MaxPoint.Y - origin.Y)) > VxtDynamicMemberAnchor.EndpointTolerance ||
+                    !scale.Equals(br.ScaleFactors) || Math.Abs(angle - br.Rotation) > 1e-8)
+                    return false;
+
+                if (br.IsDynamicBlock)
+                {
+                    var final = br.DynamicBlockReferencePropertyCollection.Cast<DynamicBlockReferenceProperty>()
+                        .Select(p => new KeyValuePair<string, object>(p.PropertyName, p.Value)).ToArray();
+                    if (!properties.SequenceEqual(final)) return false;
+                }
+                return true;
             }
+            catch { return false; }
         }
 
         private static string SafeDescription(DynamicBlockReferenceProperty prop)

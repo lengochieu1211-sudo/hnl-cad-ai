@@ -1,0 +1,26 @@
+name: HCF dynamic anchor review only
+on:
+  push:
+    branches: [fix/hcf-dynamic-anchor-review-20261225]
+    paths:
+      - 'incubator/hnl-vxt-pro/**'
+      - '.github/workflows/hcf-dynamic-anchor-review.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Canonical Core regression
+        run: dotnet test incubator/hnl-vxt-pro/tests/HNL.VXT.Core.Tests/HNL.VXT.Core.Tests.csproj -c Release
+      - name: AutoCAD 2023 adapter compile
+        run: dotnet build incubator/hnl-vxt-pro/src/HNL.VXT.AutoCAD/HNL.VXT.AutoCAD.csproj -c Release
+      - name: OCS synthetic contract
+        run: python incubator/hnl-vxt-pro/tests/ocs_boundary_contract.py

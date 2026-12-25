@@ -151,7 +151,9 @@ namespace HNL.VXT.AutoCAD
                                                 item, mainLayer, session, ref counts.Main, ref counts.FootprintFallbacks);
                             if (!blockDone)
                             {
-                                if (mainBlockRequested) counts.MainFallbacks++;
+                                if (mainBlockRequested)
+                                    throw new InvalidOperationException("XC: Không xác minh được Block động '" +
+                                        settings.MainBlockName + "'. Đã rollback, không đổi thành Polyline.");
                                 AppendPolyline(ms, tr, db, item, mainLayer, ref counts.Main);
                             }
                         }
@@ -163,7 +165,9 @@ namespace HNL.VXT.AutoCAD
                                                 item, furringLayer, session, ref counts.Furring, ref counts.FootprintFallbacks);
                             if (!blockDone)
                             {
-                                if (furringBlockRequested) counts.FurringFallbacks++;
+                                if (furringBlockRequested)
+                                    throw new InvalidOperationException("XP: Không xác minh được Block động '" +
+                                        settings.FurringBlockName + "'. Đã rollback, không đổi thành Polyline/MLINE.");
                                 if (counts.FootprintFallbacks > priorFootprintFallbacks ||
                                     !TryAppendFurringMline(ms, tr, db, item, furringLayer, session, ref counts.FootprintFallbacks))
                                     AppendPolyline(ms, tr, db, item, furringLayer, ref counts.Furring);
@@ -378,14 +382,15 @@ namespace HNL.VXT.AutoCAD
                 return false;
             }
 
+            if (!VxtDynamicBlockAdapter.TryAlignEvaluatedMember(br, start, end, out var anchorDetail))
+                throw new InvalidOperationException("Block động '" + effectiveName +
+                    "': Không căn được hai đầu theo Preview. " + anchorDetail +
+                    " Đã rollback, không đổi Block thành Polyline.");
+
             if (!IsMemberFootprintSafe(br, session))
-            {
-                // Fail closed within this transaction, replacing only this member
-                // with its planned centerline; do not drop or shorten the member.
-                br.Erase();
-                footprintFallbacks++;
-                return false;
-            }
+                throw new InvalidOperationException("Block động '" + effectiveName +
+                    "': Footprint vượt biên/lỗ hoặc chưa xác minh được hình học sau khi căn. " +
+                    anchorDetail + " Đã rollback, không đổi Block thành Polyline.");
 
             count++;
             return true;
