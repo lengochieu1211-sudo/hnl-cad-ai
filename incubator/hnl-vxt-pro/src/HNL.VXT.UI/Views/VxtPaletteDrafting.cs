@@ -84,7 +84,7 @@ namespace HNL.VXT.UI.Views
             var sheets=Card(ceiling?"Nâng cao • Vẽ tấm (TEST)":"5. Tấm thạch cao",!ceiling);
             if(ceiling)
             {
-                Hint(sheets,"Vẽ độc lập từ biên kín và tim XP thực (LINE/Polyline thẳng). Không đổi xương hiện có.");
+                Hint(sheets,"Vẽ từ biên kín và tim XP thật (LINE/Polyline thẳng hoặc Block XP mẫu HCF có AP_TC_TRUC). Không đổi xương.");
                 Check(sheets,"Vẽ tấm",nameof(vm.DrawSheets));
                 Combo(sheets,"Hướng tấm",nameof(vm.Directions),nameof(vm.Direction));
                 Combo(sheets,"Điểm bắt đầu",nameof(vm.SheetStarts),nameof(vm.SheetStart));

@@ -18,6 +18,7 @@ namespace HNL.VXT.AutoCAD
     {
         internal ObjectId Id;
         internal string Fingerprint;
+        internal string ExpectedXpBlockName;
     }
     internal sealed class DraftPreviewCache
     {
@@ -75,7 +76,7 @@ namespace HNL.VXT.AutoCAD
                         // A single physical region and actual XP linework, not guessed block bounds.
                         var outer=ReadSelectedClosed(doc.Editor,tr,space,sources,"Chọn Polyline kín biên trần: ");
                         var holes=ReadOptionalLoops(doc.Editor,tr,space,sources);
-                        var xp=ReadSupports(doc.Editor,tr,space,sources,false,"Chọn tim XP thật (LINE/Polyline thẳng, không dùng block): ");
+                        var xp=ReadSupports(doc.Editor,tr,space,sources,false,"Chọn tim XP thật (LINE/Polyline thẳng hoặc Block XP mẫu HCF có tim AP_TC_TRUC): ",session.Settings.FurringBlockName);
                         if(xp.Count==0)throw Invalid("Chưa chọn XP.");
                         var backing=ReadSupports(doc.Editor,tr,space,sources,true,
                             "Chọn tim các thanh đỡ nối ngang thực tế, Enter nếu không có: ");
@@ -143,7 +144,7 @@ namespace HNL.VXT.AutoCAD
                         if(src.Id.IsNull||!src.Id.IsValid||src.Id.IsErased)
                             throw Invalid("Nguồn đã xóa/đổi; xem trước lại.");
                         var e=tr.GetObject(src.Id,OpenMode.ForRead,false) as Entity;
-                        if(e==null||e.OwnerId!=space||Fingerprint(e)!=src.Fingerprint)
+                        if(e==null||e.OwnerId!=space||Fingerprint(e,tr,src.ExpectedXpBlockName)!=src.Fingerprint)
                             throw Invalid("Hình học nguồn đã thay đổi; xem trước lại.");
                     }
                     ValidateResources(db,tr,request,cache.Plan);
@@ -262,8 +263,10 @@ namespace HNL.VXT.AutoCAD
         private static Point2 P2(Point3d p)
         { if(Math.Abs(p.Z)>1e-6)throw Invalid("Chỉ hỗ trợ WCS XY Z=0.");return new Point2(p.X,p.Y); }
         private static Point3d P3(Point2 p)=>new Point3d(p.X,p.Y,0);
-        private static string Fingerprint(Entity e)
+        private static string Fingerprint(Entity e,Transaction tr,string expectedXpBlockName=null)
         {
+            if(e is BlockReference br)
+                return BlockFingerprint(br,DraftExplicitXpBlockReader.Read(br,tr,expectedXpBlockName));
             IEnumerable<Point2> geo;
             string kind;
             if(e is Line l){geo=new[]{P2(l.StartPoint),P2(l.EndPoint)};kind="Line";}
@@ -271,12 +274,13 @@ namespace HNL.VXT.AutoCAD
             else throw Invalid("Chỉ chọn LINE/Polyline, không suy ra block/hatch.");
             return e.Layer+"|"+kind+"|"+string.Join(";",geo.Select(v=>v.X.ToString("R",CultureInfo.InvariantCulture)+","+v.Y.ToString("R",CultureInfo.InvariantCulture)));
         }
+        private static string BlockFingerprint(BlockReference br,DraftExplicitXpBlockReader.Axes axes) => br.Layer+"|XpBlock|"+axes.Fingerprint;
         private static Entity Load(ObjectId id,Transaction tr,ObjectId space,List<DraftSource> sources)
         {
             if(sources.Any(s=>s.Id==id))throw Invalid("Đối tượng nguồn trùng.");
             var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;
             if(e==null||e.OwnerId!=space)throw Invalid("Nguồn phải nằm trong Model Space.");
-            sources.Add(new DraftSource{Id=id,Fingerprint=Fingerprint(e)});
+            sources.Add(new DraftSource{Id=id,Fingerprint=Fingerprint(e,tr)});
             return e;
         }
         private static PromptEntityResult EntityOption(Editor ed,string prompt,bool allowNone)
@@ -403,9 +407,10 @@ namespace HNL.VXT.AutoCAD
             }
             return openings;
         }
-        private static List<Segment2> ReadSupports(Editor ed,Transaction tr,ObjectId space,List<DraftSource> sources,bool optional,string prompt)
+        private static List<Segment2> ReadSupports(Editor ed,Transaction tr,ObjectId space,List<DraftSource> sources,bool optional,string prompt,string expectedXpBlockName=null)
         {
             var result=new List<Segment2>();
+            bool containsBlock=false;
             if(optional)
             {
                 var question=new PromptKeywordOptions("\nChọn thêm thanh đỡ ngang có sẵn?"){AllowNone=true};
@@ -416,13 +421,25 @@ namespace HNL.VXT.AutoCAD
                 if(choice.Status!=PromptStatus.OK)throw new Cancelled();
             }
             var options=new PromptSelectionOptions{MessageForAdding="\nHNL Tool - "+prompt};
-            var filter=new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"LINE,LWPOLYLINE")});
+            var filter=new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,optional?"LINE,LWPOLYLINE":"LINE,LWPOLYLINE,INSERT")});
             var selection=ed.GetSelection(options,filter);
             if(selection.Status!=PromptStatus.OK)throw new Cancelled();
             if(selection.Value.Count>10000)throw Invalid("Quá nhiều nguồn XP.");
             foreach(var id in selection.Value.GetObjectIds())
             {
-                var entity=Load(id,tr,space,sources);
+                if(sources.Any(s=>s.Id==id))throw Invalid("Đối tượng nguồn trùng.");
+                var entity=tr.GetObject(id,OpenMode.ForRead,false) as Entity;
+                if(entity==null||entity.OwnerId!=space)throw Invalid("Nguồn phải nằm trong Model Space.");
+                if(entity is BlockReference br)
+                {
+                    if(optional)throw Invalid("Thanh đỡ nối ngang phải chọn LINE/Polyline thật.");
+                    var axes=DraftExplicitXpBlockReader.Read(br,tr,expectedXpBlockName);
+                    sources.Add(new DraftSource{Id=id,Fingerprint=BlockFingerprint(br,axes),ExpectedXpBlockName=axes.EffectiveName});
+                    result.AddRange(axes.Segments);containsBlock=true;
+                    if(result.Count>10000)throw Invalid("Quá nhiều tim XP; chia vùng.");
+                    continue;
+                }
+                sources.Add(new DraftSource{Id=id,Fingerprint=Fingerprint(entity,tr)});
                 if(entity is Line line)result.Add(new Segment2(P2(line.StartPoint),P2(line.EndPoint)));
                 else
                 {
@@ -431,7 +448,7 @@ namespace HNL.VXT.AutoCAD
                     result.Add(new Segment2(v[0],v[1]));
                 }
             }
-            return result;
+            return containsBlock?ExplicitSupportAxisSet.Validate(result).ToList():result;
         }
         private static InvalidOperationException Invalid(string reason)=>new InvalidOperationException(reason);
     }
