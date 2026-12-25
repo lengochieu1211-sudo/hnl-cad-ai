@@ -235,7 +235,7 @@ namespace HNL.VXT.AutoCAD
             }
         }
 
-        public void ClearDraft()
+        public void ClearDraft(bool eraseNative=true)
         {
             var session=VxtSession.Current;
             var hadDraft=session.DraftCache!=null||VxtTransientPreview.Instance.DraftPlanActive;
@@ -243,7 +243,7 @@ namespace HNL.VXT.AutoCAD
             session.DraftCache=null;
             session.ViewModel?.WallDraft?.SetStatus("Đã ẩn xem trước; chọn lại nguồn.",false);
             session.ViewModel?.CeilingDraft?.SetStatus("Đã ẩn xem trước; chọn lại nguồn.",false);
-            if(hadDraft)Send("HNLVXTCLEARPREVIEW ");
+            if(hadDraft&&eraseNative)Send("HNLVXTCLEARPREVIEW ");
         }
 
         public void ClearPreview()

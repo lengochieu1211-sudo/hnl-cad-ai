@@ -100,6 +100,7 @@ namespace HNL.VXT.UI.Smoke
 
                 // A tab change closes the overlay. The same page can be reopened from lay-in.
                 view.ViewModel.SelectedCeilingTabIndex = 1;
+                Require(!host.LastDraftClearErase,"lay-in switch reuses shared native clear");
                 Drain(view);
                 Require(!view.IsSettingsOpen, "tab navigation closes settings");
                 Save(view, outDir, "06-lay-in.png", 96);
@@ -109,6 +110,7 @@ namespace HNL.VXT.UI.Smoke
                     "same language/settings control available from both tabs");
                 Save(view, outDir, "07-shared-settings-from-lay-in.png", 144);
                 view.ViewModel.SelectedCeilingTabIndex = 2;
+                Require(!host.LastDraftClearErase,"wall switch reuses shared native clear");
                 Drain(view);
                 Require(!view.IsSettingsOpen, "wall navigation closes shared settings");
                 Require(view.ViewModel.WallDraft.Available && view.ViewModel.CeilingDraft.Available, "optional drafting bridge enabled");
@@ -155,6 +157,7 @@ namespace HNL.VXT.UI.Smoke
                 Drain(view);
                 Save(view,outDir,"09-wall-plan.png",96);
                 view.ViewModel.SelectedCeilingTabIndex=0;
+                Require(host.LastDraftClearErase,"concealed switch clears wall draft visual");
                 Drain(view);
                 var sheetHost=Find<ContentControl>(view,c=>c.Name=="ConcealedSheetHost");
                 Require(sheetHost!=null,"concealed advanced host present");
@@ -227,7 +230,8 @@ namespace HNL.VXT.UI.Smoke
             public bool DraftCreate {get;private set;}
             public void RequestDraft(DraftSettings settings,bool create){LastDraft=settings;DraftCreate=create;}
             public int DraftClearCount {get;private set;}
-            public void ClearDraft(){ DraftClearCount++; }
+            public bool LastDraftClearErase {get;private set;}
+            public void ClearDraft(bool eraseNative=true){ DraftClearCount++;LastDraftClearErase=eraseNative; }
             public bool IsDarkTheme => true;
             public string[] GetLinetypeNames() => new[] { "Continuous", "HIDDEN" };
             public string[] GetDimStyleNames() => new[] { "Standard" };

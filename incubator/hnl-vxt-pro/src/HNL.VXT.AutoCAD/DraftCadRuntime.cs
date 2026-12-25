@@ -313,6 +313,11 @@ namespace HNL.VXT.AutoCAD
         {
             if(e is BlockReference br)
                 return BlockFingerprint(br,DraftExplicitXpBlockReader.Read(br,tr,expectedXpBlockName));
+            var layer=tr.GetObject(e.LayerId,OpenMode.ForRead,false) as LayerTableRecord;
+            // A window/ALL selection can include invisible or off-layer direct
+            // linework. It is not a physical installed XP or visible source boundary.
+            if(!e.Visible||layer==null||layer.IsOff||layer.IsFrozen||layer.IsDependent)
+                throw Invalid("Nguồn LINE/Polyline đang ẩn, tắt/đóng băng layer hoặc thuộc xref.");
             IEnumerable<Point2> geo;
             string kind;
             if(e is Line l){geo=new[]{P2(l.StartPoint),P2(l.EndPoint)};kind="Line";}
@@ -475,9 +480,10 @@ namespace HNL.VXT.AutoCAD
             var selection=ed.GetSelection(options,filter);
             if(selection.Status!=PromptStatus.OK)throw new Cancelled();
             if(selection.Value.Count>10000)throw Invalid("Quá nhiều nguồn XP.");
+            var seenIds=new HashSet<ObjectId>(sources.Select(s=>s.Id));
             foreach(var id in selection.Value.GetObjectIds())
             {
-                if(sources.Any(s=>s.Id==id))throw Invalid("Đối tượng nguồn trùng.");
+                if(!seenIds.Add(id))throw Invalid("Đối tượng nguồn trùng.");
                 var entity=tr.GetObject(id,OpenMode.ForRead,false) as Entity;
                 if(entity==null||entity.OwnerId!=space)throw Invalid("Nguồn phải nằm trong Model Space.");
                 if(entity is BlockReference br)

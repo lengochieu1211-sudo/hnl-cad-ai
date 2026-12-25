@@ -13,11 +13,28 @@ namespace HNL.VXT.Core.Drafting
         internal const double Tol = 0.1;
         private const int MaximumPieces = 2500;
         private const int MaximumAxis = 256;
+        private sealed class WorkLimit : InvalidOperationException
+        {
+            public WorkLimit():base("Vùng chia tấm vượt ngân sách tính toán TEST; chia vùng hoặc chọn hướng cụ thể để xem trước an toàn."){}
+        }
+        // One shared budget across the alternatives/layers of a face. Counts
+        // deterministic upper bounds on expensive scans, not elapsed time.
+        private sealed class WorkBudget
+        {
+            private long remaining=150000000L;
+            public void Spend(long units)
+            {
+                if(units<0||units>remaining)throw new WorkLimit();
+                remaining-=units;
+            }
+        }
         private sealed class Domain
         {
             public readonly Point2[] Outer;
             public readonly Point2[][] Holes;
             public readonly double[] X, Y;
+            private readonly Box2[] holeBounds;
+            private readonly double area;
             public double Left => X[0]; public double Right => X[X.Length-1];
             public double Bottom => Y[0]; public double Top => Y[Y.Length-1];
             public Domain(Boundary2 outer, IEnumerable<Boundary2> holes)
@@ -25,6 +42,7 @@ namespace HNL.VXT.Core.Drafting
                 Outer=Normalize(outer);
                 Holes=(holes??Enumerable.Empty<Boundary2>()).Take(33).Select(Normalize).ToArray();
                 if(Holes.Length>32) throw Invalid("Quá nhiều lỗ mở trong TEST.");
+                holeBounds=Holes.Select(h=>Box2.FromPoints(h)).ToArray();
                 X=Unique(new[]{Outer}.Concat(Holes).SelectMany(a=>a).Select(p=>p.X));
                 Y=Unique(new[]{Outer}.Concat(Holes).SelectMany(a=>a).Select(p=>p.Y));
                 if(X.Length>MaximumAxis || Y.Length>MaximumAxis || Right-Left>100000 || Top-Bottom>100000)
@@ -41,10 +59,19 @@ namespace HNL.VXT.Core.Drafting
                         if(a>0 && (In(all[a],all[b][0].X,all[b][0].Y) || In(all[b],all[a][0].X,all[a][0].Y)))
                             throw Invalid("Lỗ mở lồng nhau.");
                     }
+                area=Math.Abs(SignedArea(Outer))-Holes.Sum(h=>Math.Abs(SignedArea(h)));
             }
-            public bool Contains(double x,double y)=>In(Outer,x,y)&&!Holes.Any(h=>In(h,x,y));
-            public double Area()
-            { double a=Math.Abs(SignedArea(Outer)); foreach(var h in Holes) a-=Math.Abs(SignedArea(h)); return a; }
+            public bool Contains(double x,double y)
+            {
+                if(!In(Outer,x,y))return false;
+                for(int i=0;i<Holes.Length;i++)
+                {
+                    var b=holeBounds[i];
+                    if(x>=b.MinX&&x<=b.MaxX&&y>=b.MinY&&y<=b.MaxY&&In(Holes[i],x,y))return false;
+                }
+                return true;
+            }
+            public double Area()=>area;
         }
         private sealed class Piece
         {
@@ -100,14 +127,17 @@ namespace HNL.VXT.Core.Drafting
         {
             if(layerThickness.Length==0)return;
             var d=new Domain(boundary,holes);
-            var xs=ValidateSupports(xp,true);
-            var ys=ValidateSupports(backing,false);
+            var xs=ValidateSupports(xp,true).Where(v=>v.A.X>=d.Left-Tol&&v.A.X<=d.Right+Tol&&
+                Math.Max(v.A.Y,v.B.Y)>=d.Bottom-Tol&&Math.Min(v.A.Y,v.B.Y)<=d.Top+Tol).ToList();
+            var ys=ValidateSupports(backing,false).Where(v=>v.A.Y>=d.Bottom-Tol&&v.A.Y<=d.Top+Tol&&
+                Math.Max(v.A.X,v.B.X)>=d.Left-Tol&&Math.Min(v.A.X,v.B.X)<=d.Right+Tol).ToList();
             if(xs.Count==0)throw Invalid("Không có tim xương đỡ phù hợp.");
             if(d.Area()<=Tol) throw Invalid("Biên không có diện tích.");
             if(s.Mode==DraftMode.ConcealedSheets) ValidateCoverage(d,xs,s.MaxXpGap);
             var prior=new List<Seam>();
             if(alternateAgainst!=null) prior.AddRange(alternateAgainst.Select(t=>new Seam(t.Vertical,t.Pos,t.A,t.B)));
             var allMaterial=new Dictionary<double,List<Piece>>();
+            var budget=new WorkBudget();
             for(var layer=0;layer<layerThickness.Length;layer++)
             {
                 var candidates=new List<(Candidate plan,SheetPick info)>();
@@ -115,7 +145,7 @@ namespace HNL.VXT.Core.Drafting
                 {
                     if(direction!=SheetDirection.Mixed && mode!=direction)continue;
                     var info=new SheetPick{Scope=(kind==DraftKind.SheetCeiling?"Trần":kind==DraftKind.SheetA?"Mặt A":"Mặt B")+" · Lớp "+(layer+1)+" ("+layerThickness[layer].ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)+" mm)",Direction=mode==SheetDirection.Parallel?(kind==DraftKind.SheetCeiling?"Song song XP":"Tấm đứng"):mode==SheetDirection.Perpendicular?(kind==DraftKind.SheetCeiling?"Vuông góc XP":"Tấm ngang"):"Phối hợp"};
-                    var best=Search(d,xs,ys,s,mode,prior,avoidX,openingY);
+                    var best=Search(d,xs,ys,s,mode,prior,avoidX,openingY,budget);
                     if(best==null) { info.Error="Không tìm được phương án hợp lệ theo khung/mối nối."; output.Candidates.Add(info); continue; }
                     info.OriginalSheets=best.Stocks;info.Pieces=best.Pieces.Count;info.CoveredArea=best.Covered;info.ReusableArea=best.Remainder;
                     candidates.Add((best,info)); output.Candidates.Add(info);
@@ -138,7 +168,7 @@ namespace HNL.VXT.Core.Drafting
             // No phantom reuse between incompatible materials or across unrelated drawings.
             foreach(var group in allMaterial.Values)
             {
-                var stock=Pack(group,s);
+                var stock=Pack(group,s,budget);
                 output.OriginalSheets+=stock.stocks;
                 output.PurchasedArea+=stock.stocks*s.SheetWidth*s.SheetLength;
                 output.ReusableRemainder+=stock.remainder;
@@ -153,7 +183,7 @@ namespace HNL.VXT.Core.Drafting
             public bool Vertical{get;}public double Pos{get;}public double A{get;}public double B{get;}
         }
         private static Candidate Search(Domain d,List<Segment2> xSupport,List<Segment2> ySupport,DraftSettings s,
-            SheetDirection mode,List<Seam> prior,IEnumerable<double> avoidX,IEnumerable<double> openingY)
+            SheetDirection mode,List<Seam> prior,IEnumerable<double> avoidX,IEnumerable<double> openingY,WorkBudget budget)
         {
             var xpos=Unique(xSupport.Select(x=>x.A.X).Where(x=>x>d.Left+Tol&&x<d.Right-Tol)
                 .Where(x=>avoidX==null||!avoidX.Any(a=>Math.Abs(a-x)<s.MinimumStagger+Tol))
@@ -183,7 +213,7 @@ namespace HNL.VXT.Core.Drafting
                         if(rows==null)throw Invalid("Không đủ đỡ mối nối ngang.");
                         foreach(var row in rows)
                         {
-                            var p=Clip(d,strip.a,strip.b,row.a,row.b,strip.along,c.Seams,s,xSupport,ySupport);
+                            var p=Clip(d,strip.a,strip.b,row.a,row.b,strip.along,c.Seams,s,xSupport,ySupport,budget);
                             c.Pieces.AddRange(p);
                             if(c.Pieces.Count>MaximumPieces)throw Invalid("Quá nhiều mảnh.");
                         }
@@ -191,16 +221,20 @@ namespace HNL.VXT.Core.Drafting
                     if(mode==SheetDirection.Mixed && (!c.Pieces.Any(p=>p.AlongXp)||!c.Pieces.Any(p=>!p.AlongXp)))continue;
                     if(Math.Abs(c.Covered-d.Area())>Math.Max(1,d.Area()*1e-8))continue;
                     // Adjacent strip joints must not form four corners or nearly-aligned cross seams.
-                    var seamList=c.Seams.Distinct(new SeamEquality()).ToList();
+                    var seamList=UniqueSeams(c.Seams,d,budget);
                     c.Seams=seamList;
+                    budget.Spend((long)seamList.Count*prior.Count);
                     if(InsufficientStagger(seamList,prior,s.MinimumStagger))continue;
-                    if(FourCorners(seamList,s.MinimumStagger))continue;
-                    var packed=Pack(c.Pieces,s);
+                    var horizontalCount=seamList.Count(v=>!v.Vertical);
+                    budget.Spend((long)horizontalCount*horizontalCount);
+                    if(FourCorners(seamList,s.MinimumStagger,budget))continue;
+                    var packed=Pack(c.Pieces,s,budget);
                     c.Stocks=packed.stocks;c.Remainder=packed.remainder;
                     if(best==null||c.Stocks<best.Stocks||
                         c.Stocks==best.Stocks&&(c.Remainder>best.Remainder+Tol||
                         Math.Abs(c.Remainder-best.Remainder)<=Tol&&c.Pieces.Count<best.Pieces.Count))best=c;
                 }
+                catch(WorkLimit){throw;}
                 catch(InvalidOperationException) { }
             }
             return best;
@@ -273,10 +307,11 @@ namespace HNL.VXT.Core.Drafting
             return list;
         }
         private static List<Piece> Clip(Domain d,double x0,double x1,double y0,double y1,bool along,
-            List<Seam> seams,DraftSettings s,List<Segment2> xs,List<Segment2> ys)
+            List<Seam> seams,DraftSettings s,List<Segment2> xs,List<Segment2> ys,WorkBudget budget)
         {
             var x=Unique(d.X.Where(v=>v>x0+Tol&&v<x1-Tol).Concat(new[]{x0,x1}));
             var y=Unique(d.Y.Where(v=>v>y0+Tol&&v<y1-Tol).Concat(new[]{y0,y1}));
+            budget.Spend((long)(x.Length-1)*(y.Length-1)*(d.Outer.Length+d.Holes.Length+1));
             var remaining=new HashSet<(int,int)>();
             for(var i=0;i<x.Length-1;i++)for(var j=0;j<y.Length-1;j++)
                 if(d.Contains((x[i]+x[i+1])/2,(y[j]+y[j+1])/2))remaining.Add((i,j));
@@ -305,8 +340,12 @@ namespace HNL.VXT.Core.Drafting
                         d.Contains(mx,my-step)&&d.Contains(mx,my+step);
                     if(!interior)return;
                     var seam=new Seam(vertical,vertical?ax:ay,vertical?ay:ax,vertical?by:bx);
-                    if((vertical||!s.AllowCrossSeamsWithoutContinuousBacking) && !Covered(seam,vertical?xs:ys))
-                        throw Invalid("Mối nối không có xương đỡ.");
+                    if(vertical||!s.AllowCrossSeamsWithoutContinuousBacking)
+                    {
+                        var candidateSupports=vertical?xs:ys;
+                        budget.Spend(candidateSupports.Count);
+                        if(!Covered(seam,candidateSupports))throw Invalid("Mối nối không có xương đỡ.");
+                    }
                     seams.Add(seam);
                 }
                 foreach(var c in comp.OrderBy(v=>v.Item1).ThenBy(v=>v.Item2))
@@ -352,29 +391,58 @@ namespace HNL.VXT.Core.Drafting
         private static bool InsufficientStagger(List<Seam> a,List<Seam> b,double min)
             => a.Any(x=>b.Any(y=>x.Vertical==y.Vertical&&Math.Abs(x.Pos-y.Pos)<Math.Max(Tol,min)-Tol/2 &&
                 Math.Min(x.B,y.B)-Math.Max(x.A,y.A)>Tol));
-        private static bool FourCorners(List<Seam> seams,double min)
+        private static bool FourCorners(List<Seam> seams,double min,WorkBudget budget)
         {
-            // Horizontal seams ending on opposite sides of a vertical joint at the same/near height.
             var horizontal=seams.Where(s=>!s.Vertical).ToList();var vertical=seams.Where(s=>s.Vertical).ToList();
-            foreach(var h in horizontal) foreach(var k in horizontal)
-                if(Math.Abs(h.B-k.A)<=Tol && Math.Abs(h.Pos-k.Pos)<Math.Max(Tol,min)-Tol/2 &&
-                    vertical.Any(v=>Math.Abs(v.Pos-h.B)<=Tol && h.Pos>=v.A-Tol&&h.Pos<=v.B+Tol&&k.Pos>=v.A-Tol&&k.Pos<=v.B+Tol))
-                    return true;
+            foreach(var h in horizontal)foreach(var k in horizontal)
+            {
+                if(Math.Abs(h.B-k.A)>Tol||Math.Abs(h.Pos-k.Pos)>=Math.Max(Tol,min)-Tol/2)continue;
+                budget.Spend(vertical.Count);
+                if(vertical.Any(v=>Math.Abs(v.Pos-h.B)<=Tol&&h.Pos>=v.A-Tol&&h.Pos<=v.B+Tol&&
+                    k.Pos>=v.A-Tol&&k.Pos<=v.B+Tol))return true;
+            }
             return false;
         }
-        private sealed class SeamEquality : IEqualityComparer<Seam>
+        private static List<Seam> UniqueSeams(List<Seam> source,Domain d,WorkBudget budget)
         {
-            public bool Equals(Seam a,Seam b)=>a.Vertical==b.Vertical&&Math.Abs(a.Pos-b.Pos)<1e-7&&Math.Abs(a.A-b.A)<1e-7&&Math.Abs(a.B-b.B)<1e-7;
-            public int GetHashCode(Seam s)=>s.Vertical?1:0;
+            // The previous IEqualityComparer hashed only orientation, forcing
+            // every same-direction seam into one list. Preserve insertion-order
+            // tolerance semantics using neighboring relative-coordinate cells.
+            const double eps=1e-7;
+            long Bin(double value,double origin)=>(long)Math.Floor((value-origin)/eps);
+            var index=new Dictionary<(bool,long,long,long),List<Seam>>();
+            var result=new List<Seam>();
+            budget.Spend((long)source.Count*125);
+            foreach(var seam in source)
+            {
+                double posOrigin=seam.Vertical?d.Left:d.Bottom,spanOrigin=seam.Vertical?d.Bottom:d.Left;
+                long p=Bin(seam.Pos,posOrigin),a=Bin(seam.A,spanOrigin),b=Bin(seam.B,spanOrigin);
+                bool duplicate=false;
+                for(long i=p-2;i<=p+2&&!duplicate;i++)
+                for(long j=a-2;j<=a+2&&!duplicate;j++)
+                for(long k=b-2;k<=b+2&&!duplicate;k++)
+                    if(index.TryGetValue((seam.Vertical,i,j,k),out var near))
+                        duplicate=near.Any(v=>Math.Abs(v.Pos-seam.Pos)<eps&&Math.Abs(v.A-seam.A)<eps&&Math.Abs(v.B-seam.B)<eps);
+                if(duplicate)continue;
+                var key=(seam.Vertical,p,a,b);
+                if(!index.TryGetValue(key,out var group))index[key]=group=new List<Seam>();
+                group.Add(seam);result.Add(seam);
+            }
+            return result;
         }
-        private static (int stocks,double remainder) Pack(IEnumerable<Piece> pieces,DraftSettings s)
+        private static (int stocks,double remainder) Pack(IEnumerable<Piece> pieces,DraftSettings s,WorkBudget budget)
         {
-            var free=new List<Free>();int stocks=0;
+            var free=new List<Free>();int stocks=0;double measuredArea=0;
             foreach(var p in pieces.OrderByDescending(x=>x.StockWidth*x.StockLength).ThenByDescending(x=>x.StockLength))
             {
                 var w=p.StockWidth;var len=p.StockLength;
+                if(new[]{w,len,p.Area}.Any(v=>double.IsNaN(v)||double.IsInfinity(v)||v<=0)||
+                    p.Area>w*len+Math.Max(.001,w*len*1e-9))
+                    throw Invalid("Diện tích mảnh tấm không bảo toàn.");
                 if(w>s.SheetWidth+1e-6||len>s.SheetLength+1e-6)throw Invalid("Mảnh vượt tấm nguyên.");
+                measuredArea+=p.Area;
                 var index=-1;double best=double.MaxValue;
+                if(s.ReuseOffcuts)budget.Spend(free.Count);
                 for(var i=0;s.ReuseOffcuts&&i<free.Count;i++)
                     if(free[i].W+1e-6>=w&&free[i].L+1e-6>=len&&free[i].W*free[i].L-w*len<best)
                     {index=i;best=free[i].W*free[i].L-w*len;}
@@ -386,26 +454,56 @@ namespace HNL.VXT.Core.Drafting
                 if(remW>=s.MinimumPiece-Tol &&slot.L>=s.MinimumPiece-Tol)free.Add(new Free(remW,slot.L));
                 if(w>=s.MinimumPiece-Tol &&remL>=s.MinimumPiece-Tol)free.Add(new Free(w,remL));
             }
-            return (stocks,free.Sum(f=>f.W*f.L));
+            var remainder=free.Sum(f=>f.W*f.L);
+            double purchased=stocks*s.SheetWidth*s.SheetLength;
+            if(double.IsNaN(remainder)||double.IsInfinity(remainder)||double.IsNaN(measuredArea)||double.IsInfinity(measuredArea)||
+                measuredArea+remainder>purchased+Math.Max(1.0,purchased*1e-9))
+                throw Invalid("Sổ cắt tấm không bảo toàn diện tích; chưa tạo.");
+            return (stocks,remainder);
         }
         private static void ValidateCoverage(Domain d,List<Segment2> supports,double maxGap)
         {
-            var ys=Unique(d.Y.Concat(supports.SelectMany(v=>new[]{v.A.Y,v.B.Y}).Where(y=>y>d.Bottom+Tol&&y<d.Top-Tol)));
+            // Only actual axes intersecting the requested bounding region can
+            // contribute. Filter before building the row sweep and cap the same
+            // candidate axis limit BEFORE expensive containment checks.
+            var relevant=supports.Where(v=>v.A.X>=d.Left-Tol&&v.A.X<=d.Right+Tol&&
+                Math.Max(v.A.Y,v.B.Y)>=d.Bottom-Tol&&Math.Min(v.A.Y,v.B.Y)<=d.Top+Tol)
+                .OrderBy(v=>v.A.X).ToArray();
+            var interior=Unique(relevant.Select(v=>v.A.X).Where(x=>x>d.Left+Tol&&x<d.Right-Tol));
+            if(interior.Length>MaximumAxis)
+                throw Invalid("Quá nhiều tim XP khác nhau trong vùng TEST; chia vùng trước khi vẽ tấm.");
+            var ys=Unique(d.Y.Concat(relevant.SelectMany(v=>new[]{v.A.Y,v.B.Y})
+                .Where(y=>y>d.Bottom+Tol&&y<d.Top-Tol)));
             if(ys.Length>MaximumAxis*2)throw Invalid("Quá nhiều đoạn XP rời; chia vùng để kiểm tra.");
+            long vertices=d.Outer.Length+d.Holes.Sum(h=>h.Length);
+            if((long)(ys.Length-1)*(d.X.Length+interior.Length)*vertices>80000000L)
+                throw Invalid("Vùng/lỗ mở quá phức tạp để kiểm tra XP an toàn; chia vùng trước khi vẽ tấm.");
             for(var j=0;j<ys.Length-1;j++)
             {
                 var y=(ys[j]+ys[j+1])/2;
-                var all=Unique(d.X.Concat(supports.Where(v=>Math.Min(v.A.Y,v.B.Y)<=y+Tol&&Math.Max(v.A.Y,v.B.Y)>=y-Tol)
-                    .Select(v=>v.A.X).Where(x=>x>d.Left+Tol&&x<d.Right-Tol)));
+                // Relevant is pre-sorted by X, so prepare an exact active row
+                // once. Membership checks no longer scan every source segment.
+                var row=new List<double>();
+                foreach(var v in relevant)
+                    if(Math.Min(v.A.Y,v.B.Y)<=y+Tol&&Math.Max(v.A.Y,v.B.Y)>=y-Tol)
+                        row.Add(v.A.X);
+                var active=row.ToArray();
+                var all=Unique(d.X.Concat(active.Where(x=>x>d.Left+Tol&&x<d.Right-Tol)));
+                bool Supported(double x)
+                {
+                    int index=Array.BinarySearch(active,x);
+                    if(index>=0)return true;
+                    index=~index;
+                    return index<active.Length&&Math.Abs(active[index]-x)<=Tol||
+                           index>0&&Math.Abs(active[index-1]-x)<=Tol;
+                }
                 double? start=null;
-                // Domain X coordinates alone are not supports: accumulate until actual XP or perimeter.
                 for(var i=0;i<all.Length-1;i++)
                 {
                     var inside=d.Contains((all[i]+all[i+1])/2,y);
                     if(!inside){if(start.HasValue&&all[i]-start.Value>maxGap+Tol)throw Invalid("Khoảng XP thực vượt tối đa.");start=null;continue;}
                     if(!start.HasValue)start=all[i];
-                    var hit=supports.Any(v=>Math.Abs(v.A.X-all[i+1])<=Tol&&Math.Min(v.A.Y,v.B.Y)<=y+Tol&&Math.Max(v.A.Y,v.B.Y)>=y-Tol);
-                    if(hit||i==all.Length-2)
+                    if(Supported(all[i+1])||i==all.Length-2)
                     {if(all[i+1]-start.Value>maxGap+Tol)throw Invalid("Khoảng XP thực vượt tối đa.");start=all[i+1];}
                 }
             }

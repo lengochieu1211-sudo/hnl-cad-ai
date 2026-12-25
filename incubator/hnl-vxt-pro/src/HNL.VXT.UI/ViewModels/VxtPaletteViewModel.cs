@@ -93,7 +93,9 @@ namespace HNL.VXT.UI.ViewModels
 
                 // Each tab owns one transient renderer. A tab change must not
                 // leave the other ceiling system's graphics overlaid on the DWG.
-                if (_host is IVxtDraftHost draft) { draft.ClearDraft(); WallDraft.SetStatus("Chọn lại tuyến hoặc biên để xem trước.", false); CeilingDraft.SetStatus("Chọn lại biên và XP để xem trước.", false); }
+                // Entering Wall/Lay-in already queues a shared concealed/draft clear below.
+                // Invalidate the draft cache here without queuing that same command twice.
+                if (_host is IVxtDraftHost draft) { draft.ClearDraft(eraseNative: value != 1 && value != 2); WallDraft.SetStatus("Chọn lại tuyến hoặc biên để xem trước.", false); CeilingDraft.SetStatus("Chọn lại biên và XP để xem trước.", false); }
                 if (value == 2)
                 {
                     _host.ClearPreview();

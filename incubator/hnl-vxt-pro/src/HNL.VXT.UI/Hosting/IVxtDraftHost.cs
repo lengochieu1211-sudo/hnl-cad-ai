@@ -5,6 +5,6 @@ namespace HNL.VXT.UI.Hosting
     public interface IVxtDraftHost
     {
         void RequestDraft(DraftSettings settings, bool create);
-        void ClearDraft();
+        void ClearDraft(bool eraseNative=true);
     }
 }
