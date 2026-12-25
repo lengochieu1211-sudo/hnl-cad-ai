@@ -63,6 +63,13 @@ namespace HnlLayout {
             foreach(DBDictionaryEntry e in dict){var l=(Layout)tr.GetObject(e.Value,OpenMode.ForRead);if(!l.ModelType)result.Add(l);}
             return result.OrderBy(x=>x.TabOrder).ToList();
         }
+        // LayoutExists is unavailable in older SDKs. Check the actual layout dictionary without mutation.
+        private static bool HasLayout(Document d,string name){
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                var dict=(DBDictionary)tr.GetObject(d.Database.LayoutDictionaryId,OpenMode.ForRead);
+                return dict.Contains(name);
+            }
+        }
         private static string[] Names(Document d){
             using(var tr=d.Database.TransactionManager.StartTransaction()){
                 var names=Layouts(d.Database,tr).Select(l=>l.LayoutName).ToArray();tr.Commit();return names;
@@ -175,7 +182,7 @@ namespace HnlLayout {
             var done=new List<KeyValuePair<string,string>>();
             try{using(var tr=d.Database.TransactionManager.StartTransaction()){
                 foreach(var x in changes){LayoutManager.Current.RenameLayout(x.Key,x.Value);done.Add(x);}tr.Commit();
-            }}catch(System.Exception ex){var failed=new List<string>();foreach(var x in done.AsEnumerable().Reverse())try{if(LayoutManager.Current.LayoutExists(x.Value)&&!LayoutManager.Current.LayoutExists(x.Key))LayoutManager.Current.RenameLayout(x.Value,x.Key);}catch(System.Exception){failed.Add(x.Value);}if(failed.Count>0)throw new InvalidOperationException("Đổi tên lỗi; cần kiểm tra khôi phục: "+string.Join(", ",failed)+" | "+ex.Message,ex);throw;}
+            }}catch(System.Exception ex){var failed=new List<string>();foreach(var x in done.AsEnumerable().Reverse())try{if(HasLayout(d,x.Value)&&!HasLayout(d,x.Key))LayoutManager.Current.RenameLayout(x.Value,x.Key);}catch(System.Exception){failed.Add(x.Value);}if(failed.Count>0)throw new InvalidOperationException("Đổi tên lỗi; cần kiểm tra khôi phục: "+string.Join(", ",failed)+" | "+ex.Message,ex);throw;}
         });
         [CommandMethod("HNL_LMP_PSL")]
         public void Psl()=>Run(d=>{
@@ -291,10 +298,10 @@ namespace HnlLayout {
             }}finally{LayoutManager.Current.CurrentLayout="Model";}
             if(w<=0||h<=0||scale>0&&frames.Any(f=>scale>Fit(f,w,h)*(1+1e-9)))throw new InvalidOperationException("Có khung không vừa viewport mẫu.");
             if(!Confirm("Tạo "+frames.Count+" Layout mới từ mẫu "+template+"?"))return;var made=new List<string>();
-            try{for(int i=0;i<frames.Count;i++){var name=newNames[i];if(LayoutManager.Current.LayoutExists(name))throw new InvalidOperationException("Tên Layout đang tồn tại: "+name);made.Add(name);LayoutManager.Current.CloneLayout(template,name,names.Length+i+1);LayoutManager.Current.CurrentLayout=name;
+            try{for(int i=0;i<frames.Count;i++){var name=newNames[i];if(HasLayout(d,name))throw new InvalidOperationException("Tên Layout đang tồn tại: "+name);made.Add(name);LayoutManager.Current.CloneLayout(template,name,names.Length+i+1);LayoutManager.Current.CurrentLayout=name;
                 using(var tr=d.Database.TransactionManager.StartTransaction()){var lay=(Layout)tr.GetObject(LayoutManager.Current.GetLayoutId(name),OpenMode.ForRead);var ids=lay.GetViewports();if(ids.Count!=2)throw new InvalidOperationException("Sao Layout không bảo toàn VP.");var v=Vp(tr,ids[1],lay.BlockTableRecordId,true);
                     if(v.NonRectClipOn||Math.Abs(v.Width-w)>1e-7||Math.Abs(v.Height-h)>1e-7)throw new InvalidOperationException("Viewport không khớp mẫu.");v.UpgradeOpen();SetView(v,frames[i],scale);tr.Commit();}
-            }}catch(System.Exception ex){var failed=new List<string>();try{LayoutManager.Current.CurrentLayout="Model";}catch(System.Exception){failed.Add("Model");}foreach(var n in made.AsEnumerable().Reverse())try{if(LayoutManager.Current.LayoutExists(n))LayoutManager.Current.DeleteLayout(n);}catch(System.Exception){failed.Add(n);}if(failed.Count>0)throw new InvalidOperationException("Tạo Layout lỗi; cần kiểm tra khôi phục: "+string.Join(", ",failed)+" | "+ex.Message,ex);throw;}finally{LayoutManager.Current.CurrentLayout="Model";}
+            }}catch(System.Exception ex){var failed=new List<string>();try{LayoutManager.Current.CurrentLayout="Model";}catch(System.Exception){failed.Add("Model");}foreach(var n in made.AsEnumerable().Reverse())try{if(HasLayout(d,n))LayoutManager.Current.DeleteLayout(n);}catch(System.Exception){failed.Add(n);}if(failed.Count>0)throw new InvalidOperationException("Tạo Layout lỗi; cần kiểm tra khôi phục: "+string.Join(", ",failed)+" | "+ex.Message,ex);throw;}finally{LayoutManager.Current.CurrentLayout="Model";}
         });
         [CommandMethod("HNL_LMP_CLM")]
         public void Clm()=>Run(d=>{

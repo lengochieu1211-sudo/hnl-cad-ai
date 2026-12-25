@@ -24,7 +24,7 @@ assert 'n.Value>0&&n.Value<1' in source and 'rate.Value>0&&rate.Value<1' in sour
 assert 'GetStartWidthAt(i)' in source and 'GetEndWidthAt(i)' in source
 assert 'footer.SendToBack()' in source and 'railScroll.BringToFront()' in panel
 assert 'cần kiểm tra khôi phục' in source and 'failed.Add(n)' in source
-assert source.index('made.Add(name);LayoutManager.Current.CloneLayout')>source.index('if(LayoutManager.Current.LayoutExists(name))')
+assert source.index('made.Add(name);LayoutManager.Current.CloneLayout')>source.index('if(HasLayout(d,name))')
 assert 'source.Insunits!=d.Database.Insunits' in source and 'Database.Insert(name,source,true)' in source
 assert 'Explode(' not in source and 'ShellExecute' not in source
 # geometry model: independent checks of reference formulas, not a claim that runtime VP setters are correct
