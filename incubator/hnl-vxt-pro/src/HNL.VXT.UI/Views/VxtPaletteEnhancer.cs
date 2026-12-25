@@ -414,10 +414,12 @@ namespace HNL.VXT.UI.Views
                     break;
                 case "Tối":
                     // A dark font on a dark input is unreadable: keep theme contrast.
-                    if (!dark) { primary = "#172033"; secondary = state.Preferences.AppearanceKind == "Cổ điển" ? "#475569" : "#43576B"; }
+                    if (!dark) { primary = "#172033"; secondary = "#475569"; }
                     break;
                 case "Xanh HNL": primary = dark ? "#93C5FD" : "#1D4ED8"; secondary = state.Preferences.AppearanceKind == "Cổ điển" ? (dark ? "#60A5FA" : "#3B82F6") : (dark ? "#93C5FD" : "#24548A"); break;
             }
+            if (!dark && state.Preferences.AppearanceKind != "Cổ điển" && state.Preferences.TextColor != "Xanh HNL")
+                secondary = "#43576B";
             view.Resources["PrimaryText"] = Brush(primary);
             view.Resources["SecondaryText"] = Brush(secondary);
 
