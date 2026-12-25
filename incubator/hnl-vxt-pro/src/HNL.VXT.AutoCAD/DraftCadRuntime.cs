@@ -153,7 +153,7 @@ namespace HNL.VXT.AutoCAD
                         throw Invalid("Không thể xóa Preview cũ, chưa tạo.");
                     var ms=(BlockTableRecord)tr.GetObject(space,OpenMode.ForWrite);
                     var paths=cache.Plan.Paths;var dims=cache.Plan.Dimensions;
-                    var dimStyle=DimStyle(db,tr,request.DimStyle);
+                    var dimStyle=dims.Count>0?DimStyle(db,tr,request.DimStyle):ObjectId.Null;
                     var layerIds=new Dictionary<string,ObjectId>(StringComparer.OrdinalIgnoreCase);
                     ObjectId Layer(DraftKind kind,int index)
                     {
@@ -236,7 +236,7 @@ namespace HNL.VXT.AutoCAD
         }
         private static void ValidateResources(Database db,Transaction tr,DraftSettings s,DraftPlan plan)
         {
-            DimStyle(db,tr,s.DimStyle);
+            if(plan.Dimensions.Count>0)DimStyle(db,tr,s.DimStyle);
             var layers=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);
             var names=plan.Paths.Select(p=>s.Layer(p.Kind,p.LayerIndex))
                 .Concat(plan.Dimensions.Count>0?new[]{s.DimLayer}:Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase);
@@ -261,7 +261,7 @@ namespace HNL.VXT.AutoCAD
             return vertices;
         }
         private static Point2 P2(Point3d p)
-        { if(Math.Abs(p.Z)>1e-6)throw Invalid("Chỉ hỗ trợ WCS XY Z=0.");return new Point2(p.X,p.Y); }
+        { if(new[]{p.X,p.Y,p.Z}.Any(v=>double.IsNaN(v)||double.IsInfinity(v))||Math.Abs(p.Z)>1e-6)throw Invalid("Chỉ hỗ trợ tọa độ hữu hạn WCS XY Z=0.");return new Point2(p.X,p.Y); }
         private static Point3d P3(Point2 p)=>new Point3d(p.X,p.Y,0);
         private static string Fingerprint(Entity e,Transaction tr,string expectedXpBlockName=null)
         {

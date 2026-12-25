@@ -92,32 +92,59 @@ namespace HNL.VXT.Core.Drafting
                 if (double.IsNaN(x) || double.IsInfinity(x) || x < min || x > max)
                     throw new InvalidOperationException("Thông số ngoài phạm vi: " + label);
             }
-            Range(StudWidth, 10, 1000, "C rộng"); Range(StudFlange, 5, 500, "C cánh");
-            Range(StudLip, 0, StudWidth / 2 - .01, "C mép"); Range(StudGauge, .1, Math.Min(StudFlange, StudWidth) / 3, "C dày thép");
-            Range(TrackWidth, 10, 1000, "U rộng"); Range(TrackFlange, 5, 500, "U cánh");
-            Range(TrackGauge, .1, Math.Min(TrackFlange, TrackWidth) / 3, "U dày thép");
-            Range(StudSpacing, StudFlange + .1, 5000, "Bước C"); Range(MaxXpGap, 20, 2000, "Bước XP tối đa"); Range(StartOffset, 0, StudSpacing, "Lệch đầu");
-            Range(SheetWidth, 100, 5000, "Rộng tấm"); Range(SheetLength, SheetWidth, 10000, "Dài tấm");
-            Range(MinimumPiece, 1, SheetWidth, "Mảnh nhỏ nhất"); Range(MinimumStagger, 0, SheetWidth, "So le nhỏ nhất");
-            Range(Kerf, 0, 10, "Khe cắt");
-            foreach (var list in new[]{FaceA, FaceB, CeilingLayers})
+            if(!Enum.IsDefined(typeof(DraftMode),Mode))throw new InvalidOperationException("Chế độ vẽ không hợp lệ.");
+            bool ceiling=Mode==DraftMode.ConcealedSheets;
+            bool boardLayout=ceiling||Mode==DraftMode.WallElevation&&DrawSheets;
+            void Layers(double[] list)
             {
-                if (list == null || list.Length > 4) throw new InvalidOperationException("Tối đa 4 lớp cho mỗi mặt trong TEST.");
-                foreach (var t in list) Range(t, 1, 100, "Dày tấm");
+                if(list==null||list.Length>4)throw new InvalidOperationException("Tối đa 4 lớp cho mỗi mặt trong TEST.");
+                foreach(var t in list)Range(t,1,100,"Dày tấm");
             }
-            if(PreferredStart<0||PreferredStart>2)throw new InvalidOperationException("Điểm bắt đầu không hợp lệ.");
-            if (Mode == DraftMode.ConcealedSheets && CeilingLayers.Length == 0)
-                throw new InvalidOperationException("Chọn ít nhất một lớp tấm trần chìm.");
-            if (Mode != DraftMode.ConcealedSheets && !DrawStuds && !DrawTracks && !DrawSheets)
-                throw new InvalidOperationException("Chưa chọn nhóm đối tượng cần vẽ.");
-            if (Mode == DraftMode.WallElevation && DrawSheets && FaceA.Length + FaceB.Length == 0)
-                throw new InvalidOperationException("Chọn ít nhất một lớp tấm vách.");
-            if (Mode != DraftMode.ConcealedSheets && Math.Abs(StudWidth - TrackWidth) > 5)
-                throw new InvalidOperationException("C và U không đồng quy cách; kiểm tra trước khi tạo (TEST).");
-            foreach (var layer in new[]{StudLayer, TrackLayer, OpeningLayer, SheetLayerA, SheetLayerB, CeilingSheetLayer, DimLayer})
+            void LayerName(string layer)
+            {
                 if (string.IsNullOrWhiteSpace(layer) || layer.Length > 180 ||
                     layer.Any(c => char.IsControl(c) || "<>/\\\":;?*|,=".IndexOf(c) >= 0))
                     throw new InvalidOperationException("Tên layer không hợp lệ.");
+            }
+            if(!ceiling)
+            {
+                Range(StudWidth,10,1000,"C rộng");Range(StudFlange,5,500,"C cánh");
+                Range(StudLip,0,StudWidth/2-.01,"C mép");Range(StudGauge,.1,Math.Min(StudFlange,StudWidth)/3,"C dày thép");
+                Range(TrackWidth,10,1000,"U rộng");Range(TrackFlange,5,500,"U cánh");
+                Range(TrackGauge,.1,Math.Min(TrackFlange,TrackWidth)/3,"U dày thép");
+                if(DrawStuds||Mode==DraftMode.WallElevation&&DrawSheets)
+                {Range(StudSpacing,StudFlange+.1,5000,"Bước C");Range(StartOffset,0,StudSpacing,"Lệch đầu");}
+                if(!DrawStuds&&!DrawTracks&&!DrawSheets)
+                    throw new InvalidOperationException("Chưa chọn nhóm đối tượng cần vẽ.");
+                if(Math.Abs(StudWidth-TrackWidth)>5)
+                    throw new InvalidOperationException("C và U không đồng quy cách; kiểm tra trước khi tạo (TEST).");
+                // Wall plan uses face thickness for its physical corner envelope even
+                // when boards are not drawn; elevation framing does not need board values.
+                if(Mode==DraftMode.WallPlan||DrawSheets){Layers(FaceA);Layers(FaceB);}
+                if(DrawSheets&&FaceA.Length+FaceB.Length==0)
+                    throw new InvalidOperationException("Chọn ít nhất một lớp tấm vách.");
+                if(DrawStuds)LayerName(StudLayer);
+                if(DrawTracks)LayerName(TrackLayer);
+                if(DrawStuds||DrawTracks)LayerName(OpeningLayer);
+                if(DrawSheets&&FaceA.Length>0)LayerName(SheetLayerA);
+                if(DrawSheets&&FaceB.Length>0)LayerName(SheetLayerB);
+            }
+            else
+            {
+                Range(MaxXpGap,20,2000,"Bước XP tối đa");
+                Layers(CeilingLayers);
+                if(CeilingLayers.Length==0)throw new InvalidOperationException("Chọn ít nhất một lớp tấm trần chìm.");
+                LayerName(CeilingSheetLayer);
+            }
+            if(boardLayout)
+            {
+                Range(SheetWidth,100,5000,"Rộng tấm");Range(SheetLength,SheetWidth,10000,"Dài tấm");
+                Range(MinimumPiece,1,SheetWidth,"Mảnh nhỏ nhất");Range(MinimumStagger,0,SheetWidth,"So le nhỏ nhất");
+                Range(Kerf,0,10,"Khe cắt");
+                if(PreferredStart<0||PreferredStart>2)throw new InvalidOperationException("Điểm bắt đầu không hợp lệ.");
+                if(!Enum.IsDefined(typeof(SheetDirection),SheetDirection))throw new InvalidOperationException("Hướng tấm không hợp lệ.");
+            }
+            if(DrawDimensions)LayerName(DimLayer);
         }
     }
     public sealed class DraftPath
@@ -138,6 +165,7 @@ namespace HNL.VXT.Core.Drafting
     }
     public sealed class DraftPlan
     {
+        public DraftMode Mode { get; internal set; }
         public List<DraftPath> Paths { get; } = new List<DraftPath>();
         public List<DraftDim> Dimensions { get; } = new List<DraftDim>();
         public List<string> Notes { get; } = new List<string>();
@@ -151,10 +179,23 @@ namespace HNL.VXT.Core.Drafting
         public double CoveredArea { get; internal set; }
         public double ReusableRemainder { get; internal set; }
         public double ScrapArea => Math.Max(0, PurchasedArea - CoveredArea - ReusableRemainder);
-        public string Summary => string.Format(CultureInfo.InvariantCulture,
-            "C/U {0}/{1} • Lỗ mở {2} • Mảnh tấm {3} • Tấm nguyên {4} • Dư {5:0.###} m² • Hao {6:0.###} m²",
-            StudCount, TrackCount, OpeningCount, SheetCount, OriginalSheets,
-            ReusableRemainder / 1e6, ScrapArea / 1e6);
+        public string Summary
+        {
+            get
+            {
+                if(Mode==DraftMode.WallPlan)
+                    return string.Format(CultureInfo.InvariantCulture,
+                        "Mặt bằng • C: {0} • Nét U: {1} • Mép tấm: {2} • Lỗ mở: {3}. Không bóc số tấm từ mặt bằng.",
+                        StudCount,Paths.Count(p=>p.Kind==DraftKind.Track),
+                        Paths.Count(p=>p.Kind==DraftKind.SheetA||p.Kind==DraftKind.SheetB),OpeningCount);
+                var stock=string.Format(CultureInfo.InvariantCulture,
+                    "Mảnh tấm {0} • Tấm nguyên {1} • Dư {2:0.###} m² • Hao {3:0.###} m²",
+                    SheetCount,OriginalSheets,ReusableRemainder/1e6,ScrapArea/1e6);
+                return Mode==DraftMode.ConcealedSheets?stock:
+                    string.Format(CultureInfo.InvariantCulture,"Mặt đứng • C/U đã vẽ {0}/{1} • Lỗ mở {2} • {3}",
+                        StudCount,TrackCount,OpeningCount,stock);
+            }
+        }
         public void Transform(Func<Point2, Point2> map)
         {
             foreach (var path in Paths)
@@ -166,16 +207,17 @@ namespace HNL.VXT.Core.Drafting
     public sealed class SheetPick
     {
         public string Direction { get; internal set; }
+        public string Scope { get; internal set; }
         public int OriginalSheets { get; internal set; }
         public double CoveredArea { get; internal set; }
         public double ReusableArea { get; internal set; }
         public int Pieces { get; internal set; }
         public bool Selected { get; internal set; }
         public string Error { get; internal set; }
-        public override string ToString() => Error == null ?
+        public override string ToString() => (string.IsNullOrEmpty(Scope)?"":Scope+" • ")+(Error == null ?
             string.Format(CultureInfo.InvariantCulture,"{0}: {1} tấm nguyên, {2} mảnh, dư {3:0.###} m²{4}",
                 Direction,OriginalSheets,Pieces,ReusableArea/1e6, Selected ? " ✓" : "") :
-            Direction + ": " + Error;
+            Direction + ": " + Error);
     }
     public readonly struct OpenRect
     {

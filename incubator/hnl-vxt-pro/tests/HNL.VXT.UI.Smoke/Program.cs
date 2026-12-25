@@ -113,14 +113,36 @@ namespace HNL.VXT.UI.Smoke
                 Require(!view.IsSettingsOpen, "wall navigation closes shared settings");
                 Require(view.ViewModel.WallDraft.Available && view.ViewModel.CeilingDraft.Available, "optional drafting bridge enabled");
                 Require(Find<Button>(view,b=>b.Command==view.ViewModel.WallDraft.CreateCommand)!=null,"wall footer wired");
-                view.ViewModel.WallDraft.StudSpacing="1210/3";
-                view.ViewModel.WallDraft.WallMode="Mặt đứng";
+                var wall=view.ViewModel.WallDraft;
+                wall.StudSpacing="1210/3";
+                wall.WallMode="Mặt đứng";
+                wall.SheetWidth="invalid unused expression";
+                wall.DrawDimensions=false;wall.DimStyle="missing style";
+                var frameOnly=wall.Snapshot();
+                Require(frameOnly.SheetWidth==1220&&frameOnly.DimStyle==""&&!frameOnly.DrawDimensions,
+                    "disabled board/DIM input cannot block frame-only");
+                wall.DrawSheets=true;wall.AssemblyVerified=true;
+                bool rejectedActive=false;
+                try{wall.Snapshot();}catch(InvalidOperationException){rejectedActive=true;}
+                Require(rejectedActive,"active invalid sheet size must reject");
+                wall.DrawSheets=false;wall.SheetWidth="1220";
+                wall.DrawDimensions=true;wall.DimStyle="";
                 Drain(view);
                 Require(Find<ComboBox>(view,c=>Equals(c.SelectedItem,"Mặt đứng"))!=null,"wall dropdown selected elevation");
                 view.ViewModel.WallDraft.PreviewCommand.Execute(null);
                 Require(host.LastDraft!=null && host.LastDraft.Mode==DraftMode.WallElevation && Math.Abs(host.LastDraft.StudSpacing-1210.0/3)<1e-7,"wall command uses exact formula");
-                view.ViewModel.WallDraft.SetStatus("TEST preview",true);
-                view.ViewModel.WallDraft.CreateCommand.Execute(null);
+                wall.SetStatus("TEST preview",true);
+                Require(wall.CreateCommand.CanExecute(null),"successful Preview enables Create");
+                wall.StudSpacing="1220/3";
+                Require(!wall.CreateCommand.CanExecute(null)&&host.DraftClearCount>0,"edit invalidates old preview immediately");
+                wall.PreviewCommand.Execute(null);
+                wall.StudSpacing="1210/3";
+                wall.SetStatus("TEST stale pending preview",true);
+                Require(!wall.CreateCommand.CanExecute(null),"edits during pending preview reject stale result");
+                wall.PreviewCommand.Execute(null);
+                wall.SetStatus("TEST preview",true);
+                Require(wall.CreateCommand.CanExecute(null),"fresh preview re-enables Create");
+                wall.CreateCommand.Execute(null);
                 Require(host.DraftCreate,"wall create request");
                 Drain(view);
                 Save(view,outDir,"08-wall-elevation.png",120);
@@ -145,7 +167,7 @@ namespace HNL.VXT.UI.Smoke
                 concealedScroll?.ScrollToBottom();
                 Drain(view);
                 Save(view,outDir,"10-concealed-board-advanced.png",120);
-                Console.WriteLine("PASS drafting UI: separate wall tab, formula, preview/create bridge (fake host).");
+                Console.WriteLine("PASS drafting UI: separate wall tab, formula, disabled fields, stale-preview guard and preview/create bridge (fake host).");
                 Console.WriteLine("PASS actual WPF shared settings: 5 skins, Vi/En, both tabs, no accidental geometry or preview calls, rendering at 96/120/144 DPI.");
                 return 0;
             }
@@ -199,7 +221,8 @@ namespace HNL.VXT.UI.Smoke
             public DraftSettings LastDraft {get;private set;}
             public bool DraftCreate {get;private set;}
             public void RequestDraft(DraftSettings settings,bool create){LastDraft=settings;DraftCreate=create;}
-            public void ClearDraft(){ }
+            public int DraftClearCount {get;private set;}
+            public void ClearDraft(){ DraftClearCount++; }
             public bool IsDarkTheme => true;
             public string[] GetLinetypeNames() => new[] { "Continuous", "HIDDEN" };
             public string[] GetDimStyleNames() => new[] { "Standard" };

@@ -82,7 +82,7 @@ namespace HNL.VXT.Core.Drafting
         {
             settings.Validate();
             if(settings.Mode!=DraftMode.ConcealedSheets) throw Invalid("Sai chế độ vẽ tấm.");
-            var result=new DraftPlan();
+            var result=new DraftPlan{Mode=DraftMode.ConcealedSheets};
             AppendLayers(result, localBoundary, holes, xp, backing, settings, settings.CeilingLayers,
                 DraftKind.SheetCeiling, settings.SheetDirection);
             if(settings.DrawDimensions)
@@ -114,7 +114,7 @@ namespace HNL.VXT.Core.Drafting
                 foreach(var mode in new[]{SheetDirection.Parallel,SheetDirection.Perpendicular,SheetDirection.Mixed})
                 {
                     if(direction!=SheetDirection.Mixed && mode!=direction)continue;
-                    var info=new SheetPick{Direction=mode==SheetDirection.Parallel?(kind==DraftKind.SheetCeiling?"Song song XP":"Tấm đứng"):mode==SheetDirection.Perpendicular?(kind==DraftKind.SheetCeiling?"Vuông góc XP":"Tấm ngang"):"Phối hợp"};
+                    var info=new SheetPick{Scope=(kind==DraftKind.SheetCeiling?"Trần":kind==DraftKind.SheetA?"Mặt A":"Mặt B")+" · Lớp "+(layer+1)+" ("+layerThickness[layer].ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)+" mm)",Direction=mode==SheetDirection.Parallel?(kind==DraftKind.SheetCeiling?"Song song XP":"Tấm đứng"):mode==SheetDirection.Perpendicular?(kind==DraftKind.SheetCeiling?"Vuông góc XP":"Tấm ngang"):"Phối hợp"};
                     var best=Search(d,xs,ys,s,mode,prior,avoidX,openingY);
                     if(best==null) { info.Error="Không tìm được phương án hợp lệ theo khung/mối nối."; output.Candidates.Add(info); continue; }
                     info.OriginalSheets=best.Stocks;info.Pieces=best.Pieces.Count;info.CoveredArea=best.Covered;info.ReusableArea=best.Remainder;
@@ -412,7 +412,7 @@ namespace HNL.VXT.Core.Drafting
         {
             var arr=(supports??Enumerable.Empty<Segment2>()).ToList();
             if(arr.Count>10000)throw Invalid("Quá nhiều xương nguồn.");
-            foreach(var s in arr) if(s.Length<=Tol || (vertical?Math.Abs(s.A.X-s.B.X):Math.Abs(s.A.Y-s.B.Y))>Tol)
+            foreach(var s in arr) if(new[]{s.A.X,s.A.Y,s.B.X,s.B.Y,s.Length}.Any(v=>double.IsNaN(v)||double.IsInfinity(v)) || s.Length<=Tol || (vertical?Math.Abs(s.A.X-s.B.X):Math.Abs(s.A.Y-s.B.Y))>Tol)
                 throw Invalid("Xương nguồn không cùng phương hoặc không phải đoạn thẳng hợp lệ.");
             return arr;
         }

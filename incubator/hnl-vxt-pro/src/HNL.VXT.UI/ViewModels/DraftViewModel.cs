@@ -18,53 +18,91 @@ namespace HNL.VXT.UI.ViewModels
         private string status="Chưa xem trước. TEST hình học 2D.";
         private bool ready;
         private bool busy;
+        private string pendingFingerprint;
         public string Status=>status;
         public string[] WallModes {get;}=new[] {"Mặt bằng","Mặt đứng"};
         public string[] Directions {get;}
+        public bool IsWallElevation=>!IsCeiling&&WallMode=="Mặt đứng";
+        public bool IsSheetLayoutRequired=>IsCeiling||(IsWallElevation&&DrawSheets);
         private string wallMode="Mặt bằng";
-        public string WallMode{get=>wallMode;set{if(!WallModes.Contains(value))return;wallMode=value;Changed(nameof(WallMode));}}
+        public string WallMode{get=>wallMode;set{if(!WallModes.Contains(value))return;Assign(ref wallMode,value,nameof(WallMode));}}
         private string direction;
-        public string Direction{get=>direction;set{if(!Directions.Contains(value))return;direction=value;Changed(nameof(Direction));}}
+        public string Direction{get=>direction;set{if(!Directions.Contains(value))return;Assign(ref direction,value,nameof(Direction));}}
         public string[] SheetStarts{get;}=new[]{"Tự động chọn","Từ biên đầu","Từ biên cuối"};
         private string sheetStart="Tự động chọn";
-        public string SheetStart{get=>sheetStart;set{if(!SheetStarts.Contains(value))return;sheetStart=value;Changed(nameof(SheetStart));}}
-        public string StudWidth{get;set;}="76";
-        public string StudFlange{get;set;}="35";
-        public string StudLip{get;set;}="8";
-        public string StudGauge{get;set;}="0,55";
-        public string TrackWidth{get;set;}="76";
-        public string TrackFlange{get;set;}="35";
-        public string TrackGauge{get;set;}="0,55";
-        public string StudSpacing{get;set;}="1220/3";
-        public string MaxXpGap{get;set;}="1220/3";
-        public string StartOffset{get;set;}="0";
-        public bool Reverse{get;set;}
-        public bool FlipProfile{get;set;}
-        public bool DrawStuds{get;set;}=true;
-        public bool DrawTracks{get;set;}=true;
+        public string SheetStart{get=>sheetStart;set{if(!SheetStarts.Contains(value))return;Assign(ref sheetStart,value,nameof(SheetStart));}}
+        private string _draftStudWidth="76";
+        public string StudWidth{get=>_draftStudWidth;set=>Assign(ref _draftStudWidth,value,nameof(StudWidth));}
+        private string _draftStudFlange="35";
+        public string StudFlange{get=>_draftStudFlange;set=>Assign(ref _draftStudFlange,value,nameof(StudFlange));}
+        private string _draftStudLip="8";
+        public string StudLip{get=>_draftStudLip;set=>Assign(ref _draftStudLip,value,nameof(StudLip));}
+        private string _draftStudGauge="0,55";
+        public string StudGauge{get=>_draftStudGauge;set=>Assign(ref _draftStudGauge,value,nameof(StudGauge));}
+        private string _draftTrackWidth="76";
+        public string TrackWidth{get=>_draftTrackWidth;set=>Assign(ref _draftTrackWidth,value,nameof(TrackWidth));}
+        private string _draftTrackFlange="35";
+        public string TrackFlange{get=>_draftTrackFlange;set=>Assign(ref _draftTrackFlange,value,nameof(TrackFlange));}
+        private string _draftTrackGauge="0,55";
+        public string TrackGauge{get=>_draftTrackGauge;set=>Assign(ref _draftTrackGauge,value,nameof(TrackGauge));}
+        private string _draftStudSpacing="1220/3";
+        public string StudSpacing{get=>_draftStudSpacing;set=>Assign(ref _draftStudSpacing,value,nameof(StudSpacing));}
+        private string _draftMaxXpGap="1220/3";
+        public string MaxXpGap{get=>_draftMaxXpGap;set=>Assign(ref _draftMaxXpGap,value,nameof(MaxXpGap));}
+        private string _draftStartOffset="0";
+        public string StartOffset{get=>_draftStartOffset;set=>Assign(ref _draftStartOffset,value,nameof(StartOffset));}
+        private bool _draftReverse;
+        public bool Reverse{get=>_draftReverse;set=>Assign(ref _draftReverse,value,nameof(Reverse));}
+        private bool _draftFlipProfile;
+        public bool FlipProfile{get=>_draftFlipProfile;set=>Assign(ref _draftFlipProfile,value,nameof(FlipProfile));}
+        private bool _draftDrawStuds=true;
+        public bool DrawStuds{get=>_draftDrawStuds;set=>Assign(ref _draftDrawStuds,value,nameof(DrawStuds));}
+        private bool _draftDrawTracks=true;
+        public bool DrawTracks{get=>_draftDrawTracks;set=>Assign(ref _draftDrawTracks,value,nameof(DrawTracks));}
         private bool drawSheets;
-        public bool DrawSheets{get=>drawSheets;set{drawSheets=value;Changed(nameof(DrawSheets));}}
-        public bool DrawDimensions{get;set;}=true;
-        public bool DoubleJamb{get;set;}=true;
-        public bool AssemblyVerified{get;set;}
-        public bool AllowCrossSeams{get;set;}
-        public bool ReuseOffcuts{get;set;}=true;
-        public string SheetWidth{get;set;}="1220";
-        public string SheetLength{get;set;}="2440";
-        public string MinimumPiece{get;set;}="100";
-        public string MinimumStagger{get;set;}="100";
-        public string Kerf{get;set;}="0";
-        public string FaceA{get;set;}="12,7";
-        public string FaceB{get;set;}="12,7";
-        public string CeilingLayers{get;set;}="9";
-        public string StudLayer{get;set;}="HNL-VACH-C";
-        public string TrackLayer{get;set;}="HNL-VACH-U";
-        public string OpeningLayer{get;set;}="HNL-VACH-GIA-CO";
-        public string SheetLayerA{get;set;}="HNL-VACH-TAM-A";
-        public string SheetLayerB{get;set;}="HNL-VACH-TAM-B";
-        public string CeilingSheetLayer{get;set;}="HNL-TRAN-CHIM-TAM";
-        public string DimLayer{get;set;}="HNL-TAM-DIM";
-        public string DimStyle{get;set;}="";
+        public bool DrawSheets{get=>drawSheets;set{Assign(ref drawSheets,value,nameof(DrawSheets));}}
+        private bool _draftDrawDimensions=true;
+        public bool DrawDimensions{get=>_draftDrawDimensions;set=>Assign(ref _draftDrawDimensions,value,nameof(DrawDimensions));}
+        private bool _draftDoubleJamb=true;
+        public bool DoubleJamb{get=>_draftDoubleJamb;set=>Assign(ref _draftDoubleJamb,value,nameof(DoubleJamb));}
+        private bool _draftAssemblyVerified;
+        public bool AssemblyVerified{get=>_draftAssemblyVerified;set=>Assign(ref _draftAssemblyVerified,value,nameof(AssemblyVerified));}
+        private bool _draftAllowCrossSeams;
+        public bool AllowCrossSeams{get=>_draftAllowCrossSeams;set=>Assign(ref _draftAllowCrossSeams,value,nameof(AllowCrossSeams));}
+        private bool _draftReuseOffcuts=true;
+        public bool ReuseOffcuts{get=>_draftReuseOffcuts;set=>Assign(ref _draftReuseOffcuts,value,nameof(ReuseOffcuts));}
+        private string _draftSheetWidth="1220";
+        public string SheetWidth{get=>_draftSheetWidth;set=>Assign(ref _draftSheetWidth,value,nameof(SheetWidth));}
+        private string _draftSheetLength="2440";
+        public string SheetLength{get=>_draftSheetLength;set=>Assign(ref _draftSheetLength,value,nameof(SheetLength));}
+        private string _draftMinimumPiece="100";
+        public string MinimumPiece{get=>_draftMinimumPiece;set=>Assign(ref _draftMinimumPiece,value,nameof(MinimumPiece));}
+        private string _draftMinimumStagger="100";
+        public string MinimumStagger{get=>_draftMinimumStagger;set=>Assign(ref _draftMinimumStagger,value,nameof(MinimumStagger));}
+        private string _draftKerf="0";
+        public string Kerf{get=>_draftKerf;set=>Assign(ref _draftKerf,value,nameof(Kerf));}
+        private string _draftFaceA="12,7";
+        public string FaceA{get=>_draftFaceA;set=>Assign(ref _draftFaceA,value,nameof(FaceA));}
+        private string _draftFaceB="12,7";
+        public string FaceB{get=>_draftFaceB;set=>Assign(ref _draftFaceB,value,nameof(FaceB));}
+        private string _draftCeilingLayers="9";
+        public string CeilingLayers{get=>_draftCeilingLayers;set=>Assign(ref _draftCeilingLayers,value,nameof(CeilingLayers));}
+        private string _draftStudLayer="HNL-VACH-C";
+        public string StudLayer{get=>_draftStudLayer;set=>Assign(ref _draftStudLayer,value,nameof(StudLayer));}
+        private string _draftTrackLayer="HNL-VACH-U";
+        public string TrackLayer{get=>_draftTrackLayer;set=>Assign(ref _draftTrackLayer,value,nameof(TrackLayer));}
+        private string _draftOpeningLayer="HNL-VACH-GIA-CO";
+        public string OpeningLayer{get=>_draftOpeningLayer;set=>Assign(ref _draftOpeningLayer,value,nameof(OpeningLayer));}
+        private string _draftSheetLayerA="HNL-VACH-TAM-A";
+        public string SheetLayerA{get=>_draftSheetLayerA;set=>Assign(ref _draftSheetLayerA,value,nameof(SheetLayerA));}
+        private string _draftSheetLayerB="HNL-VACH-TAM-B";
+        public string SheetLayerB{get=>_draftSheetLayerB;set=>Assign(ref _draftSheetLayerB,value,nameof(SheetLayerB));}
+        private string _draftCeilingSheetLayer="HNL-TRAN-CHIM-TAM";
+        public string CeilingSheetLayer{get=>_draftCeilingSheetLayer;set=>Assign(ref _draftCeilingSheetLayer,value,nameof(CeilingSheetLayer));}
+        private string _draftDimLayer="HNL-TAM-DIM";
+        public string DimLayer{get=>_draftDimLayer;set=>Assign(ref _draftDimLayer,value,nameof(DimLayer));}
+        private string _draftDimStyle="";
+        public string DimStyle{get=>_draftDimStyle;set=>Assign(ref _draftDimStyle,value,nameof(DimStyle));}
         public ICommand PreviewCommand{get;}
         public ICommand CreateCommand{get;}
         public ICommand HideCommand{get;}
@@ -78,6 +116,16 @@ namespace HNL.VXT.UI.ViewModels
         }
         public void SetStatus(string value,bool canCreate)
         {
+            if(canCreate&&pendingFingerprint!=null)
+            {
+                bool same=false;
+                try{same=Snapshot().Fingerprint()==pendingFingerprint;}catch{}
+                if(!same)
+                {
+                    canCreate=false;value="Thông số đã đổi trong lúc xem trước. Chọn và xem trước lại.";
+                    try{host?.ClearDraft();}catch{}
+                }
+            }
             status=value??"";ready=canCreate;busy=false;
             (PreviewCommand as RelayCommand)?.RaiseCanExecuteChanged();
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Status)));
@@ -102,27 +150,47 @@ namespace HNL.VXT.UI.ViewModels
             if(IsCeiling&&!DrawSheets) throw new InvalidOperationException("Bật Vẽ tấm trước khi xem trước.");
             if((IsCeiling||DrawSheets)&&!AssemblyVerified)
                 throw new InvalidOperationException("Xác nhận hướng/mép nối tấm theo cấu tạo được duyệt trước khi vẽ.");
-            return new DraftSettings
+            var s=new DraftSettings
             {
-                Mode=IsCeiling?DraftMode.ConcealedSheets:WallMode=="Mặt đứng"?DraftMode.WallElevation:DraftMode.WallPlan,
-                PreferredStart=Array.IndexOf(SheetStarts,SheetStart),
-                SheetDirection=Direction==Directions[1]?SheetDirection.Perpendicular:Direction==Directions[2]?SheetDirection.Mixed:SheetDirection.Parallel,
-                StudWidth=Read(StudWidth,"C rộng"),StudFlange=Read(StudFlange,"C cánh"),StudLip=Read(StudLip,"C mép gập"),StudGauge=Read(StudGauge,"C dày"),
-                TrackWidth=Read(TrackWidth,"U rộng"),TrackFlange=Read(TrackFlange,"U cánh"),TrackGauge=Read(TrackGauge,"U dày"),
-                StudSpacing=Read(StudSpacing,"Bước xương"),MaxXpGap=Read(MaxXpGap,"Bước XP tối đa"),StartOffset=Read(StartOffset,"Lệch đầu"),
-                Reverse=Reverse,FlipProfile=FlipProfile,DrawStuds=DrawStuds,DrawTracks=DrawTracks,DrawSheets=IsCeiling||DrawSheets,
-                DrawDimensions=DrawDimensions,DoubleJamb=DoubleJamb,AllowCrossSeamsWithoutContinuousBacking=AllowCrossSeams,ReuseOffcuts=ReuseOffcuts,
-                SheetWidth=Read(SheetWidth,"Tấm rộng"),SheetLength=Read(SheetLength,"Tấm dài"),
-                MinimumPiece=Read(MinimumPiece,"Mảnh nhỏ nhất"),MinimumStagger=Read(MinimumStagger,"So le"),Kerf=Read(Kerf,"Khe cắt"),
-                FaceA=Layers(FaceA),FaceB=Layers(FaceB),CeilingLayers=Layers(CeilingLayers),StudLayer=StudLayer,TrackLayer=TrackLayer,
-                OpeningLayer=OpeningLayer,SheetLayerA=SheetLayerA,SheetLayerB=SheetLayerB,CeilingSheetLayer=CeilingSheetLayer,DimLayer=DimLayer,DimStyle=DimStyle
+                Mode=IsCeiling?DraftMode.ConcealedSheets:IsWallElevation?DraftMode.WallElevation:DraftMode.WallPlan,
+                DrawStuds=!IsCeiling&&DrawStuds,DrawTracks=!IsCeiling&&DrawTracks,DrawSheets=IsCeiling||DrawSheets,
+                DrawDimensions=DrawDimensions,DimLayer=DrawDimensions?DimLayer:"HNL-TAM-DIM",DimStyle=DrawDimensions?DimStyle:""
             };
+            if(!IsCeiling)
+            {
+                s.StudWidth=Read(StudWidth,"C rộng");s.StudFlange=Read(StudFlange,"C cánh");
+                s.StudLip=Read(StudLip,"C mép gập");s.StudGauge=Read(StudGauge,"C dày");
+                s.TrackWidth=Read(TrackWidth,"U rộng");s.TrackFlange=Read(TrackFlange,"U cánh");s.TrackGauge=Read(TrackGauge,"U dày");
+                if(DrawStuds||IsWallElevation&&DrawSheets)
+                {s.StudSpacing=Read(StudSpacing,"Bước xương");s.StartOffset=Read(StartOffset,"Lệch đầu");}
+                s.Reverse=Reverse;s.FlipProfile=FlipProfile;s.DoubleJamb=DoubleJamb;
+                s.StudLayer=DrawStuds?StudLayer:s.StudLayer;s.TrackLayer=DrawTracks?TrackLayer:s.TrackLayer;
+                s.OpeningLayer=DrawStuds||DrawTracks?OpeningLayer:s.OpeningLayer;
+                if(!IsWallElevation||DrawSheets){s.FaceA=Layers(FaceA);s.FaceB=Layers(FaceB);}
+                if(DrawSheets){s.SheetLayerA=SheetLayerA;s.SheetLayerB=SheetLayerB;}
+            }
+            else
+            {
+                s.MaxXpGap=Read(MaxXpGap,"Bước XP tối đa");s.CeilingLayers=Layers(CeilingLayers);
+                s.CeilingSheetLayer=CeilingSheetLayer;
+            }
+            if(IsSheetLayoutRequired)
+            {
+                s.PreferredStart=Array.IndexOf(SheetStarts,SheetStart);
+                s.SheetDirection=Direction==Directions[1]?SheetDirection.Perpendicular:Direction==Directions[2]?SheetDirection.Mixed:SheetDirection.Parallel;
+                s.AllowCrossSeamsWithoutContinuousBacking=AllowCrossSeams;s.ReuseOffcuts=ReuseOffcuts;
+                s.SheetWidth=Read(SheetWidth,"Tấm rộng");s.SheetLength=Read(SheetLength,"Tấm dài");
+                s.MinimumPiece=Read(MinimumPiece,"Mảnh nhỏ nhất");s.MinimumStagger=Read(MinimumStagger,"So le");
+                s.Kerf=Read(Kerf,"Khe cắt");
+            }
+            return s;
         }
         private void Request(bool create)
         {
             try
             {
                 var settings=Snapshot();
+                pendingFingerprint=settings.Fingerprint();
                 SetStatus(create?"Đang kiểm tra xem trước và tạo…":"Đang đợi chọn hình học trong AutoCAD…",false);
                 busy=true;(PreviewCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 (CreateCommand as RelayCommand)?.RaiseCanExecuteChanged();
@@ -130,7 +198,22 @@ namespace HNL.VXT.UI.ViewModels
             }
             catch(Exception e){SetStatus(e.Message,false);}
         }
-        private void Changed(string property)=>PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(property));
+        private void Assign<T>(ref T backing,T value,string property)
+        {
+            if(EqualityComparer<T>.Default.Equals(backing,value))return;
+            backing=value;
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(property));
+            if(property==nameof(WallMode)||property==nameof(DrawSheets))
+            {
+                PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(IsWallElevation)));
+                PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(IsSheetLayoutRequired)));
+            }
+            if(ready&&!busy)
+            {
+                try{host?.ClearDraft();}catch{}
+                SetStatus("Thông số đã đổi. Chọn và xem trước lại.",false);
+            }
+        }
         public event PropertyChangedEventHandler PropertyChanged;
     }
 }

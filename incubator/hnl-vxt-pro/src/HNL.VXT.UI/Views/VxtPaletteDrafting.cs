@@ -77,34 +77,39 @@ namespace HNL.VXT.UI.Views
                 Check(c,"Đảo hướng rải",nameof(vm.Reverse));Check(c,"Đảo tiết diện C",nameof(vm.FlipProfile));
                 var u=Card("3. Xương nằm U",false);
                 Input(u,"Bản U (mm)",nameof(vm.TrackWidth));Input(u,"Cánh U",nameof(vm.TrackFlange));Input(u,"Dày thép U",nameof(vm.TrackGauge));
-                var holes=Card("4. Lỗ mở (mặt đứng)",false);
+                var holes=Card("4. Lỗ mở",false);
                 Check(holes,"Gia cố C đôi hai bên",nameof(vm.DoubleJamb));
-                Hint(holes,"Chọn cửa/ô mở bằng 2 điểm khi xem trước. Enter kết thúc.");
+                Hint(holes,"Mặt bằng: chọn hai điểm trên tim tuyến. Mặt đứng: chọn 2 góc cửa/ô mở. Enter kết thúc.");
             }
             var sheets=Card(ceiling?"Nâng cao • Vẽ tấm (TEST)":"5. Tấm thạch cao",!ceiling);
+            var layout=new StackPanel();
             if(ceiling)
             {
                 Hint(sheets,"Vẽ từ biên kín và tim XP thật (LINE/Polyline thẳng hoặc Block XP mẫu HCF có AP_TC_TRUC). Không đổi xương.");
                 Check(sheets,"Vẽ tấm",nameof(vm.DrawSheets));
-                Combo(sheets,"Hướng tấm",nameof(vm.Directions),nameof(vm.Direction));
-                Combo(sheets,"Điểm bắt đầu",nameof(vm.SheetStarts),nameof(vm.SheetStart));
-                Input(sheets,"Bước XP max",nameof(vm.MaxXpGap));
-                Input(sheets,"Dày từng lớp",nameof(vm.CeilingLayers));
+                Combo(layout,"Hướng tấm",nameof(vm.Directions),nameof(vm.Direction));
+                Combo(layout,"Điểm bắt đầu",nameof(vm.SheetStarts),nameof(vm.SheetStart));
+                Input(layout,"Bước XP max",nameof(vm.MaxXpGap));
+                Input(layout,"Dày từng lớp",nameof(vm.CeilingLayers));
+                Hint(layout,"Dày từng lớp: 9;12,7.");
             }
             else
             {
-                Combo(sheets,"Hướng tấm",nameof(vm.Directions),nameof(vm.Direction));
                 Input(sheets,"Mặt A – các lớp",nameof(vm.FaceA));
                 Input(sheets,"Mặt B – các lớp",nameof(vm.FaceB));
+                Hint(sheets,"Dày từng lớp: 9;12,7. Nhập 0 để bỏ một mặt vách.");
+                Combo(layout,"Hướng tấm",nameof(vm.Directions),nameof(vm.Direction));
+                // Mặt bằng chỉ vẽ mép từng lớp; cắt tấm/thống kê stock thuộc mặt đứng.
+                layout.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsSheetLayoutRequired)){Converter=new BooleanToVisibilityConverter()});
             }
-            Hint(sheets,ceiling?"Dày từng lớp: 9;12,7.":"Dày từng lớp: 9;12,7. Nhập 0 để bỏ một mặt vách.");
-            Input(sheets,"Rộng tấm",nameof(vm.SheetWidth));Input(sheets,"Dài tấm",nameof(vm.SheetLength));
-            Input(sheets,"Mảnh tối thiểu",nameof(vm.MinimumPiece));Input(sheets,"So le tối thiểu",nameof(vm.MinimumStagger));
-            Input(sheets,"Khe cắt",nameof(vm.Kerf));
-            Check(sheets,"Tận dụng tấm cắt dư",nameof(vm.ReuseOffcuts));
-            Check(sheets,"Đã đối chiếu cấu tạo hãng cho hướng và mối nối",nameof(vm.AssemblyVerified));
-            Check(sheets,"Cho phép mép ngang không có thanh liên tục (theo cấu tạo duyệt)",nameof(vm.AllowCrossSeams));
-            Hint(sheets,"Mặc định kiểm tra đỡ mối nối ngang. Không tự công nhận EI/chịu lực.");
+            Input(layout,"Rộng tấm",nameof(vm.SheetWidth));Input(layout,"Dài tấm",nameof(vm.SheetLength));
+            Input(layout,"Mảnh tối thiểu",nameof(vm.MinimumPiece));Input(layout,"So le tối thiểu",nameof(vm.MinimumStagger));
+            Input(layout,"Khe cắt",nameof(vm.Kerf));
+            Check(layout,"Tận dụng tấm cắt dư",nameof(vm.ReuseOffcuts));
+            Check(layout,"Cho phép mép ngang không có thanh liên tục (theo cấu tạo duyệt)",nameof(vm.AllowCrossSeams));
+            Hint(layout,"Mặc định kiểm tra đỡ mối nối ngang. Không tự công nhận EI/chịu lực.");
+            sheets.Children.Add(layout);
+            Check(sheets,"Đã đối chiếu cấu tạo hãng cho tấm và mối nối",nameof(vm.AssemblyVerified));
             Panel resource=ceiling?sheets:Card("6. Layer và DIM",false);
             if(!ceiling)
             {
@@ -112,8 +117,9 @@ namespace HNL.VXT.UI.Views
                 Input(resource,"Layer gia cố",nameof(vm.OpeningLayer));Input(resource,"Layer tấm A",nameof(vm.SheetLayerA));Input(resource,"Layer tấm B",nameof(vm.SheetLayerB));
             }
             else Input(resource,"Layer tấm",nameof(vm.CeilingSheetLayer));
-            Check(resource,"Vẽ DIM",nameof(vm.DrawDimensions));Input(resource,"Layer DIM",nameof(vm.DimLayer));
-            Input(resource,"Kiểu DIM",nameof(vm.DimStyle));
+            Check(resource,"Vẽ DIM",nameof(vm.DrawDimensions));
+            var dimInputs=new StackPanel();dimInputs.SetBinding(VisibilityProperty,new Binding(nameof(vm.DrawDimensions)){Converter=new BooleanToVisibilityConverter()});
+            Input(dimInputs,"Layer DIM",nameof(vm.DimLayer));Input(dimInputs,"Kiểu DIM",nameof(vm.DimStyle));resource.Children.Add(dimInputs);
             var actions=ceiling?sheets:Card("7. Xem trước / vật tư");
             var output=new TextBlock{Style=(Style)Resources["HintText"],TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,4)};
             output.SetBinding(TextBlock.TextProperty,new Binding(nameof(vm.Status)));actions.Children.Add(output);

@@ -47,7 +47,7 @@ namespace HNL.VXT.Core.Drafting
                    o.End-o.Start<=T||(i>0&&o.Segment==openings[i-1].Segment&&o.Start-openings[i-1].End<2*jambWidth+T))
                     throw Invalid("Lỗ mở mặt bằng ngoài tuyến, quá gần nút góc hoặc chồng lấn.");
             }
-            var plan=new DraftPlan{OpeningCount=openings.Count};
+            var plan=new DraftPlan{Mode=DraftMode.WallPlan,OpeningCount=openings.Count};
             var offsets=new List<(double off,DraftKind kind,int layer)>();
             if(settings.DrawTracks)offsets.AddRange(new[]{(-settings.TrackWidth/2,DraftKind.Track,0),(settings.TrackWidth/2,DraftKind.Track,0)});
             if(settings.DrawSheets)
@@ -100,18 +100,23 @@ namespace HNL.VXT.Core.Drafting
                         plan.Paths.Add(new DraftPath(CSection(settings).Select(v=>center+u*v.X+n*v.Y),true,jamb?DraftKind.Opening:DraftKind.Stud));
                         if(++plan.StudCount>MaximumStuds)throw Invalid("Quá nhiều xương.");
                     }
+                    var positions=new List<(double x,bool jamb)>();
                     foreach(var x in Grid(start,end,settings.StudSpacing,settings.StartOffset,settings.Reverse,settings.StudFlange))
                     {
                         var f=settings.StudFlange/2;
                         if(segOpen.Any(o=>x+f>o.Start-jambWidth+T&&x-f<o.End+jambWidth-T))continue;
-                        AddProfile(x,false);
+                        positions.Add((x,false));
                     }
                     foreach(var o in segOpen)
                         for(int j=0;j<(settings.DoubleJamb?2:1);j++)
                         {
-                            AddProfile(o.Start-settings.StudFlange*(j+.5),true);
-                            AddProfile(o.End+settings.StudFlange*(j+.5),true);
+                            positions.Add((o.Start-settings.StudFlange*(j+.5),true));
+                            positions.Add((o.End+settings.StudFlange*(j+.5),true));
                         }
+                    var extra=FillPitchGaps(positions,settings.StudSpacing,settings.StudFlange,
+                        (a,b)=>segOpen.Any(o=>a<=o.Start+T&&b>=o.End-T));
+                    foreach(var at in positions.OrderBy(x=>x.x))AddProfile(at.x,at.jamb);
+                    if(extra>0)plan.Notes.Add("Đoạn "+(i+1)+": thêm "+extra+" C thường giữ bước tối đa sau khi bố trí jamb.");
                 }
             }
             if(settings.DrawDimensions)
@@ -142,7 +147,7 @@ namespace HNL.VXT.Core.Drafting
                     throw Invalid("Lỗ mở/khung gia cố ngoài biên hoặc chồng lấn. TEST không nhận lỗ xếp đứng.");
             }
 
-            var plan=new DraftPlan{OpeningCount=opens.Count};
+            var plan=new DraftPlan{Mode=DraftMode.WallElevation,OpeningCount=opens.Count};
             var support=new List<Segment2>();
             var backing=new List<Segment2>();
             void Rect(double a,double b,double c,double d,DraftKind kind)
@@ -168,30 +173,45 @@ namespace HNL.VXT.Core.Drafting
                 if(settings.DrawTracks){ Rect(a,y,b,y+u,opening?DraftKind.Opening:DraftKind.Track); plan.TrackCount++; }
             }
             // The wall elevation support envelope reaches the approved perimeter.
-            // Vertical studs are drawn inside the upper/lower U footprints.
-            var grid=Grid(f/2,width-f/2,settings.StudSpacing,settings.StartOffset,settings.Reverse,f);
-            foreach(var x in grid)
+            // Resolve ordinary studs and jamb centers before emitting any footprints;
+            // opening substitution cannot silently leave a gap larger than the chosen pitch.
+            if(settings.DrawStuds||settings.DrawSheets)
             {
-                var blocked=opens.FirstOrDefault(o=>x+f/2>o.Left-jambWidth+T&&x-f/2<o.Right+jambWidth-T);
-                if(blocked.Right>blocked.Left)
+                var positions=new List<(double x,bool jamb)>();
+                OpenRect Blocked(double x)=>opens.FirstOrDefault(o=>x+f/2>o.Left-jambWidth+T&&x-f/2<o.Right+jambWidth-T);
+                bool AllowedOrdinary(double x)
                 {
-                    if(x-f/2>=blocked.Left-T && x+f/2<=blocked.Right+T)
-                    {
-                        if(blocked.Bottom>T)Stud(x,u,blocked.Bottom-u,false);
-                        Stud(x,blocked.Top+u,height-u,false);
-                    }
-                    // Footprints overlapping jambs are intentionally dropped, not doubled.
-                    continue;
+                    var o=Blocked(x);
+                    return o.Right<=o.Left||x-f/2>=o.Left-T&&x+f/2<=o.Right+T;
                 }
-                Stud(x,u,height-u,false);
+                foreach(var x in Grid(f/2,width-f/2,settings.StudSpacing,settings.StartOffset,settings.Reverse,f))
+                    if(AllowedOrdinary(x))positions.Add((x,false));
+                foreach(var o in opens)
+                    for(var j=0;j<(settings.DoubleJamb?2:1);j++)
+                    {
+                        positions.Add((o.Left-f*(j+.5),true));
+                        positions.Add((o.Right+f*(j+.5),true));
+                    }
+                // Above each opening there is still wall, so all projected gaps
+                // must be supported. Inside an opening ordinary C are short pieces.
+                var extra=FillPitchGaps(positions,settings.StudSpacing,f);
+                foreach(var at in positions.OrderBy(x=>x.x))
+                {
+                    if(at.jamb){Stud(at.x,u,height-u,true);continue;}
+                    if(!AllowedOrdinary(at.x))
+                        throw Invalid("Không đủ khoảng đặt C thường để giữ bước và tránh chồng jamb. Điều chỉnh bước/lệch đầu.");
+                    var o=Blocked(at.x);
+                    if(o.Right>o.Left)
+                    {
+                        if(o.Bottom>T)Stud(at.x,u,o.Bottom-u,false);
+                        Stud(at.x,o.Top+u,height-u,false);
+                    }
+                    else Stud(at.x,u,height-u,false);
+                }
+                if(extra>0)plan.Notes.Add("Thêm "+extra+" vị trí C thường trong phương án khung để giữ bước tối đa quanh lỗ mở; giữ nguyên jamb.");
             }
             foreach(var o in opens)
             {
-                for(var j=0;j<(settings.DoubleJamb?2:1);j++)
-                {
-                    Stud(o.Left-f*(j+.5),u,height-u,true);
-                    Stud(o.Right+f*(j+.5),u,height-u,true);
-                }
                 Track(o.Left,o.Right,o.Top,true);
                 if(o.Bottom>T)Track(o.Left,o.Right,o.Bottom-u,true);
             }
@@ -254,6 +274,28 @@ namespace HNL.VXT.Core.Drafting
             }
             plan.Notes.Add("C/U và jamb là hình học minh họa theo tiết diện nhập; xác nhận loại gia cố, tải trọng, chiều cao và mối nối theo hồ sơ được duyệt.");
             return plan;
+        }
+
+        private static int FillPitchGaps(List<(double x,bool jamb)> positions,double step,double profile,
+            Func<double,double,bool> skip=null)
+        {
+            var original=positions.OrderBy(x=>x.x).ToArray();
+            int added=0;
+            for(int i=0;i<original.Length-1;i++)
+            {
+                var a=original[i].x;var b=original[i+1].x;var gap=b-a;
+                if(gap<profile-T)throw Invalid("Xương đứng chồng tiết diện quanh lỗ mở.");
+                if(gap<=step+T||skip!=null&&skip(a,b))continue;
+                var intervals=(int)Math.Ceiling(gap/step);
+                if(gap/intervals<profile-T)
+                    throw Invalid("Không đủ chỗ bổ sung C thường mà không chồng tiết diện.");
+                for(int j=1;j<intervals;j++)
+                {
+                    if(positions.Count>=MaximumStuds)throw Invalid("Quá nhiều xương.");
+                    positions.Add((a+gap*j/intervals,false));added++;
+                }
+            }
+            return added;
         }
 
         private static List<double> Grid(double a,double b,double step,double offset,bool reverse,double profile)

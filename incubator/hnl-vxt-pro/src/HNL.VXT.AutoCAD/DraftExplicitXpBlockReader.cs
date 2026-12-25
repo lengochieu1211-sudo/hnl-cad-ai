@@ -30,7 +30,7 @@ namespace HNL.VXT.AutoCAD
         {
             if(reference==null||tr==null||string.IsNullOrWhiteSpace(expected))
                 throw Invalid("Chọn Block XP mẫu trong phần Xương phụ (HCF) trước.");
-            if(!reference.Visible)throw Invalid("Block XP đã ẩn.");
+            if(!reference.Visible||HiddenInsertLayer(reference,tr,false))throw Invalid("Block XP đã ẩn/tắt layer/đóng băng.");
             var effectiveId=reference.IsDynamicBlock?reference.DynamicBlockTableRecord:reference.BlockTableRecord;
             var effective=tr.GetObject(effectiveId,OpenMode.ForRead,false) as BlockTableRecord;
             if(effective==null||!string.Equals(effective.Name,expected.Trim(),StringComparison.OrdinalIgnoreCase))
@@ -64,7 +64,7 @@ namespace HNL.VXT.AutoCAD
             HashSet<ObjectId> stack,ref int visited,List<Segment2> measured)
         {
             if(depth>MaxDepth)throw Invalid("Block lồng quá sâu.");
-            if(!br.Visible)return;
+            if(!br.Visible||HiddenInsertLayer(br,tr,depth>0))return;
             // Read CURRENT evaluated record; never traverse the original dynamic authoring
             // record to collect alternative visibility states. Use parent-after-child
             // transformation, preserving negative/mirrored scales and rotated inserts.
@@ -121,9 +121,17 @@ namespace HNL.VXT.AutoCAD
             finally{stack.Remove(record.ObjectId);}
         }
 
+        private static bool HiddenInsertLayer(BlockReference br,Transaction tr,bool nested)
+        {
+            // Nested layer 0 inherits its visible insertion context. A nested
+            // reference on any other hidden layer is not a physical visible XP.
+            if(nested&&string.Equals(br.Layer,"0",StringComparison.Ordinal))return false;
+            var layer=tr.GetObject(br.LayerId,OpenMode.ForRead,false) as LayerTableRecord;
+            return layer==null||layer.IsOff||layer.IsFrozen;
+        }
         private static Point2 P2(Point3d p)
         {
-            if(double.IsNaN(p.Z)||double.IsInfinity(p.Z)||Math.Abs(p.Z)>1e-6)
+            if(new[]{p.X,p.Y,p.Z}.Any(v=>double.IsNaN(v)||double.IsInfinity(v))||Math.Abs(p.Z)>1e-6)
                 throw Invalid("Tim XP không nằm ở WCS XY Z=0.");
             return new Point2(p.X,p.Y);
         }
