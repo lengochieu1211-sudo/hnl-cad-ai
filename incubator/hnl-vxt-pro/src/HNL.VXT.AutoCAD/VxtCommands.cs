@@ -312,9 +312,10 @@ namespace HNL.VXT.AutoCAD
 
                 if (boundary == null)
                 {
-                    boundary = loops
-                        .OrderByDescending(loop => Math.Abs(PolygonArea(loop.Vertices)))
-                        .First();
+                    // A returned contour that does not contain the chosen point
+                    // is not evidence of the requested ceiling region.
+                    ed.WriteMessage("\nHNL Tool - HCF: Không xác định được vùng chứa điểm đã chọn. Hãy Zoom và chọn điểm lại.");
+                    continue;
                 }
 
                 var nested = loops

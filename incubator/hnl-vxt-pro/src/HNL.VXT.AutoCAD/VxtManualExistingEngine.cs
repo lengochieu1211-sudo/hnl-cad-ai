@@ -62,17 +62,24 @@ namespace HNL.VXT.AutoCAD
 
             var hangerBlockId = blockTable[settings.HangerBlockName];
             var hangerLayerId = layerTable[settings.HangerLayer];
-            var obstacles = ReadBoxes(
-                session.GeneralEquipmentIds.Concat(session.MainEquipmentIds).Distinct(), tr);
+            var obstacles = new List<Box2>();
+            if (settings.UseAvoidance)
+            {
+                VxtLayoutContextFactory.AddExtents(obstacles, session.GeneralEquipmentIds, tr, "chung");
+                VxtLayoutContextFactory.AddExtents(obstacles,
+                    session.MainEquipmentIds.Except(session.GeneralEquipmentIds), tr, "XC/Ty");
+            }
             var count = 0;
 
             foreach (var id in session.ManualMainIds)
             {
                 var entity = TryGetEntity(id, tr);
-                if (entity == null) continue;
+                if (entity == null || entity.OwnerId != modelSpace.ObjectId)
+                    throw new InvalidOperationException("XC có sẵn đã mất hoặc không thuộc Model Space. Hãy chọn lại XC.");
 
                 var resolved = VxtExistingMemberAxisResolver.Resolve(entity, tr, settings);
-                if (resolved == null || resolved.Length <= 1e-8) continue;
+                if (resolved == null || resolved.Length <= 1e-8)
+                    throw new InvalidOperationException("Không xác định được trục XC có sẵn (" + entity.Handle + "). Hãy chọn lại XC.");
 
                 var reverse = resolved.IsHorizontalLike
                     ? session.ManualHangerReverseHorizontal

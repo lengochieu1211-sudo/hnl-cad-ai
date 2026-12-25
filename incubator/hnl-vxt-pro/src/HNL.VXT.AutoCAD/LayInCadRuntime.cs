@@ -925,6 +925,7 @@ namespace HNL.VXT.AutoCAD
                         if (hatch.OwnerId != modelId)
                             throw new InvalidOperationException(
                                 "Chỉ hỗ trợ Hatch trong Model Space.");
+                        RequirePlanarHatch(hatch);
                         var system = ParseHcfHatchSystem(hatch.PatternName);
                         if (Math.Abs(hatch.PatternScale - 1.0) > 0.000001)
                             throw new InvalidOperationException(
@@ -1006,6 +1007,16 @@ namespace HNL.VXT.AutoCAD
                     throw new InvalidOperationException(
                         "Chỉ nhận Hatch HNL_CF_600X600/610X610/600X1200/610X1220.");
             }
+        }
+
+        internal static void RequirePlanarHatch(Hatch hatch)
+        {
+            // The HCF grid plan and all created entities are on WCS XY / Z=0.
+            // Do not silently treat a different OCS or elevation as WCS XY.
+            var n = hatch.Normal;
+            if (Math.Abs(n.X) > 1e-9 || Math.Abs(n.Y) > 1e-9 ||
+                Math.Abs(n.Z - 1.0) > 1e-9 || Math.Abs(hatch.Elevation) > 1e-6)
+                throw new InvalidOperationException("Hatch nguồn không nằm trên mặt phẳng WCS XY (Z=0). Hãy chọn Hatch HCF 2D phù hợp.");
         }
 
         internal static Boundary2 ReadHatchPolylineLoop(HatchLoop loop)

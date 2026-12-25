@@ -50,7 +50,7 @@ namespace HNL.VXT.AutoCAD
             return context;
         }
 
-        private static void AddExtents(ICollection<Box2> target, IEnumerable<ObjectId> ids, Transaction tr,string group)
+        internal static void AddExtents(ICollection<Box2> target, IEnumerable<ObjectId> ids, Transaction tr,string group)
         {
             if (ids == null) return;
             var invalid = 0;

@@ -352,8 +352,25 @@ namespace HNL.VXT.UI.Views
             var accent = Accent(state.Preferences.AccentColor, dark);
             view.Resources["Accent"] = Brush(accent.Strong);
             view.Resources["AccentStrong"] = Brush(accent.Strong);
+            view.Resources["PrimaryActionText"] = ContrastingText(accent.Strong);
+            view.Resources["PrimaryHoverText"] = ContrastingText(dark ? "#323941" : "#EEF4F8");
             view.Resources["AccentSoft"] = Brush(accent.Soft);
             view.Resources["AccentBorder"] = Brush(accent.Border);
+        }
+
+        internal static SolidColorBrush ContrastingText(string background)
+        {
+            var color = (Color)ColorConverter.ConvertFromString(background);
+            var luminance = .2126 * LinearChannel(color.R) + .7152 * LinearChannel(color.G)
+                + .0722 * LinearChannel(color.B);
+            // Choose the larger contrast ratio against white or black.
+            return Brush((luminance + .05) / .05 >= 1.05 / (luminance + .05) ? "#000000" : "#FFFFFF");
+        }
+
+        private static double LinearChannel(byte channel)
+        {
+            var s = channel / 255.0;
+            return s <= .04045 ? s / 12.92 : Math.Pow((s + .055) / 1.055, 2.4);
         }
 
         private static TupleColor Accent(string name, bool dark)

@@ -370,6 +370,8 @@ namespace HNL.VXT.UI.Views
             Resources["HoverBackground"] = Brush(dark ? "#323941" : "#EEF4F8");
             Resources["Accent"] = Brush("#0EA5E9");
             Resources["AccentStrong"] = Brush(dark ? "#38BDF8" : "#0284C7");
+            Resources["PrimaryActionText"] = VxtPaletteEnhancer.ContrastingText(dark ? "#38BDF8" : "#0284C7");
+            Resources["PrimaryHoverText"] = VxtPaletteEnhancer.ContrastingText(dark ? "#323941" : "#EEF4F8");
             Resources["AccentSoft"] = Brush(dark ? "#102F3E" : "#EAF8FE");
             Resources["AccentBorder"] = Brush(dark ? "#155E75" : "#BAE6FD");
             Resources["HeaderBackground"] = Brush(dark ? "#0B1118" : "#0F172A");

@@ -143,6 +143,7 @@ namespace HNL.VXT.AutoCAD
                     }
                     // Equal Area does not prove equal geometry: a shifted notch or
                     // hole can keep the same area but make stored grid clipping stale.
+                    LayInCadRuntime.RequirePlanarHatch(hatch);
                     var actualOuter=LayInCadRuntime.ReadHatchPolylineLoop(hatch.GetLoopAt(0));
                     var actualHoles=new List<Boundary2>();
                     for(var j=1;j<hatch.NumberOfLoops;j++)
