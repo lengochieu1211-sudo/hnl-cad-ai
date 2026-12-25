@@ -220,6 +220,10 @@ namespace HNL.VXT.AutoCAD
 
             var points = new List<Point2>();
             var segmentCount = polyline.Closed ? vertexCount : vertexCount - 1;
+            // Bulges are defined in the polyline's OCS. Sample there, then
+            // project each sample through the entity plane into the planner's WCS XY.
+            var planeToWorld = Matrix3d.PlaneToWorld(polyline.Normal);
+            var elevation = polyline.Elevation;
 
             for (var i = 0; i < segmentCount; i++)
             {
@@ -230,7 +234,11 @@ namespace HNL.VXT.AutoCAD
                 var end = new Point2(b.X, b.Y);
                 var bulge = polyline.GetBulgeAt(i);
 
-                points.AddRange(VxtBulgeSampler.SampleSegment(start, end, bulge));
+                foreach (var sample in VxtBulgeSampler.SampleSegment(start, end, bulge))
+                {
+                    var world = new Point3d(sample.X, sample.Y, elevation).TransformBy(planeToWorld);
+                    points.Add(new Point2(world.X, world.Y));
+                }
             }
 
             // For an accepted almost-closed open Polyline, keep the actual last vertex and let
