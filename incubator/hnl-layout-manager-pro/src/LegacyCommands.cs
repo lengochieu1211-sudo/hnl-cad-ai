@@ -223,7 +223,7 @@ namespace HnlLayout {
             using(var f=Form("Danh mục bản vẽ - CSV",640,470)){
                 var grid=ReviewGrid(new[]{"STT","Layout","Tên bản vẽ"},rows);
                 var delimiter=Combo(new[]{"Dấu phẩy (CSV chuẩn)","Dấu chấm phẩy (Excel dùng dấu ;)"});
-                var info=new WF.Label{Text="Xuất UTF-8 BOM; không ghi đè tập tin, không sửa bản vẽ. Kiểm tra danh mục dưới đây.",Dock=WF.DockStyle.Top,Height=42};
+                var info=new WF.Label{Text="Xuất UTF-8 BOM; không ghi đè tập tin, không sửa bản vẽ. Kiểm tra danh mục dưới đây.",Dock=WF.DockStyle.Top,Height=42,Tag="hint"};
                 f.Controls.Add(grid);f.Controls.Add(delimiter);f.Controls.Add(info);if(!Show(f))return;separator=delimiter.SelectedIndex==0?',':';';
             }
             using(var save=new WF.SaveFileDialog{Filter="Danh mục CSV (*.csv)|*.csv",DefaultExt="csv",AddExtension=true,OverwritePrompt=false,CheckPathExists=true,FileName="Danh-muc-ban-ve.csv"}){
@@ -399,10 +399,10 @@ namespace HnlLayout {
             }
             if(!Core.Cmp.Equals(fingerprint,FileHash(path)))throw new InvalidOperationException("DWG nguồn đã đổi trong khi đọc; hãy thử lại.");
             using(var f=Form("Đối chiếu DWG nguồn - chỉ đọc",780,620)){
-                var tabs=new WF.TabControl{Dock=WF.DockStyle.Fill};
+                var tabs=new UiReviewTabs{Dock=WF.DockStyle.Fill};
                 var layouts=new WF.TabPage("Layout ("+sheets.Count+")");layouts.Controls.Add(ReviewGrid(new[]{"Layout","VP","PC3","Khổ giấy","CTB/STB","Kiểm tra"},sheets.Take(2000)));tabs.TabPages.Add(layouts);
                 var symbols=new WF.TabPage("Tên trùng ("+collisions.Count+")");symbols.Controls.Add(ReviewGrid(new[]{"Loại","Tên","Cảnh báo"},collisions.Take(2000)));tabs.TabPages.Add(symbols);
-                var summary=new WF.Label{Dock=WF.DockStyle.Top,Height=92,
+                var summary=new WF.Label{Dock=WF.DockStyle.Top,Height=92,Tag="hint",
                     Text=System.IO.Path.GetFileName(path)+" · "+modelCount+" đối tượng Model · "+(sameUnits?"Cùng":"KHÁC")+" INSUNITS · "+xrefs+" Xref/overlay\n"+
                     "SHA-256: "+fingerprint.Substring(0,16)+"…\n"+
                     "Trùng tên có thể dùng định nghĩa của bản vẽ đích; chưa xác nhận nội dung như nhau. Không nhập, không sửa DWG. "+(sheets.Count>2000||collisions.Count>2000?"Danh sách xem trước tối đa 2.000 dòng mỗi tab.":"")};
@@ -419,7 +419,7 @@ namespace HnlLayout {
             double multiplier;
             using(var f=Form("Hệ số phóng chi tiết (chỉ kiểm tra)",440,200)){
                 var input=new WF.NumericUpDown{Minimum=0.1M,Maximum=100M,Value=2M,DecimalPlaces=2,Increment=0.1M,Dock=WF.DockStyle.Top};
-                var info=new WF.Label{Dock=WF.DockStyle.Top,Height=35,Text="Ví dụ: 2 = chi tiết lớn gấp đôi viewport nguồn."};
+                var info=new WF.Label{Dock=WF.DockStyle.Top,Height=35,Tag="hint",Text="Ví dụ: 2 = chi tiết lớn gấp đôi viewport nguồn."};
                 f.Controls.Add(input);f.Controls.Add(info);if(!Show(f))return;multiplier=(double)input.Value;
             }
             var result=new List<string[]>();
@@ -450,7 +450,7 @@ namespace HnlLayout {
             }
             using(var f=Form("Kiểm tra trích chi tiết - chưa vẽ",600,450)){
                 f.Controls.Add(ReviewGrid(new[]{"Thông số","Kết quả dự kiến"},result));
-                var header=new WF.Label{Dock=WF.DockStyle.Top,Height=42,Text="Phân tích hình học 2D trực tiếp; không tạo viewport/Block, không sửa hay xóa nguồn."};f.Controls.Add(header);Show(f,true);
+                var header=new WF.Label{Dock=WF.DockStyle.Top,Height=42,Tag="hint",Text="Phân tích hình học 2D trực tiếp; không tạo viewport/Block, không sửa hay xóa nguồn."};f.Controls.Add(header);Show(f,true);
             }
         });
         [CommandMethod("HNL_LMP_SPLITDWG")]

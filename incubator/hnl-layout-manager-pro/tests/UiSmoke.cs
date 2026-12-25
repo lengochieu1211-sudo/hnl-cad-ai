@@ -5,6 +5,8 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using System.Runtime.InteropServices;
+using System.Threading;
 using HnlLayout;
 
 internal sealed class TestSurface : LayoutSurface {
@@ -57,6 +59,7 @@ internal static class UiSmoke {
             for(int i=0;i<5;i++){
                 Combo(view,"pref1").SelectedIndex=i;Flush(form);
                 Save(view,dest,"appearance_"+i);
+                Check("HCF 27 DIP field + popup metric "+i,Math.Abs(Combo(view,"pref1").Height-27)<=2&&Combo(view,"pref1").ItemHeight==26);
                 Check("theme "+i+" settings readable and owner-drawn",Combo(view,"pref1").Width>=110&&Combo(view,"pref1").Height>=18&&Combo(view,"pref1").DrawMode==DrawMode.OwnerDrawFixed);
                 Button(view,"closeAppearance").PerformClick();Flush(form);
                 Check("theme "+i+" preserves rows/checkbox/filter/current cell",view.Grid.Rows.Count==rowCount&&Equals(view.Grid.CurrentCell,selectedCell)&&view.Filter.Text=="vách"&&view.Warning.Checked&&(bool)view.Grid.Rows[0].Cells[0].Value&&clicks==48);
@@ -110,6 +113,7 @@ internal static class UiSmoke {
                     pdf.Show(form);Flush(pdf);
                     var cb=Combo(pdf,"pdfDevice") as UiOption;var tb=(TextBox)pdf.Controls.Find("pdfName",true).Single();var pv=(TextBox)pdf.Controls.Find("pdfPreview",true).Single();
                     Check("shared PDF appearance "+skins[si]+" "+pct,cb!=null&&cb.Theme==look.Theme&&tb.BorderStyle==BorderStyle.FixedSingle&&Math.Abs(cb.Font.SizeInPoints-fnt.SizeInPoints)<.01&&pv.Height>36&&Button(pdf,"pdfConfirm").Height>=look.ButtonHeight);
+                    Check("PDF HCF field metrics "+si+" "+pct,Math.Abs(cb.Height-(int)Math.Round(27*pct/100F))<=2&&Math.Abs(cb.ItemHeight-(int)Math.Round(26*pct/100F))<=1);
                     Save(pdf,dest,"pdf_skin_"+si+"_"+pct);pdf.Close();
                 }
                 using(var split=UiKit.LegacyForm("Chọn Layout tách sang DWG",490,440)){
@@ -118,6 +122,31 @@ internal static class UiSmoke {
                     ((CheckBox)split.Controls.Find("layoutChecklistAll",true).Single()).Checked=true;
                     Check("shared split checklist "+skins[si]+" "+pct,list.CheckedItems.Count==3&&list.BackColor==look.Theme.Input&&list.Height>80&&Math.Abs(list.Font.SizeInPoints-fnt.SizeInPoints)<.01);
                     Save(split,dest,"split_skin_"+si+"_"+pct);split.Close();
+                }
+            }
+            // Same actual hidden/restore factory used in Panel. Legacy components cover generic Pick/scale/checklist and nested CLM review tabs.
+            foreach(int pct in new[]{100,120})for(int si=0;si<skins.Length;si++)using(var fnt=new Font("Segoe UI",9F*pct/100F)){
+                var look=new UiAppearance(UiTheme.Resolve(skins[si]),fnt,true);
+                using(var h=UiKit.HiddenLayoutForm(true,new[]{"Layout A","Layout B"},new[]{true,false},look)){
+                    h.Show(form);Flush(h);var list=(CheckedListBox)h.Controls.Find("hiddenLayoutChecklist",true).Single();
+                    Check("shared hidden and restore form "+si+" "+pct,h is UiDialogBase&&list.CheckedItems.Count==1&&list.BackColor==look.Theme.Input);
+                    ((CheckBox)h.Controls.Find("hiddenLayoutAll",true).Single()).Checked=true;
+                    Check("hidden checklist selection "+si+" "+pct,list.CheckedItems.Count==2);
+                    Save(h,dest,"hidden_skin_"+si+"_"+pct);h.Close();
+                }
+                using(var legacy=UiKit.LegacyForm("Tạo Layout từ khung Model (fixture)",480,360)){
+                    var combo=new UiOption{Dock=DockStyle.Top,Name="legacyChoice",AccessibleName="Mẫu Layout"};combo.Items.AddRange(new[]{"Layout A","Layout B","Layout C"});combo.SelectedIndex=0;
+                    var tabs=new UiReviewTabs{Dock=DockStyle.Fill,Name="legacyReviewTabs"};
+                    tabs.TabPages.Add(new TabPage("Layout") {BackColor=look.Theme.Surface});tabs.TabPages.Add(new TabPage("Tên trùng") {BackColor=look.Theme.Surface});
+                    legacy.Controls.Add(tabs);legacy.Controls.Add(combo);UiKit.LegacyFooter(legacy,false,look);
+                    legacy.Show(form);Flush(legacy);
+                    Check("legacy themed nested tab and Combo "+si+" "+pct,combo.Theme==look.Theme&&tabs.Theme==look.Theme&&Math.Abs(combo.Font.SizeInPoints-fnt.SizeInPoints)<.01&&Math.Abs(combo.Height-(int)Math.Round(27*pct/100F))<=2);
+                    tabs.SelectedIndex=1;Check("native nested tab changes "+si+" "+pct,tabs.SelectedIndex==1);
+                    if(si==1&&pct==100){legacy.TopMost=true;legacy.Activate();combo.Focus();Flush(legacy);
+                        if(GetForegroundWindow()==legacy.Handle){SendKeys.SendWait("{F4}");Application.DoEvents();Check("native F4 opens dropdown",combo.DroppedDown);SendKeys.SendWait("{END}");Application.DoEvents();SendKeys.SendWait("{ENTER}");Application.DoEvents();Check("native keyboard selects last item",!combo.DroppedDown&&combo.SelectedIndex==2);SendKeys.SendWait("{F4}");Application.DoEvents();SendKeys.SendWait("{ESC}");Application.DoEvents();Check("native Escape closes dropdown",!combo.DroppedDown);}
+                        legacy.TopMost=false;
+                    }
+                    Save(legacy,dest,"legacy_skin_"+si+"_"+pct);legacy.Close();
                 }
             }
             // Preview-only Sheet Set fixture: no DST parsing/COM activation.
@@ -160,5 +189,42 @@ internal static class UiSmoke {
     private static Button Button(Control root,string name){return (Button)root.Controls.Find(name,true).Single();}
     private static ComboBox Combo(Control root,string name){return (ComboBox)root.Controls.Find(name,true).Single();}
     private static void Check(string name,bool pass){if(!pass)throw new InvalidOperationException("FAIL: "+name);checks++;Console.WriteLine("PASS: "+name);}
-    private static void Save(Control host,string dir,string name){using(var bitmap=new Bitmap(host.Width,host.Height,PixelFormat.Format32bppArgb)){host.DrawToBitmap(bitmap,new Rectangle(Point.Empty,host.Size));bitmap.Save(Path.Combine(dir,name+".png"),ImageFormat.Png);}}
+    private static void Save(Control host,string dir,string name){using(var bitmap=new Bitmap(host.Width,host.Height,PixelFormat.Format32bppArgb)){host.DrawToBitmap(bitmap,new Rectangle(Point.Empty,host.Size));bitmap.Save(Path.Combine(dir,name+".png"),ImageFormat.Png);}
+        if(name.StartsWith("appearance_")||name.StartsWith("pdf_skin_")||name.StartsWith("sheetset_skin_")||name.StartsWith("legacy_skin_")||name.StartsWith("hidden_skin_")||name.StartsWith("split_skin_")) CaptureDesktop(host,dir,name);
+    }
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point p);
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hWnd,uint gaFlags);
+    private static void CaptureDesktop(Control host,string dir,string name){
+        var form=host as Form??host.FindForm();
+        try {
+            if(form==null)throw new InvalidOperationException("No form");
+            bool old=form.TopMost;try{
+                form.TopMost=true;form.BringToFront();form.Activate();Flush(form);Thread.Sleep(100);Application.DoEvents();
+                if(GetForegroundWindow()!=form.Handle)throw new InvalidOperationException("Desktop foreground unavailable");
+                var visible=AllControls(host).OfType<ComboBox>().Where(c=>c.Visible&&c.Width>30&&c.Height>12).ToList();
+                foreach(var combo in visible){
+                    var r=combo.RectangleToScreen(combo.ClientRectangle);
+                    var sample=new Point(r.Right-8,r.Top+Math.Min(6,r.Height-3));
+                    if(!Screen.FromControl(combo).Bounds.Contains(r))continue;
+                    if(GetAncestor(WindowFromPoint(sample),2)!=form.Handle)continue;
+                    using(var shot=new Bitmap(r.Width,r.Height,PixelFormat.Format32bppArgb)){
+                        using(var g=Graphics.FromImage(shot))g.CopyFromScreen(r.Location,Point.Empty,r.Size,CopyPixelOperation.SourceCopy);
+                        int total=0,white=0;
+                        for(int y=3;y<r.Height-3;y++)for(int x=r.Width-18;x<r.Width-3;x++){var c=shot.GetPixel(x,y);total++;if(c.R>230&&c.G>230&&c.B>230)white++;}
+                        var id=String.IsNullOrEmpty(combo.Name)?"unnamed":combo.Name;
+                        shot.Save(Path.Combine(dir,"actual_"+name+"_"+id+".png"),ImageFormat.Png);
+                        File.AppendAllText(Path.Combine(dir,"DESKTOP_CAPTURE.txt"),name+" "+id+" "+r.Size+" white_arrow="+white+"/"+total+" pixel="+shot.GetPixel(r.Width-7,5)+Environment.NewLine);
+                    }
+                }
+                var full=Rectangle.Intersect(host.RectangleToScreen(host.ClientRectangle),Screen.FromControl(host).Bounds);
+                if(full.Width>0&&full.Height>0)using(var shot=new Bitmap(full.Width,full.Height,PixelFormat.Format32bppArgb)){
+                    using(var g=Graphics.FromImage(shot))g.CopyFromScreen(full.Location,Point.Empty,full.Size,CopyPixelOperation.SourceCopy);
+                    shot.Save(Path.Combine(dir,"actual_"+name+".png"),ImageFormat.Png);
+                }
+            }finally{form.TopMost=old;}
+        }catch(Exception e){File.AppendAllText(Path.Combine(dir,"DESKTOP_CAPTURE.txt"),name+" unavailable: "+e.GetType().Name+" "+e.Message+Environment.NewLine);}
+    }
+
 }
+
