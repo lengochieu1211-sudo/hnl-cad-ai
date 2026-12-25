@@ -144,9 +144,9 @@ func validate(name string, a M) error {
 				valid = valid && p[0] != q[0] && p[1] != q[1]
 			}
 		case "circle":
-			_, b := point(s["center"])
+			p, b := point(s["center"])
 			r, c := num(s["radius"])
-			valid = b && c && r > 0 && only(s, "kind", "center", "radius")
+			valid = b && c && r > 0 && math.Abs(p[0])+r <= 1e9 && math.Abs(p[1])+r <= 1e9 && only(s, "kind", "center", "radius")
 		case "text":
 			_, b := point(s["position"])
 			h, c := num(s["height"])

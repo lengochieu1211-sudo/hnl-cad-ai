@@ -1065,7 +1065,8 @@ namespace Hnl.CadMcp {
      }
      case "circle":case "arc":{
       var c=Point(Get(s,"center",i),i);double radius=Positive(Get(s,"radius",i),i);
-      if(kind=="arc"){double a=Number(Get(s,"start_angle",i),i),w=Number(Get(s,"sweep",i),i);if(a<0||a>=360||w<=0||w>=360||Math.Abs(c[0])+radius>1e9||Math.Abs(c[1])+radius>1e9)throw Bad(i,"Cung tròn không hợp lệ");}
+      if(Math.Abs(c[0])+radius>1e9||Math.Abs(c[1])+radius>1e9)throw Bad(i,"Đường tròn hoặc cung tròn ngoài phạm vi");
+      if(kind=="arc"){double a=Number(Get(s,"start_angle",i),i),w=Number(Get(s,"sweep",i),i);if(a<0||a>=360||w<=0||w>=360)throw Bad(i,"Cung tròn không hợp lệ");}
       total+=3;break;
      }
      case "text":case "mtext":{

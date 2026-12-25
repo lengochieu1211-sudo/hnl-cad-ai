@@ -90,6 +90,9 @@ jobs:
             if($LASTEXITCODE -ne 0){throw "Fixture failed: $fixture"}
             Write-Host "FIXTURE PASS $fixture"
           }
+      - name: Isolated preflight namespace compiler regression (mock type only)
+        shell: powershell
+        run: ./incubator/hnl-cad-mcp/scripts/test_native_preflight_namespace_review.ps1
       - name: Isolated modern JSON migration fixture (no product runtime)
         shell: pwsh
         run: ./incubator/hnl-cad-mcp/scripts/test_modern_json_r107_windows.ps1
