@@ -4,21 +4,28 @@ using System.IO;
 using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace HnlLayout {
     internal sealed class Sheet {
         public string Path, Name, Device, Media, Style, Handle, Rotation;
         public int Tab, Vp = -1;
         public bool Display, Checked = true;
-        public string Validation;
+        public string Validation, Fingerprint, PlotSignature;
+        public bool Missing, Legacy;
         public string Key => Path + "\n" + Name;
-        public string Warning => !string.IsNullOrEmpty(Validation) ? Validation : string.IsNullOrWhiteSpace(Device) || Device.Equals("None", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(Media) || Media.Equals("None", StringComparison.OrdinalIgnoreCase) ? "Thiếu cấu hình in" : !Device.EndsWith(".pc3", StringComparison.OrdinalIgnoreCase) || Device.IndexOf("PDF", StringComparison.OrdinalIgnoreCase) < 0 ? "Không phải PDF PC3" : "Cần xác minh khi in";
+        public string Warning => Missing ? "Layout mất hoặc đã thay đổi – đối chiếu" : !string.IsNullOrEmpty(Validation) ? Validation : string.IsNullOrWhiteSpace(Device) || Device.Equals("None", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(Media) || Media.Equals("None", StringComparison.OrdinalIgnoreCase) ? "Thiếu cấu hình in" : !Device.EndsWith(".pc3", StringComparison.OrdinalIgnoreCase) || Device.IndexOf("PDF", StringComparison.OrdinalIgnoreCase) < 0 ? "Không phải PDF PC3" : "Cần xác minh khi in";
     }
     internal static class Core {
         internal static readonly StringComparer Cmp = StringComparer.OrdinalIgnoreCase;
         internal static List<Sheet> Merge(IEnumerable<Sheet> old, IEnumerable<Sheet> fresh) {
             var all = fresh.ToDictionary(x => x.Key, Cmp); var result = new List<Sheet>();
-            foreach (var s in old) if (all.TryGetValue(s.Key, out var n)) { n.Checked = s.Checked; result.Add(n); all.Remove(s.Key); }
+            foreach (var s in old) {
+                if (all.TryGetValue(s.Key, out var n) && SameIdentity(s,n)) { n.Checked = s.Checked; result.Add(n); all.Remove(s.Key); }
+                else { s.Missing = true; result.Add(s); all.Remove(s.Key); }
+            }
             foreach (var s in fresh) if (all.Remove(s.Key)) { s.Checked = !old.Any(); result.Add(s); }
             return result;
         }
@@ -30,17 +37,21 @@ namespace HnlLayout {
         }
         private static HashSet<char> ToHashSetCompat(this IEnumerable<char> c) => new HashSet<char>(c);
         internal static string Title(Sheet s, int i) => (i+1).ToString("D3") + "-" + FilePart(Path.GetFileNameWithoutExtension(s.Path)) + "-" + FilePart(s.Name);
-        internal static bool SameSetup(Sheet a, Sheet b) => Cmp.Equals(a.Handle,b.Handle) && Cmp.Equals(a.Device,b.Device) && Cmp.Equals(a.Media,b.Media) && Cmp.Equals(a.Style,b.Style) && Cmp.Equals(a.Rotation,b.Rotation);
+        internal static bool SameIdentity(Sheet a, Sheet b) => Cmp.Equals(a.Handle,b.Handle) && Cmp.Equals(a.Fingerprint,b.Fingerprint);
+        internal static bool SameSetup(Sheet a, Sheet b) => SameIdentity(a,b) && Cmp.Equals(a.PlotSignature,b.PlotSignature) && Cmp.Equals(a.Device,b.Device) && Cmp.Equals(a.Media,b.Media) && Cmp.Equals(a.Style,b.Style) && Cmp.Equals(a.Rotation,b.Rotation);
         internal static void SaveProject(string path, IEnumerable<Sheet> rows) {
-            var xml = new XDocument(new XElement("HnlLayoutProject", new XAttribute("version","1"), rows.Select(s => new XElement("Sheet", new XAttribute("dwg",s.Path), new XAttribute("layout",s.Name), new XAttribute("checked",s.Checked)))));
+            var list=rows.ToList(); if(list.Count==0||list.Count>10000||list.Any(s=>s.Missing||string.IsNullOrEmpty(s.Handle)||string.IsNullOrEmpty(s.Fingerprint))) throw new InvalidDataException("Hồ sơ phải có 1–10.000 Layout đã xác minh danh tính.");
+            var xml = new XDocument(new XElement("HnlLayoutProject", new XAttribute("version","2"), list.Select(s => new XElement("Sheet", new XAttribute("dwg",s.Path), new XAttribute("layout",s.Name), new XAttribute("checked",s.Checked), new XAttribute("handle",s.Handle), new XAttribute("fingerprint",s.Fingerprint)))));
             using (var f = new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)) xml.Save(f);
         }
         private static string AbsoluteDwg(string path) { if(string.IsNullOrWhiteSpace(path)||!Path.IsPathRooted(path)) throw new InvalidDataException("DWG phải dùng đường dẫn tuyệt đối."); return Path.GetFullPath(path); }
         internal static List<Sheet> ReadProject(string path) {
             using (var r = XmlReader.Create(path,new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 4000000 })) {
                 var root = XDocument.Load(r).Root;
-                if (root == null || root.Name != "HnlLayoutProject" || (string)root.Attribute("version") != "1") throw new InvalidDataException("Hồ sơ không đúng định dạng.");
-                var rows = root.Elements("Sheet").Select(x => new Sheet { Path = AbsoluteDwg((string)x.Attribute("dwg")), Name = (string)x.Attribute("layout"), Checked = (bool)x.Attribute("checked") }).ToList();
+                if (root == null || root.Name != "HnlLayoutProject" || ((string)root.Attribute("version") != "1" && (string)root.Attribute("version") != "2")) throw new InvalidDataException("Hồ sơ không đúng định dạng.");
+                bool legacy=(string)root.Attribute("version")=="1";
+                var rows = root.Elements("Sheet").Select(x => new Sheet { Path = AbsoluteDwg((string)x.Attribute("dwg")), Name = (string)x.Attribute("layout"), Checked = (bool)x.Attribute("checked"), Handle=(string)x.Attribute("handle"), Fingerprint=(string)x.Attribute("fingerprint"), Legacy=legacy }).ToList();
+                if(!legacy&&rows.Any(x=>string.IsNullOrWhiteSpace(x.Handle)||string.IsNullOrWhiteSpace(x.Fingerprint)))throw new InvalidDataException("Thiếu danh tính Layout.");
                 if (rows.Count == 0 || rows.Count > 10000 || rows.Any(x=>string.IsNullOrWhiteSpace(x.Name) || !Cmp.Equals(Path.GetExtension(x.Path),".dwg")) || rows.Select(x=>x.Key).Distinct(Cmp).Count()!=rows.Count) throw new InvalidDataException("Danh sách sheet không hợp lệ.");
                 return rows;
             }
@@ -70,6 +81,34 @@ namespace HnlLayout {
         private static bool BytesAt(byte[] data,int index,byte[] token) {
             if(index<0||index>data.Length-token.Length)return false;
             for(int i=0;i<token.Length;i++)if(data[index+i]!=token[i])return false;return true;
+        }
+        // Conservative read-only verifier for classic xref-table PDFs. Unsupported formats are never called verified.
+        internal static int VerifiedPdfPages(string path) {
+            using(var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                if(f.Length<20||f.Length>128L*1024*1024)throw new InvalidDataException("PDF ngoài giới hạn kiểm chứng.");
+                var bytes=new byte[(int)f.Length]; int n=0;while(n<bytes.Length){int k=f.Read(bytes,n,bytes.Length-n);if(k==0)throw new EndOfStreamException();n+=k;}
+                string s=Encoding.GetEncoding(28591).GetString(bytes);
+                if(!Regex.IsMatch(s,@"^%PDF-[0-9]\.[0-9]"))throw new InvalidDataException("PDF header sai.");
+                var tail=Regex.Match(s,@"startxref\s+(\d+)\s+%%EOF[\x00\x09\x0A\x0C\x0D\x20]*\z",RegexOptions.CultureInvariant);
+                int pos;if(!tail.Success||!int.TryParse(tail.Groups[1].Value,out pos)||pos<0||pos>=s.Length||!s.Substring(pos).StartsWith("xref",StringComparison.Ordinal))throw new InvalidDataException("Không xác minh xref/EOF PDF (có thể là định dạng xref stream).");
+                var xref=new Dictionary<string,int>(StringComparer.Ordinal);
+                int cursor=pos+4;
+                Func<string> line=()=>{if(cursor>=s.Length)throw new InvalidDataException("xref thiếu dữ liệu.");int e=s.IndexOf('\n',cursor);if(e<0)throw new InvalidDataException("xref thiếu dòng.");string l=s.Substring(cursor,e-cursor).Trim();cursor=e+1;return l;};
+                string h=line();if(h.Length==0)h=line();
+                while(h!="trailer"){
+                    var m=Regex.Match(h,@"^(\d+)\s+(\d+)$");int start,count;if(!m.Success||!int.TryParse(m.Groups[1].Value,out start)||!int.TryParse(m.Groups[2].Value,out count)||count<0||count>1000000||start>int.MaxValue-count)throw new InvalidDataException("xref subsection sai.");
+                    for(int i=0;i<count;i++){var entry=Regex.Match(line(),@"^(\d{10})\s+(\d{5})\s+([nf])$");int off,gen;if(!entry.Success||!int.TryParse(entry.Groups[1].Value,out off)||!int.TryParse(entry.Groups[2].Value,out gen))throw new InvalidDataException("xref entry sai.");if(entry.Groups[3].Value=="n"){if(off<=0||off>=pos)throw new InvalidDataException("xref offset sai.");xref.Add((start+i).ToString(CultureInfo.InvariantCulture)+" "+gen.ToString(CultureInfo.InvariantCulture),off);}}
+                    h=line();if(h.Length==0)h=line();
+                }
+                string trailer=s.Substring(cursor,tail.Index-cursor);
+                if(Regex.IsMatch(trailer,@"/(?:Prev|XRefStm|Encrypt)\b"))throw new InvalidDataException("PDF incremental/hybrid/mã hóa chưa được xác minh.");
+                Func<string,string,string> reference=(dict,name)=>{var m=Regex.Match(dict,@"/"+name+@"\s+(\d+)\s+(\d+)\s+R\b");if(!m.Success)throw new InvalidDataException("PDF thiếu /"+name);return int.Parse(m.Groups[1].Value).ToString(CultureInfo.InvariantCulture)+" "+int.Parse(m.Groups[2].Value).ToString(CultureInfo.InvariantCulture);};
+                Func<string,string> getObject=key=>{int off;if(!xref.TryGetValue(key,out off))throw new InvalidDataException("PDF thiếu đối tượng.");var prefix=Regex.Match(s.Substring(off,Math.Min(100,pos-off)),@"^(\d+)\s+(\d+)\s+obj\b");if(!prefix.Success||int.Parse(prefix.Groups[1].Value)+" "+int.Parse(prefix.Groups[2].Value)!=key)throw new InvalidDataException("xref không khớp đối tượng.");int begin=off+prefix.Length,end=s.IndexOf("endobj",begin,StringComparison.Ordinal);if(end<0||end>pos||end-begin>1048576)throw new InvalidDataException("PDF object không đủ dữ liệu.");string obj=s.Substring(begin,end-begin);if(!obj.TrimStart().StartsWith("<<",StringComparison.Ordinal)||Regex.IsMatch(obj,@"\bstream\b"))throw new InvalidDataException("Page tree object không hỗ trợ.");return obj;};
+                var root=getObject(reference(trailer,"Root")); if(!Regex.IsMatch(root,@"/Type\s*/Catalog\b"))throw new InvalidDataException("PDF Catalog sai.");
+                var seen=new HashSet<string>(StringComparer.Ordinal); Func<string,int,int> walk=null;
+                walk=(key,depth)=>{if(depth>128||!seen.Add(key)||seen.Count>1000000)throw new InvalidDataException("Page tree lặp/quá lớn.");string obj=getObject(key);if(Regex.IsMatch(obj,@"/Type\s*/Page\b"))return 1;if(!Regex.IsMatch(obj,@"/Type\s*/Pages\b"))throw new InvalidDataException("PDF thiếu Pages.");var kids=Regex.Match(obj,@"/Kids\s*\[([^\]]*)\]");var count=Regex.Match(obj,@"/Count\s+(\d+)\b");int expected;if(!kids.Success||!count.Success||!int.TryParse(count.Groups[1].Value,out expected))throw new InvalidDataException("Page tree thiếu Kids/Count.");string rest=kids.Groups[1].Value;var refs=Regex.Matches(rest,@"(\d+)\s+(\d+)\s+R\b");if(Regex.Replace(rest,@"(\d+)\s+(\d+)\s+R\b","").Trim().Length!=0)throw new InvalidDataException("Kids không hợp lệ.");int total=0;foreach(Match r in refs){total=checked(total+walk(int.Parse(r.Groups[1].Value)+" "+int.Parse(r.Groups[2].Value),depth+1));}if(total!=expected)throw new InvalidDataException("Count không khớp Page tree.");return total;};
+                return walk(reference(root,"Pages"),0);
+            }
         }
         internal static bool PdfHeader(string path) {
             using(var f = File.OpenRead(path)) { var b = new byte[5]; return f.Length > 5 && f.Read(b,0,5)==5 && System.Text.Encoding.ASCII.GetString(b)=="%PDF-"; }

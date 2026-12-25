@@ -54,3 +54,6 @@ not alter DWG, CAD system variables, filter, selection, or sheet order.
 UI smoke links the same presentation class and tests it in a real Windows
 WinForms fixture host, separate from AutoCAD. The installed AutoCAD palette,
 publish command and PDF acceptance remain runtime-pending.
+
+## Deep audit candidate (2026-12-25)
+The offline 2015–2027 PARTIAL TEST build has 15 targets; 2013/2014 remain pending. New v2 job XML stores DWG fingerprint + Layout handle, legacy requires explicit confirmation. Refresh retains missing rows, checks new ones only on deliberate selection. PDF verification is conservative: classic xref/EOF and actual page-tree count, log presence, source hash checks. Xref streams, hybrid, incremental and encrypted PDFs remain unverified and the job is kept for manual inspection. Content rendering/scale/log semantics still need AutoCAD runtime acceptance. Profile/display restore is session-only; native mid-job cancel remains pending. No main/production changes.

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Globalization;
+using System.Security.Cryptography;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.PlottingServices;
@@ -20,7 +22,7 @@ namespace HnlLayout {
                 var dict = (DBDictionary)tr.GetObject(db.LayoutDictionaryId,OpenMode.ForRead);
                 foreach(DBDictionaryEntry e in dict) {
                     var l = (Layout)tr.GetObject(e.Value,OpenMode.ForRead); if(l.ModelType) continue;
-                    var s = new Sheet { Path=path,Name=l.LayoutName,Handle=l.Handle.ToString(),Tab=l.TabOrder,Device=l.PlotConfigurationName,Media=l.CanonicalMediaName,Style=l.CurrentStyleSheet,Rotation=l.PlotRotation.ToString(),Display=l.ShowPlotStyles };
+                    var s = new Sheet { Path=path,Name=l.LayoutName,Handle=l.Handle.ToString(),Tab=l.TabOrder,Device=l.PlotConfigurationName,Media=l.CanonicalMediaName,Style=l.CurrentStyleSheet,Rotation=l.PlotRotation.ToString(),Display=l.ShowPlotStyles,Fingerprint=db.FingerprintGuid.ToString("D"),PlotSignature=SetupSignature(l) };
                     if(count) { s.Vp=0; var b=(BlockTableRecord)tr.GetObject(l.BlockTableRecordId,OpenMode.ForRead); foreach(ObjectId id in b) if(id.ObjectClass.DxfName=="VIEWPORT") { var v=(Viewport)tr.GetObject(id,OpenMode.ForRead); if(v.Number>1) s.Vp++; } }
                     rows.Add(s);
                 }
@@ -28,6 +30,17 @@ namespace HnlLayout {
             }
             return rows.OrderBy(x=>x.Tab).ToList();
         }
+        private static string SetupSignature(Layout l) {
+            // Reflect optional cross-version properties to retain the existing SDK matrix; fail reads rather than silently ignore.
+            var names=new[]{"PlotType","PlotWindowArea","PlotViewName","PlotOrigin","PlotPaperUnits","UseStandardScale","StdScaleType","CustomPrintScale","PlotCentered","PlotPlotStyles","PlotWithLineweights","ScaleLineweights","PlotHidden","PlotTransparency","ShadePlot","ShadePlotResLevel","ShadePlotCustomDpi","PrintLineweights","PlotPaperSize","PlotPaperMargins","PlotViewportBorders"};
+            return string.Join("|",names.Select(k=>{var p=l.GetType().GetProperty(k);if(p==null)return k+"=unsupported";try{return k+"="+SignatureValue(p.GetValue(l,null),0);}catch(System.Reflection.TargetInvocationException ex){return k+"=not-applicable:"+(ex.InnerException==null?ex.GetType().Name:ex.InnerException.GetType().Name);}}));
+        }
+        private static string SignatureValue(object value,int depth){
+            if(value==null)return "null";var type=value.GetType();
+            if(depth<3){var props=new[]{"Numerator","Denominator","X","Y","Z","MinPoint","MaxPoint"}.Select(n=>type.GetProperty(n)).Where(p=>p!=null).ToArray();if(props.Length>0)return string.Join(",",props.Select(p=>p.Name+":"+SignatureValue(p.GetValue(value,null),depth+1)));}
+            return Convert.ToString(value,CultureInfo.InvariantCulture);
+        }
+        private static string SourceStamp(string p){using(var f=new FileStream(p,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))using(var hash=SHA256.Create())return Convert.ToBase64String(hash.ComputeHash(f));}
         internal static List<Sheet> ScanFile(string p,bool count,bool commandContext=false) {
             var open=FindOpen(p);
             if(open!=null) { if(open!=Active) throw new InvalidOperationException("Hãy chuyển sang hoặc đóng DWG đang mở: "+p); if(commandContext)return Scan(open.Database,p,count); using(open.LockDocument()) return Scan(open.Database,p,count); }
@@ -118,6 +131,7 @@ namespace HnlLayout {
             }
         }
         internal static List<Sheet> Validate(List<Sheet> rows,bool commandContext=false) {
+            if(rows.Any(s=>s.Missing||s.Legacy))throw new InvalidOperationException("Có Layout mất hoặc chưa xác minh danh tính; đối chiếu trước khi xuất.");
             if(rows.Count==0) throw new InvalidOperationException("Chọn ít nhất một sheet.");
             if(rows.Any(s=>s.Path.IndexOfAny(new[]{'\r','\n'})>=0||s.Name.IndexOfAny(new[]{'\r','\n'})>=0)) throw new InvalidOperationException("Tên sheet không hợp lệ với DSD.");
             var fresh=new Dictionary<string,Sheet>(Core.Cmp);
@@ -141,30 +155,37 @@ namespace HnlLayout {
             }
         }
         internal static string Publish(List<Sheet> rows,string folder,bool split) {
+            var stamps=rows.Select(x=>x.Path).Distinct(Core.Cmp).ToDictionary(p=>p,SourceStamp,Core.Cmp);
             rows=Validate(rows,true);
+            foreach(var pair in stamps)if(SourceStamp(pair.Key)!=pair.Value)throw new IOException("DWG đổi trong lúc kiểm tra: "+pair.Key);
             if(PlotFactory.ProcessPlotState!=ProcessPlotState.NotPlotting) throw new InvalidOperationException("AutoCAD đang in.");
             string job=Path.Combine(folder,"HNL_"+DateTime.Now.ToString("yyyyMMdd_HHmmss")+"_"+Guid.NewGuid().ToString("N").Substring(0,8));
             Directory.CreateDirectory(job); var old=A.GetSystemVariable("BACKGROUNDPLOT"); int done=0;
+            string oldDevice=null; try { var current=PlotConfigManager.CurrentConfig; if(current!=null)oldDevice=current.DeviceName; }catch(System.Exception){ }
             try {
                 A.SetSystemVariable("BACKGROUNDPLOT",0);
                 using(var cfg=PlotConfigManager.SetCurrentConfig(rows[0].Device)) {
                 if(cfg==null) throw new InvalidOperationException("Không nạp được PDF PC3: "+rows[0].Device);
                 int count=split?rows.Count:1;
                 for(int i=0;i<count;i++) {
+                    Active.Editor.WriteMessage("\nHNL Tool | Xuất PDF "+(i+1)+"/"+count);
                     var batch=split?new List<Sheet>{rows[i]}:rows;
+                    foreach(var path in batch.Select(x=>x.Path).Distinct(Core.Cmp))if(SourceStamp(path)!=stamps[path])throw new IOException("DWG đã đổi trước khi in: "+path);
                     string stem=split?Core.Title(rows[i],i):"Bo_ho_so"; string target=Path.Combine(job,stem+".pdf");
                     string dsd=Path.Combine(job,stem+".dsd"),log=Path.Combine(job,stem+".log");
                     if(File.Exists(target)) throw new IOException("PDF đã tồn tại: "+target);
                     WriteDsd(batch,target,dsd,log);
                     File.WriteAllBytes(dsd,Core.DisableDsdPrompt(File.ReadAllBytes(dsd)));
                     using(var data=new DsdData()) {data.ReadDsd(dsd);A.Publisher.PublishExecute(data,cfg);}
-                    if(!File.Exists(target)||!Core.PdfHeader(target)) throw new IOException("Không tìm thấy PDF hợp lệ: "+target);
+                    if(!File.Exists(target)||Core.VerifiedPdfPages(target)!=batch.Count) throw new IOException("PDF không đủ số trang dự kiến: "+target);
+                    foreach(var path in batch.Select(x=>x.Path).Distinct(Core.Cmp))if(SourceStamp(path)!=stamps[path])throw new IOException("DWG đã đổi trong khi in: "+path);
+                    if(!File.Exists(log)||new FileInfo(log).Length==0)throw new IOException("PDF có đủ trang nhưng chưa có log Publish: "+log);
                     done++;
                 }
                 }
-                return "Tìm thấy "+done+" PDF; kiểm tra số trang và log: "+job;
+                return "Đã xác minh cấu trúc xref/số trang "+done+" PDF; cần đối chiếu nội dung/khổ giấy/log: "+job;
             } catch(System.Exception ex) {throw new InvalidOperationException("Đã có "+done+" PDF; job chưa hoàn tất: "+job+" | "+ex.Message,ex);}
-            finally { A.SetSystemVariable("BACKGROUNDPLOT",old); }
+            finally { try { if(!string.IsNullOrEmpty(oldDevice)&&!Core.Cmp.Equals(PlotConfigManager.CurrentConfig.DeviceName,oldDevice))using(var restored=PlotConfigManager.SetCurrentConfig(oldDevice)){} }finally{ A.SetSystemVariable("BACKGROUNDPLOT",old); } }
         }
     }
 }
