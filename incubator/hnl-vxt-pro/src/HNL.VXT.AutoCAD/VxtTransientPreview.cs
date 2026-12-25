@@ -340,11 +340,14 @@ namespace HNL.VXT.AutoCAD
             _clearRequested = false;
         }
 
-        internal void ShowBoundarySelection(Database db, IReadOnlyList<Boundary2> boundaries,
+        internal void ShowBoundarySelection(Autodesk.AutoCAD.ApplicationServices.Document document, IReadOnlyList<Boundary2> boundaries,
             IReadOnlyList<List<Boundary2>> holeGroups)
         {
             var doc = Application.DocumentManager.MdiActiveDocument;
-            if (_isMutating || doc == null || !ReferenceEquals(doc.Database, db)) return;
+            // Use Document identity just like VxtSession. AutoCAD can return
+            // distinct managed Database wrappers for the same native drawing.
+            if (_isMutating || doc == null || !ReferenceEquals(doc, document)) return;
+            var db = doc.Database;
             _isMutating = true;
             try
             {

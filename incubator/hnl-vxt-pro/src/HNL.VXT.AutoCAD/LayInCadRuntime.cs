@@ -93,7 +93,7 @@ namespace HNL.VXT.AutoCAD
                 if (Active.Count > 0)
                     throw new InvalidOperationException("Không thể xóa Preview cũ an toàn.");
                 var session = VxtSession.Current;
-                VxtTransientPreview.Instance.ShowBoundarySelection(doc.Database, session.Boundaries, session.BoundaryHoleGroups);
+                VxtTransientPreview.Instance.ShowBoundarySelection(doc, session.Boundaries, session.BoundaryHoleGroups);
                 if (!session.HasBoundary) return;
                 var plans = LayInRuntimePlanner.Build(session, session.LayInSettings);
                 // When using an existing Hatch, the CAD drawing already shows

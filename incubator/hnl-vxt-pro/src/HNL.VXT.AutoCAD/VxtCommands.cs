@@ -345,7 +345,7 @@ namespace HNL.VXT.AutoCAD
                     accepted.Add(boundary);
                     acceptedHoleGroups.Add(holes);
                     provisionalShown = true;
-                    VxtTransientPreview.Instance.ShowBoundarySelection(doc.Database, accepted, acceptedHoleGroups);
+                    VxtTransientPreview.Instance.ShowBoundarySelection(doc, accepted, acceptedHoleGroups);
                     ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã nhận M" +
                         accepted.Count.ToString("00") +
                         " bằng Chọn điểm" +
@@ -400,7 +400,7 @@ namespace HNL.VXT.AutoCAD
                 {
                     var previous = VxtSession.Current;
                     VxtTransientPreview.Instance.ShowBoundarySelection(
-                        doc.Database, previous.Boundaries, previous.BoundaryHoleGroups);
+                        doc, previous.Boundaries, previous.BoundaryHoleGroups);
                 }
             }
         }
@@ -414,7 +414,7 @@ namespace HNL.VXT.AutoCAD
             if (session.ViewModel?.SelectedCeilingTabIndex == 1)
             {
                 VxtTransientPreview.Instance.Clear();
-                VxtTransientPreview.Instance.ShowBoundarySelection(doc.Database, session.Boundaries, session.BoundaryHoleGroups);
+                VxtTransientPreview.Instance.ShowBoundarySelection(doc, session.Boundaries, session.BoundaryHoleGroups);
                 session.LayInSettings = session.ViewModel.LayIn.Snapshot();
                 doc.SendStringToExecute(
                     session.HasBoundary ? "HNLCFLAYINPREVIEW " : "HNLCFLAYINCLEAR ",
@@ -428,7 +428,7 @@ namespace HNL.VXT.AutoCAD
                 mode == MainDirectionMode.PolylinePath ||
                 mode == MainDirectionMode.RectangleRegions;
             if (manualDirection) VxtTransientPreview.Instance.Clear();
-            VxtTransientPreview.Instance.ShowBoundarySelection(doc.Database, session.Boundaries, session.BoundaryHoleGroups);
+            VxtTransientPreview.Instance.ShowBoundarySelection(doc, session.Boundaries, session.BoundaryHoleGroups);
             if (!manualDirection) VxtTransientPreview.Instance.Refresh();
         }
 
@@ -570,7 +570,7 @@ namespace HNL.VXT.AutoCAD
             if (doc == null) return;
 
             var current = VxtSession.Current;
-            VxtTransientPreview.Instance.ShowBoundarySelection(doc.Database, current.Boundaries, current.BoundaryHoleGroups);
+            VxtTransientPreview.Instance.ShowBoundarySelection(doc, current.Boundaries, current.BoundaryHoleGroups);
             var pathPoints = PromptMainDirectionPath(doc);
             if (pathPoints == null || pathPoints.Count < 2)
             {
@@ -713,7 +713,7 @@ namespace HNL.VXT.AutoCAD
 
             var pendingGroups = new List<List<VxtLayoutRegion>>();
             VxtTransientPreview.Instance.Clear();
-            VxtTransientPreview.Instance.ShowBoundarySelection(doc.Database, session.Boundaries, session.BoundaryHoleGroups);
+            VxtTransientPreview.Instance.ShowBoundarySelection(doc, session.Boundaries, session.BoundaryHoleGroups);
 
             ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Chia vùng hình chữ nhật theo từng mảng trần. Nhấn Enter tại góc 1 để kết thúc mảng hiện tại.");
 
