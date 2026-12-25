@@ -100,9 +100,9 @@ namespace HnlLayout {
             pdfOpts.Device="AutoCAD PDF (High Quality Print).pc3";Check(pdfOpts.Overrides,"PDF selected PC3 is job-local override");
             Check(orderedPdf[0].Device=="DWG To PDF.pc3","PDF options do not mutate Sheet metadata");
             foreach(var bad in new[]{"../bad","CON","LPT1.txt","A:B","",new string('x',61)}){bool rejected=false;try{pdfOpts.Name=bad;pdfOpts.Stem(Row(1,p),0);}catch(InvalidDataException){rejected=true;}Check(rejected,"reject invalid PDF name: "+bad);}
-            var expected=Core.ExpectedMediaPoints("ISO_A3_(297.00_x_420.00_MM)","Degrees090");
-            Check(Core.SamePdfSize(Tuple.Create(1191.0,842.0),expected),"PDF A3 landscape matches points");
-            Check(!Core.SamePdfSize(Tuple.Create(842.0,1191.0),expected),"PDF A3 wrong orientation detected");
+            var expectedPaper=Core.ExpectedMediaPoints("ISO_A3_(297.00_x_420.00_MM)","Degrees090");
+            Check(Core.SamePdfSize(Tuple.Create(1191.0,842.0),expectedPaper),"PDF A3 landscape matches points");
+            Check(!Core.SamePdfSize(Tuple.Create(842.0,1191.0),expectedPaper),"PDF A3 wrong orientation detected");
             Check(Core.ExpectedMediaPoints("custom_unknown","Degrees000")==null,"PDF unknown paper not claimed verified");
             string sizePdf=Path.Combine(Path.GetTempPath(),"HNL-size-"+Guid.NewGuid().ToString("N")+".pdf");
             try{File.WriteAllText(sizePdf,MakePdf(2,2),System.Text.Encoding.ASCII);var boxes=new List<Tuple<double,double>>();Check(Core.VerifiedPdfPages(sizePdf,boxes)==2&&boxes.Count==2&&Core.SamePdfSize(boxes[1],Tuple.Create(842.0,595.0)),"PDF MediaBox read from actual xref page");}finally{File.Delete(sizePdf);}

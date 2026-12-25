@@ -1,4 +1,4 @@
-name: HNL Layout TEST matrix (PDF options and responsive action card)
+name: HNL Layout TEST matrix (PDF options, responsive card and Core test naming)
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.
