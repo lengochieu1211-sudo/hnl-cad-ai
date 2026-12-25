@@ -156,7 +156,7 @@ namespace HnlLayout {
         protected readonly List<Button> buttons=new List<Button>();
         private readonly Panel content=new Panel(), rail=new Panel(), moduleStack=new Panel();
         private readonly TableLayoutPanel dashboard=new TableLayoutPanel(), settings=new TableLayoutPanel();
-        private readonly TableLayoutPanel search=new TableLayoutPanel(), actionCard=new TableLayoutPanel();
+        private readonly TableLayoutPanel search=new TableLayoutPanel(), actionCard=new TableLayoutPanel(), settingsHeader=new TableLayoutPanel();
         private readonly Label title=new Label(), settingsTitle=new Label();
         private readonly UiButton header=new UiButton(), gear=new UiButton(), closeSettings=new UiButton(), resetUi=new UiButton();
         private readonly UiButton[] railButtons=new UiButton[3];
@@ -265,8 +265,9 @@ namespace HnlLayout {
             settings.Dock=DockStyle.Fill;settings.Padding=new Padding(9,7,8,6);settings.ColumnCount=2;settings.RowCount=6;settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,42));settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,58));
             settings.RowStyles.Add(new RowStyle(SizeType.Absolute,34));for(int i=1;i<=3;i++)settings.RowStyles.Add(new RowStyle(SizeType.Absolute,39));
             settings.RowStyles.Add(new RowStyle(SizeType.Absolute,42));settings.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            settingsTitle.Text="Cài đặt giao diện";settingsTitle.Name="settingsTitle";settingsTitle.Dock=DockStyle.Fill;settingsTitle.TextAlign=ContentAlignment.MiddleLeft;settings.Controls.Add(settingsTitle,0,0);
-            closeSettings.Text="Đóng";closeSettings.Name="closeAppearance";closeSettings.Dock=DockStyle.Fill;closeSettings.Click+=(s,e)=>ShowSettings(false);settings.Controls.Add(closeSettings,1,0);
+            settingsHeader.Dock=DockStyle.Fill;settingsHeader.ColumnCount=2;settingsHeader.RowCount=1;settingsHeader.Margin=new Padding(0);settingsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));settingsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,76));settingsHeader.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            settingsTitle.Text="Cài đặt giao diện";settingsTitle.Name="settingsTitle";settingsTitle.Dock=DockStyle.Fill;settingsTitle.TextAlign=ContentAlignment.MiddleLeft;settingsTitle.Margin=new Padding(3,0,0,0);settingsHeader.Controls.Add(settingsTitle,0,0);
+            closeSettings.Text="Đóng";closeSettings.Name="closeAppearance";closeSettings.Dock=DockStyle.Fill;closeSettings.Margin=new Padding(2,0,0,2);closeSettings.Click+=(s,e)=>ShowSettings(false);settingsHeader.Controls.Add(closeSettings,1,0);settings.Controls.Add(settingsHeader,0,0);settings.SetColumnSpan(settingsHeader,2);
             SettingRow(1,"Giao diện",skinList,Skins);SettingRow(2,"Cỡ chữ",fontList,new[]{"90%","100%","110%","120%"});SettingRow(3,"Khoảng cách",densityList,new[]{"Gọn","Thoải mái"});
             resetUi.Name="resetAppearance";resetUi.Text="Khôi phục giao diện mặc định";resetUi.Primary=true;resetUi.Dock=DockStyle.Fill;resetUi.Click+=(s,e)=>{
                 if(MessageBox.Show("Khôi phục riêng giao diện? Không đổi dữ liệu Layout hoặc thiết lập AutoCAD.","HNL Tool",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
@@ -340,7 +341,7 @@ namespace HnlLayout {
             dashboard.RowStyles[1].Height=Math.Max(33,(int)(34*scale));dashboard.RowStyles[2].Height=Math.Max(29,(int)(30*scale));
             dashboard.RowStyles[4].Height=collapsed?Math.Max(34,(int)(35*scale)):Math.Max(module==0?158:112,(int)((module==0?(compact?165:198):(compact?118:151))*scale));
             dashboard.RowStyles[5].Height=Math.Max(30,(int)(34*scale));
-            actionCard.RowStyles[0].Height=Math.Max(30,(int)(31*scale));settings.RowStyles[0].Height=Math.Max(34,(int)(34*scale));
+            actionCard.RowStyles[0].Height=Math.Max(30,(int)(31*scale));settings.RowStyles[0].Height=Math.Max(34,(int)(34*scale));settingsHeader.ColumnStyles[1].Width=(int)(76*scale);
             for(int i=1;i<=3;i++)settings.RowStyles[i].Height=Math.Max(39,(int)(39*scale));settings.RowStyles[4].Height=Math.Max(42,(int)(42*scale));
             foreach(var option in new[]{skinList,fontList,densityList})option.ItemHeight=Math.Max(18,(int)(20*scale));
             foreach(var b in buttons){b.MinimumSize=new Size(0,(int)((compact?29:35)*scale));b.Margin=new Padding(compact?3:4);}

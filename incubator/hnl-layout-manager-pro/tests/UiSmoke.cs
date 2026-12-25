@@ -67,6 +67,8 @@ internal static class UiSmoke {
             Button(view,"collapseActions").PerformClick();Flush(form);
             Button(view,"appearance").PerformClick();Flush(form);
             Check("narrow settings fit",Combo(view,"pref2").Width>=90&&Combo(view,"pref2").Height>=18);
+            var title=view.Controls.Find("settingsTitle",true).Single();
+            Check("narrow 120% settings title has full width",TextRenderer.MeasureText(title.Text,title.Font).Width<=title.Width);
             Save(view,dest,"narrow_settings_120pct");
             Combo(view,"pref2").SelectedIndex=1;Combo(view,"pref3").SelectedIndex=0;Button(view,"closeAppearance").PerformClick();Flush(form);
             form.ClientSize=new Size(500,700);Flush(form);
