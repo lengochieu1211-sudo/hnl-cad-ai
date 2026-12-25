@@ -805,7 +805,7 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Button Content="Chọn Polyline" Style="{StaticResource BoundaryPickButton}"
+                            <Button Content="Chọn đường bao" Style="{StaticResource BoundaryPickButton}"
                                     Command="{Binding SelectBoundaryCommand}"
                                     HorizontalAlignment="Stretch" Margin="0,0,4,0"/>
                             <Button Grid.Column="1" Content="Chọn điểm" Style="{StaticResource BoundaryPickButton}"
@@ -844,7 +844,7 @@
                                 <TextBlock Text="Hướng" Style="{StaticResource FieldLabel}"/>
                                 <ComboBox Grid.Column="1" ItemsSource="{Binding MainDirectionOptions}" SelectedItem="{Binding SelectedMainDirection}"/>
                                 <Button Grid.Column="2" Content="Thiết lập" Tag="Settings" Style="{StaticResource CompactButton}" Command="{Binding PickDirectionCommand}" Margin="8,0,0,0"
-                                        ToolTip="Tự động: chọn Shadowline • Chọn hướng: 2 điểm hoặc tuyến gấp khúc • HCN: thiết lập trực tiếp trên Cad"/>
+                                        ToolTip="Tự động: chọn khe âm • Chọn hướng: 2 điểm hoặc tuyến gấp khúc • HCN: thiết lập trực tiếp trên Cad"/>
                             </Grid>
 
                             <Grid Margin="0,0,0,7">
@@ -855,22 +855,22 @@
 
                             <Grid Margin="0,0,0,7">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Tâm Min" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock Text="Tâm tối thiểu" Style="{StaticResource FieldLabel}"/>
                                 <controls:HnlNumericBox Grid.Column="1" Value="{Binding MainMinSpacing, Mode=TwoWay}" Step="50" Minimum="1"/>
                             </Grid>
                             <Grid Margin="0,0,0,7">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Tâm Max" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock Text="Tâm tối đa" Style="{StaticResource FieldLabel}"/>
                                 <controls:HnlNumericBox Grid.Column="1" Value="{Binding MainMaxSpacing, Mode=TwoWay}" Step="50" Minimum="1"/>
                             </Grid>
                             <Grid Margin="0,0,0,7">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Biên Min" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock Text="Biên tối thiểu" Style="{StaticResource FieldLabel}"/>
                                 <controls:HnlNumericBox Grid.Column="1" Value="{Binding MainMinEdgeOffset, Mode=TwoWay}" Step="50" Minimum="0"/>
                             </Grid>
                             <Grid Margin="0,0,0,7">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Biên Max" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock Text="Biên tối đa" Style="{StaticResource FieldLabel}"/>
                                 <controls:HnlNumericBox Grid.Column="1" Value="{Binding MainMaxEdgeOffset, Mode=TwoWay}" Step="50" Minimum="0"/>
                             </Grid>
                             <Grid Margin="0,0,0,7">
@@ -998,22 +998,22 @@
                             </Grid>
                             <Grid Margin="0,0,0,7">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Tâm Min" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock Text="Tâm tối thiểu" Style="{StaticResource FieldLabel}"/>
                                 <controls:HnlNumericBox Grid.Column="1" Value="{Binding HangerMinSpacing, Mode=TwoWay}" Step="50" Minimum="1"/>
                             </Grid>
                             <Grid Margin="0,0,0,7">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Tâm Max" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock Text="Tâm tối đa" Style="{StaticResource FieldLabel}"/>
                                 <controls:HnlNumericBox Grid.Column="1" Value="{Binding HangerMaxSpacing, Mode=TwoWay}" Step="50" Minimum="1"/>
                             </Grid>
                             <Grid Margin="0,0,0,7">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Biên Min" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock Text="Biên tối thiểu" Style="{StaticResource FieldLabel}"/>
                                 <controls:HnlNumericBox Grid.Column="1" Value="{Binding HangerMinEdgeOffset, Mode=TwoWay}" Step="50" Minimum="0"/>
                             </Grid>
                             <Grid Margin="0,0,0,7">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Biên Max" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock Text="Biên tối đa" Style="{StaticResource FieldLabel}"/>
                                 <controls:HnlNumericBox Grid.Column="1" Value="{Binding HangerMaxEdgeOffset, Mode=TwoWay}" Step="50" Minimum="0"/>
                             </Grid>
                             <Grid Margin="0,0,0,9">
@@ -1230,7 +1230,7 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,7"><TextBlock Text="1." Style="{StaticResource SectionNumber}"/><TextBlock Text="Chọn biên" Style="{StaticResource SectionTitle}" Foreground="{DynamicResource AccentStrong}"/></StackPanel>
                                 <Grid Margin="0,0,0,6" MinHeight="29">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                    <Button Content="Chọn Polyline" Command="{Binding SelectBoundaryCommand}" Grid.Column="0" Style="{StaticResource BoundaryPickButton}" Margin="0,0,4,0"/>
+                                    <Button Content="Chọn đường bao" Command="{Binding SelectBoundaryCommand}" Grid.Column="0" Style="{StaticResource BoundaryPickButton}" Margin="0,0,4,0"/>
                                     <Button Content="Chọn điểm" Command="{Binding PickBoundaryPointCommand}" Grid.Column="1" Style="{StaticResource BoundaryPickButton}" Margin="4,0,0,0"/>
                                 </Grid>
                                 <Button Content="Chọn Hatch có sẵn" Command="{Binding SelectExistingHatchesCommand}"
@@ -1324,22 +1324,22 @@
                                 <StackPanel Margin="0,8,0,0" IsEnabled="{Binding DrawHangers}">
                                     <Grid Margin="0,0,0,7" IsEnabled="{Binding DrawHangers}" MinHeight="29">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="132"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="Tâm Min (mm)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Text="Tâm tối thiểu (mm)" Style="{StaticResource FieldLabel}"/>
                                         <controls:HnlNumericBox Grid.Column="1" Value="{Binding HangerMinSpacing, Mode=TwoWay}" Minimum="1" Step="50" ToolTip="Ưu tiên Min; có thể giảm nếu cần. Max và bước bù phải được giữ."/>
                                     </Grid>
                                     <Grid Margin="0,0,0,7" IsEnabled="{Binding DrawHangers}" MinHeight="29">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="132"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="Tâm Max (mm)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Text="Tâm tối đa (mm)" Style="{StaticResource FieldLabel}"/>
                                         <controls:HnlNumericBox Grid.Column="1" Value="{Binding HangerMaxSpacing, Mode=TwoWay}" Minimum="1" Step="50" ToolTip="Giới hạn cứng khoảng cách giữa các Ty."/>
                                     </Grid>
                                     <Grid Margin="0,0,0,7" IsEnabled="{Binding DrawHangers}" MinHeight="29">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="132"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="Biên Min (mm)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Text="Biên tối thiểu (mm)" Style="{StaticResource FieldLabel}"/>
                                         <controls:HnlNumericBox Grid.Column="1" Value="{Binding HangerMinEdgeOffset, Mode=TwoWay}" Minimum="0" Step="50" ToolTip="Ưu tiên Min tại đầu và cuối mỗi đoạn T chính."/>
                                     </Grid>
                                     <Grid Margin="0,0,0,7" IsEnabled="{Binding DrawHangers}" MinHeight="29">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="132"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="Biên Max (mm)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Text="Biên tối đa (mm)" Style="{StaticResource FieldLabel}"/>
                                         <controls:HnlNumericBox Grid.Column="1" Value="{Binding HangerMaxEdgeOffset, Mode=TwoWay}" Minimum="0" Step="50" ToolTip="Giới hạn cứng khoảng cách từ Ty đến hai đầu đoạn T chính."/>
                                     </Grid>
                                     <Grid Margin="0,0,0,7" IsEnabled="{Binding DrawHangers}" MinHeight="29">
@@ -1377,7 +1377,7 @@
                                     </Grid>
                                     <Grid Margin="0,0,0,8" MinHeight="29" IsEnabled="{Binding IsDimensionEnabled}">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="132"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="DimStyle" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Text="Kiểu DIM" Style="{StaticResource FieldLabel}"/>
                                         <ComboBox Grid.Column="1" ItemsSource="{Binding DimStyleOptions}"
                                                   SelectedItem="{Binding SelectedDimensionStyle, Mode=TwoWay}"
                                                   ToolTip="Chọn DimStyle trong DWG"/>
@@ -1450,7 +1450,7 @@
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="6." Style="{StaticResource SectionNumber}"/>
-                                            <TextBlock Text="Layer" Style="{StaticResource SectionTitle}"/>
+                                            <TextBlock Text="Lớp bản vẽ" Style="{StaticResource SectionTitle}"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </Expander.HeaderTemplate>

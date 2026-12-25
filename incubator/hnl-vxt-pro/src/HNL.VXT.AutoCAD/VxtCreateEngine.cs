@@ -42,7 +42,7 @@ namespace HNL.VXT.AutoCAD
 
             if (manualDimOnly && string.IsNullOrEmpty(dimPreviewFingerprint))
             {
-                doc.Editor.WriteMessage("\nHNL Tool - HCF: DIM-only chưa có Preview hợp lệ. Bấm Tạo để Preview trước.");
+                doc.Editor.WriteMessage("\nHNL Tool - HCF: Chỉ ghi kích thước chưa có xem trước hợp lệ. Bấm Tạo để cập nhật hình xem trước.");
                 return;
             }
 
@@ -77,7 +77,7 @@ namespace HNL.VXT.AutoCAD
                             !string.Equals(VxtManualExistingEngine.DimensionFingerprint(sourceDims),
                                 dimPreviewFingerprint, StringComparison.Ordinal))
                             throw new InvalidOperationException(
-                                "DIM-only đã đổi hình học từ lúc Preview. Đã rollback; hãy xem trước lại.");
+                                "Chỉ ghi kích thước đã đổi hình học từ lúc xem trước. Đã hoàn tác; hãy xem trước lại.");
                     }
 
                     diagnosticPlan = plan;
@@ -107,13 +107,13 @@ namespace HNL.VXT.AutoCAD
                         throw new InvalidOperationException(
                             "Có " + hardDiagnostics.Count +
                             " lỗi bố trí. Tạo chuẩn bị chặn để không vi phạm điều kiện Max/bội số. " +
-                            "Có thể dùng 'Tạo có cảnh báo' nếu cần xuất đúng Preview để chỉnh thủ công.");
+                            "Có thể dùng 'Tạo có cảnh báo' nếu cần tạo đúng hình xem trước để chỉnh thủ công.");
                     }
 
                     if (hardDiagnostics.Count > 0 && allowConstraintOverride)
                     {
                         doc.Editor.WriteMessage(
-                            "\nHNL Tool - HCF: MANUAL OVERRIDE - đang tạo đúng Preview với " +
+                            "\nHNL Tool - HCF: TẠO CÓ CẢNH BÁO - đang tạo đúng hình xem trước với " +
                             hardDiagnostics.Count +
                             " lỗi bố trí cần chỉnh thủ công sau khi tạo.");
                     }
@@ -155,7 +155,7 @@ namespace HNL.VXT.AutoCAD
                             {
                                 if (mainBlockRequested)
                                     throw new InvalidOperationException("XC: Không xác minh được Block động '" +
-                                        settings.MainBlockName + "'. Đã rollback, không đổi thành Polyline.");
+                                        settings.MainBlockName + "'. Đã hoàn tác, không đổi thành Polyline.");
                                 AppendPolyline(ms, tr, db, item, mainLayer, ref counts.Main);
                             }
                         }
@@ -169,7 +169,7 @@ namespace HNL.VXT.AutoCAD
                             {
                                 if (furringBlockRequested)
                                     throw new InvalidOperationException("XP: Không xác minh được Block động '" +
-                                        settings.FurringBlockName + "'. Đã rollback, không đổi thành Polyline/MLINE.");
+                                        settings.FurringBlockName + "'. Đã hoàn tác, không đổi thành Polyline/MLINE.");
                                 if (counts.FootprintFallbacks > priorFootprintFallbacks ||
                                     !TryAppendFurringMline(ms, tr, db, item, furringLayer, session, ref counts.FootprintFallbacks))
                                     AppendPolyline(ms, tr, db, item, furringLayer, ref counts.Furring);
@@ -249,7 +249,7 @@ namespace HNL.VXT.AutoCAD
                     (counts.ContactFits > 0 ? " Đã căn sát biên " + counts.ContactFits + " thanh trong sai số 0,1 mm." : string.Empty) +
                     BuildManualNotchWarning(manualNotchBoundaryCount) +
                     (allowConstraintOverride && committedOverrideDiagnostics.Count > 0
-                        ? " | MANUAL OVERRIDE: đã tạo với " + committedOverrideDiagnostics.Count +
+                        ? " | TẠO CÓ CẢNH BÁO: đã tạo với " + committedOverrideDiagnostics.Count +
                           " lỗi bố trí; cần chỉnh thủ công trước khi phát hành bản vẽ."
                         : string.Empty) +
                     (string.IsNullOrWhiteSpace(constraintReport)
@@ -273,10 +273,10 @@ namespace HNL.VXT.AutoCAD
                     settings, ex, "VxtCreateEngine.Execute", diagnosticPlan);
 
                 doc.Editor.WriteMessage(
-                    "\nHNL Tool - HCF: Không tạo được khung xương. Đã rollback toàn bộ. " + ex.Message +
+                    "\nHNL Tool - HCF: Không tạo được khung xương. Đã hoàn tác toàn bộ. " + ex.Message +
                     (string.IsNullOrWhiteSpace(diagnosticPath) ? string.Empty : " | Diagnostic: " + diagnosticPath));
                 session.ViewModel?.SetPreviewError(
-                    "Tạo thất bại - đã rollback. Diagnostic ZIP đã được ghi tự động.");
+                    "Tạo thất bại - đã hoàn tác. Tệp chẩn đoán ZIP đã được ghi tự động.");
                 // Restore the transient preview after rollback, but do not print the same
                 // constraint summary a second time; the Create failure line already explains the block.
                 try { if (session.HasBoundary) VxtTransientPreview.Instance.Refresh(writeConstraintSummary: false); } catch { }
@@ -301,14 +301,14 @@ namespace HNL.VXT.AutoCAD
                 return;
 
             throw new InvalidOperationException(
-                "Preview/Create parity guard: plan XC=" + expectedMain +
+                "Kiểm tra sự khớp giữa xem trước và tạo: xem trước XC=" + expectedMain +
                 ", XP=" + expectedFurring +
                 ", Ty=" + expectedHangers +
                 ", Dim=" + expectedDimensions +
                 " nhưng Create đã materialize XC=" + counts.Main +
                 ", XP=" + counts.Furring +
                 ", Ty=" + counts.Hangers +
-                ", Dim=" + counts.Dimensions + ". Đã rollback để tránh tạo bản vẽ khác Preview.");
+                ", Dim=" + counts.Dimensions + ". Đã hoàn tác để tránh tạo bản vẽ khác xem trước.");
         }
 
         private static string BuildManualNotchWarning(int boundaryCount)
@@ -334,7 +334,7 @@ namespace HNL.VXT.AutoCAD
                          "; HNL Tool đã dùng hình học dự phòng an toàn."
                        : string.Empty) +
                    (counts.FootprintFallbacks > 0
-                       ? " Có " + counts.FootprintFallbacks + " Block XC/XP hoặc MLine XP vượt biên hay chưa xác minh được hình học; giữ nguyên đoạn tim Preview bằng Polyline."
+                       ? " Có " + counts.FootprintFallbacks + " Block XC/XP hoặc MLine XP vượt biên hay chưa xác minh được hình học; giữ nguyên đoạn tim xem trước bằng Polyline."
                        : string.Empty);
         }
 
@@ -396,8 +396,8 @@ namespace HNL.VXT.AutoCAD
 
             if (!VxtDynamicBlockAdapter.TryAlignEvaluatedMember(br, start, end, out var anchorDetail))
                 throw new InvalidOperationException("Block động '" + effectiveName +
-                    "': Không căn được hai đầu theo Preview. " + anchorDetail +
-                    " Đã rollback, không đổi Block thành Polyline.");
+                    "': Không căn được hai đầu theo xem trước. " + anchorDetail +
+                    " Đã hoàn tác, không đổi Block thành Polyline.");
 
             if (!IsMemberFootprintSafe(br, session))
             {

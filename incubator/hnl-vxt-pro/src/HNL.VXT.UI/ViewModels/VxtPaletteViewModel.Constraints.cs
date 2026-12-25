@@ -77,7 +77,7 @@ namespace HNL.VXT.UI.ViewModels
                                 (warnings > 0 ? "⚠ " + warnings + " cảnh báo" : string.Empty);
 
             PreviewStatus = hard > 0
-                ? "⛔ Có " + hard + " lỗi bố trí. Tạo chuẩn sẽ bị chặn; có thể dùng Tạo có cảnh báo để xuất đúng Preview và chỉnh thủ công."
+                ? "⛔ Có " + hard + " lỗi bố trí. Tạo chuẩn sẽ bị chặn; có thể dùng Tạo có cảnh báo để tạo đúng hình xem trước và chỉnh thủ công."
                 : "⚠ Có " + warnings + " cảnh báo bố trí. Mở Kiểm tra bố trí và bấm Mxx để xem chi tiết.";
         }
     }

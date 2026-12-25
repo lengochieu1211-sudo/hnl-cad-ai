@@ -675,7 +675,7 @@ namespace HNL.VXT.AutoCAD
             session.BoundaryRegionGroups.Clear();
             VxtTransientPreview.Instance.Clear();
 
-            ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Chia vùng HCN theo từng Polyline, giống VXT Lisp. Enter tại góc 1 để kết thúc mảng hiện tại.");
+            ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Chia vùng hình chữ nhật theo từng mảng trần. Nhấn Enter tại góc 1 để kết thúc mảng hiện tại.");
 
             for (var boundaryIndex = 0; boundaryIndex < session.Boundaries.Count; boundaryIndex++)
             {
@@ -695,7 +695,7 @@ namespace HNL.VXT.AutoCAD
                     while (true)
                     {
                         var firstOptions = new PromptPointOptions(
-                            "\nHNL Tool - -> Chọn góc 1 của HCN quét mảng " + regionNumber +
+                            "\nHNL Tool - -> Chọn góc 1 của vùng " + regionNumber +
                             " (Enter = xong mảng hiện tại): ")
                         {
                             AllowNone = true
@@ -724,10 +724,10 @@ namespace HNL.VXT.AutoCAD
 
                         // V6.7.4 Manual_Split offers exactly Ngang/Doc for each rectangle.
                         var direction = new PromptKeywordOptions(
-                            "\nHNL Tool - -> Hướng rải Xương chính cho mảng " + regionNumber +
-                            " [Ngang/Doc] <Ngang>: ");
-                        direction.Keywords.Add("Ngang");
-                        direction.Keywords.Add("Doc");
+                            "\nHNL Tool - -> Hướng rải xương chính cho vùng " + regionNumber +
+                            " ");
+                        direction.Keywords.Add("Ngang", "Ngang", "Ngang");
+                        direction.Keywords.Add("Doc", "Doc", "Dọc");
                         direction.Keywords.Default = "Ngang";
                         var directionResult = ed.GetKeywords(direction);
                         if (directionResult.Status != PromptStatus.OK && directionResult.Status != PromptStatus.None) return;
@@ -740,13 +740,13 @@ namespace HNL.VXT.AutoCAD
                         // regardless of the global ask_each toggle. Store it now and never ask twice.
                         bool fromFar;
                         if (!PromptFurringStartSide(ed, angle,
-                            "mảng " + regionNumber + " / Polyline " + (boundaryIndex + 1), out fromFar)) return;
+                            "vùng " + regionNumber + " / mảng trần " + (boundaryIndex + 1), out fromFar)) return;
                         region.FurringFromFarEdge = fromFar;
 
                         group.Add(region);
                         session.Regions.Add(region);
-                        ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã nhận HCN " + regionNumber +
-                            " cho Polyline " + (boundaryIndex + 1) + ".");
+                        ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã nhận vùng " + regionNumber +
+                            " thuộc mảng trần " + (boundaryIndex + 1) + ".");
                         regionNumber++;
                     }
                 }
@@ -772,8 +772,8 @@ namespace HNL.VXT.AutoCAD
 
             VxtTransientPreview.Instance.Refresh();
             ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã thiết lập " + session.Regions.Count +
-                " HCN trên " + session.BoundaryRegionGroups.Count +
-                " Polyline. Preview và Tạo thật xử lý từng Polyline độc lập.");
+                " vùng chữ nhật thuộc " + session.BoundaryRegionGroups.Count +
+                " mảng trần. Xem trước và tạo xử lý từng mảng độc lập.");
         }
 
         [CommandMethod("VXTPICKMAINBLOCK", CommandFlags.Modal)]
@@ -827,16 +827,16 @@ namespace HNL.VXT.AutoCAD
             PromptKeywordOptions options;
             if (verticalLike)
             {
-                options = new PromptKeywordOptions("\nHNL Tool - Chọn hướng rải Xương phụ cho " + label + " [Duoi/Tren] <Duoi>: ");
-                options.Keywords.Add("Duoi");
-                options.Keywords.Add("Tren");
+                options = new PromptKeywordOptions("\nHNL Tool - Chọn hướng rải xương phụ cho " + label + " ");
+                options.Keywords.Add("Duoi", "Duoi", "Dưới");
+                options.Keywords.Add("Tren", "Tren", "Trên");
                 options.Keywords.Default = "Duoi";
             }
             else
             {
-                options = new PromptKeywordOptions("\nHNL Tool - Chọn hướng rải Xương phụ cho " + label + " [Trai/Phai] <Trai>: ");
-                options.Keywords.Add("Trai");
-                options.Keywords.Add("Phai");
+                options = new PromptKeywordOptions("\nHNL Tool - Chọn hướng rải xương phụ cho " + label + " ");
+                options.Keywords.Add("Trai", "Trai", "Trái");
+                options.Keywords.Add("Phai", "Phai", "Phải");
                 options.Keywords.Default = "Trai";
             }
 

@@ -61,7 +61,7 @@ namespace HNL.VXT.UI.ViewModels
         }
 
         public string VersionLabel => VxtBuildInfo.VersionLabel;
-        public string Subtitle => "WYSIWYG Preview • tương thích V6.7.4 • AutoCAD 2023–2027";
+        public string Subtitle => "Xem trước trực tiếp • tương thích V6.7.4 • AutoCAD 2019–2027";
         public LayInCeilingViewModel LayIn { get; }
 
         public int SelectedCeilingTabIndex
