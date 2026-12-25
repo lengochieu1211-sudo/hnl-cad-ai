@@ -26,7 +26,7 @@ jobs:
       - name: Verify audited source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "a71b7962519249b188c1728745ec1a0ea15f5637") { throw "Unexpected review source" }
+          if ((git rev-parse HEAD^) -ne "351d88dfa6cdc56427eb94553c3ce0abbbec8c60") { throw "Unexpected review source" }
       - name: Deep audit source contracts
         run: python incubator/hnl-vxt-pro/tests/deep_audit_ui_transaction_contract.py
       - name: Setup .NET SDK
