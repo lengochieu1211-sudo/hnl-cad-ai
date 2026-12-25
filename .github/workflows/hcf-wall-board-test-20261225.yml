@@ -1,4 +1,4 @@
-name: HCF Wall and Board TEST 8583bb9 Universal 2019-2027 Matrix
+name: HCF Wall and Board TEST ba8687d Universal 2019-2027 Matrix
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "8583bb9b691ad64f0369a1d4ec9e98a5e13007a1") { throw "Unexpected reviewed source" }
+          if ((git rev-parse HEAD^) -ne "ba8687d000c969df890823254e855365120ea334") { throw "Unexpected reviewed source" }
           git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
@@ -408,7 +408,7 @@ jobs:
         run: dotnet run --project "$env:VXT_ROOT\tests\HNL.VXT.UI.Smoke\HNL.VXT.UI.Smoke.csproj" -c Release -- "$env:VXT_ROOT\ci-ui-preview"
       - uses: actions/upload-artifact@v4
         with:
-          name: HNL-HCF-8583bb9-WPF-SETTINGS-SCREENSHOTS
+          name: HNL-HCF-ba8687d-WPF-SETTINGS-SCREENSHOTS
           path: ${{ env.VXT_ROOT }}/ci-ui-preview/*.png
           if-no-files-found: error
 
@@ -471,7 +471,7 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "8583bb9b691ad64f0369a1d4ec9e98a5e13007a1") { throw "Unexpected reviewed source" }
+          if ((git rev-parse HEAD^) -ne "ba8687d000c969df890823254e855365120ea334") { throw "Unexpected reviewed source" }
           git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
@@ -532,7 +532,7 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "8583bb9b691ad64f0369a1d4ec9e98a5e13007a1") { throw "Unexpected reviewed source" }
+          if ((git rev-parse HEAD^) -ne "ba8687d000c969df890823254e855365120ea334") { throw "Unexpected reviewed source" }
           git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - name: Download all certified bridge artifacts
@@ -591,7 +591,7 @@ jobs:
           Get-Content $sha
       - uses: actions/upload-artifact@v4
         with:
-          name: HNL-HCF-8583bb9-Universal-TEST-AutoCAD2019-2027
+          name: HNL-HCF-ba8687d-Universal-TEST-AutoCAD2019-2027
           path: |
             ${{ env.VXT_ROOT }}/artifacts/universal-installer/HNL_Ceiling_Framing_Pro_Universal_Setup_7.0.0-beta.1.exe
             ${{ env.VXT_ROOT }}/artifacts/universal-installer/HNL_Ceiling_Framing_Pro_Universal_Setup_7.0.0-beta.1.exe.sha256.txt
