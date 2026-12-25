@@ -1,3 +1,4 @@
+using System;
 using HNL.VXT.Core.Geometry;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -6,6 +7,18 @@ namespace HNL.VXT.Core.Tests
     [TestClass]
     public sealed class VxtDynamicMemberAnchorTests
     {
+        [TestMethod]
+        public void CardinalShortcutDoesNotAcceptNearCardinal()
+        {
+            foreach (var angle in new[]{0.0, Math.PI/2, Math.PI, Math.PI*1.5, -Math.PI/2})
+            {
+                Assert.IsTrue(VxtDynamicMemberAnchor.IsExactCardinalAngle(angle));
+                Assert.IsFalse(VxtDynamicMemberAnchor.IsExactCardinalAngle(angle+1e-10));
+            }
+            Assert.IsFalse(VxtDynamicMemberAnchor.IsExactCardinalAngle(Math.PI/4));
+            Assert.IsFalse(VxtDynamicMemberAnchor.IsExactCardinalAngle(double.NaN));
+        }
+
         [TestMethod]
         public void CenteredAndEndBasedMemberUseTranslationOnly()
         {

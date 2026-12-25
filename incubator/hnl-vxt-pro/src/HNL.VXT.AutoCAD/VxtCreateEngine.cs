@@ -415,9 +415,8 @@ namespace HNL.VXT.AutoCAD
                 var toWorldAxes = toLocalAxes.Inverse();
                 // Use a rotated evaluated reference, not projection of its WCS box.
                 // A world-aligned rectangle is too conservative along rotated members.
-                Extents3d ext;
-                using (var aligned = entity.GetTransformedCopy(toLocalAxes))
-                    ext = aligned.GeometricExtents;
+                if (!VxtDynamicBlockAdapter.TryGetAlignedEntityBounds(entity, origin, axisAngle, out var ext))
+                    return false;
                 if (ext.MaxPoint.X - ext.MinPoint.X <= 1e-8 ||
                     ext.MaxPoint.Y - ext.MinPoint.Y <= 1e-8) return false;
                 var z = origin.Z;

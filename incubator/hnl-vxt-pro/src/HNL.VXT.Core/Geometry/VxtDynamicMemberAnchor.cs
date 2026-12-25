@@ -7,6 +7,11 @@ namespace HNL.VXT.Core.Geometry
     {
         public const double EndpointTolerance = 0.1;
 
+        // Exact remainder only, so even a very small noncardinal angle must
+        // use the actual transformed-copy measurement instead.
+        public static bool IsExactCardinalAngle(double angle)
+            => Finite(angle) && Math.IEEERemainder(angle, Math.PI * 0.5) == 0.0;
+
         public static bool TryShift(double evaluatedMin, double evaluatedMax, double targetLength, out double shift)
         {
             shift = 0.0;

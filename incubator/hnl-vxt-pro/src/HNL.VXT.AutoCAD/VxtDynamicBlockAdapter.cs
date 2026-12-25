@@ -175,15 +175,45 @@ namespace HNL.VXT.AutoCAD
             try
             {
                 if (br == null || Math.Abs(br.Normal.Z - 1.0) > 1e-8) return false;
-                var inverse = Matrix3d.Rotation(-br.Rotation, Vector3d.ZAxis, br.Position);
-                using (var aligned = br.GetTransformedCopy(inverse))
-                    bounds = aligned.GeometricExtents;
+                return TryGetAlignedEntityBounds(br, br.Position, br.Rotation, out bounds);
+            }
+            catch { return false; }
+        }
+
+        internal static bool TryGetAlignedEntityBounds(Entity entity, Point3d origin, double angle, out Extents3d bounds)
+        {
+            bounds = default(Extents3d);
+            try
+            {
+                var inverse = Matrix3d.Rotation(-angle, Vector3d.ZAxis, origin);
+                var actual = entity.GeometricExtents;
+                if (VxtDynamicMemberAnchor.IsExactCardinalAngle(angle))
+                {
+                    // Cardinal rotation only permutes/sign-flips X/Y axes; the
+                    // original evaluated WCS box transforms to an exact aligned box.
+                    // No noncardinal approximate shortcut or dynamic clone needed.
+                    var wc = new[]
+                    {
+                        new Point3d(actual.MinPoint.X, actual.MinPoint.Y, origin.Z).TransformBy(inverse),
+                        new Point3d(actual.MaxPoint.X, actual.MinPoint.Y, origin.Z).TransformBy(inverse),
+                        new Point3d(actual.MaxPoint.X, actual.MaxPoint.Y, origin.Z).TransformBy(inverse),
+                        new Point3d(actual.MinPoint.X, actual.MaxPoint.Y, origin.Z).TransformBy(inverse)
+                    };
+                    bounds = new Extents3d(
+                        new Point3d(wc.Min(p => p.X), wc.Min(p => p.Y), actual.MinPoint.Z),
+                        new Point3d(wc.Max(p => p.X), wc.Max(p => p.Y), actual.MaxPoint.Z));
+                }
+                else
+                {
+                    using (var aligned = entity.GetTransformedCopy(inverse))
+                        bounds = aligned.GeometricExtents;
+                }
                 if (!Finite(bounds.MinPoint.X) || !Finite(bounds.MaxPoint.X) ||
                     !Finite(bounds.MinPoint.Y) || !Finite(bounds.MaxPoint.Y) ||
                     bounds.MaxPoint.X <= bounds.MinPoint.X || bounds.MaxPoint.Y < bounds.MinPoint.Y) return false;
 
                 // Reject a stale/undersized clone after dynamic evaluation.
-                var z = br.Position.Z;
+                var z = origin.Z;
                 var forward = inverse.Inverse();
                 var corners = new[]
                 {
@@ -192,7 +222,6 @@ namespace HNL.VXT.AutoCAD
                     new Point3d(bounds.MaxPoint.X, bounds.MaxPoint.Y, z).TransformBy(forward),
                     new Point3d(bounds.MinPoint.X, bounds.MaxPoint.Y, z).TransformBy(forward)
                 };
-                var actual = br.GeometricExtents;
                 const double eps = 1e-7;
                 return Finite(actual.MinPoint.X) && Finite(actual.MaxPoint.X) &&
                        Finite(actual.MinPoint.Y) && Finite(actual.MaxPoint.Y) &&
