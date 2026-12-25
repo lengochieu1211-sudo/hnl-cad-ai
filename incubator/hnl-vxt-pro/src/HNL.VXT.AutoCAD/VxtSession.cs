@@ -55,6 +55,7 @@ namespace HNL.VXT.AutoCAD
         {
             Boundaries.Clear();
             BoundaryIds.Clear();
+            SelectedBoundarySources.Clear();
             LayInExistingHatches.Clear();
             BoundaryRegionGroups.Clear();
             BoundaryHoleGroups.Clear();
@@ -101,6 +102,7 @@ namespace HNL.VXT.AutoCAD
         // closed ceiling polylines. Each polygon remains an independent ceiling area.
         public List<Boundary2> Boundaries { get; } = new List<Boundary2>();
         public List<ObjectId> BoundaryIds { get; } = new List<ObjectId>();
+        public List<VxtBoundarySourceSnapshot> SelectedBoundarySources { get; } = new List<VxtBoundarySourceSnapshot>();
         public List<LayInExistingHatchInfo> LayInExistingHatches { get; } =
             new List<LayInExistingHatchInfo>();
 
@@ -116,6 +118,7 @@ namespace HNL.VXT.AutoCAD
             {
                 Boundaries.Clear();
                 BoundaryIds.Clear();
+                SelectedBoundarySources.Clear();
                 LayInExistingHatches.Clear();
                 BoundaryRegionGroups.Clear();
                 BoundaryHoleGroups.Clear();

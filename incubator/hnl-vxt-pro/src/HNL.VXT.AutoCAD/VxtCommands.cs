@@ -163,6 +163,11 @@ namespace HNL.VXT.AutoCAD
                     return;
                 }
 
+                if (VxtBoundaryIdentity.ContainsDuplicate(accepted))
+                {
+                    ed.WriteMessage("\nHNL Tool - HCF: Có biên trùng hình học trong tập chọn; chọn lại để tránh nhân đôi khối lượng.");
+                    return;
+                }
                 VxtSelectedBoundaryTopology.Arrange(accepted, acceptedIds, acceptedLayers,
                     out var outerBoundaries, out var outerIds, out var holeGroups);
                 var session = VxtSession.Current;
@@ -170,6 +175,7 @@ namespace HNL.VXT.AutoCAD
                 session.Boundaries.AddRange(outerBoundaries);
                 session.BoundaryIds.Clear();
                 session.BoundaryIds.AddRange(outerIds);
+                VxtSelectedBoundaryGuard.Remember(session,acceptedIds,accepted,acceptedLayers);
                 session.LayInExistingHatches.Clear();
                 session.ViewModel?.LayIn?.SetPolylineSourceSelected();
                 session.Regions.Clear();
@@ -345,6 +351,7 @@ namespace HNL.VXT.AutoCAD
             session.Boundaries.Clear();
             session.Boundaries.AddRange(accepted);
             session.BoundaryIds.Clear();
+            session.SelectedBoundarySources.Clear();
             for (var i = 0; i < accepted.Count; i++)
                 session.BoundaryIds.Add(ObjectId.Null);
             session.LayInExistingHatches.Clear();
@@ -513,26 +520,7 @@ namespace HNL.VXT.AutoCAD
             Boundary2 candidate)
         {
             if (candidate == null) return false;
-            var candidateBounds = candidate.GetBounds();
-            var candidateArea = Math.Abs(PolygonArea(candidate.Vertices));
-
-            foreach (var current in existing)
-            {
-                if (current == null) continue;
-                var bounds = current.GetBounds();
-                if (Math.Abs(bounds.Min.X - candidateBounds.Min.X) > 1e-4 ||
-                    Math.Abs(bounds.Min.Y - candidateBounds.Min.Y) > 1e-4 ||
-                    Math.Abs(bounds.Max.X - candidateBounds.Max.X) > 1e-4 ||
-                    Math.Abs(bounds.Max.Y - candidateBounds.Max.Y) > 1e-4)
-                    continue;
-
-                var area = Math.Abs(PolygonArea(current.Vertices));
-                var tolerance = Math.Max(1e-3, Math.Max(area, candidateArea) * 1e-8);
-                if (Math.Abs(area - candidateArea) <= tolerance)
-                    return true;
-            }
-
-            return false;
+            return existing.Any(current => VxtBoundaryIdentity.Equivalent(current,candidate));
         }
 
         private static double PolygonArea(IReadOnlyList<Point2> vertices)

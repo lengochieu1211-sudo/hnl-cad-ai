@@ -89,6 +89,11 @@ namespace HNL.VXT.AutoCAD
                 if (accepted.Count == 0)
                     return false;
 
+                if (VxtBoundaryIdentity.ContainsDuplicate(accepted))
+                {
+                    ed.WriteMessage("\nHNL Tool - HCF: Có biên trùng hình học trong tập chọn; chọn lại để tránh nhân đôi khối lượng.");
+                    return false;
+                }
                 VxtSelectedBoundaryTopology.Arrange(accepted, acceptedIds, acceptedLayers,
                     out var outerBoundaries, out var outerIds, out var holeGroups);
                 acceptedRegionCount = outerBoundaries.Count;
@@ -98,6 +103,7 @@ namespace HNL.VXT.AutoCAD
                 session.Boundaries.AddRange(outerBoundaries);
                 session.BoundaryIds.Clear();
                 session.BoundaryIds.AddRange(outerIds);
+                VxtSelectedBoundaryGuard.Remember(session,acceptedIds,accepted,acceptedLayers);
                 session.LayInExistingHatches.Clear();
                 session.ViewModel?.LayIn?.SetPolylineSourceSelected();
                 session.Regions.Clear();

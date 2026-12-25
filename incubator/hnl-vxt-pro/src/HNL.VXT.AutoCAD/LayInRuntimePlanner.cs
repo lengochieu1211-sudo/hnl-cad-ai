@@ -56,6 +56,17 @@ namespace HNL.VXT.AutoCAD
                     "HNL Tool - Trần nổi: Đã chọn Hatch có sẵn. Chọn Polyline trước khi bật Vẽ Hatch.");
             }
 
+            if(settings.DrawHatch && session.SelectedBoundarySources.Count>0)
+            {
+                var doc = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
+                if (doc == null) throw new InvalidOperationException("HNL Tool - Trần nổi: Không có DWG đang mở.");
+                using(var tr=doc.Database.TransactionManager.StartTransaction())
+                {
+                    VxtSelectedBoundaryGuard.Validate(session,tr);
+                    tr.Commit();
+                }
+            }
+
             for (var i = 0; i < session.Boundaries.Count; i++)
             {
                 var boundary = session.Boundaries[i];
@@ -115,7 +126,8 @@ namespace HNL.VXT.AutoCAD
                         throw new InvalidOperationException(
                             "HNL Tool - Trần nổi: Hatch nguồn đã thay đổi; hãy chọn lại.");
                     var hatch = tr.GetObject(source.HatchId, OpenMode.ForRead, false) as Hatch;
-                    if (hatch == null ||
+                    var model=((BlockTable)tr.GetObject(doc.Database.BlockTableId,OpenMode.ForRead))[BlockTableRecord.ModelSpace];
+                    if (hatch == null || hatch.OwnerId != model ||
                         !string.Equals(hatch.PatternName, source.PatternName,
                             StringComparison.OrdinalIgnoreCase) ||
                         hatch.NumberOfLoops != source.LoopCount ||
@@ -129,6 +141,18 @@ namespace HNL.VXT.AutoCAD
                         throw new InvalidOperationException(
                             "HNL Tool - Trần nổi: Hatch nguồn đã bị sửa; hãy chọn lại Hatch trước khi tạo Ty/DIM.");
                     }
+                    // Equal Area does not prove equal geometry: a shifted notch or
+                    // hole can keep the same area but make stored grid clipping stale.
+                    var actualOuter=LayInCadRuntime.ReadHatchPolylineLoop(hatch.GetLoopAt(0));
+                    var actualHoles=new List<Boundary2>();
+                    for(var j=1;j<hatch.NumberOfLoops;j++)
+                        actualHoles.Add(LayInCadRuntime.ReadHatchPolylineLoop(hatch.GetLoopAt(j)));
+                    var savedHoles=i<session.BoundaryHoleGroups.Count
+                        ? session.BoundaryHoleGroups[i] : new List<Boundary2>();
+                    if(!VxtBoundaryIdentity.Equivalent(session.Boundaries[i],actualOuter) ||
+                        !VxtBoundaryIdentity.SameSet(savedHoles,actualHoles))
+                        throw new InvalidOperationException(
+                            "HNL Tool - Trần nổi: Đường bao hoặc lỗ Hatch đã đổi; chọn lại Hatch.");
                 }
                 tr.Commit();
             }

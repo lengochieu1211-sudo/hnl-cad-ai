@@ -244,7 +244,8 @@ namespace HNL.VXT.AutoCAD
                 using (var tr = doc.Database.TransactionManager.StartTransaction())
                 {
                     var db = doc.Database;
-                    var ms = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForWrite);
+                    var model = VxtSelectedBoundaryGuard.RequireModelSpace(db,tr);
+                    var ms = (BlockTableRecord)tr.GetObject(model, OpenMode.ForWrite);
                     var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
                     var hatchLayer = settings.DrawHatch
                         ? VxtCadResources.EnsureLayInLayer(db, tr, settings.HatchLayer, settings.HatchColorIndex,
@@ -956,6 +957,8 @@ namespace HNL.VXT.AutoCAD
                 }
                 if (sources.Count == 0)
                     throw new InvalidOperationException("Không tìm thấy Hatch HCF hợp lệ.");
+                if (VxtBoundaryIdentity.ContainsDuplicate(boundaries))
+                    throw new InvalidOperationException("Có Hatch trùng đường bao; chọn lại để tránh nhân đôi khối lượng.");
 
                 var session = VxtSession.Current;
                 // One atomic replacement after all source Hatches are validated.
@@ -963,6 +966,7 @@ namespace HNL.VXT.AutoCAD
                 session.Boundaries.AddRange(boundaries);
                 session.BoundaryIds.Clear();
                 session.BoundaryIds.AddRange(sourceIds);
+                session.SelectedBoundarySources.Clear();
                 session.LayInExistingHatches.Clear();
                 session.LayInExistingHatches.AddRange(sources);
                 session.BoundaryHoleGroups.Clear();
@@ -1004,7 +1008,7 @@ namespace HNL.VXT.AutoCAD
             }
         }
 
-        private static Boundary2 ReadHatchPolylineLoop(HatchLoop loop)
+        internal static Boundary2 ReadHatchPolylineLoop(HatchLoop loop)
         {
             if (!loop.IsPolyline)
                 throw new InvalidOperationException(

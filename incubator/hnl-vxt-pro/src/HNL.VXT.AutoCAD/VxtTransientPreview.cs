@@ -130,7 +130,7 @@ namespace HNL.VXT.AutoCAD
                         }
                         else
                         {
-                            var context = VxtLayoutContextFactory.Build(session, tr);
+                            var context = VxtLayoutContextFactory.Build(session, tr, settings);
                             plan = VxtMultiBoundaryPlanBuilder.Build(session.Boundaries, settings, context);
                         }
 

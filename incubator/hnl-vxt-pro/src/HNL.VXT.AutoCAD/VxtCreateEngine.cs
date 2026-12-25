@@ -58,10 +58,11 @@ namespace HNL.VXT.AutoCAD
             {
                 using (var tr = db.TransactionManager.StartTransaction())
                 {
+                    var modelSpace = VxtSelectedBoundaryGuard.RequireModelSpace(db,tr);
                     VxtPreviewPlan plan;
                     if (session.HasBoundary)
                     {
-                        var context = VxtLayoutContextFactory.Build(session, tr);
+                        var context = VxtLayoutContextFactory.Build(session, tr, settings);
                         plan = VxtMultiBoundaryPlanBuilder.Build(session.Boundaries, settings, context);
                     }
                     else
@@ -121,7 +122,7 @@ namespace HNL.VXT.AutoCAD
                     VxtCadResources.EnsureAll(db, tr, settings);
 
                     var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
-                    var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+                    var ms = (BlockTableRecord)tr.GetObject(modelSpace, OpenMode.ForWrite);
                     var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
                     var dst = (DimStyleTable)tr.GetObject(db.DimStyleTableId, OpenMode.ForRead);
 
