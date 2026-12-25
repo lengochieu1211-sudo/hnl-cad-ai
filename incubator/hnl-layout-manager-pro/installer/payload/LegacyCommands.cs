@@ -480,5 +480,104 @@ namespace HnlLayout {
                 var header=new WF.Label{Dock=WF.DockStyle.Top,Height=42,Text="Phân tích hình học 2D trực tiếp; không tạo viewport/Block, không sửa hay xóa nguồn."};f.Controls.Add(header);Show(f,true);
             }
         });
+        [CommandMethod("HNL_LMP_SPLITDWG")]
+        public void SplitDwg()=>Run("HNL_LMP_SPLITDWG",d=>{
+            Cad.EnsurePaperSafe();
+            if(ReadSuspended(d).Count>0)throw new InvalidOperationException("Khôi phục viewport đã tạm tắt trước khi tách Layout.");
+            if(!Cad.IsSavedPath(Cad.DocPath(d))||Convert.ToInt32(A.GetSystemVariable("DBMOD"))!=0)throw new InvalidOperationException("Lưu DWG nguồn trước khi tách. HNL không tự lưu.");
+            var names=PickLayouts(d,"Chọn Layout tách sang DWG");if(names==null||names.Length==0)return;
+            var mode=Pick("Kiểu bản sao","DWG độc lập (giữ Model)","Xref Model nguồn (TEST)");if(mode==null)return;
+            var group=Pick("Số file DWG","Một DWG gồm các Layout","Mỗi Layout một DWG");if(group==null)return;
+            using(var folder=new WF.FolderBrowserDialog{Description="Chọn thư mục để tạo job tách Layout mới"}){
+                if(folder.ShowDialog()!=WF.DialogResult.OK)return;
+                bool linked=mode.StartsWith("Xref",StringComparison.Ordinal),separate=group.StartsWith("Mỗi",StringComparison.Ordinal);
+                var result=SplitDrawing.Create(d,names,folder.SelectedPath,separate,linked);if(result!=null)d.Editor.WriteMessage("\nĐã tạo và mở lại kiểm tra: "+result);
+            }
+        });
+        // Local recovery records are written before VP mutation, keyed by saved DWG GUID+path.
+        private sealed class Suspended {
+            internal string Layout,Viewport,Token;
+            internal string Encode()=>Layout+"|"+Viewport+"|"+Token;
+        }
+        private static string SuspendKey(Document d) {
+            if(!Cad.IsSavedPath(Cad.DocPath(d)))throw new InvalidOperationException("Lưu DWG trước khi tạm tắt viewport.");
+            var sheet=Cad.Scan(d.Database,Cad.DocPath(d),false).FirstOrDefault();
+            var group=Core.HiddenGroupKey(sheet);if(group==null)throw new InvalidOperationException("Không xác minh được danh tính DWG.");
+            return @"Software\HNL Tool\LayoutManager\SuspendedViewports"+"\\"+group;
+        }
+        private static List<Suspended> ReadSuspended(Document d){
+            string key=SuspendKey(d);string[] data;
+            using(var r=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key))data=r==null?null:r.GetValue("Records")as string[];
+            var rows=new List<Suspended>();var seen=new HashSet<string>(Core.Cmp);
+            foreach(var line in data??new string[0]){
+                var q=line.Split('|');if(q.Length!=3||!System.Text.RegularExpressions.Regex.IsMatch(q[0],@"^[0-9A-Fa-f]{1,16}$")||
+                   !System.Text.RegularExpressions.Regex.IsMatch(q[1],@"^[0-9A-Fa-f]{1,16}$")||!System.Text.RegularExpressions.Regex.IsMatch(q[2],@"^[0-9a-f]{64}$")||!seen.Add(q[1])||rows.Count>=10000)
+                   throw new InvalidOperationException("Dữ liệu khôi phục viewport lỗi. Không thay đổi DWG.");
+                rows.Add(new Suspended{Layout=q[0],Viewport=q[1],Token=q[2]});
+            }return rows;
+        }
+        private static void SaveSuspended(Document d,List<Suspended> records){
+            if(records.Count>10000)throw new InvalidOperationException("Quá nhiều viewport tạm tắt.");
+            using(var r=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(SuspendKey(d))){
+                if(r==null)throw new InvalidOperationException("Không lưu được dữ liệu khôi phục viewport.");
+                r.SetValue("Records",records.Select(x=>x.Encode()).ToArray(),Microsoft.Win32.RegistryValueKind.MultiString);
+            }
+        }
+        private static string VpToken(Transaction tr,Database db,Viewport v)=>SplitDrawing.ViewStateToken(tr,db,v);
+        [CommandMethod("HNL_LMP_SUSPENDVP")]
+        public void SuspendVp()=>Run("HNL_LMP_SUSPENDVP",d=>{
+            Cad.EnsurePaperSafe();var saved=ReadSuspended(d);var names=PickLayouts(d,"Tạm tắt viewport trên các Layout");if(names==null||names.Length==0)return;
+            var added=new List<Suspended>();var ids=new List<ObjectId>();
+            using(var tr=d.Database.TransactionManager.StartTransaction()){
+                foreach(var l in Layouts(d.Database,tr).Where(l=>names.Contains(l.LayoutName,Core.Cmp))){
+                    var views=l.GetViewports();if(views.Count==0)throw new InvalidOperationException("Hãy mở Layout "+l.LayoutName+" trước.");
+                    foreach(var id in views.Cast<ObjectId>().Skip(1)){
+                        var vp=Vp(tr,id,l.BlockTableRecordId,false);if(!vp.On)continue;string handle=vp.Handle.ToString();
+                        var row=new Suspended{Layout=l.Handle.ToString(),Viewport=handle,Token=VpToken(tr,d.Database,vp)};
+                        if(saved.Any(x=>Core.Cmp.Equals(x.Viewport,handle)))throw new InvalidOperationException("Viewport có bản ghi khôi phục cũ; hiện lại trước khi tạm tắt.");
+                        added.Add(row);ids.Add(id);
+                    }
+                }tr.Commit();
+            }
+            if(added.Count==0)return;
+            if(!Confirm("Tạm tắt hiển thị "+added.Count+" viewport đang bật? Chỉ đổi trạng thái On. Dữ liệu khôi phục lưu máy này; nên khôi phục trước khi đổi đường dẫn DWG."))return;
+            SaveSuspended(d,saved.Concat(added).ToList());
+            try{using(var tr=d.Database.TransactionManager.StartTransaction()){
+                for(int i=0;i<ids.Count;i++){
+                    var v=(Viewport)tr.GetObject(ids[i],OpenMode.ForWrite);if(!v.On||VpToken(tr,d.Database,v)!=added[i].Token)throw new InvalidOperationException("Viewport đã thay đổi; hủy.");
+                    v.On=false;if(v.On)throw new InvalidOperationException("Không tắt được viewport.");
+                }tr.Commit();
+            }}catch(System.Exception ex){try{SaveSuspended(d,saved);}catch(System.Exception cleanup){throw new InvalidOperationException("Thao tác bị hủy; bản ghi khôi phục có thể còn: "+cleanup.Message+" | "+ex.Message,ex);}throw;}
+            d.Editor.WriteMessage("\nĐã tạm tắt "+added.Count+" viewport; khôi phục từ nhóm Tăng tốc.");
+        });
+        [CommandMethod("HNL_LMP_RESTOREVP")]
+        public void RestoreVp()=>Run("HNL_LMP_RESTOREVP",d=>{
+            Cad.EnsurePaperSafe();var all=ReadSuspended(d);if(all.Count==0){d.Editor.WriteMessage("\nKhông có viewport tạm tắt.");return;}
+            var names=PickLayouts(d,"Khôi phục viewport trên các Layout");if(names==null||names.Length==0)return;
+            var valid=new List<KeyValuePair<ObjectId,Suspended>>();var conflicts=new List<string>();
+            using(var tr=d.Database.TransactionManager.StartTransaction()){
+                foreach(var l in Layouts(d.Database,tr).Where(l=>names.Contains(l.LayoutName,Core.Cmp))){
+                    var ids=l.GetViewports().Cast<ObjectId>().Skip(1).ToList();
+                    foreach(var row in all.Where(x=>Core.Cmp.Equals(x.Layout,l.Handle.ToString()))){
+                        var id=ids.FirstOrDefault(x=>Core.Cmp.Equals(x.Handle.ToString(),row.Viewport));
+                        if(id.IsNull){conflicts.Add(row.Viewport);continue;}
+                        var v=Vp(tr,id,l.BlockTableRecordId,false);if(VpToken(tr,d.Database,v)!=row.Token){conflicts.Add(row.Viewport);continue;}
+                        valid.Add(new KeyValuePair<ObjectId,Suspended>(id,row));
+                    }
+                }tr.Commit();
+            }
+            if(valid.Count==0)throw new InvalidOperationException("Không có viewport khớp bản ghi. Không tự khôi phục: "+string.Join(", ",conflicts));
+            if(!Confirm("Khôi phục "+valid.Count+" viewport có danh tính/trạng thái khớp? Bỏ qua "+conflicts.Count+" bản ghi thay đổi."))return;
+            using(var tr=d.Database.TransactionManager.StartTransaction()){
+                foreach(var pair in valid){
+                    var v=(Viewport)tr.GetObject(pair.Key,OpenMode.ForWrite);
+                    if(VpToken(tr,d.Database,v)!=pair.Value.Token)throw new InvalidOperationException("Viewport đã thay đổi khi đang xác nhận.");
+                    if(!v.On)v.On=true;if(!v.On)throw new InvalidOperationException("Không bật được viewport.");
+                }tr.Commit();
+            }
+            var done=new HashSet<string>(valid.Select(x=>x.Value.Viewport),Core.Cmp);
+            SaveSuspended(d,all.Where(x=>!done.Contains(x.Viewport)).ToList());
+            d.Editor.WriteMessage("\nĐã khôi phục "+valid.Count+" viewport, còn "+(all.Count-valid.Count)+" bản ghi chưa xử lý.");
+        });
     }
 }

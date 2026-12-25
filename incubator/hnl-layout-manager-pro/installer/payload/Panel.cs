@@ -85,6 +85,8 @@ namespace HnlLayout {
                     case "down": Move(1);break;
                     case "order": var sorted=rows.GroupBy(s=>s.Path,Core.Cmp).SelectMany(g=>g.OrderBy(s=>s.Tab)).ToList();rows.Clear();rows.AddRange(sorted);Render();break;
                     case "remove": RemoveSelected();break;
+                    case "hideSheets": ChangeHidden(true);break;
+                    case "restoreSheets": ChangeHidden(false);break;
                     case "balanced": Optimize(1);break;
                     case "fast": Optimize(2);break;
                     case "lowRam": Optimize(0);break;
@@ -112,6 +114,9 @@ namespace HnlLayout {
                     case "legacyDmbvCsv": QueueLegacy("HNL_LMP_DMBVCSV\n");break;
                     case "legacyClmCheck": QueueLegacy("HNL_LMP_CLMCHECK\n");break;
                     case "legacyTcdCheck": QueueLegacy("HNL_LMP_TCDCHECK\n");break;
+                    case "splitDwg": QueueLegacy("HNL_LMP_SPLITDWG\n");break;
+                    case "suspendVp": QueueLegacy("HNL_LMP_SUSPENDVP\n");break;
+                    case "restoreVp": QueueLegacy("HNL_LMP_RESTOREVP\n");break;
                     default: throw new InvalidOperationException("Công cụ không hợp lệ.");
                 }
             }catch(System.Exception ex){Say(ex.Message);}
@@ -144,21 +149,68 @@ namespace HnlLayout {
             });Render();Say(result+" Đã làm mới DWG hiện tại; "+rows.Count(x=>x.Missing)+" Layout cần đối chiếu.");
         }
         private void WithActive(Action<Document> a){var d=Cad.Active;if(d==null)throw new InvalidOperationException("Không có DWG.");using(d.LockDocument())a(d);}
-        private void LoadCurrent(bool reset){WithActive(d=>{var fresh=Cad.Scan(d.Database,Cad.DocPath(d),countViewports);if(reset||bound!=d)excluded.Clear(); var next=reset||bound!=d?fresh:Core.Merge(rows,fresh);rows.Clear();rows.AddRange(next);bound=d;contextPath=Cad.DocPath(d);projectMode=false;});Render();Say("DWG hiện tại – "+contextPath);}
+        private void LoadCurrent(bool reset){WithActive(d=>{var fresh=Cad.Scan(d.Database,Cad.DocPath(d),countViewports);ApplyHiddenPrefs(fresh);if(reset||bound!=d)excluded.Clear(); var next=reset||bound!=d?fresh:Core.Merge(rows,fresh);rows.Clear();rows.AddRange(next);bound=d;contextPath=Cad.DocPath(d);projectMode=false;});Render();Say("DWG hiện tại – "+contextPath);}
         private void AddFiles(){using(var f=new OpenFileDialog {Filter="AutoCAD DWG|*.dwg",Multiselect=true}){if(f.ShowDialog()!=DialogResult.OK)return;var paths=f.FileNames;Queue(()=>{var next=new List<Sheet>(rows);foreach(var p in paths){var fresh=ReadFile(p);foreach(var s in fresh)excluded.Remove(s.Key);var known=new HashSet<string>(next.Select(x=>x.Key),Core.Cmp);next.AddRange(fresh.Where(x=>known.Add(x.Key)));}rows.Clear();rows.AddRange(next);projectMode=true;Render();Say("Đã thêm DWG vào hồ sơ.");});}}
-        private List<Sheet> ReadFile(string p){var d=Cad.FindOpen(p);if(d!=null){using(d.LockDocument())return Cad.Scan(d.Database,p,countViewports);}return Cad.ScanFile(p,countViewports);}
+        private List<Sheet> ReadFile(string p){var d=Cad.FindOpen(p);List<Sheet> result;if(d!=null){using(d.LockDocument())result=Cad.Scan(d.Database,p,countViewports);}else result=Cad.ScanFile(p,countViewports);ApplyHiddenPrefs(result);return result;}
         private void RefreshAll(){if(!projectMode){LoadCurrent(false);return;} var fresh=new List<Sheet>();foreach(var p in rows.Select(x=>x.Path).Distinct(Core.Cmp))fresh.AddRange(ReadFile(p));var next=Core.Merge(rows,fresh.Where(x=>!excluded.Contains(x.Key)).ToList());rows.Clear();rows.AddRange(next);Render();Say("Đã làm mới; "+rows.Count(x=>x.Missing)+" Layout cần đối chiếu. Layout mới chưa được chọn.");}
-        private IEnumerable<Sheet> VisibleRows(){var q=filter.Text.Trim();return rows.Where(x=>(!warning.Checked||x.Warning!="Cần xác minh khi in")&&(q.Length==0||string.Join(" ",new[]{x.Name,x.Path,x.Media,x.Device,x.Style}).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0));}
+        private IEnumerable<Sheet> VisibleRows(){var q=filter.Text.Trim();return rows.Where(x=>!x.Hidden||x.Missing||x.Legacy).Where(x=>(!warning.Checked||x.Warning!="Cần xác minh khi in")&&(q.Length==0||string.Join(" ",new[]{x.Name,x.Path,x.Media,x.Device,x.Style}).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0));}
         private Sheet Selected()=>grid.CurrentRow==null?null:grid.CurrentRow.Tag as Sheet;
         private void Render(){if(rendering)return;var selected=Selected();rendering=true;try{grid.Rows.Clear();var indices=new Dictionary<Sheet,int>();for(int i=0;i<rows.Count;i++)indices[rows[i]]=i+1;foreach(var s in VisibleRows()){int j=grid.Rows.Add(s.Checked,indices[s],s.Name,Path.GetFileName(s.Path),s.Vp<0?"?":s.Vp.ToString(),s.Media,s.Device,s.Style,s.Rotation,s.Warning);grid.Rows[j].Tag=s;grid.Rows[j].Cells[3].ToolTipText=s.Path;if(selected!=null&&Core.Cmp.Equals(s.Key,selected.Key))grid.CurrentCell=grid.Rows[j].Cells[1];}}finally{rendering=false;}UpdateSummary();}
-        private void UpdateSummary(){summary.Text="Layout: "+rows.Count+" | Đã chọn: "+rows.Count(x=>x.Checked)+" | Đang hiện: "+grid.Rows.Count+" | DWG: "+rows.Select(x=>x.Path).Distinct(Core.Cmp).Count();}
+        private void UpdateSummary(){summary.Text="Layout: "+rows.Count+" | Ẩn: "+rows.Count(x=>x.Hidden)+" | Đã chọn: "+rows.Count(x=>x.Checked)+" | Đang hiện: "+grid.Rows.Count+" | DWG: "+rows.Select(x=>x.Path).Distinct(Core.Cmp).Count();}
         private void SelectVisible(bool value){foreach(var s in VisibleRows())s.Checked=value;Render();}
         private void Move(int delta){var s=Selected();if(s==null)return;var visible=VisibleRows().ToList();int i=visible.IndexOf(s),j=i+delta;if(i<0||j<0||j>=visible.Count)return;int from=rows.IndexOf(s),to=rows.IndexOf(visible[j]);rows.RemoveAt(from);rows.Insert(to,s);Render();}
         private void RemoveSelected(){var s=Selected();if(s!=null){rows.Remove(s);excluded.Add(s.Key);projectMode=true;Render();Say("Chỉ loại khỏi danh sách; không xóa Layout.");}}
         private void OpenSelected(){var s=Selected();if(s==null)return;if(s.Missing||s.Legacy){Say("Layout mất hoặc cần đối chiếu trước khi mở.");return;}Queue(()=>{var d=Cad.FindOpen(s.Path);if(d==null||d!=Cad.Active)throw new InvalidOperationException("Mở DWG và chuyển sang DWG đó trước: "+s.Path);WithActive(x=>{Cad.EnsurePaperSafe();Cad.OpenSheet(x,s);});Say("Đã mở "+s.Name);});}
         private void Optimize(int value)=>Queue(()=>Say(Cad.Optimize(value)));
         private void Display(bool restore){if(MessageBox.Show("Chỉ thay đổi hiển thị plot styles trong DWG đang mở; không đổi CTB. Khôi phục trước khi đóng CAD nếu cần.","HNL Tool",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;Queue(()=>WithActive(d=>Say("Layout đã cập nhật: "+Cad.SetDisplay(d,restore))));}
-        private List<Sheet> Selection(){var selected=rows.Where(x=>x.Checked).ToList();if(selected.Any(x=>x.Missing||x.Legacy))throw new InvalidOperationException("Có Layout đã chọn chưa xác minh. Bỏ chọn hoặc đối chiếu trước khi xuất.");if(selected.Count==0)throw new InvalidOperationException("Chọn ít nhất một Layout.");var visible=new HashSet<Sheet>(VisibleRows());int hidden=selected.Count(x=>!visible.Contains(x));if(hidden>0&&MessageBox.Show("Có "+hidden+" Layout đã chọn đang bị ẩn bởi bộ lọc. Tiếp tục với tất cả?","HNL Tool",MessageBoxButtons.YesNo)!=DialogResult.Yes)return null;return selected;}
+        private List<Sheet> Selection(){
+            var selected=rows.Where(x=>x.Checked).ToList();if(selected.Count==0)throw new InvalidOperationException("Chọn ít nhất một Layout.");
+            var visible=new HashSet<Sheet>(VisibleRows());int hidden=selected.Count(x=>x.Hidden),filtered=selected.Count(x=>!visible.Contains(x)&&!x.Hidden);
+            if(hidden+filtered>0){
+                var choice=MessageBox.Show("Có "+hidden+" Layout ẩn riêng và "+filtered+" Layout bị bộ lọc che trong nhóm đã chọn.\nCó: xuất tất cả đã chọn.\nKhông: chỉ xuất Layout đang hiện.\nHủy: quay lại.","Phạm vi xuất",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2);
+                if(choice==DialogResult.Cancel)return null;
+                if(choice==DialogResult.No)selected=selected.Where(x=>visible.Contains(x)).ToList();
+            }
+            if(selected.Count==0)throw new InvalidOperationException("Không có Layout đang hiện được chọn.");
+            if(selected.Any(x=>x.Missing||x.Legacy))throw new InvalidOperationException("Có Layout đã chọn chưa xác minh. Bỏ chọn hoặc đối chiếu trước khi xuất.");return selected;
+        }
+        private static string HiddenRegistryPath(string group)=>@"Software\HNL Tool\LayoutManager\HiddenLayouts"+"\\"+group;
+        private static HashSet<string> ReadHiddenPrefs(string group){
+            using(var key=Registry.CurrentUser.OpenSubKey(HiddenRegistryPath(group)))return Core.HiddenHandles(key==null?null:key.GetValue("Handles")as string[]);
+        }
+        private static void ApplyHiddenPrefs(IEnumerable<Sheet> items){
+            foreach(var g in items.Where(s=>Core.HiddenGroupKey(s)!=null).GroupBy(Core.HiddenGroupKey,Core.Cmp)){
+                try{var saved=ReadHiddenPrefs(g.Key);foreach(var row in g)row.Hidden=saved.Contains(row.Handle);}catch(System.Exception ex){foreach(var row in g)row.Hidden=false;var doc=Cad.Active;if(doc!=null)doc.Editor.WriteMessage("\nKhông đọc được thiết lập ẩn Layout: "+ex.Message);}
+            }
+        }
+        private void ChangeHidden(bool hide){
+            var choices=(hide?VisibleRows().Where(s=>!s.Missing&&!s.Legacy):rows.Where(s=>s.Hidden&&!s.Missing&&!s.Legacy))
+                .Where(s=>Core.HiddenGroupKey(s)!=null&&Cad.IsSavedPath(s.Path)).ToList();
+            if(choices.Count==0){Say(hide?"Không có Layout đã lưu đang hiện.":"Không có Layout ẩn đã xác minh.");return;}
+            var picked=new List<Sheet>();var current=Selected();
+            using(var f=new Form{Text=hide?"Ẩn Layout trong LMP":"Hiện lại Layout trong LMP",Width=540,Height=440,StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false}){
+                var list=new CheckedListBox{Dock=DockStyle.Fill,CheckOnClick=true};
+                foreach(var row in choices)list.Items.Add(row.Name+" · "+Path.GetFileName(row.Path),hide&&ReferenceEquals(row,current));
+                var all=new CheckBox{Text="Chọn tất cả",Dock=DockStyle.Top,Height=28};all.CheckedChanged+=(o,e)=>{for(int i=0;i<list.Items.Count;i++)list.SetItemChecked(i,all.Checked);};
+                var note=new Label{Text="Chỉ ẩn/hiện danh sách LMP. Không xóa Layout, không đổi tab CAD, không giảm dung lượng DWG.",Dock=DockStyle.Top,Height=45};
+                var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,FlowDirection=FlowDirection.RightToLeft,Height=42};
+                var ok=new UiButton{Text=hide?"Ẩn":"Hiện lại",DialogResult=DialogResult.OK,AutoSize=true,Primary=true};var cancel=new UiButton{Text="Hủy",DialogResult=DialogResult.Cancel,AutoSize=true};
+                footer.Controls.Add(cancel);footer.Controls.Add(ok);f.Controls.Add(list);f.Controls.Add(all);f.Controls.Add(note);f.Controls.Add(footer);footer.SendToBack();
+                f.AcceptButton=ok;f.CancelButton=cancel;
+                f.Font=Font;f.BackColor=CurrentUiTheme.Surface;f.ForeColor=CurrentUiTheme.Ink;list.BackColor=CurrentUiTheme.Input;list.ForeColor=CurrentUiTheme.Ink;note.BackColor=CurrentUiTheme.Card;note.ForeColor=CurrentUiTheme.Ink;all.ForeColor=CurrentUiTheme.Ink;footer.BackColor=CurrentUiTheme.Card;ok.Theme=CurrentUiTheme;cancel.Theme=CurrentUiTheme;
+                if(A.ShowModalDialog(f)!=DialogResult.OK)return;
+                foreach(int i in list.CheckedIndices)picked.Add(choices[i]);
+            }
+            if(picked.Count==0)return;
+            var failed=new List<string>();int changed=0;
+            foreach(var g in picked.GroupBy(Core.HiddenGroupKey,Core.Cmp))try{
+                var handles=ReadHiddenPrefs(g.Key);foreach(var row in g){if(hide)handles.Add(row.Handle);else handles.Remove(row.Handle);}
+                if(handles.Count>10000)throw new InvalidOperationException("Danh sách ẩn vượt giới hạn.");
+                using(var key=Registry.CurrentUser.CreateSubKey(HiddenRegistryPath(g.Key))){if(key==null)throw new IOException("Không mở được thiết lập ẩn.");key.SetValue("Handles",handles.OrderBy(h=>h,Core.Cmp).ToArray(),Microsoft.Win32.RegistryValueKind.MultiString);}
+                foreach(var row in g){row.Hidden=hide;changed++;}
+            }catch(System.Exception ex){failed.Add(Path.GetFileName(g.First().Path)+": "+ex.Message);}
+            Render();Say((hide?"Đã ẩn ":"Đã hiện lại ")+changed+" Layout trong LMP."+((failed.Count==0)?"":" Chưa lưu: "+string.Join("; ",failed)));
+        }
         private void Export(bool split){var sel=Selection();if(sel==null)return;using(var f=new FolderBrowserDialog {Description="Chọn thư mục PDF; HNL tạo thư mục job mới"}){if(f.ShowDialog()!=DialogResult.OK)return;var dest=f.SelectedPath;if(MessageBox.Show("Xuất "+sel.Count+" Layout? Phải lưu DWG trước; kiểm tra PDF và log sau khi xuất.","HNL Tool",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;QueuePublish(()=>Say(Cad.Publish(sel,dest,split)));}}
         // PublishExecute is dispatched into a regular document command, not a palette Idle callback.
         private void QueuePublish(Action action){
@@ -181,7 +233,7 @@ namespace HnlLayout {
             catch(System.Exception ex){Say(ex.Message);}finally{SetBusy(false);}
         }
         private void Save(){if(rows.Count==0)throw new InvalidOperationException("Hồ sơ trống.");if(rows.Any(x=>!Cad.IsSavedPath(x.Path)))throw new InvalidOperationException("Lưu DWG trước.");using(var f=new SaveFileDialog {Filter="HNL Project|*.hnlsheets",DefaultExt="hnlsheets",AddExtension=true,OverwritePrompt=false,Title="Lưu hồ sơ thành bản mới"}){if(f.ShowDialog()!=DialogResult.OK)return;Core.SaveProject(f.FileName,rows);Say("Đã lưu hồ sơ.");}}
-        private void Load(){using(var f=new OpenFileDialog {Filter="HNL Project|*.hnlsheets"}){if(f.ShowDialog()!=DialogResult.OK)return;var saved=Core.ReadProject(f.FileName);Queue(()=>{var fresh=new Dictionary<string,Sheet>(Core.Cmp);foreach(var p in saved.Select(x=>x.Path).Distinct(Core.Cmp))foreach(var x in ReadFile(p))fresh.Add(x.Key,x);var next=new List<Sheet>();foreach(var x in saved){if(!fresh.TryGetValue(x.Key,out var n)||(!x.Legacy&&!Core.SameIdentity(x,n))){x.Missing=true;next.Add(x);continue;}if(x.Legacy){n.Legacy=true;}n.Checked=x.Checked;next.Add(n);}if(next.Any(x=>x.Legacy)){if(MessageBox.Show("Hồ sơ cũ không lưu danh tính Layout. Xác nhận đã đối chiếu DWG và tên Layout hiện tại trước khi sử dụng danh sách?","HNL Tool",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;foreach(var n in next.Where(x=>!x.Missing))n.Legacy=false;}excluded.Clear();foreach(var n in fresh.Values)if(!next.Any(x=>Core.Cmp.Equals(x.Key,n.Key)))excluded.Add(n.Key);rows.Clear();rows.AddRange(next);projectMode=true;Render();Say("Đã mở hồ sơ; "+rows.Count(x=>x.Missing)+" Layout cần đối chiếu.");});}}
+        private void Load(){using(var f=new OpenFileDialog {Filter="HNL Project|*.hnlsheets"}){if(f.ShowDialog()!=DialogResult.OK)return;var saved=Core.ReadProject(f.FileName);Queue(()=>{var fresh=new Dictionary<string,Sheet>(Core.Cmp);foreach(var p in saved.Select(x=>x.Path).Distinct(Core.Cmp))foreach(var x in ReadFile(p))fresh.Add(x.Key,x);var next=new List<Sheet>();foreach(var x in saved){if(!fresh.TryGetValue(x.Key,out var n)||(!x.Legacy&&!Core.SameIdentity(x,n))){x.Missing=true;next.Add(x);continue;}if(x.Legacy){n.Legacy=true;}n.Checked=x.Checked;n.Hidden=x.Hidden;next.Add(n);}if(next.Any(x=>x.Legacy)){if(MessageBox.Show("Hồ sơ cũ không lưu danh tính Layout. Xác nhận đã đối chiếu DWG và tên Layout hiện tại trước khi sử dụng danh sách?","HNL Tool",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;foreach(var n in next.Where(x=>!x.Missing))n.Legacy=false;}excluded.Clear();foreach(var n in fresh.Values)if(!next.Any(x=>Core.Cmp.Equals(x.Key,n.Key)))excluded.Add(n.Key);rows.Clear();rows.AddRange(next);projectMode=true;Render();Say("Đã mở hồ sơ; "+rows.Count(x=>x.Missing)+" Layout cần đối chiếu.");});}}
         private void SaveDsd(){var sel=Selection();if(sel==null)return;using(var f=new SaveFileDialog {Filter="AutoCAD DSD|*.dsd",DefaultExt="dsd",AddExtension=true}){if(f.ShowDialog()!=DialogResult.OK)return;var file=f.FileName;Queue(()=>{var batch=Cad.Validate(sel);if(File.Exists(file))throw new IOException("DSD đã tồn tại; chọn tên khác.");var target=Path.ChangeExtension(file,".pdf");if(File.Exists(target))throw new IOException("PDF đích đã tồn tại; chọn tên khác.");Cad.WriteDsd(batch,target,file,Path.ChangeExtension(file,".log"));Say("Đã ghi DSD. Kiểm tra trong Publish gốc trước khi in.");});}}
     }
 #endif
@@ -210,6 +262,7 @@ namespace HnlLayout {
         private bool compact=true;
         private string skin="Cổ điển";
         private UiTheme theme=UiTheme.Resolve("Cổ điển");
+        protected UiTheme CurrentUiTheme=>theme;
         private Font ownedFont, titleFont;
         // WinForms can retain an equal old Font instance when assigning Font. Keep all four
         // size variants alive until the native control tree is disposed, then release them.
@@ -274,11 +327,12 @@ namespace HnlLayout {
         private void Col(string name,int w){grid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText=name,Width=w,ReadOnly=true,SortMode=DataGridViewColumnSortMode.NotSortable});}
         private void PopulateActions(){
             AddAction(0,"current","DWG hiện tại");AddAction(0,"add","Thêm DWG",true);AddAction(0,"refresh","Làm mới");AddAction(0,"count","Đếm VP");AddAction(0,"open","Mở Layout",true);AddAction(0,"model","Model");
-            AddAction(0,"all","Chọn tất cả");AddAction(0,"visibleYes","Chọn lọc");AddAction(0,"visibleNo","Bỏ chọn lọc");AddAction(0,"none","Bỏ tất cả");AddAction(0,"up","Lên");AddAction(0,"down","Xuống");AddAction(0,"order","Theo tab");AddAction(0,"remove","Loại khỏi danh sách xuất");
-            AddAction(1,"balanced","Cân bằng",true);AddAction(1,"fast","Nhanh");AddAction(1,"lowRam","Ít RAM");AddAction(1,"display","Tắt nét in màn hình");AddAction(1,"restore","Khôi phục");AddAction(1,"benchmark","Đo tốc độ");AddAction(1,"audit","Audit");
+            AddAction(0,"all","Chọn tất cả");AddAction(0,"visibleYes","Chọn lọc");AddAction(0,"visibleNo","Bỏ chọn lọc");AddAction(0,"none","Bỏ tất cả");AddAction(0,"up","Lên");AddAction(0,"down","Xuống");AddAction(0,"order","Theo tab");AddAction(0,"hideSheets","Ẩn Layout");AddAction(0,"restoreSheets","Hiện lại Layout");AddAction(0,"remove","Loại khỏi danh sách xuất");
+            AddAction(1,"balanced","Cân bằng",true);AddAction(1,"fast","Nhanh");AddAction(1,"lowRam","Ít RAM");AddAction(1,"display","Tắt nét in màn hình");AddAction(1,"suspendVp","Tạm tắt viewport");AddAction(1,"restoreVp","Khôi phục viewport");AddAction(1,"restore","Khôi phục");AddAction(1,"benchmark","Đo tốc độ");AddAction(1,"audit","Audit");
             AddAction(2,"merge","Gộp PDF",true);AddAction(2,"split","Tách PDF",true);AddAction(2,"save","Lưu hồ sơ");AddAction(2,"load","Mở hồ sơ");AddAction(2,"dsd","Lưu DSD");AddAction(2,"publish","Publish gốc");
             AddAction(3,"legacyRnl","Đổi tên Layout");
             AddAction(3,"legacyTkl","Tạo Layout từ khung",true);
+            AddAction(3,"splitDwg","Tách Layout sang DWG");
             AddAction(3,"legacyClmCheck","Kiểm tra DWG nhập");
             AddAction(3,"legacyClm","Nhập Model DWG");
             AddAction(3,"legacySap","Áp Page Setup");

@@ -34,7 +34,7 @@ namespace HnlLayout {
         public int Tab, Vp = -1;
         public bool Display, Checked = true;
         public string Validation, Fingerprint, PlotSignature;
-        public bool Missing, Legacy;
+        public bool Missing, Legacy, Hidden;
         public string Key => Path + "\n" + Name;
         public string Warning => Missing ? "Layout mất hoặc đã thay đổi – đối chiếu" : !string.IsNullOrEmpty(Validation) ? Validation : string.IsNullOrWhiteSpace(Device) || Device.Equals("None", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(Media) || Media.Equals("None", StringComparison.OrdinalIgnoreCase) ? "Thiếu cấu hình in" : !Device.EndsWith(".pc3", StringComparison.OrdinalIgnoreCase) || Device.IndexOf("PDF", StringComparison.OrdinalIgnoreCase) < 0 ? "Không phải PDF PC3" : "Cần xác minh khi in";
     }
@@ -43,7 +43,7 @@ namespace HnlLayout {
         internal static List<Sheet> Merge(IEnumerable<Sheet> old, IEnumerable<Sheet> fresh) {
             var all = fresh.ToDictionary(x => x.Key, Cmp); var result = new List<Sheet>();
             foreach (var s in old) {
-                if (all.TryGetValue(s.Key, out var n) && SameIdentity(s,n)) { n.Checked = s.Checked; result.Add(n); all.Remove(s.Key); }
+                if (all.TryGetValue(s.Key, out var n) && SameIdentity(s,n)) { n.Checked = s.Checked; n.Hidden=s.Hidden; result.Add(n); all.Remove(s.Key); }
                 else { s.Missing = true; result.Add(s); all.Remove(s.Key); }
             }
             foreach (var s in fresh) if (all.Remove(s.Key)) { s.Checked = !old.Any(); result.Add(s); }
@@ -57,20 +57,33 @@ namespace HnlLayout {
         }
         private static HashSet<char> ToHashSetCompat(this IEnumerable<char> c) => new HashSet<char>(c);
         internal static string Title(Sheet s, int i) => (i+1).ToString("D3") + "-" + FilePart(Path.GetFileNameWithoutExtension(s.Path)) + "-" + FilePart(s.Name);
+        internal static string HiddenGroupKey(Sheet s) {
+            Guid g;
+            if(s==null||string.IsNullOrWhiteSpace(s.Path)||!Path.IsPathRooted(s.Path)||!Guid.TryParse(s.Fingerprint,out g)||g==Guid.Empty||
+                string.IsNullOrWhiteSpace(s.Handle)||!Regex.IsMatch(s.Handle,@"^[0-9a-fA-F]{1,16}$"))return null;
+            var identity=Path.GetFullPath(s.Path).ToUpperInvariant()+"\n"+g.ToString("D");
+            using(var hash=System.Security.Cryptography.SHA256.Create())return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(identity))).Replace("-","").ToLowerInvariant();
+        }
+        internal static HashSet<string> HiddenHandles(IEnumerable<string> handles) {
+            var valid=new HashSet<string>(Cmp);
+            if(handles==null)return valid;
+            foreach(var h in handles){if(valid.Count>=10000)throw new InvalidDataException("Danh sách ẩn vượt giới hạn.");if(!string.IsNullOrWhiteSpace(h)&&Regex.IsMatch(h,@"^[0-9a-fA-F]{1,16}$"))valid.Add(h);}
+            return valid;
+        }
         internal static bool SameIdentity(Sheet a, Sheet b) => Cmp.Equals(a.Handle,b.Handle) && Cmp.Equals(a.Fingerprint,b.Fingerprint);
         internal static bool SameSetup(Sheet a, Sheet b) => SameIdentity(a,b) && Cmp.Equals(a.PlotSignature,b.PlotSignature) && Cmp.Equals(a.Device,b.Device) && Cmp.Equals(a.Media,b.Media) && Cmp.Equals(a.Style,b.Style) && Cmp.Equals(a.Rotation,b.Rotation);
         internal static void SaveProject(string path, IEnumerable<Sheet> rows) {
             var list=rows.ToList(); if(list.Count==0||list.Count>10000||list.Any(s=>s.Missing||string.IsNullOrEmpty(s.Handle)||string.IsNullOrEmpty(s.Fingerprint))) throw new InvalidDataException("Hồ sơ phải có 1–10.000 Layout đã xác minh danh tính.");
-            var xml = new XDocument(new XElement("HnlLayoutProject", new XAttribute("version","2"), list.Select(s => new XElement("Sheet", new XAttribute("dwg",s.Path), new XAttribute("layout",s.Name), new XAttribute("checked",s.Checked), new XAttribute("handle",s.Handle), new XAttribute("fingerprint",s.Fingerprint)))));
+            var xml = new XDocument(new XElement("HnlLayoutProject", new XAttribute("version","3"), list.Select(s => new XElement("Sheet", new XAttribute("dwg",s.Path), new XAttribute("layout",s.Name), new XAttribute("checked",s.Checked), new XAttribute("handle",s.Handle), new XAttribute("fingerprint",s.Fingerprint),new XAttribute("hidden",s.Hidden)))));
             using (var f = new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)) xml.Save(f);
         }
         private static string AbsoluteDwg(string path) { if(string.IsNullOrWhiteSpace(path)||!Path.IsPathRooted(path)) throw new InvalidDataException("DWG phải dùng đường dẫn tuyệt đối."); return Path.GetFullPath(path); }
         internal static List<Sheet> ReadProject(string path) {
             using (var r = XmlReader.Create(path,new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 4000000 })) {
                 var root = XDocument.Load(r).Root;
-                if (root == null || root.Name != "HnlLayoutProject" || ((string)root.Attribute("version") != "1" && (string)root.Attribute("version") != "2")) throw new InvalidDataException("Hồ sơ không đúng định dạng.");
-                bool legacy=(string)root.Attribute("version")=="1";
-                var rows = root.Elements("Sheet").Select(x => new Sheet { Path = AbsoluteDwg((string)x.Attribute("dwg")), Name = (string)x.Attribute("layout"), Checked = (bool)x.Attribute("checked"), Handle=(string)x.Attribute("handle"), Fingerprint=(string)x.Attribute("fingerprint"), Legacy=legacy }).ToList();
+                if (root == null || root.Name != "HnlLayoutProject" || ((string)root.Attribute("version") != "1" && (string)root.Attribute("version") != "2" && (string)root.Attribute("version") != "3")) throw new InvalidDataException("Hồ sơ không đúng định dạng.");
+                bool legacy=(string)root.Attribute("version")=="1";bool withHidden=(string)root.Attribute("version")=="3";
+                var rows = root.Elements("Sheet").Select(x => new Sheet { Path = AbsoluteDwg((string)x.Attribute("dwg")), Name = (string)x.Attribute("layout"), Checked = (bool)x.Attribute("checked"), Handle=(string)x.Attribute("handle"), Fingerprint=(string)x.Attribute("fingerprint"), Legacy=legacy, Hidden=withHidden&&(bool)x.Attribute("hidden") }).ToList();
                 if(!legacy&&rows.Any(x=>string.IsNullOrWhiteSpace(x.Handle)||string.IsNullOrWhiteSpace(x.Fingerprint)))throw new InvalidDataException("Thiếu danh tính Layout.");
                 if (rows.Count == 0 || rows.Count > 10000 || rows.Any(x=>string.IsNullOrWhiteSpace(x.Name) || !Cmp.Equals(Path.GetExtension(x.Path),".dwg")) || rows.Select(x=>x.Key).Distinct(Cmp).Count()!=rows.Count) throw new InvalidDataException("Danh sách sheet không hợp lệ.");
                 return rows;

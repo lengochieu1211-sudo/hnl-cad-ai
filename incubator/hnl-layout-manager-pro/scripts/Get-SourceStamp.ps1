@@ -1,6 +1,6 @@
 param([Parameter(Mandatory=$true)][string]$Root)
 $ErrorActionPreference='Stop'
-$lines = foreach($name in @('Cad.cs','Core.cs','HnlLayout.csproj','LegacyCommands.cs','Panel.cs')) {
+$lines = foreach($name in @('Cad.cs','Core.cs','HnlLayout.csproj','LegacyCommands.cs','Panel.cs','SplitDrawing.cs')) {
     $hash=(Get-FileHash -LiteralPath (Join-Path $Root "src\$name") -Algorithm SHA256).Hash.ToLowerInvariant()
     "$name=$hash`n"
 }

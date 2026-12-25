@@ -73,6 +73,23 @@ namespace HnlLayout {
                 try{Core.SaveCsvNew(failed,new[]{new[]{"OK"},null},',');}catch(ArgumentNullException){incomplete=true;}
                 Check(incomplete&&!File.Exists(failed)&&Directory.GetFiles(csvFolder).Length==1,"CSV cleans incomplete new output");
             }finally{Directory.Delete(csvFolder,true);}
+            var h1=Row(1,p);h1.Fingerprint=Guid.NewGuid().ToString("D");h1.Handle="1A";h1.Hidden=true;h1.Checked=true;
+            var h2=Row(1,p);h2.Fingerprint=h1.Fingerprint;h2.Handle="1A";
+            Check(Core.HiddenGroupKey(h1)==Core.HiddenGroupKey(h2),"hidden key same saved DWG");
+            h2.Name="Renamed";h2.Handle="1A";Check(Core.HiddenGroupKey(h1)==Core.HiddenGroupKey(h2),"hidden group not layout name");
+            h2.Fingerprint=Guid.NewGuid().ToString("D");Check(Core.HiddenGroupKey(h1)!=Core.HiddenGroupKey(h2),"hidden group changed drawing fingerprint");
+            h2.Fingerprint=h1.Fingerprint;h2.Path=Path.Combine(Path.GetDirectoryName(p),"copy.dwg");Check(Core.HiddenGroupKey(h1)!=Core.HiddenGroupKey(h2),"hidden group source path differs");
+            h2.Handle="bad-handle";Check(Core.HiddenGroupKey(h2)==null,"invalid hidden handle not persisted");
+            Check(Core.HiddenHandles(new[]{"A","a","BAD-HANDLE","1"}).SetEquals(new[]{"A","1"}),"hidden handles bounded validated and deduplicated");
+            h2=Row(1,p);h2.Fingerprint=h1.Fingerprint;h2.Handle=h1.Handle;
+            var mergedHidden=Core.Merge(new[]{h1},new[]{h2});
+            Check(mergedHidden.Single().Hidden&&mergedHidden.Single().Checked,"visibility state independent of selection and survives merge");
+            string hiddenProject=Path.Combine(Path.GetTempPath(),"HNL-hidden-"+Guid.NewGuid().ToString("N")+".hnlsheets");
+            try{Core.SaveProject(hiddenProject,new[]{h1});var read=Core.ReadProject(hiddenProject).Single();
+                Check(read.Hidden&&read.Checked&&read.Handle==h1.Handle,"project v3 hidden roundtrip");
+                var xml=File.ReadAllText(hiddenProject).Replace("version=\"3\"","version=\"2\"").Replace(" hidden=\"true\"","");
+                File.WriteAllText(hiddenProject,xml);Check(!Core.ReadProject(hiddenProject).Single().Hidden,"legacy v2 defaults visible");
+            }finally{File.Delete(hiddenProject);}
             Console.WriteLine(passed+" tests passed; no AutoCAD API tested.");
         }
     }

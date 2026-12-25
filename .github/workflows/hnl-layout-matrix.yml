@@ -1,4 +1,4 @@
-name: HNL Layout Legacy TEST expanded matrix (HCF appearance TEST / deep audit identity and PDF validation / SDK fingerprint compatibility / UTF-8 legacy gate / dictionary compatibility / legacy ticket safety / 41 action supplemental review)
+name: HNL Layout TEST matrix (46 actions, staged split and visibility audit)
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.

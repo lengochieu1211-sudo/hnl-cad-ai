@@ -35,24 +35,24 @@ internal static class UiSmoke {
             Console.WriteLine("UI smoke: control constructor complete");
             form.Controls.Add(view);form.Show();view.Seed();Flush(form);
             Console.WriteLine("UI smoke: host shown and grid seeded");
-            var ids=new[]{"current","add","refresh","count","open","model","all","visibleYes","visibleNo","none","up","down","order","remove","balanced","fast","lowRam","display","restore","benchmark","audit","merge","split","save","load","dsd","publish","legacyRnl","legacyTkl","legacyClm","legacySap","legacyPsl","legacyApt","legacyCreateVp","legacyCaptureVp","legacyApplyVp","legacyMs2ps","legacyDmbv","legacyDmbvCsv","legacyClmCheck","legacyTcdCheck"};
+            var ids=new[]{"current","add","refresh","count","open","model","all","visibleYes","visibleNo","none","up","down","order","remove","balanced","fast","lowRam","display","restore","benchmark","audit","merge","split","save","load","dsd","publish","legacyRnl","legacyTkl","legacyClm","legacySap","legacyPsl","legacyApt","legacyCreateVp","legacyCaptureVp","legacyApplyVp","legacyMs2ps","legacyDmbv","legacyDmbvCsv","legacyClmCheck","legacyTcdCheck","hideSheets","restoreSheets","splitDwg","suspendVp","restoreVp"};
             for(int i=0;i<6;i++){
                 Button(view,"rail"+i).PerformClick();Flush(form);
                 foreach(var id in ids){var b=Button(view,"action_"+id);if(!b.Visible)continue;b.PerformClick();}
             }
-            Check("all 41 action buttons route exactly once",invoked.SetEquals(ids)&&clicks==41);
+            Check("all 46 action buttons route exactly once",invoked.SetEquals(ids)&&clicks==46);
             Button(view,"rail0").PerformClick();Flush(form);
             var rowCount=view.Grid.Rows.Count;
             var selectedCell=view.Grid.CurrentCell;
             view.Filter.Text="vách";view.Warning.Checked=true;
             Button(view,"appearance").PerformClick();Flush(form);
-            Check("settings overlay hides dashboard without executing commands",Combo(view,"pref1").Visible&&!view.Grid.Visible&&clicks==41);
+            Check("settings overlay hides dashboard without executing commands",Combo(view,"pref1").Visible&&!view.Grid.Visible&&clicks==46);
             for(int i=0;i<5;i++){
                 Combo(view,"pref1").SelectedIndex=i;Flush(form);
                 Save(view,dest,"appearance_"+i);
                 Check("theme "+i+" settings readable and owner-drawn",Combo(view,"pref1").Width>=110&&Combo(view,"pref1").Height>=18&&Combo(view,"pref1").DrawMode==DrawMode.OwnerDrawFixed);
                 Button(view,"closeAppearance").PerformClick();Flush(form);
-                Check("theme "+i+" preserves rows/checkbox/filter/current cell",view.Grid.Rows.Count==rowCount&&Equals(view.Grid.CurrentCell,selectedCell)&&view.Filter.Text=="vách"&&view.Warning.Checked&&(bool)view.Grid.Rows[0].Cells[0].Value&&clicks==41);
+                Check("theme "+i+" preserves rows/checkbox/filter/current cell",view.Grid.Rows.Count==rowCount&&Equals(view.Grid.CurrentCell,selectedCell)&&view.Filter.Text=="vách"&&view.Warning.Checked&&(bool)view.Grid.Rows[0].Cells[0].Value&&clicks==46);
                 view.Filter.Text="";view.Warning.Checked=false;Flush(form);
                 Save(view,dest,"layout_"+i);
                 view.Filter.Text="vách";view.Warning.Checked=true;
@@ -76,10 +76,10 @@ internal static class UiSmoke {
             view.Filter.Text="";view.Warning.Checked=false;Flush(form);
             Save(view,dest,"compact_500x700");
             for(int i=1;i<=5;i++){Button(view,"rail"+i).PerformClick();Flush(form);Save(view,dest,"module_"+i);}
-            Check("UI preferences did not mutate fixture data/actions",view.Grid.Rows.Count==8&&clicks==41);
+            Check("UI preferences did not mutate fixture data/actions",view.Grid.Rows.Count==8&&clicks==46);
             form.Close();
         }
-        File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),"PASS: "+checks+" real WinForms checks; five skins, settings, 41 action dispatches, narrow layout, collapse; fixture host only, not AutoCAD runtime.");
+        File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),"PASS: "+checks+" real WinForms checks; five skins, settings, 46 action dispatches, narrow layout, collapse; fixture host only, not AutoCAD runtime.");
         Console.WriteLine("PASS "+checks+"/"+checks+" native WinForms shell checks. AutoCAD runtime NOT tested.");
     }
     private static void Flush(Form f){f.PerformLayout();Application.DoEvents();f.Refresh();Application.DoEvents();}
