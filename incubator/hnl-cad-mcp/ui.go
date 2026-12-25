@@ -11,8 +11,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os/exec"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -207,11 +205,10 @@ func runUI() error {
 	srv := &http.Server{Handler: s.handler(host, token()), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 220 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	url := "http://" + host
 	fmt.Println("HNL CAD AI:", url, "\nĐóng cửa sổ này để ngắt AI.")
-	if runtime.GOOS == "windows" {
-		cmd := exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", url)
-		if e = cmd.Start(); e == nil {
-			go cmd.Wait()
-		}
+	// Opening the browser is optional; the printed loopback URL still works.
+	// Platform helpers avoid searching PATH for a Windows executable.
+	if e = openLocalBrowser(url); e != nil {
+		fmt.Println("Không mở được trình duyệt tự động. Mở địa chỉ ở trên.")
 	}
 	return srv.Serve(l)
 }

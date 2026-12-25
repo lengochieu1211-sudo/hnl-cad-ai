@@ -15,6 +15,29 @@ import (
 	"unsafe"
 )
 
+// Resolve the OS directory via the Windows API instead of PATH or environment
+// variables. An unrelated PATH executable must not become the browser launcher.
+func openLocalBrowser(url string) error {
+	buf := make([]uint16, 32768)
+	k := syscall.NewLazyDLL("kernel32.dll")
+	n, _, err := k.NewProc("GetSystemDirectoryW").Call(
+		uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	if n == 0 || n >= uintptr(len(buf)) {
+		return fmt.Errorf("Cannot determine Windows system directory: %v", err)
+	}
+	dir := syscall.UTF16ToString(buf[:int(n)])
+	if !filepath.IsAbs(dir) {
+		return fmt.Errorf("Invalid Windows system directory")
+	}
+	cmd := exec.Command(filepath.Join(dir, "rundll32.exe"),
+		filepath.Join(dir, "url.dll")+",FileProtocolHandler", url)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}
+
 func consoleUTF8() {
 	k := syscall.NewLazyDLL("kernel32.dll")
 	k.NewProc("SetConsoleOutputCP").Call(65001)
