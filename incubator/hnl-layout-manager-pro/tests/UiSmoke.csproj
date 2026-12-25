@@ -8,6 +8,7 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../src/Core.cs" Link="Core.cs" />
     <Compile Include="../src/Panel.cs" Link="Panel.cs" />
     <Compile Include="UiSmoke.cs" />
   </ItemGroup>

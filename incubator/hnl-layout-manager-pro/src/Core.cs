@@ -38,6 +38,26 @@ namespace HnlLayout {
         public string Key => Path + "\n" + Name;
         public string Warning => Missing ? "Layout mất hoặc đã thay đổi – đối chiếu" : !string.IsNullOrEmpty(Validation) ? Validation : string.IsNullOrWhiteSpace(Device) || Device.Equals("None", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(Media) || Media.Equals("None", StringComparison.OrdinalIgnoreCase) ? "Thiếu cấu hình in" : !Device.EndsWith(".pc3", StringComparison.OrdinalIgnoreCase) || Device.IndexOf("PDF", StringComparison.OrdinalIgnoreCase) < 0 ? "Không phải PDF PC3" : "Cần xác minh khi in";
     }
+    // Job-local choices; empty members preserve native Page Setup.
+    internal sealed class PdfOptions {
+        internal string Device="",Media="",Style="",Rotation="",Name="Bo_ho_so";
+        internal bool ObjectColors,Separate,ConfirmEach;
+        internal int Ordering;
+        internal bool Overrides=>!string.IsNullOrEmpty(Device)||!string.IsNullOrEmpty(Media)||!string.IsNullOrEmpty(Style)||ObjectColors||!string.IsNullOrEmpty(Rotation);
+        internal List<Sheet> Order(IEnumerable<Sheet> rows){
+            var list=rows.ToList();
+            if(Ordering==1)return list.GroupBy(x=>x.Path,Core.Cmp).SelectMany(g=>g.OrderBy(x=>x.Tab)).ToList();
+            if(Ordering==2)list.Reverse();
+            return list;
+        }
+        internal string Stem(Sheet sheet,int i){
+            var stem=Core.FilePart(Name??"");
+            if(string.IsNullOrWhiteSpace(Name)||stem!=Name.Trim()||stem.Length>60||Name=="."||Name==".."||
+                Regex.IsMatch(stem,@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])($|\.)",RegexOptions.IgnoreCase))
+                throw new InvalidDataException("Tên PDF phải là tên file hợp lệ, tối đa 60 ký tự.");
+            return Separate?Core.FilePart(stem)+"-"+Core.Title(sheet,i):stem;
+        }
+    }
     internal static class Core {
         internal static readonly StringComparer Cmp = StringComparer.OrdinalIgnoreCase;
         internal static List<Sheet> Merge(IEnumerable<Sheet> old, IEnumerable<Sheet> fresh) {
@@ -116,7 +136,26 @@ namespace HnlLayout {
             for(int i=0;i<token.Length;i++)if(data[index+i]!=token[i])return false;return true;
         }
         // Conservative read-only verifier for classic xref-table PDFs. Unsupported formats are never called verified.
-        internal static int VerifiedPdfPages(string path) {
+        internal static Tuple<double,double> ExpectedMediaPoints(string media,string rotation){
+            var m=Regex.Match(media??"",@"\((\d+(?:\.\d+)?)_x_(\d+(?:\.\d+)?)_(MM|Inches)\)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+            if(!m.Success)return null;
+            double w=double.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture),h=double.Parse(m.Groups[2].Value,CultureInfo.InvariantCulture);
+            if(w<=0||h<=0||w>100000||h>100000)return null;
+            double factor=Cmp.Equals(m.Groups[3].Value,"MM")?72.0/25.4:72.0;
+            if(rotation=="Degrees090"||rotation=="Degrees270"){double t=w;w=h;h=t;}
+            else if(rotation!="Degrees000"&&rotation!="Degrees180")return null;
+            return Tuple.Create(w*factor,h*factor);
+        }
+        private static Tuple<double,double> MediaBox(string dict,Tuple<double,double> inherited){
+            if(!Regex.IsMatch(dict,@"/MediaBox\b"))return inherited;
+            var m=Regex.Match(dict,@"/MediaBox\s*\[\s*([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s*\]");
+            if(!m.Success)return null;
+            var n=Enumerable.Range(1,4).Select(i=>double.Parse(m.Groups[i].Value,CultureInfo.InvariantCulture)).ToArray();
+            if(n.Any(x=>double.IsNaN(x)||double.IsInfinity(x))||n[2]<=n[0]||n[3]<=n[1])return null;
+            return Tuple.Create(n[2]-n[0],n[3]-n[1]);
+        }
+        internal static bool SamePdfSize(Tuple<double,double> actual,Tuple<double,double> expected)=>actual!=null&&expected!=null&&Math.Abs(actual.Item1-expected.Item1)<=2&&Math.Abs(actual.Item2-expected.Item2)<=2;
+        internal static int VerifiedPdfPages(string path,ICollection<Tuple<double,double>> boxes=null) {
             using(var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
                 if(f.Length<20||f.Length>128L*1024*1024)throw new InvalidDataException("PDF ngoài giới hạn kiểm chứng.");
                 var bytes=new byte[(int)f.Length]; int n=0;while(n<bytes.Length){int k=f.Read(bytes,n,bytes.Length-n);if(k==0)throw new EndOfStreamException();n+=k;}
@@ -138,9 +177,15 @@ namespace HnlLayout {
                 Func<string,string,string> reference=(dict,name)=>{var m=Regex.Match(dict,@"/"+name+@"\s+(\d+)\s+(\d+)\s+R\b");if(!m.Success)throw new InvalidDataException("PDF thiếu /"+name);return int.Parse(m.Groups[1].Value).ToString(CultureInfo.InvariantCulture)+" "+int.Parse(m.Groups[2].Value).ToString(CultureInfo.InvariantCulture);};
                 Func<string,string> getObject=key=>{int off;if(!xref.TryGetValue(key,out off))throw new InvalidDataException("PDF thiếu đối tượng.");var prefix=Regex.Match(s.Substring(off,Math.Min(100,pos-off)),@"^(\d+)\s+(\d+)\s+obj\b");if(!prefix.Success||int.Parse(prefix.Groups[1].Value)+" "+int.Parse(prefix.Groups[2].Value)!=key)throw new InvalidDataException("xref không khớp đối tượng.");int begin=off+prefix.Length,end=s.IndexOf("endobj",begin,StringComparison.Ordinal);if(end<0||end>pos||end-begin>1048576)throw new InvalidDataException("PDF object không đủ dữ liệu.");string obj=s.Substring(begin,end-begin);if(!obj.TrimStart().StartsWith("<<",StringComparison.Ordinal)||Regex.IsMatch(obj,@"\bstream\b"))throw new InvalidDataException("Page tree object không hỗ trợ.");return obj;};
                 var root=getObject(reference(trailer,"Root")); if(!Regex.IsMatch(root,@"/Type\s*/Catalog\b"))throw new InvalidDataException("PDF Catalog sai.");
-                var seen=new HashSet<string>(StringComparer.Ordinal); Func<string,int,int> walk=null;
-                walk=(key,depth)=>{if(depth>128||!seen.Add(key)||seen.Count>1000000)throw new InvalidDataException("Page tree lặp/quá lớn.");string obj=getObject(key);if(Regex.IsMatch(obj,@"/Type\s*/Page\b"))return 1;if(!Regex.IsMatch(obj,@"/Type\s*/Pages\b"))throw new InvalidDataException("PDF thiếu Pages.");var kids=Regex.Match(obj,@"/Kids\s*\[([^\]]*)\]");var count=Regex.Match(obj,@"/Count\s+(\d+)\b");int expected;if(!kids.Success||!count.Success||!int.TryParse(count.Groups[1].Value,out expected))throw new InvalidDataException("Page tree thiếu Kids/Count.");string rest=kids.Groups[1].Value;var refs=Regex.Matches(rest,@"(\d+)\s+(\d+)\s+R\b");if(Regex.Replace(rest,@"(\d+)\s+(\d+)\s+R\b","").Trim().Length!=0)throw new InvalidDataException("Kids không hợp lệ.");int total=0;foreach(Match r in refs){total=checked(total+walk(int.Parse(r.Groups[1].Value)+" "+int.Parse(r.Groups[2].Value),depth+1));}if(total!=expected)throw new InvalidDataException("Count không khớp Page tree.");return total;};
-                return walk(reference(root,"Pages"),0);
+                var seen=new HashSet<string>(StringComparer.Ordinal); Func<string,int,Tuple<double,double>,int,int> walk=null;
+                walk=(key,depth,inherited,rotation)=>{if(depth>128||!seen.Add(key)||seen.Count>1000000)throw new InvalidDataException("Page tree lặp/quá lớn.");string obj=getObject(key);var box=MediaBox(obj,inherited);var rotate=Regex.Match(obj,@"/Rotate\s+([+-]?\d+)\b");
+                    if(Regex.IsMatch(obj,@"/Rotate\b")&&(!rotate.Success||!int.TryParse(rotate.Groups[1].Value,out rotation)||rotation%90!=0))rotation=int.MinValue;
+                    if(Regex.IsMatch(obj,@"/Type\s*/Page\b")){
+                        if(boxes!=null){if(box==null||rotation==int.MinValue||Regex.IsMatch(obj,@"/UserUnit\b"))boxes.Add(null);
+                            else boxes.Add(Math.Abs(rotation%180)==90?Tuple.Create(box.Item2,box.Item1):box);}
+                        return 1;
+                    }if(!Regex.IsMatch(obj,@"/Type\s*/Pages\b"))throw new InvalidDataException("PDF thiếu Pages.");var kids=Regex.Match(obj,@"/Kids\s*\[([^\]]*)\]");var count=Regex.Match(obj,@"/Count\s+(\d+)\b");int expected;if(!kids.Success||!count.Success||!int.TryParse(count.Groups[1].Value,out expected))throw new InvalidDataException("Page tree thiếu Kids/Count.");string rest=kids.Groups[1].Value;var refs=Regex.Matches(rest,@"(\d+)\s+(\d+)\s+R\b");if(Regex.Replace(rest,@"(\d+)\s+(\d+)\s+R\b","").Trim().Length!=0)throw new InvalidDataException("Kids không hợp lệ.");int total=0;foreach(Match r in refs){total=checked(total+walk(int.Parse(r.Groups[1].Value)+" "+int.Parse(r.Groups[2].Value),depth+1,box,rotation));}if(total!=expected)throw new InvalidDataException("Count không khớp Page tree.");return total;};
+                return walk(reference(root,"Pages"),0,null,0);
             }
         }
         // Spreadsheet-facing CSV: UTF-8 BOM, quoted fields, formula-safe text and atomic create-only output.

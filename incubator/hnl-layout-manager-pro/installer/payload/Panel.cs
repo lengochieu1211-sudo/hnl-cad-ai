@@ -211,7 +211,18 @@ namespace HnlLayout {
             }catch(System.Exception ex){failed.Add(Path.GetFileName(g.First().Path)+": "+ex.Message);}
             Render();Say((hide?"Đã ẩn ":"Đã hiện lại ")+changed+" Layout trong LMP."+((failed.Count==0)?"":" Chưa lưu: "+string.Join("; ",failed)));
         }
-        private void Export(bool split){var sel=Selection();if(sel==null)return;using(var f=new FolderBrowserDialog {Description="Chọn thư mục PDF; HNL tạo thư mục job mới"}){if(f.ShowDialog()!=DialogResult.OK)return;var dest=f.SelectedPath;if(MessageBox.Show("Xuất "+sel.Count+" Layout? Phải lưu DWG trước; kiểm tra PDF và log sau khi xuất.","HNL Tool",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;QueuePublish(()=>Say(Cad.Publish(sel,dest,split)));}}
+        private void Export(bool split){
+            var sel=Selection();if(sel==null)return;
+            QueuePublish(()=>{
+                // The dialog and native device catalogue run in the one-shot document command context.
+                using(var f=new PdfExportOptionsDialog(sel,split,Cad.PdfDevices(),Cad.PdfStyles(),Cad.PdfMedia,CurrentUiTheme,Font)){
+                    if(A.ShowModalDialog(f)!=DialogResult.OK)return;
+                    var options=f.Result;string dest=f.Destination;
+                    if(options==null||string.IsNullOrWhiteSpace(dest))return;
+                    Say(Cad.Publish(sel,dest,options.Separate,options));
+                }
+            });
+        }
         // PublishExecute is dispatched into a regular document command, not a palette Idle callback.
         private void QueuePublish(Action action){
             if(busy)return; var d=Cad.Active;
@@ -237,6 +248,86 @@ namespace HnlLayout {
         private void SaveDsd(){var sel=Selection();if(sel==null)return;using(var f=new SaveFileDialog {Filter="AutoCAD DSD|*.dsd",DefaultExt="dsd",AddExtension=true}){if(f.ShowDialog()!=DialogResult.OK)return;var file=f.FileName;Queue(()=>{var batch=Cad.Validate(sel);if(File.Exists(file))throw new IOException("DSD đã tồn tại; chọn tên khác.");var target=Path.ChangeExtension(file,".pdf");if(File.Exists(target))throw new IOException("PDF đích đã tồn tại; chọn tên khác.");Cad.WriteDsd(batch,target,file,Path.ChangeExtension(file,".log"));Say("Đã ghi DSD. Kiểm tra trong Publish gốc trước khi in.");});}}
     }
 #endif
+
+    // Same native UI in fixture and AutoCAD. Only the caller supplies verified device/media catalogue.
+    internal sealed class PdfExportOptionsDialog : Form {
+        private const string Keep="Theo Page Setup";
+        private readonly List<Sheet> sheets;private readonly Func<string,string[]> mediaSource;
+        private readonly UiOption device=new UiOption(),media=new UiOption(),style=new UiOption(),orientation=new UiOption(),order=new UiOption(),mode=new UiOption();
+        private readonly TextBox name=new TextBox(),folder=new TextBox(),preview=new TextBox();
+        private readonly CheckBox stop=new CheckBox();
+        private readonly Label message=new Label();
+        private readonly Button ok=new Button();
+        private readonly UiTheme palette;private bool updating;private string mediaWarning="";
+        internal PdfOptions Result{get;private set;}internal string Destination{get;private set;}
+        internal PdfExportOptionsDialog(List<Sheet> rows,bool split,string[] devices,string[] styles,Func<string,string[]> getMedia,UiTheme theme,Font font){
+            sheets=rows.ToList();mediaSource=getMedia;palette=theme;
+            Name="pdfExportOptions";Text="Xuất PDF nhanh · xem trước thiết lập";ClientSize=new Size(680,630);MinimumSize=new Size(420,480);StartPosition=FormStartPosition.CenterParent;MaximizeBox=false;MinimizeBox=false;
+            Font=font;BackColor=theme.Surface;ForeColor=theme.Ink;
+            var panel=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(12),ColumnCount=2,RowCount=11,AutoScroll=true,BackColor=theme.Surface};
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,168));panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            for(int i=0;i<8;i++)panel.RowStyles.Add(new RowStyle(SizeType.Absolute,34));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,32));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,52));
+            AddRow(panel,0,"Chế độ",mode,"pdfMode",new[]{"Gộp tất cả Layout","Mỗi Layout một PDF"},split?1:0);
+            AddRow(panel,1,"Máy in PDF / chất lượng",device,"pdfDevice",new[]{Keep}.Concat(devices).ToArray(),0);
+            AddRow(panel,2,"Khổ giấy",media,"pdfMedia",new[]{Keep},0);
+            AddRow(panel,3,"Bảng nét / màu",style,"pdfStyle",new[]{Keep,"Màu đối tượng (không dùng bảng nét)"}.Concat(styles).ToArray(),0);
+            AddRow(panel,4,"Hướng giấy",orientation,"pdfOrientation",new[]{Keep,"Dọc","Ngang"},0);
+            AddRow(panel,5,"Thứ tự",order,"pdfOrder",new[]{"Theo danh sách đã chọn","Theo thứ tự tab trong mỗi DWG","Đảo ngược danh sách"},0);
+            Field(panel,6,"Tên PDF / tiền tố",name,"pdfName");name.Text="Bo_ho_so";
+            var dest=new Panel{Dock=DockStyle.Fill};folder.Name="pdfFolder";folder.Dock=DockStyle.Fill;folder.ReadOnly=true;var browse=new UiButton{Text="Chọn…",Dock=DockStyle.Right,Width=88,Theme=theme};
+            browse.Click+=(a,b)=>{using(var f=new FolderBrowserDialog{Description="Chọn thư mục xuất PDF; HNL tạo job mới"})if(f.ShowDialog(this)==DialogResult.OK)folder.Text=f.SelectedPath;};dest.Controls.Add(folder);dest.Controls.Add(browse);
+            panel.Controls.Add(LabelFor("Thư mục xuất"),0,7);panel.Controls.Add(dest,1,7);
+            stop.Name="pdfStopBetween";stop.Text="Hỏi tiếp tục giữa các PDF riêng";stop.Dock=DockStyle.Fill;panel.Controls.Add(stop,0,8);panel.SetColumnSpan(stop,2);
+            preview.Name="pdfPreview";preview.Multiline=true;preview.ReadOnly=true;preview.ScrollBars=ScrollBars.Both;preview.WordWrap=false;preview.Dock=DockStyle.Fill;preview.BackColor=theme.Input;preview.ForeColor=theme.Ink;
+            panel.Controls.Add(preview,0,9);panel.SetColumnSpan(preview,2);
+            var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1};footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,105));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,88));
+            message.Dock=DockStyle.Fill;message.TextAlign=ContentAlignment.MiddleLeft;message.ForeColor=theme.Muted;message.AutoEllipsis=true;footer.Controls.Add(message,0,0);
+            ok=new UiButton{Text="Xuất PDF",Dock=DockStyle.Fill,Primary=true,Theme=theme,Name="pdfConfirm"};var cancel=new UiButton{Text="Hủy",Dock=DockStyle.Fill,DialogResult=DialogResult.Cancel,Theme=theme};footer.Controls.Add(ok,1,0);footer.Controls.Add(cancel,2,0);
+            panel.Controls.Add(footer,0,10);panel.SetColumnSpan(footer,2);Controls.Add(panel);AcceptButton=ok;CancelButton=cancel;
+            foreach(var field in new[]{name,folder}){field.BackColor=theme.Input;field.ForeColor=theme.Ink;field.TextChanged+=(a,b)=>RefreshPreview();}
+            foreach(var cb in new[]{mode,media,style,orientation,order})cb.SelectedIndexChanged+=(a,b)=>RefreshPreview();
+            device.SelectedIndexChanged+=(a,b)=>{RefreshMedia();RefreshPreview();};stop.CheckedChanged+=(a,b)=>RefreshPreview();
+            ok.Click+=(a,b)=>{try{var result=Options();var ordered=result.Order(sheets);foreach(var row in ordered)result.Stem(row,0);
+                if(!Directory.Exists(folder.Text))throw new InvalidOperationException("Chọn thư mục xuất PDF.");
+                if(result.Overrides&&MessageBox.Show(this,"Chỉ áp dụng thiết lập lần xuất này thông qua Page Setup tạm. Có thể tốn thêm thời gian tạo bản sao. Bản vẽ và PC3 gốc không bị sửa. Kiểm tra PDF thực tế sau khi xuất.","Xác nhận tùy chỉnh PDF",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                Result=result;Destination=folder.Text;DialogResult=DialogResult.OK;Close();
+            }catch(System.Exception ex){message.Text=ex.Message;}};
+            RefreshMedia();RefreshPreview();
+        }
+        private Label LabelFor(string text)=>new Label{Text=text,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,ForeColor=palette.Ink};
+        private void AddRow(TableLayoutPanel panel,int i,string label,ComboBox combo,string id,string[] values,int selection){
+            combo.Name=id;if(combo is UiOption option)option.Theme=palette;combo.ItemHeight=Math.Max(18,TextRenderer.MeasureText("X",Font).Height+4);combo.DropDownStyle=ComboBoxStyle.DropDownList;combo.Dock=DockStyle.Fill;combo.BackColor=palette.Input;combo.ForeColor=palette.Ink;combo.Items.AddRange(values);combo.SelectedIndex=selection;
+            panel.Controls.Add(LabelFor(label),0,i);panel.Controls.Add(combo,1,i);
+        }
+        private void Field(TableLayoutPanel panel,int i,string label,TextBox input,string id){
+            input.Name=id;input.Dock=DockStyle.Fill;panel.Controls.Add(LabelFor(label),0,i);panel.Controls.Add(input,1,i);
+        }
+        private string Chosen(ComboBox combo)=>combo.SelectedIndex<=0?"":Convert.ToString(combo.SelectedItem);
+        private PdfOptions Options()=>new PdfOptions{Device=Chosen(device),Media=Chosen(media),Style=style.SelectedIndex<=1?"":Chosen(style),ObjectColors=style.SelectedIndex==1,Rotation=orientation.SelectedIndex==1?"Portrait":orientation.SelectedIndex==2?"Landscape":"",Ordering=order.SelectedIndex,Separate=mode.SelectedIndex==1,Name=name.Text.Trim(),ConfirmEach=stop.Checked};
+        private void RefreshMedia(){
+            updating=true;mediaWarning="";try{
+                string chosen=Chosen(device);if(chosen.Length==0&&sheets.Select(x=>x.Device).Distinct(Core.Cmp).Count()==1)chosen=sheets[0].Device;
+                media.Items.Clear();media.Items.Add(Keep);
+                if(chosen.Length>0)try{media.Items.AddRange(mediaSource(chosen));}catch(System.Exception ex){mediaWarning="Không đọc được khổ giấy PC3: "+ex.Message;}
+                media.SelectedIndex=0;media.Enabled=media.Items.Count>1;
+            }finally{updating=false;}
+        }
+        private void RefreshPreview(){
+            if(updating)return;
+            try{
+                var options=Options();var rows=options.Order(sheets);if(rows.Count==0)throw new InvalidOperationException("Không có Layout.");
+                var lines=new List<string>{rows.Count+" Layout · "+rows.Select(x=>x.Path).Distinct(Core.Cmp).Count()+" DWG · "+(options.Separate?rows.Count:1)+" PDF",options.Overrides?"Tùy chỉnh chỉ lần xuất này; PC3 gốc không đổi.":"Giữ nguyên Page Setup từng Layout.","Chất lượng theo PC3 đã cài; màu theo bảng nét hoặc màu đối tượng.","Xem trước danh sách, chưa phải hình in thực tế.",""};
+                for(int i=0;i<rows.Count;i++){var r=rows[i];lines.Add((i+1)+". "+r.Name+" | "+Path.GetFileName(r.Path)+" | "+(options.Device.Length==0?r.Device:options.Device)+" | "+(options.Media.Length==0?r.Media:options.Media)+" | "+(options.ObjectColors?"Màu đối tượng":options.Style.Length==0?r.Style:options.Style)+" | "+(options.Rotation.Length==0?r.Rotation:options.Rotation)+" | "+options.Stem(r,i)+".pdf");}
+                if(options.Device.Length==0&&rows.Select(x=>x.Device).Distinct(Core.Cmp).Count()>1)lines.Add("CẢNH BÁO: Chọn cùng máy in PDF trước khi xuất.");
+                if(options.Style.Length>0&&rows.Any(r=>r.Style.EndsWith(".ctb",StringComparison.OrdinalIgnoreCase)&&options.Style.EndsWith(".stb",StringComparison.OrdinalIgnoreCase)||r.Style.EndsWith(".stb",StringComparison.OrdinalIgnoreCase)&&options.Style.EndsWith(".ctb",StringComparison.OrdinalIgnoreCase)))lines.Add("CẢNH BÁO: Có CTB/STB khác loại; kiểm tra trước khi in.");
+                if(mediaWarning.Length>0)lines.Add(mediaWarning);
+                if(options.Overrides)lines.Add("DSD trong job dùng để chẩn đoán, Page Setup tạm được dọn sau xuất. Không dùng DSD đó để in lại.");
+                preview.Lines=lines.ToArray();message.Text=Directory.Exists(folder.Text)?"Kiểm tra thông số rồi xuất.":"Chọn thư mục xuất; không ghi đè file.";
+                ok.Enabled=Directory.Exists(folder.Text);
+            }catch(System.Exception ex){preview.Text="";message.Text=ex.Message;ok.Enabled=false;}
+        }
+    }
 
     // Native WinForms shell; HCF blue/rail/section conventions with a local preference store.
     // This class never calls AutoCAD; switching modules, themes or density cannot modify DWGs.
@@ -314,6 +405,7 @@ namespace HnlLayout {
             status.Name="status";status.Dock=DockStyle.Fill;status.Text="Sẵn sàng";status.TextAlign=ContentAlignment.MiddleLeft;status.UseMnemonic=false;status.AutoEllipsis=true;status.Margin=new Padding(3,2,0,0);dashboard.Controls.Add(status,0,5);
             BuildSettings();content.Controls.Add(dashboard);content.Controls.Add(settings);
             settings.Visible=false;OpenModule(0);ApplyAppearance();
+            SizeChanged+=(a,b)=>ResizeActionCard();
         }
         private void ConfigureGrid(){
             grid.Name="sheetGrid";grid.Dock=DockStyle.Fill;grid.Margin=new Padding(0);grid.BorderStyle=BorderStyle.FixedSingle;
@@ -447,7 +539,7 @@ namespace HnlLayout {
             for(int i=0;i<grid.Columns.Count;i++)grid.Columns[i].Width=Math.Max(38,(int)(widths[i]*scale));
             dashboard.RowStyles[0].Height=Math.Max(28,(int)(30*scale));
             dashboard.RowStyles[1].Height=Math.Max(33,(int)(34*scale));dashboard.RowStyles[2].Height=Math.Max(29,(int)(30*scale));
-            dashboard.RowStyles[4].Height=collapsed?Math.Max(34,(int)(35*scale)):Math.Max(module==0?158:112,(int)((module==0?(compact?165:198):(compact?118:151))*scale));
+            
             dashboard.RowStyles[5].Height=Math.Max(30,(int)(34*scale));
             actionCard.RowStyles[0].Height=Math.Max(30,(int)(31*scale));settings.RowStyles[0].Height=Math.Max(34,(int)(34*scale));settingsHeader.ColumnStyles[1].Width=(int)(76*scale);
             for(int i=1;i<=3;i++)settings.RowStyles[i].Height=Math.Max(39,(int)(39*scale));settings.RowStyles[4].Height=Math.Max(42,(int)(42*scale));
@@ -455,6 +547,27 @@ namespace HnlLayout {
             foreach(var b in buttons){b.MinimumSize=new Size(0,(int)((compact?29:35)*scale));b.Margin=new Padding(compact?3:4);}
             int rh=Math.Max(24,(int)((compact?28:33)*scale));grid.RowTemplate.Height=rh;grid.ColumnHeadersHeight=Math.Max(30,(int)(31*scale));
             foreach(DataGridViewRow r in grid.Rows)r.Height=rh;
+            ResizeActionCard();
+        }
+        private bool sizingCard;
+        private void ResizeActionCard(){
+            if(sizingCard||ownedFont==null||dashboard.ClientSize.Width<80||dashboard.ClientSize.Height<100)return;
+            sizingCard=true;
+            try{
+                float scale=fontPct/100F*Math.Max(1F,CurrentAutoScaleDimensions.Width/96F);
+                int headerHeight=Math.Max(34,(int)(35*scale));
+                if(collapsed){dashboard.RowStyles[4].Height=headerHeight;return;}
+                int available=Math.Max(100,dashboard.ClientSize.Width-dashboard.Padding.Horizontal-SystemInformation.VerticalScrollBarWidth-10);
+                int line=0,lineHeight=0,total=0;
+                foreach(Control c in flows[module].Controls){
+                    var size=c.GetPreferredSize(Size.Empty);int width=Math.Min(available,size.Width+c.Margin.Horizontal);
+                    if(line>0&&line+width>available){total+=lineHeight;line=0;lineHeight=0;}
+                    line+=width;lineHeight=Math.Max(lineHeight,Math.Max(size.Height,c.MinimumSize.Height)+c.Margin.Vertical);
+                }
+                int needed=headerHeight+total+lineHeight+13;
+                int cap=Math.Max(headerHeight+40,dashboard.ClientSize.Height-dashboard.Padding.Vertical-(int)(dashboard.RowStyles[0].Height+dashboard.RowStyles[1].Height+dashboard.RowStyles[2].Height+dashboard.RowStyles[5].Height)-Math.Max(90,(int)(150*scale)));
+                dashboard.RowStyles[4].Height=Math.Min(Math.Max(headerHeight+42,needed),cap);
+            }finally{sizingCard=false;}
         }
         protected void ShowStatus(string message){status.Text=message??"";hints.SetToolTip(status,status.Text);}
         protected override void Dispose(bool disposing){

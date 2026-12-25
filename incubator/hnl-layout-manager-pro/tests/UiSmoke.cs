@@ -17,7 +17,7 @@ internal sealed class TestSurface : LayoutSurface {
         string[] titles={"MB trần tầng 1","Mặt bằng vách tầng 2","Chi tiết cửa","Mặt bằng bố trí xương","Chi tiết đầu vách","Mặt đứng tầng 3","Cấu tạo N.3","Chi tiết trần sảnh"};
         for(int i=0;i<titles.Length;i++)grid.Rows.Add(i%2==0,(i+1).ToString(),titles[i],"HNL-shopdrawing.dwg",i%3==0?"?":"2","ISO A3 420×297","DWG To PDF.pc3","monochrome.ctb","Ngang",i%3==0?"Cần xác minh khi in":"Đã đọc cấu hình");
         grid.CurrentCell=grid.Rows[2].Cells[1];
-        summary.Text="Layout: 8 | Đã chọn: 4 | Đang hiện: 8 | DWG: 1";
+        summary.Text="Layout: 8 | Ẩn: 0 | Đã chọn: 4 | Đang hiện: 8 | DWG: 1";
         ShowStatus("Sẵn sàng · Hồ sơ mẫu dùng kiểm thử UI");
     }
 }
@@ -77,6 +77,20 @@ internal static class UiSmoke {
             Save(view,dest,"compact_500x700");
             for(int i=1;i<=5;i++){Button(view,"rail"+i).PerformClick();Flush(form);Save(view,dest,"module_"+i);}
             Check("UI preferences did not mutate fixture data/actions",view.Grid.Rows.Count==8&&clicks==46);
+            // Buttons are fully visible at standard 620x760 when space permits.
+            form.ClientSize=new Size(620,760);Button(view,"rail0").PerformClick();Flush(form);
+            var last=Button(view,"action_remove");var host=last.Parent.Parent;
+            Check("standard viewport shows final Hồ sơ action",host.ClientRectangle.Contains(host.PointToClient(last.PointToScreen(Point.Empty)))&&host.ClientRectangle.Contains(host.PointToClient(last.PointToScreen(new Point(last.Width-1,last.Height-1)))));
+            Save(view,dest,"layout_measured_actions");
+            var sheets=new List<Sheet>{new Sheet{Path=@"C:\Fixture\shop.dwg",Name="Mặt bằng trần",Tab=2,Device="DWG To PDF.pc3",Media="ISO_A3_(297.00_x_420.00_MM)",Style="monochrome.ctb",Rotation="Degrees090"},new Sheet{Path=@"C:\Fixture\shop.dwg",Name="Mặt bằng vách",Tab=1,Device="DWG To PDF.pc3",Media="ISO_A4_(210.00_x_297.00_MM)",Style="monochrome.ctb",Rotation="Degrees000"}};
+            using(var pdf=new PdfExportOptionsDialog(sheets,false,new[]{"DWG To PDF.pc3","AutoCAD PDF (High Quality Print).pc3"},new[]{"monochrome.ctb","acad.ctb"},d=>new[]{"ISO_A3_(297.00_x_420.00_MM)","ISO_A4_(210.00_x_297.00_MM)"},UiTheme.Resolve("Cổ điển"),view.Font)){
+                pdf.Show(form);Flush(pdf);
+                var pv=(TextBox)pdf.Controls.Find("pdfPreview",true).Single();var confirm=Button(pdf,"pdfConfirm");
+                Check("PDF default preview lists both sheets and requires folder",pv.Text.Contains("Giữ nguyên Page Setup")&&pv.Text.Contains("Mặt bằng vách")&&!confirm.Enabled);
+                Combo(pdf,"pdfDevice").SelectedIndex=2;Combo(pdf,"pdfMedia").SelectedIndex=1;Combo(pdf,"pdfStyle").SelectedIndex=2;Combo(pdf,"pdfMode").SelectedIndex=1;Combo(pdf,"pdfOrder").SelectedIndex=2;Flush(pdf);
+                Check("PDF option preview reflects selected PC3/media and reverse order",pv.Text.Contains("High Quality Print")&&pv.Text.Contains("2 PDF")&&pv.Text.IndexOf("1. Mặt bằng vách",StringComparison.Ordinal)>=0);
+                Save(pdf,dest,"pdf_options_fixture");pdf.Close();
+            }
             form.Close();
         }
         File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),"PASS: "+checks+" real WinForms checks; five skins, settings, 46 action dispatches, narrow layout, collapse; fixture host only, not AutoCAD runtime.");

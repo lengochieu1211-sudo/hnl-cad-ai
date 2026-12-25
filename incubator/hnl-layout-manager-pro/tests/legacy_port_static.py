@@ -82,3 +82,12 @@ assert (root/'src/SplitDrawing.cs').read_bytes()==(root/'installer/payload/Split
 assert 'SplitDrawing.cs' in (root/'scripts/Get-SourceStamp.ps1').read_text(encoding='utf-8')
 assert 'SplitDrawing.cs' in (root/'scripts/Pack-Offline.py').read_text(encoding='utf-8')
 print('PASS hide identity/export-scope, staged split guards, reference/VP proof paths and suspend-record-before-write. Native runtime NOT tested.')
+
+cad=(root/'src/Cad.cs').read_text(encoding='utf-8')
+assert 'HostApplicationServices.WorkingDatabase=prior' in cad and 'db.SaveAs(named,db.OriginalFileVersion)' in cad
+assert 'File.Copy(group.Key,staged,false)' in cad and 'SourceStamp(staged)!=stamps[group.Key]' in cad
+assert 'e.Nps=setup.Item1;e.NpsSourceDwg=setup.Item2;' in cad
+assert 'MatchingPolicy.MatchDisabled' in cad and 'preserved!=PreserveSignature(ps)' in cad
+assert 'Core.VerifiedPdfPages(target,boxes)!=batch.Count' in cad and 'Core.SamePdfSize(boxes[k],expected)' in cad
+assert 'PdfOptions' in core and 'PdfExportOptionsDialog' in panel and 'ResizeActionCard()' in panel
+print('PASS PDF preview, staged override, paper verification and action height source guards. Native Publish runtime NOT tested.')
