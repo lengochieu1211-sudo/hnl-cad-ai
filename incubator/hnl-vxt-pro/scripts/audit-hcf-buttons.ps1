@@ -1,4 +1,4 @@
-# HNL Tool — HCF static button/command audit.
+﻿# HNL Tool — HCF static button/command audit.
 # Runs in CI without AutoCAD GUI; Runtime Golden still requires real AutoCAD.
 param([string]$Root = (Split-Path -Parent $PSScriptRoot))
 $ErrorActionPreference = 'Stop'
@@ -365,7 +365,7 @@ foreach ($section in @(
 }
 if (-not $layInLayerUi.Contains('<Expander.HeaderTemplate>') -or
     -not $layInLayerUi.Contains('Text="6." Style="{StaticResource SectionNumber}"') -or
-    -not $layInLayerUi.Contains('Text="Layer" Style="{StaticResource SectionTitle}"')) {
+    -not $layInLayerUi.Contains('Text="Lớp bản vẽ" Style="{StaticResource SectionTitle}"')) {
     throw 'HCF UI: Lay-in Layer header no longer shares concealed section colors.'
 }
 if (-not $xaml.Contains('<Style x:Key="PickButton" TargetType="Button" BasedOn="{StaticResource CompactButton}">') -or

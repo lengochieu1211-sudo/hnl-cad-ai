@@ -52,18 +52,18 @@ namespace HNL.VXT.UI.Views
 
             var panel = new StackPanel();
             panel.Children.Add(CreateDimensionResourceRow(
-                "Layer Dim",
+                "Lớp DIM",
                 nameof(VxtPaletteViewModel.DimensionLayer),
-                "Layer dùng cho Dim và Preview Dim. Nếu layer không tồn tại, Preview dùng thiết lập hiện hành."));
+                "Lớp dùng khi ghi và xem trước kích thước. Nếu lớp chưa có, dùng thiết lập hiện hành."));
             panel.Children.Add(CreateDimensionResourceRow(
-                "DimStyle",
+                "Kiểu DIM",
                 nameof(VxtPaletteViewModel.DimensionStyle),
-                "Tên DimStyle dùng cho Dim. Để trống để dùng DimStyle hiện hành của bản vẽ.",
+                "Chọn kiểu kích thước. Để trống để dùng kiểu hiện hành của bản vẽ.",
                 new Thickness(0, 7, 0, 0)));
 
             var hint = new TextBlock
             {
-                Text = "Để trống DimStyle = dùng DimStyle hiện hành của bản vẽ.",
+                Text = "Để trống: dùng kiểu kích thước hiện hành của bản vẽ.",
                 Margin = new Thickness(190, 5, 0, 0),
                 TextWrapping = TextWrapping.Wrap
             };
@@ -180,7 +180,7 @@ namespace HNL.VXT.UI.Views
             header.Children.Add(stateBadge);
             var scope = new TextBlock
             {
-                Text = "Kiểm tra: Min/Max • biên trần • Block XC/XP/Ty • DimStyle • tài nguyên DWG • kiểm tra chuẩn AutoCAD.",
+                Text = "Kiểm tra: khoảng cách tối thiểu/tối đa • biên trần • Block XC/XP/Ty • kiểu DIM • tài nguyên bản vẽ.",
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 8)
             };
@@ -261,7 +261,7 @@ namespace HNL.VXT.UI.Views
                 Content = "Phân tích nhanh",
                 Command = ViewModel.AnalyzeDiagnosticsCommand,
                 Margin = new Thickness(0, 0, 4, 0),
-                ToolTip = "Kiểm tra cấu hình, biên trần, Block, DimStyle và tài nguyên bản vẽ"
+                ToolTip = "Kiểm tra cấu hình, biên trần, Block, kiểu DIM và tài nguyên bản vẽ"
             };
             if (Resources["CompactButton"] is Style compactStyle) analyze.Style = compactStyle;
             buttons.Children.Add(analyze);

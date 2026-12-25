@@ -1371,7 +1371,7 @@
                                 <StackPanel Margin="0,8,0,0">
                                     <Grid Margin="0,0,0,8" MinHeight="29">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="132"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="Kiểu DIM" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Text="Cách ghi DIM" Style="{StaticResource FieldLabel}"/>
                                         <ComboBox Grid.Column="1" ItemsSource="{Binding DimensionOptions}" SelectedItem="{Binding SelectedDimensionMode, Mode=TwoWay}"
                                                   ToolTip="Một ô: DIM từng ô nguyên, mép cắt theo số đo thực. Gộp ô: tự tính số ô nguyên theo từng phương và DIM riêng mép cắt. Lưới + mép cắt: DIM dải lưới và mép cắt. Tổng: DIM tổng thể. Tắt: không tạo DIM."/>
                                     </Grid>
@@ -1380,7 +1380,7 @@
                                         <TextBlock Text="Kiểu DIM" Style="{StaticResource FieldLabel}"/>
                                         <ComboBox Grid.Column="1" ItemsSource="{Binding DimStyleOptions}"
                                                   SelectedItem="{Binding SelectedDimensionStyle, Mode=TwoWay}"
-                                                  ToolTip="Chọn DimStyle trong DWG"/>
+                                                  ToolTip="Chọn kiểu DIM trong bản vẽ"/>
                                     </Grid>
                                     <StackPanel IsEnabled="{Binding IsDimensionEnabled}">
                                         <Grid Margin="0,0,0,7" MinHeight="29">
@@ -1455,7 +1455,7 @@
                                     </DataTemplate>
                                 </Expander.HeaderTemplate>
                                 <StackPanel Margin="0,8,0,0">
-                                    <TextBlock Text="Layer có sẵn giữ nguyên thuộc tính; màu, nét, độ dày chỉ áp dụng cho layer mới."
+                                    <TextBlock Text="Lớp có sẵn giữ nguyên thuộc tính; màu, nét, độ dày chỉ áp dụng cho lớp mới."
                                                Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,9"/>
 
                                     <!-- Hatch khung: layer appearance fields each occupy one aligned row. -->
