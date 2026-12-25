@@ -35,6 +35,7 @@ namespace HnlLayout {
         public void PublishInternal() { if(view!=null) view.RunPublish(); }
         internal static bool BeginLegacy(Document d,string command,string token)=>view!=null&&view.BeginLegacy(d,command,token);
         internal static void EndLegacy(Document d,string command,string result){if(view!=null)view.EndLegacy(d,command,result);}
+        internal static UiAppearance ActiveAppearance=>view==null?throw new InvalidOperationException("Mở LTO trước."):view.AppearanceForDialogs;
         [CommandMethod("LTO")] public void Show() {
             if(palette==null) {
                 view=new PanelView();
@@ -133,7 +134,7 @@ namespace HnlLayout {
             using(var csv=new OpenFileDialog{Filter="Danh sách sheet UTF-8 (*.csv)|*.csv",CheckFileExists=true,Title="Chọn CSV: Id,Subset,Number,Title,DWG,Layout,Custom:tên"}){
                 if(dst.ShowDialog(this)!=DialogResult.OK||csv.ShowDialog(this)!=DialogResult.OK)return;
                 var plan=SheetSetPlan.Read(dst.FileName,csv.FileName);
-                using(var form=new SheetSetPlanDialog(plan,CurrentUiTheme,Font))form.ShowDialog(this);
+                using(var form=new SheetSetPlanDialog(plan,AppearanceForDialogs))form.ShowDialog(this);
             }
         }
         private void Queue(Action action){if(busy)return;var d=Cad.Active;if(d==null){Say("Mở DWG trước.");return;}if(!d.Editor.IsQuiescent){Say("Kết thúc lệnh CAD đang chạy trước.");return;} queuedDoc=d;queuedPath=Cad.DocPath(d);pending=action;SetBusy(true);Say("Đang xử lý…");}
@@ -207,7 +208,7 @@ namespace HnlLayout {
                 var ok=new UiButton{Text=hide?"Ẩn":"Hiện lại",DialogResult=DialogResult.OK,AutoSize=true,Primary=true};var cancel=new UiButton{Text="Hủy",DialogResult=DialogResult.Cancel,AutoSize=true};
                 footer.Controls.Add(cancel);footer.Controls.Add(ok);f.Controls.Add(list);f.Controls.Add(all);f.Controls.Add(note);f.Controls.Add(footer);footer.SendToBack();
                 f.AcceptButton=ok;f.CancelButton=cancel;
-                f.Font=Font;f.BackColor=CurrentUiTheme.Surface;f.ForeColor=CurrentUiTheme.Ink;list.BackColor=CurrentUiTheme.Input;list.ForeColor=CurrentUiTheme.Ink;note.BackColor=CurrentUiTheme.Card;note.ForeColor=CurrentUiTheme.Ink;all.ForeColor=CurrentUiTheme.Ink;footer.BackColor=CurrentUiTheme.Card;ok.Theme=CurrentUiTheme;cancel.Theme=CurrentUiTheme;
+                UiKit.ApplyDialog(f,AppearanceForDialogs);
                 if(A.ShowModalDialog(f)!=DialogResult.OK)return;
                 foreach(int i in list.CheckedIndices)picked.Add(choices[i]);
             }
@@ -225,7 +226,7 @@ namespace HnlLayout {
             var sel=Selection();if(sel==null)return;
             QueuePublish(()=>{
                 // The dialog and native device catalogue run in the one-shot document command context.
-                using(var f=new PdfExportOptionsDialog(sel,split,Cad.PdfDevices(),Cad.PdfStyles(),Cad.PdfMedia,CurrentUiTheme,Font)){
+                using(var f=new PdfExportOptionsDialog(sel,split,Cad.PdfDevices(),Cad.PdfStyles(),Cad.PdfMedia,AppearanceForDialogs)){
                     if(A.ShowModalDialog(f)!=DialogResult.OK)return;
                     var options=f.Result;string dest=f.Destination;
                     if(options==null||string.IsNullOrWhiteSpace(dest))return;
@@ -268,33 +269,35 @@ namespace HnlLayout {
         private readonly CheckBox stop=new CheckBox();
         private readonly Label message=new Label();
         private readonly Button ok=new Button();
-        private readonly UiTheme palette;private bool updating;private string mediaWarning="";
+        private readonly UiTheme palette;private readonly UiAppearance look;private bool updating;private string mediaWarning="";
         internal PdfOptions Result{get;private set;}internal string Destination{get;private set;}
-        internal PdfExportOptionsDialog(List<Sheet> rows,bool split,string[] devices,string[] styles,Func<string,string[]> getMedia,UiTheme theme,Font font){
-            sheets=rows.ToList();mediaSource=getMedia;palette=theme;
+        internal PdfExportOptionsDialog(List<Sheet> rows,bool split,string[] devices,string[] styles,Func<string,string[]> getMedia,UiAppearance appearance){
+            sheets=rows.ToList();mediaSource=getMedia;look=appearance;palette=appearance.Theme;var theme=palette;
             Name="pdfExportOptions";Text="Xuất PDF nhanh · xem trước thiết lập";ClientSize=new Size(680,630);MinimumSize=new Size(420,480);StartPosition=FormStartPosition.CenterParent;MaximizeBox=false;MinimizeBox=false;
-            Font=font;BackColor=theme.Surface;ForeColor=theme.Ink;
-            var panel=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(12),ColumnCount=2,RowCount=11,AutoScroll=true,BackColor=theme.Surface};
-            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,168));panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            for(int i=0;i<8;i++)panel.RowStyles.Add(new RowStyle(SizeType.Absolute,34));
-            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,32));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,52));
-            AddRow(panel,0,"Chế độ",mode,"pdfMode",new[]{"Gộp tất cả Layout","Mỗi Layout một PDF"},split?1:0);
-            AddRow(panel,1,"Máy in PDF / chất lượng",device,"pdfDevice",new[]{Keep}.Concat(devices).ToArray(),0);
-            AddRow(panel,2,"Khổ giấy",media,"pdfMedia",new[]{Keep},0);
-            AddRow(panel,3,"Bảng nét / màu",style,"pdfStyle",new[]{Keep,"Màu đối tượng (không dùng bảng nét)"}.Concat(styles).ToArray(),0);
-            AddRow(panel,4,"Hướng giấy",orientation,"pdfOrientation",new[]{Keep,"Dọc","Ngang"},0);
-            AddRow(panel,5,"Thứ tự",order,"pdfOrder",new[]{"Theo danh sách đã chọn","Theo thứ tự tab trong mỗi DWG","Đảo ngược danh sách"},0);
-            Field(panel,6,"Tên PDF / tiền tố",name,"pdfName");name.Text="Bo_ho_so";
+            Font=look.Font;BackColor=theme.Surface;ForeColor=theme.Ink;AutoScaleMode=AutoScaleMode.Dpi;
+            var panel=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(look.Pad),ColumnCount=2,RowCount=12,AutoScroll=true,BackColor=theme.Surface};
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,Math.Max(155,(int)(168*look.Scale))));panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,look.HeaderHeight));
+            for(int i=0;i<8;i++)panel.RowStyles.Add(new RowStyle(SizeType.Absolute,look.FieldHeight));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,look.FieldHeight));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,look.FooterHeight));
+            var heading=UiKit.Heading(this,"HNL  /  XUẤT PDF NHANH",look);panel.Controls.Add(heading,0,0);panel.SetColumnSpan(heading,2);
+            AddRow(panel,1,"Chế độ",mode,"pdfMode",new[]{"Gộp tất cả Layout","Mỗi Layout một PDF"},split?1:0);
+            AddRow(panel,2,"Máy in PDF / chất lượng",device,"pdfDevice",new[]{Keep}.Concat(devices).ToArray(),0);
+            AddRow(panel,3,"Khổ giấy",media,"pdfMedia",new[]{Keep},0);
+            AddRow(panel,4,"Bảng nét / màu",style,"pdfStyle",new[]{Keep,"Màu đối tượng (không dùng bảng nét)"}.Concat(styles).ToArray(),0);
+            AddRow(panel,5,"Hướng giấy",orientation,"pdfOrientation",new[]{Keep,"Dọc","Ngang"},0);
+            AddRow(panel,6,"Thứ tự",order,"pdfOrder",new[]{"Theo danh sách đã chọn","Theo thứ tự tab trong mỗi DWG","Đảo ngược danh sách"},0);
+            Field(panel,7,"Tên PDF / tiền tố",name,"pdfName");name.Text="Bo_ho_so";
             var dest=new Panel{Dock=DockStyle.Fill};folder.Name="pdfFolder";folder.Dock=DockStyle.Fill;folder.ReadOnly=true;var browse=new UiButton{Text="Chọn…",Dock=DockStyle.Right,Width=88,Theme=theme};
             browse.Click+=(a,b)=>{using(var f=new FolderBrowserDialog{Description="Chọn thư mục xuất PDF; HNL tạo job mới"})if(f.ShowDialog(this)==DialogResult.OK)folder.Text=f.SelectedPath;};dest.Controls.Add(folder);dest.Controls.Add(browse);
-            panel.Controls.Add(LabelFor("Thư mục xuất"),0,7);panel.Controls.Add(dest,1,7);
-            stop.Name="pdfStopBetween";stop.Text="Hỏi tiếp tục giữa các PDF riêng";stop.Dock=DockStyle.Fill;panel.Controls.Add(stop,0,8);panel.SetColumnSpan(stop,2);
+            panel.Controls.Add(LabelFor("Thư mục xuất"),0,8);panel.Controls.Add(dest,1,8);
+            stop.Name="pdfStopBetween";stop.Text="Hỏi tiếp tục giữa các PDF riêng";stop.Dock=DockStyle.Fill;panel.Controls.Add(stop,0,9);panel.SetColumnSpan(stop,2);
             preview.Name="pdfPreview";preview.Multiline=true;preview.ReadOnly=true;preview.ScrollBars=ScrollBars.Vertical;preview.WordWrap=true;preview.Dock=DockStyle.Fill;preview.BackColor=theme.Input;preview.ForeColor=theme.Ink;
-            panel.Controls.Add(preview,0,9);panel.SetColumnSpan(preview,2);
-            var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1};footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,105));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,88));
-            message.Dock=DockStyle.Fill;message.TextAlign=ContentAlignment.MiddleLeft;message.ForeColor=theme.Muted;message.AutoEllipsis=true;footer.Controls.Add(message,0,0);
+            panel.Controls.Add(preview,0,10);panel.SetColumnSpan(preview,2);
+            var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1};footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,(int)(108*look.Scale)));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,(int)(88*look.Scale)));
+            message.Dock=DockStyle.Fill;message.TextAlign=ContentAlignment.MiddleLeft;message.ForeColor=theme.Muted;message.Tag="muted";message.AutoEllipsis=true;footer.Controls.Add(message,0,0);
             ok=new UiButton{Text="Xuất PDF",Dock=DockStyle.Fill,Primary=true,Theme=theme,Name="pdfConfirm"};var cancel=new UiButton{Text="Hủy",Dock=DockStyle.Fill,DialogResult=DialogResult.Cancel,Theme=theme};footer.Controls.Add(ok,1,0);footer.Controls.Add(cancel,2,0);
-            panel.Controls.Add(footer,0,10);panel.SetColumnSpan(footer,2);Controls.Add(panel);AcceptButton=ok;CancelButton=cancel;
+            panel.Controls.Add(footer,0,11);panel.SetColumnSpan(footer,2);Controls.Add(panel);AcceptButton=ok;CancelButton=cancel;UiKit.ApplyDialog(this,look);
             foreach(var field in new[]{name,folder}){field.BackColor=theme.Input;field.ForeColor=theme.Ink;field.TextChanged+=(a,b)=>RefreshPreview();}
             foreach(var cb in new[]{mode,media,style,orientation,order})cb.SelectedIndexChanged+=(a,b)=>RefreshPreview();
             device.SelectedIndexChanged+=(a,b)=>{RefreshMedia();RefreshPreview();};stop.CheckedChanged+=(a,b)=>RefreshPreview();
@@ -307,7 +310,7 @@ namespace HnlLayout {
         }
         private Label LabelFor(string text)=>new Label{Text=text,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,ForeColor=palette.Ink};
         private void AddRow(TableLayoutPanel panel,int i,string label,ComboBox combo,string id,string[] values,int selection){
-            combo.Name=id;if(combo is UiOption option)option.Theme=palette;combo.ItemHeight=Math.Max(18,TextRenderer.MeasureText("X",Font).Height+4);combo.DropDownStyle=ComboBoxStyle.DropDownList;combo.Dock=DockStyle.Fill;combo.BackColor=palette.Input;combo.ForeColor=palette.Ink;combo.Items.AddRange(values);combo.SelectedIndex=selection;
+            combo.Name=id;if(combo is UiOption option)option.Theme=palette;combo.ItemHeight=look.ItemHeight;combo.DropDownStyle=ComboBoxStyle.DropDownList;combo.Dock=DockStyle.Fill;combo.BackColor=palette.Input;combo.ForeColor=palette.Ink;combo.Items.AddRange(values);combo.SelectedIndex=selection;
             panel.Controls.Add(LabelFor(label),0,i);panel.Controls.Add(combo,1,i);
         }
         private void Field(TableLayoutPanel panel,int i,string label,TextBox input,string id){
@@ -364,6 +367,7 @@ namespace HnlLayout {
         private string skin="Cổ điển";
         private UiTheme theme=UiTheme.Resolve("Cổ điển");
         protected UiTheme CurrentUiTheme=>theme;
+        internal UiAppearance AppearanceForDialogs=>new UiAppearance(theme,ownedFont??Font,compact);
         private Font ownedFont, titleFont;
         // WinForms can retain an equal old Font instance when assigning Font. Keep all four
         // size variants alive until the native control tree is disposed, then release them.
@@ -525,13 +529,7 @@ namespace HnlLayout {
             Invalidate(true);
         }
         private void ApplyControl(Control c){
-            var b=c as UiButton;
-            if(b!=null){b.Theme=theme;b.Invalidate();}
-            else if(c is UiOption){var option=(UiOption)c;option.Theme=theme;option.BackColor=theme.Input;option.ForeColor=theme.Ink;option.Invalidate();}
-            else if(c is TextBox||c is ComboBox){c.BackColor=theme.Input;c.ForeColor=theme.Ink;}
-            else if(!(c is DataGridView)){c.BackColor=theme.Surface;c.ForeColor=theme.Ink;}
-            if(c is DataGridView)return;
-            foreach(Control child in c.Controls)ApplyControl(child);
+            UiKit.ApplyControl(c,AppearanceForDialogs,false);
         }
         private void ConfigureGridTheme(){
             grid.BackgroundColor=theme.Surface;grid.GridColor=theme.Border;
@@ -586,6 +584,69 @@ namespace HnlLayout {
             if(disposing)hints.Dispose();
             base.Dispose(disposing);
             if(disposing){foreach(var f in contentFonts.Values)f.Dispose();foreach(var f in headingFonts.Values)f.Dispose();contentFonts.Clear();headingFonts.Clear();ownedFont=null;titleFont=null;}
+        }
+    }
+
+    // One font/theme/density profile from the active LMP surface, no per-dialog registry reads.
+    internal sealed class UiAppearance {
+        internal readonly UiTheme Theme;internal readonly Font Font;internal readonly bool Compact;
+        internal float Scale=>Math.Max(.9F,Font.SizeInPoints/9F);
+        internal int Pad=>Math.Max(8,(int)((Compact?8:11)*Scale));
+        internal int ButtonHeight=>Math.Max(27,(int)((Compact?29:35)*Scale));
+        internal int FieldHeight=>Math.Max(31,(int)((Compact?34:39)*Scale));
+        internal int HeaderHeight=>Math.Max(32,(int)(35*Scale));
+        internal int FooterHeight=>Math.Max(42,(int)((Compact?45:52)*Scale));
+        internal int ItemHeight=>Math.Max(18,(int)(20*Scale));
+        internal UiAppearance(UiTheme theme,Font font,bool compact){Theme=theme;Font=font;Compact=compact;}
+    }
+    internal static class UiKit {
+        internal static Label Heading(Form owner,string text,UiAppearance look){
+            var font=new Font(look.Font.FontFamily,10F*look.Scale,FontStyle.Bold);owner.Disposed+=(s,e)=>font.Dispose();
+            return new Label{Text=text,Dock=DockStyle.Fill,Font=font,ForeColor=look.Theme.AccentText,TextAlign=ContentAlignment.MiddleLeft,Tag="heading",AutoEllipsis=true,Margin=new Padding(2,0,0,0)};
+        }
+        internal static void ApplyDialog(Form form,UiAppearance look){
+            form.Font=look.Font;form.AutoScaleMode=AutoScaleMode.Dpi;
+            ApplyControl(form,look,true);
+        }
+        internal static void ApplyControl(Control c,UiAppearance look,bool dialog){
+            var theme=look.Theme;
+            if(c is UiButton b){b.Theme=theme;b.ForeColor=theme.Ink;if(dialog){b.MinimumSize=new Size(b.MinimumSize.Width,Math.Max(b.MinimumSize.Height,look.ButtonHeight));b.Margin=new Padding(look.Compact?3:4);}b.Invalidate();}
+            else if(c is UiOption option){option.Theme=theme;option.BackColor=theme.Input;option.ForeColor=theme.Ink;if(dialog)option.ItemHeight=look.ItemHeight;option.Invalidate();}
+            else if(c is TextBox tb){tb.BackColor=theme.Input;tb.ForeColor=theme.Ink;if(dialog)tb.BorderStyle=BorderStyle.FixedSingle;}
+            else if(c is NumericUpDown num){num.BackColor=theme.Input;num.ForeColor=theme.Ink;if(dialog)num.BorderStyle=BorderStyle.FixedSingle;}
+            else if(c is ListBox list){list.BackColor=theme.Input;list.ForeColor=theme.Ink;if(dialog)list.BorderStyle=BorderStyle.FixedSingle;}
+            else if(c is ComboBox){c.BackColor=theme.Input;c.ForeColor=theme.Ink;}
+            else if(c is DataGridView grid){
+                if(dialog){grid.EnableHeadersVisualStyles=false;grid.BackgroundColor=theme.Surface;grid.GridColor=theme.Border;grid.BorderStyle=BorderStyle.FixedSingle;
+                    grid.ColumnHeadersDefaultCellStyle.BackColor=theme.Header;grid.ColumnHeadersDefaultCellStyle.ForeColor=theme.Ink;
+                    grid.ColumnHeadersDefaultCellStyle.SelectionBackColor=theme.Header;grid.ColumnHeadersDefaultCellStyle.SelectionForeColor=theme.Ink;
+                    grid.DefaultCellStyle.BackColor=theme.Input;grid.DefaultCellStyle.ForeColor=theme.Ink;
+                    grid.DefaultCellStyle.SelectionBackColor=theme.Selection;grid.DefaultCellStyle.SelectionForeColor=theme.Ink;
+                    grid.AlternatingRowsDefaultCellStyle.BackColor=theme.Card;grid.RowTemplate.Height=Math.Max(24,(int)((look.Compact?28:33)*look.Scale));
+                    foreach(DataGridViewRow r in grid.Rows)r.Height=grid.RowTemplate.Height;
+                    grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;grid.ColumnHeadersHeight=Math.Max(30,(int)(31*look.Scale));
+                }return;
+            }
+            else{c.BackColor=theme.Surface;c.ForeColor=Convert.ToString(c.Tag)=="heading"?theme.AccentText:Convert.ToString(c.Tag)=="muted"?theme.Muted:theme.Ink;}
+            foreach(Control child in c.Controls)ApplyControl(child,look,dialog);
+        }
+        internal static Form LegacyForm(string title,int width,int height)=>new Form{
+            Text=title,Width=width,Height=height,StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false,
+            MinimumSize=new Size(Math.Min(width,390),Math.Min(height,290)),AutoScaleMode=AutoScaleMode.Dpi};
+        internal static CheckedListBox LayoutChecklist(Form form,IEnumerable<string> names,string current,UiAppearance look){
+            var list=new CheckedListBox{Dock=DockStyle.Fill,CheckOnClick=true,Name="layoutChecklist"};
+            foreach(var n in names)list.Items.Add(n,Core.Cmp.Equals(n,current));
+            var all=new CheckBox{Text="Chọn tất cả Layout",Dock=DockStyle.Top,Height=look.FieldHeight,Name="layoutChecklistAll"};
+            all.CheckedChanged+=(o,e)=>{for(int i=0;i<list.Items.Count;i++)list.SetItemChecked(i,all.Checked);};
+            form.Controls.Add(list);form.Controls.Add(all);return list;
+        }
+        internal static void LegacyFooter(Form form,bool readOnly,UiAppearance look){
+            var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=look.FooterHeight,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(look.Pad/2,3,look.Pad/2,3)};
+            var cancel=new UiButton{Text="Hủy",DialogResult=DialogResult.Cancel,AutoSize=true,MinimumSize=new Size((int)(76*look.Scale),look.ButtonHeight)};
+            var ok=new UiButton{Text=readOnly?"Đóng":"Áp dụng",DialogResult=DialogResult.OK,AutoSize=true,Primary=true,MinimumSize=new Size((int)(90*look.Scale),look.ButtonHeight)};
+            if(!readOnly)footer.Controls.Add(cancel);else cancel.Dispose();footer.Controls.Add(ok);form.Controls.Add(footer);footer.SendToBack();
+            var header=Heading(form,"HNL  /  "+form.Text,look);header.Dock=DockStyle.Top;header.Height=look.HeaderHeight;header.Padding=new Padding(look.Pad/2,0,0,0);form.Controls.Add(header);header.SendToBack();
+            form.AcceptButton=ok;form.CancelButton=readOnly?ok:cancel;ApplyDialog(form,look);
         }
     }
 
@@ -691,19 +752,21 @@ namespace HnlLayout {
         private readonly TextBox prefix=new TextBox(),suffix=new TextBox(),find=new TextBox(),repl=new TextBox(),titlePrefix=new TextBox(),titleSuffix=new TextBox();
         private readonly NumericUpDown start=new NumericUpDown{Minimum=0,Maximum=1000000000,Value=1},step=new NumericUpDown{Minimum=1,Maximum=1000000000,Value=1},pad=new NumericUpDown{Minimum=1,Maximum=12,Value=2};
         private readonly CheckBox num=new CheckBox{Text="Đánh lại Number",AutoSize=true,Name="sheetSetNumber"},title=new CheckBox{Text="Sửa Title",AutoSize=true,Name="sheetSetTitle"};
-        private readonly UiTheme theme;private readonly string[] properties;
-        internal SheetSetPlanDialog(SheetSetPlan p,UiTheme t,Font font){
-            plan=p;theme=t;properties=p.After[0].Custom.Keys.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
+        private readonly UiTheme theme;private readonly UiAppearance look;private readonly string[] properties;
+        internal SheetSetPlanDialog(SheetSetPlan p,UiAppearance appearance){
+            plan=p;look=appearance;theme=appearance.Theme;var t=theme;properties=p.After[0].Custom.Keys.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
             Text="Sheet Set · Bản xem trước (không ghi DST)";Width=1050;Height=690;MinimumSize=new Size(630,480);StartPosition=FormStartPosition.CenterScreen;
-            Font=font;AutoScaleMode=AutoScaleMode.Dpi;BackColor=t.Surface;ForeColor=t.Ink;
-            var host=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(10)};
-            host.RowStyles.Add(new RowStyle(SizeType.Absolute,60));host.RowStyles.Add(new RowStyle(SizeType.Absolute,44));host.RowStyles.Add(new RowStyle(SizeType.Percent,100));host.RowStyles.Add(new RowStyle(SizeType.Absolute,134));host.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
-            var notice=new Label{Text="Dữ liệu từ CSV do người dùng cung cấp, chưa xác minh trực tiếp Sheet Set Manager. Sửa Number, Title, thuộc tính riêng chỉ lập phương án; DST và DWG không bị thay đổi.",Dock=DockStyle.Fill};host.Controls.Add(notice,0,0);
+            Font=look.Font;AutoScaleMode=AutoScaleMode.Dpi;BackColor=t.Surface;ForeColor=t.Ink;
+            var host=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(look.Pad)};
+            host.RowStyles.Add(new RowStyle(SizeType.Absolute,look.HeaderHeight));host.RowStyles.Add(new RowStyle(SizeType.Absolute,Math.Max(42,(int)(42*look.Scale))));
+            host.RowStyles.Add(new RowStyle(SizeType.Absolute,look.FieldHeight+8));host.RowStyles.Add(new RowStyle(SizeType.Percent,100));host.RowStyles.Add(new RowStyle(SizeType.Absolute,Math.Max(130,(int)(130*look.Scale))));host.RowStyles.Add(new RowStyle(SizeType.Absolute,look.FooterHeight));
+            host.Controls.Add(UiKit.Heading(this,"HNL  /  SHEET SET · PHƯƠNG ÁN CSV",look),0,0);
+            var notice=new Label{Text="Dữ liệu từ CSV do người dùng cung cấp, chưa xác minh trực tiếp Sheet Set Manager. Sửa Number, Title, thuộc tính riêng chỉ lập phương án; DST và DWG không bị thay đổi.",Dock=DockStyle.Fill,Tag="muted"};host.Controls.Add(notice,0,1);
             var selection=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};subset.Name="sheetSetSubset";subset.Theme=t;subset.DropDownStyle=ComboBoxStyle.DropDownList;subset.Width=220;subset.Items.Add("(Tất cả subset)");
             foreach(var s in p.After.Select(x=>x.Subset).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x))subset.Items.Add(s.Length==0?"(Sheet gốc)":s);
             subset.SelectedIndex=0;selection.Controls.Add(new Label{Text="Subset:",AutoSize=true,Margin=new Padding(2,8,2,2)});selection.Controls.Add(subset);
             AddButton(selection,"Chọn theo subset",()=>SetSelection(true));AddButton(selection,"Bỏ chọn tất cả",()=>SetSelection(false));
-            host.Controls.Add(selection,0,1);
+            host.Controls.Add(selection,0,2);
             table.Name="sheetSetGrid";table.Dock=DockStyle.Fill;table.AllowUserToAddRows=false;table.AllowUserToDeleteRows=false;table.RowHeadersVisible=false;table.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None;table.BackgroundColor=t.Card;
             table.EnableHeadersVisualStyles=false;table.ColumnHeadersDefaultCellStyle.BackColor=t.Header;table.ColumnHeadersDefaultCellStyle.ForeColor=t.Ink;table.DefaultCellStyle.BackColor=t.Input;table.DefaultCellStyle.ForeColor=t.Ink;table.DefaultCellStyle.SelectionBackColor=t.Selection;table.DefaultCellStyle.SelectionForeColor=t.Ink;
             table.Columns.Add(new DataGridViewCheckBoxColumn{HeaderText="Chọn",Width=52,SortMode=DataGridViewColumnSortMode.NotSortable});
@@ -713,15 +776,15 @@ namespace HnlLayout {
                 var a=p.After[i];var b=p.Before[i];var values=new List<object>{false,a.Subset,b.Number,a.Number,b.Title,a.Title,a.Dwg,a.Layout};foreach(var property in properties)values.Add(a.Custom[property]);
                 int r=table.Rows.Add(values.ToArray());table.Rows[r].Tag=i;
             }
-            host.Controls.Add(table,0,2);
+            host.Controls.Add(table,0,3);
             var edits=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true,AutoScroll=true,Padding=new Padding(0,6,0,0)};
             edits.Controls.Add(num);Field(edits,"Tiền tố",prefix,105);Field(edits,"Bắt đầu",start,85);Field(edits,"Bước",step,78);Field(edits,"Số chữ số",pad,68);Field(edits,"Hậu tố",suffix,90);
             edits.SetFlowBreak(suffix,true);edits.Controls.Add(title);Field(edits,"Tìm",find,100);Field(edits,"Thay",repl,100);Field(edits,"Tiền tố",titlePrefix,100);Field(edits,"Hậu tố",titleSuffix,100);
-            edits.SetFlowBreak(titleSuffix,true);AddButton(edits,"Áp phương án vào các dòng chọn",Batch);AddButton(edits,"Kiểm tra trùng / liên kết",Validate);host.Controls.Add(edits,0,3);
+            edits.SetFlowBreak(titleSuffix,true);AddButton(edits,"Áp phương án vào các dòng chọn",Batch);AddButton(edits,"Kiểm tra trùng / liên kết",Validate);host.Controls.Add(edits,0,4);
             var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2};footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             status.Dock=DockStyle.Fill;status.TextAlign=ContentAlignment.MiddleLeft;status.AutoEllipsis=true;status.Text=p.After.Count+" sheet · Không ghi DST";footer.Controls.Add(status,0,0);
-            var actions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=false};AddButton(actions,"Xuất phương án XML",Export,true);AddButton(actions,"Đóng",Close);footer.Controls.Add(actions,1,0);host.Controls.Add(footer,0,4);
-            Controls.Add(host);
+            var actions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=false};AddButton(actions,"Xuất phương án XML",Export,true);AddButton(actions,"Đóng",Close);footer.Controls.Add(actions,1,0);host.Controls.Add(footer,0,5);
+            Controls.Add(host);UiKit.ApplyDialog(this,look);
         }
         private void Column(string text,int width,bool readOnly){table.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=text,Width=width,ReadOnly=readOnly,SortMode=DataGridViewColumnSortMode.NotSortable});}
         private void Field(FlowLayoutPanel f,string name,Control box,int width){f.Controls.Add(new Label{Text=name,AutoSize=true,Margin=new Padding(2,7,0,2)});box.Width=width;box.BackColor=theme.Input;box.ForeColor=theme.Ink;f.Controls.Add(box);}

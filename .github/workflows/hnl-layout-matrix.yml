@@ -1,4 +1,4 @@
-name: HNL Layout TEST matrix (48 actions, Sheet Set proposal and PDF deep audit)
+name: HNL Layout TEST matrix (shared dialog appearance across five skins)
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.

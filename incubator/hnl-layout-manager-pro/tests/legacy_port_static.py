@@ -24,7 +24,7 @@ assert 'vp.Locked=false;vp.On=false;vp.ViewDirection' in source and 'vp.On=true;
 assert 'vp.NonRectClipOn||vp.PerspectiveOn' in source
 assert 'n.Value>0&&n.Value<1' in source and 'rate.Value>0&&rate.Value<1' in source
 assert 'GetStartWidthAt(i)' in source and 'GetEndWidthAt(i)' in source
-assert 'footer.SendToBack()' in source and 'railScroll.BringToFront()' in panel
+assert 'footer.SendToBack()' in panel and 'railScroll.BringToFront()' in panel
 assert 'Entry.BeginLegacy(d,command,supplied.StringResult)' in source and 'finally{Entry.EndLegacy(d,command,result);}' in source
 assert 'if(!legacyGate.Pending)SetBusy(false)' in panel and 'legacyGate.Expired' in panel
 assert 'legacyGate.TryStart' in panel and 'RefreshLegacy(d,result)' in panel
@@ -94,3 +94,8 @@ print('PASS PDF preview, staged override, paper verification and action height s
 # APSSM staged planner/source safety guard executed by both existing CI workflows.
 import runpy
 runpy.run_path(str(Path(__file__).with_name("sheetset_plan_static.py")))
+
+assert 'Entry.ActiveAppearance' in source and 'UiKit.LegacyFooter' in source and 'UiKit.LayoutChecklist' in source
+assert 'private static void Style(' not in source and 'OpenSubKey(' not in source[source.index('private static bool Show('):source.index('private static string Pick(')]
+assert 'AppearanceForDialogs' in panel and 'UiKit.ApplyDialog(this,look)' in panel and 'UiKit.ApplyControl(c,AppearanceForDialogs,false)' in panel
+print('PASS one shared dialog appearance and density; PDF, Sheet Set, split all use actual common controls.')

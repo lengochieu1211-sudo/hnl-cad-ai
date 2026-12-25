@@ -24,34 +24,13 @@ namespace HnlLayout {
             finally{Entry.EndLegacy(d,command,result);}
         }
         private static bool Confirm(string message)=>WF.MessageBox.Show(message,"HNL Layout",WF.MessageBoxButtons.YesNo,WF.MessageBoxIcon.Question,WF.MessageBoxDefaultButton.Button2)==WF.DialogResult.Yes;
-        private static WF.Form Form(string title,int width=440,int height=440)=>new WF.Form{
-            Text=title,Width=width,Height=height,StartPosition=WF.FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false,MinimumSize=new SD.Size(width,height)};
+        private static WF.Form Form(string title,int width=440,int height=440)=>UiKit.LegacyForm(title,width,height);
         private static UiOption Combo(IEnumerable<string> items){
             var v=new UiOption{Dock=WF.DockStyle.Top,DropDownStyle=WF.ComboBoxStyle.DropDownList};
             v.Items.AddRange(items.Cast<object>().ToArray());if(v.Items.Count>0)v.SelectedIndex=0;return v;
         }
-        private static void Style(WF.Control c,UiTheme theme){
-            c.BackColor=c is WF.ListBox||c is WF.ComboBox||c is WF.TextBox||c is WF.NumericUpDown?theme.Input:theme.Card;c.ForeColor=theme.Ink;
-            var b=c as UiButton;if(b!=null)b.Theme=theme;
-            var opt=c as UiOption;if(opt!=null){opt.Theme=theme;opt.ItemHeight=Math.Max(22,opt.Font.Height+7);}
-            var grid=c as WF.DataGridView;if(grid!=null){
-                grid.EnableHeadersVisualStyles=false;grid.BackgroundColor=theme.Surface;grid.GridColor=theme.Border;
-                grid.ColumnHeadersDefaultCellStyle.BackColor=theme.Header;grid.ColumnHeadersDefaultCellStyle.ForeColor=theme.Ink;
-                grid.DefaultCellStyle.BackColor=theme.Input;grid.DefaultCellStyle.ForeColor=theme.Ink;
-                grid.DefaultCellStyle.SelectionBackColor=theme.Selection;grid.DefaultCellStyle.SelectionForeColor=theme.Ink;
-            }
-            foreach(WF.Control ch in c.Controls)Style(ch,theme);
-        }
         private static bool Show(WF.Form f,bool readOnly=false){
-            var footer=new WF.FlowLayoutPanel{Dock=WF.DockStyle.Bottom,Height=48,FlowDirection=WF.FlowDirection.RightToLeft,Padding=new WF.Padding(8,4,8,4)};
-            var cancel=new UiButton{Text="Hủy",DialogResult=WF.DialogResult.Cancel,AutoSize=true,MinimumSize=new SD.Size(76,30)};
-            var ok=new UiButton{Text=readOnly?"Đóng":"Áp dụng",DialogResult=WF.DialogResult.OK,AutoSize=true,Primary=true,MinimumSize=new SD.Size(90,30)};
-            if(!readOnly)footer.Controls.Add(cancel);else cancel.Dispose();footer.Controls.Add(ok);f.Controls.Add(footer);footer.SendToBack();f.AcceptButton=ok;f.CancelButton=readOnly?ok:cancel;
-            string skin="Cổ điển";int pct=100;
-            try{using(var r=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\HNL Tool\LayoutManager\Appearance")){
-                if(r!=null){skin=r.GetValue("Skin")as string??skin;int n;if(int.TryParse(Convert.ToString(r.GetValue("FontPercent")),out n)&&n>=90&&n<=120)pct=n;}
-            }}catch(System.Exception){}
-            var font=new SD.Font("Segoe UI",9F*pct/100F);f.Font=font;f.Disposed+=(o,e)=>font.Dispose();Style(f,UiTheme.Resolve(skin));
+            UiKit.LegacyFooter(f,readOnly,Entry.ActiveAppearance);
             return A.ShowModalDialog(f)==WF.DialogResult.OK;
         }
         private static string Pick(string title,params string[] items){
@@ -80,13 +59,7 @@ namespace HnlLayout {
                 var names=Layouts(d.Database,tr).Select(l=>l.LayoutName).ToArray();tr.Commit();return names;
             }
         }
-        private static WF.CheckedListBox Checklist(WF.Form f,IEnumerable<string> names){
-            var list=new WF.CheckedListBox{Dock=WF.DockStyle.Fill,CheckOnClick=true};
-            foreach(var n in names)list.Items.Add(n,Core.Cmp.Equals(n,LayoutManager.Current.CurrentLayout));
-            var all=new WF.CheckBox{Text="Chọn tất cả Layout",Dock=WF.DockStyle.Top,Height=28};
-            all.CheckedChanged+=(o,e)=>{for(int i=0;i<list.Items.Count;i++)list.SetItemChecked(i,all.Checked);};
-            f.Controls.Add(list);f.Controls.Add(all);return list;
-        }
+        private static WF.CheckedListBox Checklist(WF.Form f,IEnumerable<string> names)=>UiKit.LayoutChecklist(f,names,LayoutManager.Current.CurrentLayout,Entry.ActiveAppearance);
         private static string[] PickLayouts(Document d,string title){
             using(var f=Form(title)){var list=Checklist(f,Names(d));return Show(f)?list.CheckedItems.Cast<string>().ToArray():null;}
         }

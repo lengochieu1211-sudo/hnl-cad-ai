@@ -83,7 +83,7 @@ internal static class UiSmoke {
             Check("standard viewport shows final Hồ sơ action",host.ClientRectangle.Contains(host.PointToClient(last.PointToScreen(Point.Empty)))&&host.ClientRectangle.Contains(host.PointToClient(last.PointToScreen(new Point(last.Width-1,last.Height-1)))));
             Save(view,dest,"layout_measured_actions");
             var sheets=new List<Sheet>{new Sheet{Path=@"C:\Fixture\shop.dwg",Name="Mặt bằng trần",Tab=2,Device="DWG To PDF.pc3",Media="ISO_A3_(297.00_x_420.00_MM)",Style="monochrome.ctb",Rotation="Degrees090"},new Sheet{Path=@"C:\Fixture\shop.dwg",Name="Mặt bằng vách",Tab=1,Device="DWG To PDF.pc3",Media="ISO_A4_(210.00_x_297.00_MM)",Style="monochrome.ctb",Rotation="Degrees000"}};
-            using(var pdf=new PdfExportOptionsDialog(sheets,false,new[]{"DWG To PDF.pc3","AutoCAD PDF (High Quality Print).pc3"},new[]{"monochrome.ctb","acad.ctb"},d=>new[]{"ISO_A3_(297.00_x_420.00_MM)","ISO_A4_(210.00_x_297.00_MM)"},UiTheme.Resolve("Cổ điển"),view.Font)){
+            using(var pdf=new PdfExportOptionsDialog(sheets,false,new[]{"DWG To PDF.pc3","AutoCAD PDF (High Quality Print).pc3"},new[]{"monochrome.ctb","acad.ctb"},d=>new[]{"ISO_A3_(297.00_x_420.00_MM)","ISO_A4_(210.00_x_297.00_MM)"},new UiAppearance(UiTheme.Resolve("Cổ điển"),view.Font,true))){
                 pdf.Show(form);Flush(pdf);
                 var pv=(TextBox)pdf.Controls.Find("pdfPreview",true).Single();var confirm=Button(pdf,"pdfConfirm");
                 Check("PDF default preview lists both sheets and requires folder",pv.Text.Contains("Giữ nguyên Page Setup")&&pv.Text.Contains("Mặt bằng vách")&&!confirm.Enabled);
@@ -91,13 +91,31 @@ internal static class UiSmoke {
                 Check("PDF option preview reflects selected PC3/media and reverse order",pv.Text.Contains("High Quality Print")&&pv.Text.Contains("2 PDF")&&pv.Text.IndexOf("1. Mặt bằng vách",StringComparison.Ordinal)>=0);
                 Save(pdf,dest,"pdf_options_fixture");pdf.Close();
             }
+            // Use the exact same dialog constructors and shared style helpers as production.
+            string[] skins={"Cổ điển","Liquid Glass","Liquid Glass Premium","Titanium Graphite","Frosted Light"};
+            foreach(int pct in new[]{100,120})for(int si=0;si<skins.Length;si++)using(var fnt=new Font("Segoe UI",9F*pct/100F)){
+                var look=new UiAppearance(UiTheme.Resolve(skins[si]),fnt,true);
+                using(var pdf=new PdfExportOptionsDialog(sheets,false,new[]{"DWG To PDF.pc3","AutoCAD PDF (High Quality Print).pc3"},new[]{"monochrome.ctb"},d=>new[]{"ISO_A3_(297.00_x_420.00_MM)"},look)){
+                    pdf.Show(form);Flush(pdf);
+                    var cb=Combo(pdf,"pdfDevice") as UiOption;var tb=(TextBox)pdf.Controls.Find("pdfName",true).Single();var pv=(TextBox)pdf.Controls.Find("pdfPreview",true).Single();
+                    Check("shared PDF appearance "+skins[si]+" "+pct,cb!=null&&cb.Theme==look.Theme&&tb.BorderStyle==BorderStyle.FixedSingle&&Math.Abs(cb.Font.SizeInPoints-fnt.SizeInPoints)<.01&&pv.Height>36&&Button(pdf,"pdfConfirm").Height>=look.ButtonHeight);
+                    Save(pdf,dest,"pdf_skin_"+si+"_"+pct);pdf.Close();
+                }
+                using(var split=UiKit.LegacyForm("Chọn Layout tách sang DWG",490,440)){
+                    var list=UiKit.LayoutChecklist(split,new[]{"Mặt bằng trần tầng 1","Mặt bằng vách tầng 2","Chi tiết cửa"},"Mặt bằng trần tầng 1",look);
+                    UiKit.LegacyFooter(split,false,look);split.Show(form);Flush(split);
+                    ((CheckBox)split.Controls.Find("layoutChecklistAll",true).Single()).Checked=true;
+                    Check("shared split checklist "+skins[si]+" "+pct,list.CheckedItems.Count==3&&list.BackColor==look.Theme.Input&&list.Height>80&&Math.Abs(list.Font.SizeInPoints-fnt.SizeInPoints)<.01);
+                    Save(split,dest,"split_skin_"+si+"_"+pct);split.Close();
+                }
+            }
             // Preview-only Sheet Set fixture: no DST parsing/COM activation.
             string planFolder=Path.Combine(Path.GetTempPath(),"HNL-plan-ui-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(planFolder);
             try{
                 string dst=Path.Combine(planFolder,"fixture.dst"),csv=Path.Combine(planFolder,"fixture.csv");File.WriteAllText(dst,"Opaque test data, not native DST");
                 File.WriteAllText(Path.Combine(planFolder,"model.dwg"),"Opaque test data");
                 File.WriteAllText(csv,"Id,Subset,Number,Title,DWG,Layout,Custom:Revision\r\n1,Trần,A01,Mặt bằng trần,model.dwg,L1,R0\r\n2,Trần / Tầng 1,A02,Chi tiết,model.dwg,L2,R0\r\n3,Vách,B01,Mặt bằng vách,model.dwg,L3,R0");
-                var plan=SheetSetPlan.Read(dst,csv);using(var dialog=new SheetSetPlanDialog(plan,UiTheme.Resolve("Cổ điển"),view.Font)){
+                var plan=SheetSetPlan.Read(dst,csv);using(var dialog=new SheetSetPlanDialog(plan,new UiAppearance(UiTheme.Resolve("Cổ điển"),view.Font,true))){
                     dialog.Show(form);Flush(dialog);var g=(DataGridView)dialog.Controls.Find("sheetSetGrid",true).Single();
                     var subset=Combo(dialog,"sheetSetSubset");subset.SelectedItem="Trần";
                     var buttons=AllControls(dialog).OfType<Button>().ToList();buttons.Single(x=>x.Text=="Chọn theo subset").PerformClick();
@@ -106,6 +124,15 @@ internal static class UiSmoke {
                     buttons.Single(x=>x.Text=="Áp phương án vào các dòng chọn").PerformClick();Flush(dialog);
                     Check("Sheet Set batch preview preserves original DST and old values",plan.After[0].Number=="01"&&plan.Before[0].Number=="A01"&&File.ReadAllText(dst)=="Opaque test data, not native DST");
                     Save(dialog,dest,"sheetset_plan_fixture");dialog.Close();
+                }
+                foreach(int pct in new[]{100,120})for(int si=0;si<skins.Length;si++)using(var fnt=new Font("Segoe UI",9F*pct/100F)){
+                    var look=new UiAppearance(UiTheme.Resolve(skins[si]),fnt,true);
+                    using(var dialog=new SheetSetPlanDialog(SheetSetPlan.Read(dst,csv),look)){
+                        dialog.Show(form);Flush(dialog);
+                        var g=(DataGridView)dialog.Controls.Find("sheetSetGrid",true).Single();var cb=Combo(dialog,"sheetSetSubset") as UiOption;
+                        Check("shared Sheet Set appearance "+skins[si]+" "+pct,g.BackgroundColor==look.Theme.Surface&&cb!=null&&cb.Theme==look.Theme&&Math.Abs(g.Font.SizeInPoints-fnt.SizeInPoints)<.01&&g.Height>100);
+                        Save(dialog,dest,"sheetset_skin_"+si+"_"+pct);dialog.Close();
+                    }
                 }
             }finally{Directory.Delete(planFolder,true);}
             form.ClientSize=new Size(390,480);Button(view,"rail6").PerformClick();Flush(form);
