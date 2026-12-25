@@ -35,24 +35,24 @@ internal static class UiSmoke {
             Console.WriteLine("UI smoke: control constructor complete");
             form.Controls.Add(view);form.Show();view.Seed();Flush(form);
             Console.WriteLine("UI smoke: host shown and grid seeded");
-            var ids=new[]{"current","add","refresh","count","open","model","all","visibleYes","visibleNo","none","up","down","order","remove","balanced","fast","lowRam","display","restore","benchmark","audit","merge","split","save","load","dsd","publish","legacyRnl","legacyTkl","legacyClm","legacySap","legacyPsl","legacyApt","legacyCreateVp","legacyCaptureVp","legacyApplyVp","legacyMs2ps","legacyDmbv","legacyDmbvCsv","legacyClmCheck","legacyTcdCheck","hideSheets","restoreSheets","splitDwg","suspendVp","restoreVp"};
-            for(int i=0;i<6;i++){
+            var ids=new[]{"current","add","refresh","count","open","model","all","visibleYes","visibleNo","none","up","down","order","remove","balanced","fast","lowRam","display","restore","benchmark","audit","merge","split","save","load","dsd","publish","legacyRnl","legacyTkl","legacyClm","legacySap","legacyPsl","legacyApt","legacyCreateVp","legacyCaptureVp","legacyApplyVp","legacyMs2ps","legacyDmbv","legacyDmbvCsv","legacyClmCheck","legacyTcdCheck","hideSheets","restoreSheets","splitDwg","suspendVp","restoreVp","sheetSetPlan","sheetSetProbe"};
+            for(int i=0;i<7;i++){
                 Button(view,"rail"+i).PerformClick();Flush(form);
                 foreach(var id in ids){var b=Button(view,"action_"+id);if(!b.Visible)continue;b.PerformClick();}
             }
-            Check("all 46 action buttons route exactly once",invoked.SetEquals(ids)&&clicks==46);
+            Check("all 48 action buttons route exactly once",invoked.SetEquals(ids)&&clicks==48);
             Button(view,"rail0").PerformClick();Flush(form);
             var rowCount=view.Grid.Rows.Count;
             var selectedCell=view.Grid.CurrentCell;
             view.Filter.Text="vách";view.Warning.Checked=true;
             Button(view,"appearance").PerformClick();Flush(form);
-            Check("settings overlay hides dashboard without executing commands",Combo(view,"pref1").Visible&&!view.Grid.Visible&&clicks==46);
+            Check("settings overlay hides dashboard without executing commands",Combo(view,"pref1").Visible&&!view.Grid.Visible&&clicks==48);
             for(int i=0;i<5;i++){
                 Combo(view,"pref1").SelectedIndex=i;Flush(form);
                 Save(view,dest,"appearance_"+i);
                 Check("theme "+i+" settings readable and owner-drawn",Combo(view,"pref1").Width>=110&&Combo(view,"pref1").Height>=18&&Combo(view,"pref1").DrawMode==DrawMode.OwnerDrawFixed);
                 Button(view,"closeAppearance").PerformClick();Flush(form);
-                Check("theme "+i+" preserves rows/checkbox/filter/current cell",view.Grid.Rows.Count==rowCount&&Equals(view.Grid.CurrentCell,selectedCell)&&view.Filter.Text=="vách"&&view.Warning.Checked&&(bool)view.Grid.Rows[0].Cells[0].Value&&clicks==46);
+                Check("theme "+i+" preserves rows/checkbox/filter/current cell",view.Grid.Rows.Count==rowCount&&Equals(view.Grid.CurrentCell,selectedCell)&&view.Filter.Text=="vách"&&view.Warning.Checked&&(bool)view.Grid.Rows[0].Cells[0].Value&&clicks==48);
                 view.Filter.Text="";view.Warning.Checked=false;Flush(form);
                 Save(view,dest,"layout_"+i);
                 view.Filter.Text="vách";view.Warning.Checked=true;
@@ -75,8 +75,8 @@ internal static class UiSmoke {
             Check("500x700 has room for grid and action header",view.Grid.Height>140&&Button(view,"collapseActions").Height>=26);
             view.Filter.Text="";view.Warning.Checked=false;Flush(form);
             Save(view,dest,"compact_500x700");
-            for(int i=1;i<=5;i++){Button(view,"rail"+i).PerformClick();Flush(form);Save(view,dest,"module_"+i);}
-            Check("UI preferences did not mutate fixture data/actions",view.Grid.Rows.Count==8&&clicks==46);
+            for(int i=1;i<=6;i++){Button(view,"rail"+i).PerformClick();Flush(form);Save(view,dest,"module_"+i);}
+            Check("UI preferences did not mutate fixture data/actions",view.Grid.Rows.Count==8&&clicks==48);
             // Buttons are fully visible at standard 620x760 when space permits.
             form.ClientSize=new Size(620,760);Button(view,"rail0").PerformClick();Flush(form);
             var last=Button(view,"action_remove");var host=last.Parent.Parent;
@@ -91,11 +91,33 @@ internal static class UiSmoke {
                 Check("PDF option preview reflects selected PC3/media and reverse order",pv.Text.Contains("High Quality Print")&&pv.Text.Contains("2 PDF")&&pv.Text.IndexOf("1. Mặt bằng vách",StringComparison.Ordinal)>=0);
                 Save(pdf,dest,"pdf_options_fixture");pdf.Close();
             }
+            // Preview-only Sheet Set fixture: no DST parsing/COM activation.
+            string planFolder=Path.Combine(Path.GetTempPath(),"HNL-plan-ui-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(planFolder);
+            try{
+                string dst=Path.Combine(planFolder,"fixture.dst"),csv=Path.Combine(planFolder,"fixture.csv");File.WriteAllText(dst,"Opaque test data, not native DST");
+                File.WriteAllText(Path.Combine(planFolder,"model.dwg"),"Opaque test data");
+                File.WriteAllText(csv,"Id,Subset,Number,Title,DWG,Layout,Custom:Revision\r\n1,Trần,A01,Mặt bằng trần,model.dwg,L1,R0\r\n2,Trần / Tầng 1,A02,Chi tiết,model.dwg,L2,R0\r\n3,Vách,B01,Mặt bằng vách,model.dwg,L3,R0");
+                var plan=SheetSetPlan.Read(dst,csv);using(var dialog=new SheetSetPlanDialog(plan,UiTheme.Resolve("Cổ điển"),view.Font)){
+                    dialog.Show(form);Flush(dialog);var g=(DataGridView)dialog.Controls.Find("sheetSetGrid",true).Single();
+                    var subset=Combo(dialog,"sheetSetSubset");subset.SelectedItem="Trần";
+                    var buttons=AllControls(dialog).OfType<Button>().ToList();buttons.Single(x=>x.Text=="Chọn theo subset").PerformClick();
+                    Check("Sheet Set nested subset selection real UI",g.Rows.Count==3&&(bool)g.Rows[0].Cells[0].Value&&(bool)g.Rows[1].Cells[0].Value&&!(bool)g.Rows[2].Cells[0].Value);
+                    ((CheckBox)dialog.Controls.Find("sheetSetNumber",true).Single()).Checked=true;
+                    buttons.Single(x=>x.Text=="Áp phương án vào các dòng chọn").PerformClick();Flush(dialog);
+                    Check("Sheet Set batch preview preserves original DST and old values",plan.After[0].Number=="01"&&plan.Before[0].Number=="A01"&&File.ReadAllText(dst)=="Opaque test data, not native DST");
+                    Save(dialog,dest,"sheetset_plan_fixture");dialog.Close();
+                }
+            }finally{Directory.Delete(planFolder,true);}
+            form.ClientSize=new Size(390,480);Button(view,"rail6").PerformClick();Flush(form);
+            var sheetRail=Button(view,"rail6");var scroll=sheetRail.Parent.Parent as ScrollableControl;if(scroll!=null)scroll.ScrollControlIntoView(sheetRail);Flush(form);
+            Check("narrow Sheet Set rail keeps gear and actions reachable",Button(view,"appearance").Visible&&Button(view,"action_sheetSetPlan").Visible&&view.Grid.Height>30);
+            Save(view,dest,"sheetset_narrow_fixture");
             form.Close();
         }
-        File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),"PASS: "+checks+" real WinForms checks; five skins, settings, 46 action dispatches, narrow layout, collapse; fixture host only, not AutoCAD runtime.");
+        File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),"PASS: "+checks+" real WinForms checks; five skins, settings, 48 action dispatches, narrow layout, collapse; fixture host only, not AutoCAD runtime.");
         Console.WriteLine("PASS "+checks+"/"+checks+" native WinForms shell checks. AutoCAD runtime NOT tested.");
     }
+    private static IEnumerable<Control> AllControls(Control root){foreach(Control c in root.Controls){yield return c;foreach(var item in AllControls(c))yield return item;}}
     private static void Flush(Form f){f.PerformLayout();Application.DoEvents();f.Refresh();Application.DoEvents();}
     private static Button Button(Control root,string name){return (Button)root.Controls.Find(name,true).Single();}
     private static ComboBox Combo(Control root,string name){return (ComboBox)root.Controls.Find(name,true).Single();}

@@ -147,7 +147,7 @@ namespace HnlLayout {
             return Tuple.Create(w*factor,h*factor);
         }
         private static Tuple<double,double> MediaBox(string dict,Tuple<double,double> inherited){
-            if(!Regex.IsMatch(dict,@"/MediaBox\b"))return inherited;
+            if(!Regex.IsMatch(dict,@"/MediaBox\b"))return inherited;if(Regex.Matches(dict,@"/MediaBox\b").Count!=1)return null;
             var m=Regex.Match(dict,@"/MediaBox\s*\[\s*([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s*\]");
             if(!m.Success)return null;
             var n=Enumerable.Range(1,4).Select(i=>double.Parse(m.Groups[i].Value,CultureInfo.InvariantCulture)).ToArray();
@@ -178,8 +178,8 @@ namespace HnlLayout {
                 Func<string,string> getObject=key=>{int off;if(!xref.TryGetValue(key,out off))throw new InvalidDataException("PDF thiếu đối tượng.");var prefix=Regex.Match(s.Substring(off,Math.Min(100,pos-off)),@"^(\d+)\s+(\d+)\s+obj\b");if(!prefix.Success||int.Parse(prefix.Groups[1].Value)+" "+int.Parse(prefix.Groups[2].Value)!=key)throw new InvalidDataException("xref không khớp đối tượng.");int begin=off+prefix.Length,end=s.IndexOf("endobj",begin,StringComparison.Ordinal);if(end<0||end>pos||end-begin>1048576)throw new InvalidDataException("PDF object không đủ dữ liệu.");string obj=s.Substring(begin,end-begin);if(!obj.TrimStart().StartsWith("<<",StringComparison.Ordinal)||Regex.IsMatch(obj,@"\bstream\b"))throw new InvalidDataException("Page tree object không hỗ trợ.");return obj;};
                 var root=getObject(reference(trailer,"Root")); if(!Regex.IsMatch(root,@"/Type\s*/Catalog\b"))throw new InvalidDataException("PDF Catalog sai.");
                 var seen=new HashSet<string>(StringComparer.Ordinal); Func<string,int,Tuple<double,double>,int,int> walk=null;
-                walk=(key,depth,inherited,rotation)=>{if(depth>128||!seen.Add(key)||seen.Count>1000000)throw new InvalidDataException("Page tree lặp/quá lớn.");string obj=getObject(key);var box=MediaBox(obj,inherited);var rotate=Regex.Match(obj,@"/Rotate\s+([+-]?\d+)\b");
-                    if(Regex.IsMatch(obj,@"/Rotate\b")&&(!rotate.Success||!int.TryParse(rotate.Groups[1].Value,out rotation)||rotation%90!=0))rotation=int.MinValue;
+                walk=(key,depth,inherited,rotation)=>{if(depth>128||!seen.Add(key)||seen.Count>1000000)throw new InvalidDataException("Page tree lặp/quá lớn.");string obj=getObject(key);var box=MediaBox(obj,inherited);var rotate=Regex.Match(obj,@"/Rotate\s+([+-]?\d+)\b(?!\s+\d+\s+R\b)");
+                    if(Regex.IsMatch(obj,@"/Rotate\b")&&(Regex.Matches(obj,@"/Rotate\b").Count!=1||!rotate.Success||!int.TryParse(rotate.Groups[1].Value,out rotation)||rotation%90!=0))rotation=int.MinValue;
                     if(Regex.IsMatch(obj,@"/Type\s*/Page\b")){
                         if(boxes!=null){if(box==null||rotation==int.MinValue||Regex.IsMatch(obj,@"/UserUnit\b"))boxes.Add(null);
                             else boxes.Add(Math.Abs(rotation%180)==90?Tuple.Create(box.Item2,box.Item1):box);}
@@ -225,6 +225,108 @@ namespace HnlLayout {
         }
         internal static bool PdfHeader(string path) {
             using(var f = File.OpenRead(path)) { var b = new byte[5]; return f.Length > 5 && f.Read(b,0,5)==5 && System.Text.Encoding.ASCII.GetString(b)=="%PDF-"; }
+        }
+    }
+    // APSSM planning only. A CSV is an operator-supplied inventory, never proof of complete/native DST state.
+    // No COM, DST parser, file replacement or write-back is reachable from this implementation.
+    internal sealed class SheetSetItem {
+        internal string Id,Subset,Number,Title,Dwg,Layout;
+        internal Dictionary<string,string> Custom=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        internal SheetSetItem Copy(){var item=(SheetSetItem)MemberwiseClone();item.Custom=new Dictionary<string,string>(Custom,StringComparer.OrdinalIgnoreCase);return item;}
+    }
+    internal sealed class SheetSetPlan {
+        internal readonly List<SheetSetItem> Before,After;
+        internal readonly string DstPath,DstSha,CsvSha;
+        private SheetSetPlan(string path,string dstSha,string csvSha,List<SheetSetItem> all){
+            DstPath=path;DstSha=dstSha;CsvSha=csvSha;Before=all;After=all.Select(x=>x.Copy()).ToList();
+        }
+        internal static string FileHash(string path){
+            using(var fs=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
+            using(var hash=System.Security.Cryptography.SHA256.Create()){if(fs.Length>256L*1024*1024)throw new InvalidDataException("Tập tin ngoài giới hạn kiểm tra 256 MB.");return BitConverter.ToString(hash.ComputeHash(fs)).Replace("-","").ToLowerInvariant();}
+        }
+        internal static List<string[]> Csv(string text){
+            var rows=new List<string[]>();var cells=new List<string>();var cell=new StringBuilder();bool quoted=false,closed=false;
+            Action endCell=()=>{cells.Add(cell.ToString());cell.Clear();closed=false;if(cells.Count>128)throw new InvalidDataException("CSV quá nhiều cột.");};
+            Action endRow=()=>{endCell();rows.Add(cells.ToArray());cells.Clear();if(rows.Count>10001)throw new InvalidDataException("CSV quá 10.000 sheet.");};
+            for(int i=0;i<text.Length;i++){
+                char c=text[i];if(quoted){if(c=='"'){if(i+1<text.Length&&text[i+1]=='"'){cell.Append('"');i++;}else{quoted=false;closed=true;}}else cell.Append(c);}
+                else if(c==',')endCell();
+                else if(c=='\r'||c=='\n'){if(c=='\r'&&i+1<text.Length&&text[i+1]=='\n')i++;endRow();}
+                else if(c=='"'){if(cell.Length!=0||closed)throw new InvalidDataException("Dấu nháy CSV không hợp lệ.");quoted=true;}
+                else{if(closed)throw new InvalidDataException("CSV có dữ liệu sau dấu nháy.");cell.Append(c);}
+                if(cell.Length>32768)throw new InvalidDataException("Ô CSV quá dài.");
+            }
+            if(quoted)throw new InvalidDataException("CSV thiếu dấu nháy đóng.");
+            if(cell.Length>0||cells.Count>0||closed)endRow();
+            return rows;
+        }
+        internal static SheetSetPlan Read(string dst,string csv){
+            dst=Path.GetFullPath(dst);
+            if(!string.Equals(Path.GetExtension(dst),".dst",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Chọn file DST.");
+            if(string.Equals(dst,Path.GetFullPath(csv),StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("CSV không thể là DST.");
+            string dh=FileHash(dst);byte[] bytes;
+            using(var fs=new FileStream(csv,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                if(fs.Length>16*1024*1024)throw new InvalidDataException("CSV quá 16 MB.");bytes=new byte[(int)fs.Length];int n=0;while(n<bytes.Length){int got=fs.Read(bytes,n,bytes.Length-n);if(got==0)throw new EndOfStreamException();n+=got;}
+            }
+            string ch;using(var hash=System.Security.Cryptography.SHA256.Create())ch=BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
+            string data=new UTF8Encoding(false,true).GetString(bytes).TrimStart('\uFEFF');
+            var rows=Csv(data);string[] required={"Id","Subset","Number","Title","DWG","Layout"};
+            if(rows.Count<2||rows[0].Length<6||!rows[0].Take(6).SequenceEqual(required,StringComparer.OrdinalIgnoreCase))throw new InvalidDataException("CSV cần Id,Subset,Number,Title,DWG,Layout và các cột Custom:tên (nếu có).");
+            var custom=rows[0].Skip(6).Select(x=>x.Trim()).ToArray();
+            if(custom.Any(x=>!x.StartsWith("Custom:",StringComparison.OrdinalIgnoreCase)||string.IsNullOrWhiteSpace(x.Substring(7)))||custom.Select(x=>x.Substring(7).Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=custom.Length)throw new InvalidDataException("Cột Custom không hợp lệ hoặc trùng.");
+            var list=new List<SheetSetItem>();var ids=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var row in rows.Skip(1)){
+                if(row.Length!=rows[0].Length||string.IsNullOrWhiteSpace(row[0])||!ids.Add(row[0].Trim())||string.IsNullOrWhiteSpace(row[4])||string.IsNullOrWhiteSpace(row[5]))throw new InvalidDataException("Dòng thiếu ID/DWG/Layout, sai số cột hoặc ID trùng.");
+                foreach(var value in row)XmlConvert.VerifyXmlChars(value);
+                var item=new SheetSetItem{Id=row[0].Trim(),Subset=row[1],Number=row[2],Title=row[3],Dwg=row[4],Layout=row[5]};
+                for(int i=0;i<custom.Length;i++)item.Custom.Add(custom[i].Substring(7).Trim(),row[i+6]);list.Add(item);
+            }
+            if(FileHash(dst)!=dh)throw new InvalidDataException("DST thay đổi khi đọc CSV.");
+            return new SheetSetPlan(dst,dh,ch,list);
+        }
+        internal void Batch(IEnumerable<string> selected,bool renumber,string prefix,int start,int step,int pad,string suffix,bool title,string find,string replace,string tpre,string tsuf){
+            var ids=new HashSet<string>(selected,StringComparer.OrdinalIgnoreCase);if(ids.Count==0||ids.Any(id=>!After.Any(x=>StringComparer.OrdinalIgnoreCase.Equals(x.Id,id))))throw new InvalidDataException("Chọn ít nhất một Sheet hiện có.");
+            if(renumber&&(start<0||step<1||pad<1||pad>12))throw new InvalidDataException("Số bắt đầu/bước nhảy/số chữ số không hợp lệ.");
+            var order=After.Where(x=>ids.Contains(x.Id)).ToList();var changes=order.Select(x=>x.Copy()).ToList();long current=start;
+            foreach(var x in changes){if(renumber){x.Number=prefix+current.ToString("D"+pad,CultureInfo.InvariantCulture)+suffix;current=checked(current+step);}if(title)x.Title=tpre+(string.IsNullOrEmpty(find)?x.Title:x.Title.Replace(find,replace))+tsuf;}
+            for(int i=0;i<order.Count;i++){order[i].Number=changes[i].Number;order[i].Title=changes[i].Title;}
+        }
+        internal List<string> Issues(){
+            var issues=new List<string>();
+            if(Before.Count!=After.Count)issues.Add("Số sheet thay đổi.");
+            else for(int i=0;i<Before.Count;i++){
+                var b=Before[i];var a=After[i];
+                if(b.Id!=a.Id||b.Subset!=a.Subset||b.Dwg!=a.Dwg||b.Layout!=a.Layout||!b.Custom.Keys.OrderBy(k=>k,StringComparer.OrdinalIgnoreCase).SequenceEqual(a.Custom.Keys.OrderBy(k=>k,StringComparer.OrdinalIgnoreCase),StringComparer.OrdinalIgnoreCase))issues.Add("Danh tính/đường dẫn/định nghĩa thuộc tính bị thay đổi: "+a.Id);
+            }
+            foreach(var g in After.GroupBy(x=>(x.Number??"").Trim(),StringComparer.OrdinalIgnoreCase))if(g.Key.Length==0||g.Count()>1)issues.Add(g.Key.Length==0?"Number trống: "+g.Count():"Number trùng: "+g.Key);
+            var links=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            foreach(var x in After){
+                if(string.IsNullOrWhiteSpace(x.Title))issues.Add("Title trống: "+x.Id);
+                try{
+                    string full=Path.GetFullPath(Path.Combine(Path.GetDirectoryName(DstPath),x.Dwg));string key=full+"\u001f"+x.Layout.Trim();
+                    int count;links.TryGetValue(key,out count);links[key]=count+1;
+                    if(!string.Equals(Path.GetExtension(full),".dwg",StringComparison.OrdinalIgnoreCase)||!File.Exists(full))issues.Add("Không tìm thấy DWG hợp lệ: "+x.Id);
+                }catch(System.Exception){issues.Add("Đường dẫn DWG không hợp lệ: "+x.Id);}
+                foreach(string value in new[]{x.Id,x.Subset,x.Dwg,x.Layout,x.Number,x.Title}.Concat(x.Custom.Keys).Concat(x.Custom.Values))
+                    try{if(value==null||value.Length>32768)throw new InvalidDataException();XmlConvert.VerifyXmlChars(value);}catch(System.Exception){issues.Add("Giá trị không hợp lệ: "+x.Id);}
+            }
+            foreach(var g in links.Where(p=>p.Value>1))issues.Add("Trùng liên kết DWG/Layout: "+g.Key.Replace("\u001f"," / "));
+            try{if(FileHash(DstPath)!=DstSha)issues.Add("DST đã thay đổi; phải tạo lại bản xem trước.");}catch(System.Exception){issues.Add("Không xác minh được DST.");}
+            return issues;
+        }
+        internal void Export(string path) {
+            if(!string.Equals(Path.GetExtension(path),".xml",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Bản xem trước cần đuôi XML.");
+            var issues=Issues();if(issues.Count>0)throw new InvalidDataException("Chưa thể xuất: "+string.Join("; ",issues.Take(5).ToArray()));
+            var root=new XElement("HnlSheetSetPlan",new XAttribute("version","1"),new XAttribute("mode","PreviewOnly"),new XAttribute("nativeVerified",false),new XAttribute("dst",DstPath),new XAttribute("dstSha256",DstSha),new XAttribute("csvSha256",CsvSha));
+            for(int i=0;i<After.Count;i++){
+                var b=Before[i];var a=After[i];var row=new XElement("Sheet",new XAttribute("id",a.Id),new XElement("Subset",a.Subset),new XElement("DWG",a.Dwg),new XElement("Layout",a.Layout),new XElement("NumberBefore",b.Number),new XElement("NumberAfter",a.Number),new XElement("TitleBefore",b.Title),new XElement("TitleAfter",a.Title));
+                foreach(var prop in a.Custom)row.Add(new XElement("Custom",new XAttribute("name",prop.Key),new XElement("Before",b.Custom[prop.Key]),new XElement("After",prop.Value)));
+                root.Add(row);
+            }
+            // Atomic staging then create-only final rename. Never overwrite an existing file.
+            string final=Path.GetFullPath(path), temp=final+"."+Guid.NewGuid().ToString("N")+".tmp";
+            bool ownTemp=false;try{using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){ownTemp=true;new XDocument(root).Save(stream);stream.Flush(true);}if(FileHash(DstPath)!=DstSha)throw new InvalidDataException("DST thay đổi trước khi xuất.");File.Move(temp,final);ownTemp=false;}
+            finally{if(ownTemp&&File.Exists(temp))File.Delete(temp);}
         }
     }
 }

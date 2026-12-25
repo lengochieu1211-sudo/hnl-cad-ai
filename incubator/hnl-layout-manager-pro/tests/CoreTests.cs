@@ -8,14 +8,43 @@ namespace HnlLayout {
         static void Check(bool x,string label){if(!x)throw new Exception("FAIL: "+label);passed++;Console.WriteLine("PASS: "+label);}
         static Sheet Row(int i,string path){return new Sheet{Path=path,Name="Layout-"+i,Tab=i,Handle=i.ToString(),Device="DWG To PDF.pc3",Media="A3",Style="mono.ctb",Rotation="Degrees090",Fingerprint="drawing-1",PlotSignature="scale=1"};}
         static bool RejectPdf(string path){try{Core.VerifiedPdfPages(path);return false;}catch(InvalidDataException){return true;}}
-        static string MakePdf(int pages,int claimed){
+        static string MakePdf(int pages,int claimed,string parentExtra="",string pageExtra="",bool omitPageBox=false){
             var b=new System.Text.StringBuilder("%PDF-1.4\n");var offsets=new List<int>{0};
             Action<string> obj=s=>{offsets.Add(b.Length);b.Append((offsets.Count-1)+" 0 obj\n"+s+"\nendobj\n");};
-            obj("<< /Type /Catalog /Pages 2 0 R >>");obj("<< /Type /Pages /Count "+claimed+" /Kids ["+string.Join(" ",Enumerable.Range(3,pages).Select(i=>i+" 0 R"))+"] >>");
-            for(int i=0;i<pages;i++)obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] >>");
+            obj("<< /Type /Catalog /Pages 2 0 R >>");obj("<< /Type /Pages /Count "+claimed+" /Kids ["+string.Join(" ",Enumerable.Range(3,pages).Select(i=>i+" 0 R"))+"] "+parentExtra+" >>");
+            for(int i=0;i<pages;i++)obj("<< /Type /Page /Parent 2 0 R "+(omitPageBox?"":"/MediaBox [0 0 842 595] ")+pageExtra+" >>");
             int x=b.Length;b.Append("xref\n0 "+offsets.Count+"\n0000000000 65535 f \n");foreach(var o in offsets.Skip(1))b.Append(o.ToString("D10")+" 00000 n \n");b.Append("trailer\n<< /Size "+offsets.Count+" /Root 1 0 R >>\nstartxref\n"+x+"\n%%EOF\n");return b.ToString();
         }
         static void Main(){
+            // Synthetic inventory/opaque DST fixture: never a native or user DST.
+            string sf=Path.Combine(Path.GetTempPath(),"hnl-sheetset-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(sf);
+            try{
+                string dst=Path.Combine(sf,"sample.dst"),csv=Path.Combine(sf,"sample.csv"),dwg=Path.Combine(sf,"sample.dwg"),outPath=Path.Combine(sf,"plan.xml");
+                File.WriteAllText(dst,"opaque fixture, not a DST");File.WriteAllText(dwg,"drawing fixture");
+                File.WriteAllText(csv,"Id,Subset,Number,Title,DWG,Layout,Custom:Revision\r\nA,Khu A,A01,\"Trần, tầng 1\",sample.dwg,L1,R0\r\nB,Khu B,A02,Vách,sample.dwg,L2,R0",new System.Text.UTF8Encoding(true));
+                var sp=SheetSetPlan.Read(dst,csv);
+                Check(sp.After.Count==2&&sp.After[0].Title=="Trần, tầng 1"&&sp.After[1].Custom["Revision"]=="R0","Sheet Set strict UTF-8 CSV and custom preview");
+                sp.Batch(new[]{"a"},true,"TEMP",1,1,1,"",false,"","","","");
+                Check(sp.After[0].Number=="TEMP1"&&sp.Before[0].Number=="A01","Sheet Set case-insensitive stable ID batch");
+                sp.After[0].Number=sp.Before[0].Number;
+                sp.After[0].Title="Bad\u0001";
+                Check(sp.Issues().Any(x=>x.StartsWith("Giá trị không hợp lệ")),"Sheet Set invalid XML character blocked before export");
+                sp.After[0].Title=sp.Before[0].Title;
+                sp.After[0].Dwg="not-drawing.txt";
+                Check(sp.Issues().Any(x=>x.StartsWith("Danh tính/đường dẫn")),"Sheet Set link identity cannot be edited");
+                sp.After[0].Dwg=sp.Before[0].Dwg;
+
+                sp.Batch(new[]{"A"},true,"A",2,1,2,"",false,"","","","");Check(sp.Issues().Any(x=>x.StartsWith("Number trùng")),"Sheet Set duplicate with unselected sheet rejected");
+                sp.Batch(new[]{"A","B"},true,"T-",10,2,3,"-R",true,"Trần","Trần chìm",""," / 2027");
+                Check(sp.After[0].Number=="T-010-R"&&sp.After[1].Number=="T-012-R"&&sp.Before[0].Number=="A01","Sheet Set batch preserves original");
+                Check(sp.After[0].Title=="Trần chìm, tầng 1 / 2027"&&sp.Issues().Count==0,"Sheet Set title replace and link preflight");
+                sp.After[0].Custom["Revision"]="R1";sp.Export(outPath);
+                string xml=File.ReadAllText(outPath);Check(xml.Contains("PreviewOnly")&&xml.Contains("nativeVerified=\"false\"")&&xml.Contains("R1")&&File.ReadAllText(dst)=="opaque fixture, not a DST","Sheet Set preview export only");
+                bool rejected=false;try{sp.Export(outPath);}catch(IOException){rejected=true;}Check(rejected,"Sheet Set XML refuses overwrite");
+                sp.After[1].Layout="L1";Check(sp.Issues().Any(x=>x.StartsWith("Trùng liên kết")),"Sheet Set duplicate drawing/layout link detected");sp.After[1].Layout="L2";
+                File.AppendAllText(dst," changed");Check(sp.Issues().Any(x=>x.StartsWith("DST đã thay đổi")),"Sheet Set stale source blocked");
+                rejected=false;try{SheetSetPlan.Csv("Id,\"bad");}catch(InvalidDataException){rejected=true;}Check(rejected,"Sheet Set rejects malformed CSV");
+            }finally{Directory.Delete(sf,true);}
             var gate=new LegacyCommandGate();var d1=new object();var d2=new object();DateTime now=new DateTime(2026,12,25,15,0,0,DateTimeKind.Utc);
             string token=gate.Arm(d1,"C:\\A.dwg","HNL_LMP_RNL",now);
             Check(gate.Pending&&!gate.Started,"legacy queued holds gate");
@@ -106,6 +135,18 @@ namespace HnlLayout {
             Check(Core.ExpectedMediaPoints("custom_unknown","Degrees000")==null,"PDF unknown paper not claimed verified");
             string sizePdf=Path.Combine(Path.GetTempPath(),"HNL-size-"+Guid.NewGuid().ToString("N")+".pdf");
             try{File.WriteAllText(sizePdf,MakePdf(2,2),System.Text.Encoding.ASCII);var boxes=new List<Tuple<double,double>>();Check(Core.VerifiedPdfPages(sizePdf,boxes)==2&&boxes.Count==2&&Core.SamePdfSize(boxes[1],Tuple.Create(842.0,595.0)),"PDF MediaBox read from actual xref page");}finally{File.Delete(sizePdf);}
+            string rotatedPdf=Path.Combine(Path.GetTempPath(),"HNL-rotate-"+Guid.NewGuid().ToString("N")+".pdf");
+            try{
+                var inherited=new List<Tuple<double,double>>();
+                File.WriteAllText(rotatedPdf,MakePdf(1,1,"/MediaBox [0 0 595 842] /Rotate 90","",true),System.Text.Encoding.ASCII);
+                Check(Core.VerifiedPdfPages(rotatedPdf,inherited)==1&&Core.SamePdfSize(inherited.Single(),Tuple.Create(842.0,595.0)),"PDF inherited MediaBox and Rotate=90 verified");
+                inherited.Clear();File.WriteAllText(rotatedPdf,MakePdf(1,1,"/MediaBox [0 0 595 842] /Rotate 90","/Rotate 0",true),System.Text.Encoding.ASCII);
+                Check(Core.VerifiedPdfPages(rotatedPdf,inherited)==1&&Core.SamePdfSize(inherited.Single(),Tuple.Create(595.0,842.0)),"PDF page rotation overrides parent");
+                inherited.Clear();File.WriteAllText(rotatedPdf,MakePdf(1,1,"","/Rotate 90 0 R"),System.Text.Encoding.ASCII);
+                Check(Core.VerifiedPdfPages(rotatedPdf,inherited)==1&&inherited.Single()==null,"PDF indirect Rotate not claimed verified");
+                inherited.Clear();File.WriteAllText(rotatedPdf,MakePdf(1,1,"","/UserUnit 2"),System.Text.Encoding.ASCII);
+                Check(Core.VerifiedPdfPages(rotatedPdf,inherited)==1&&inherited.Single()==null,"PDF UserUnit not silently assumed standard");
+            }finally{File.Delete(rotatedPdf);}
             Console.WriteLine(passed+" tests passed; no AutoCAD API tested.");
         }
     }

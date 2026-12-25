@@ -192,6 +192,7 @@ namespace HnlLayout {
                     db.ReadDwgFile(staged,FileOpenMode.OpenForReadAndAllShare,false,null);db.CloseInput(true);
                     // Stage only. Never save or modify the user's source DWG.
                     if(!Core.Cmp.Equals(db.FingerprintGuid,group.First().Fingerprint))throw new InvalidOperationException("DWG Page Setup không khớp danh tính.");
+                    db.FingerprintGuid=Guid.NewGuid().ToString("D");
                     var prior=HostApplicationServices.WorkingDatabase;
                     try{
                         HostApplicationServices.WorkingDatabase=db;
@@ -220,8 +221,10 @@ namespace HnlLayout {
                                     if(options.ObjectColors)ps.PlotPlotStyles=false;
                                     if(!string.IsNullOrEmpty(options.Rotation)){
                                         bool landscape=options.Rotation=="Landscape";var paper=ps.PlotPaperSize;
-                                        v.SetPlotRotation(ps,(paper.X>=paper.Y)==landscape?PlotRotation.Degrees000:PlotRotation.Degrees090);
+                                        var rotation=(paper.X>=paper.Y)==landscape?PlotRotation.Degrees000:PlotRotation.Degrees090;
+                                        v.SetPlotRotation(ps,rotation);if(ps.PlotRotation!=rotation)throw new InvalidOperationException("Không áp được hướng giấy.");
                                     }
+                                    if((options.ObjectColors&&ps.PlotPlotStyles)||(!string.IsNullOrEmpty(options.Style)&&!ps.PlotPlotStyles))throw new InvalidOperationException("Không áp được chế độ bảng nét.");
                                     if(!Core.Cmp.Equals(ps.PlotConfigurationName,device)||!Core.Cmp.Equals(ps.CanonicalMediaName,media)||!Core.Cmp.Equals(ps.CurrentStyleSheet,style)||
                                          preserved!=PreserveSignature(ps))throw new InvalidOperationException("Thiết lập in bị thay đổi ngoài lựa chọn; hủy "+row.Name);
                                     // Validate native plot information without paper/media substitution before adding page setup.
@@ -263,10 +266,10 @@ namespace HnlLayout {
             if(PlotFactory.ProcessPlotState!=ProcessPlotState.NotPlotting) throw new InvalidOperationException("AutoCAD đang in.");
             var previousConfig=PlotConfigManager.CurrentConfig;string oldDevice=previousConfig==null?null:previousConfig.DeviceName;if(string.IsNullOrEmpty(oldDevice))throw new InvalidOperationException("Không xác minh được máy in hiện hành để khôi phục.");
             string job=Path.Combine(folder,"HNL_"+DateTime.Now.ToString("yyyyMMdd_HHmmss")+"_"+Guid.NewGuid().ToString("N").Substring(0,8));
-            if(Directory.Exists(job))throw new IOException("Thư mục job đã tồn tại.");Directory.CreateDirectory(job); var temp=Path.Combine(Path.GetTempPath(),"HNL-PDF-"+Guid.NewGuid().ToString("N"));var owned=new List<string>();Dictionary<string,Tuple<string,string>> overrides=null;var expectedSizes=new Dictionary<string,Tuple<double,double>>(Core.Cmp); var old=A.GetSystemVariable("BACKGROUNDPLOT"); int done=0;
+            if(Directory.Exists(job))throw new IOException("Thư mục job đã tồn tại.");Directory.CreateDirectory(job); var temp=Path.Combine(Path.GetTempPath(),"HNL-PDF-"+Guid.NewGuid().ToString("N"));var owned=new List<string>();Dictionary<string,Tuple<string,string>> overrides=null;var expectedSizes=new Dictionary<string,Tuple<double,double>>(Core.Cmp); var old=A.GetSystemVariable("BACKGROUNDPLOT"); int done=0,verifiedPaper=0,unknownPaper=0;
             try {
                 A.SetSystemVariable("BACKGROUNDPLOT",0);
-                if(options.Overrides){Directory.CreateDirectory(temp);overrides=CreatePdfOverrides(rows,options,temp,owned,stamps,expectedSizes);}
+                if(options.Overrides){if(Directory.Exists(temp))throw new IOException("Thư mục Page Setup tạm đã tồn tại.");Directory.CreateDirectory(temp);overrides=CreatePdfOverrides(rows,options,temp,owned,stamps,expectedSizes);}
                 using(var cfg=PlotConfigManager.SetCurrentConfig(device)) {
                 if(cfg==null) throw new InvalidOperationException("Không nạp được PDF PC3: "+device);
                 int count=split?rows.Count:1;
@@ -288,7 +291,9 @@ namespace HnlLayout {
                     for(int k=0;k<batch.Count;k++){
                         var row=batch[k];Tuple<double,double> expected;
                         if(!expectedSizes.TryGetValue(row.Key,out expected))expected=Core.ExpectedMediaPoints(row.Media,row.Rotation);
-                        if(expected!=null&&!Core.SamePdfSize(boxes[k],expected))throw new IOException("PDF sai hoặc chưa xác minh khổ/hướng giấy trang "+(k+1)+": "+target);
+                        if(expected==null)unknownPaper++;
+                        else if(!Core.SamePdfSize(boxes[k],expected))throw new IOException("PDF sai hoặc chưa xác minh khổ/hướng giấy trang "+(k+1)+": "+target);
+                        else verifiedPaper++;
                     }
                     foreach(var path in batch.Select(x=>x.Path).Distinct(Core.Cmp))if(SourceStamp(path)!=stamps[path])throw new IOException("DWG đã đổi trong khi in: "+path);
                     if(!ReferenceEquals(Active,live)||!Core.Cmp.Equals(DocPath(live),livePath)||(stamps.ContainsKey(livePath)&&Convert.ToInt32(A.GetSystemVariable("DBMOD"))!=0))throw new InvalidOperationException("DWG đang mở đã thay đổi; không báo thành công.");
@@ -296,7 +301,7 @@ namespace HnlLayout {
                     done++;
                 }
                 }
-                return "Đã xác minh cấu trúc xref/số trang "+done+" PDF, khổ/hướng giấy có kích thước đọc được; cần đối chiếu nội dung/khổ chưa xác minh/log: "+job;
+                return "Đã xác minh cấu trúc xref/số trang "+done+" PDF; khổ/hướng giấy "+verifiedPaper+" trang, chưa xác minh "+unknownPaper+" trang; cần đối chiếu nội dung/log: "+job;
             } catch(System.Exception ex) {throw new InvalidOperationException("Đã có "+done+" PDF; job chưa hoàn tất: "+job+" | "+ex.Message,ex);}
             finally { try {foreach(var item in owned)try{if(File.Exists(item))File.Delete(item);}catch(IOException){}catch(UnauthorizedAccessException){}try{if(Directory.Exists(temp))Directory.Delete(temp,false);}catch(IOException){if(Active!=null)Active.Editor.WriteMessage("\nThư mục Page Setup tạm chưa dọn hết: "+temp);}catch(UnauthorizedAccessException){if(Active!=null)Active.Editor.WriteMessage("\nKhông dọn được Page Setup tạm: "+temp);} }finally{ try { if(!Core.Cmp.Equals(PlotConfigManager.CurrentConfig.DeviceName,oldDevice))using(var restored=PlotConfigManager.SetCurrentConfig(oldDevice)){if(restored==null||!Core.Cmp.Equals(restored.DeviceName,oldDevice))throw new InvalidOperationException("Không khôi phục được máy in hiện hành.");} }finally{ A.SetSystemVariable("BACKGROUNDPLOT",old); } } }
         }

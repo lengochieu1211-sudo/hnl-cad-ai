@@ -117,6 +117,8 @@ namespace HnlLayout {
                     case "splitDwg": QueueLegacy("HNL_LMP_SPLITDWG\n");break;
                     case "suspendVp": QueueLegacy("HNL_LMP_SUSPENDVP\n");break;
                     case "restoreVp": QueueLegacy("HNL_LMP_RESTOREVP\n");break;
+                    case "sheetSetPlan": OpenSheetSetPlan();break;
+                    case "sheetSetProbe": MessageBox.Show(this,SheetSetNativeProbe.Inspect(),"Kiểm tra SSO cài đặt",MessageBoxButtons.OK,MessageBoxIcon.Information);break;
                     default: throw new InvalidOperationException("Công cụ không hợp lệ.");
                 }
             }catch(System.Exception ex){Say(ex.Message);}
@@ -126,6 +128,14 @@ namespace HnlLayout {
         internal void DocumentClosing(Document d){if(bound==d)bound=null;if(queuedDoc==d){pending=null;queuedDoc=null;SetBusy(false);Say("DWG đã đóng; hủy thao tác chờ.");} if(publishDoc==d)CancelPublish("DWG đã đóng; hủy xuất PDF.");if(legacyGate.IsFor(d))CancelLegacy("DWG đã đóng; hủy thao tác Layout.");if(legacyRefreshDoc==d)legacyRefreshDoc=null;}
         private void SetBusy(bool value){busy=value;foreach(var b in buttons)b.Enabled=!value;grid.Enabled=!value;filter.Enabled=!value;warning.Enabled=!value;}
         private void Say(string message){ShowStatus(message);}
+        private void OpenSheetSetPlan(){
+            using(var dst=new OpenFileDialog{Filter="Sheet Set (*.dst)|*.dst",CheckFileExists=true})
+            using(var csv=new OpenFileDialog{Filter="Danh sách sheet UTF-8 (*.csv)|*.csv",CheckFileExists=true,Title="Chọn CSV: Id,Subset,Number,Title,DWG,Layout,Custom:tên"}){
+                if(dst.ShowDialog(this)!=DialogResult.OK||csv.ShowDialog(this)!=DialogResult.OK)return;
+                var plan=SheetSetPlan.Read(dst.FileName,csv.FileName);
+                using(var form=new SheetSetPlanDialog(plan,CurrentUiTheme,Font))form.ShowDialog(this);
+            }
+        }
         private void Queue(Action action){if(busy)return;var d=Cad.Active;if(d==null){Say("Mở DWG trước.");return;}if(!d.Editor.IsQuiescent){Say("Kết thúc lệnh CAD đang chạy trước.");return;} queuedDoc=d;queuedPath=Cad.DocPath(d);pending=action;SetBusy(true);Say("Đang xử lý…");}
         private void Idle(object sender,EventArgs e){if(!started||IsDisposed)return; if(legacyGate.Pending){var d=Cad.Active;if(legacyGate.Expired(d,Cad.DocPath(d),DateTime.UtcNow))CancelLegacy("DWG đã đổi hoặc tác vụ không khởi chạy; hãy thử lại.");return;} if(legacyRefreshDoc!=null&&!busy){var d=legacyRefreshDoc;var result=legacyResult;if(d!=Cad.Active){legacyRefreshDoc=null;Say(result+" Hãy làm mới danh sách của DWG khi cần.");}else if(d.Editor.IsQuiescent){legacyRefreshDoc=null;Queue(()=>RefreshLegacy(d,result));return;}} if(publishPending!=null){if(publishDoc!=Cad.Active||!Core.Cmp.Equals(publishPath,Cad.DocPath(publishDoc))||DateTime.UtcNow>publishDeadline)CancelPublish("DWG đã đổi hoặc lệnh xuất không khởi chạy; hãy thử lại.");return;} if(pending!=null){var action=pending;var doc=queuedDoc;pending=null;queuedDoc=null;try{if(doc!=Cad.Active||!Core.Cmp.Equals(queuedPath,Cad.DocPath(doc))||!doc.Editor.IsQuiescent)throw new InvalidOperationException("DWG hoặc trạng thái lệnh đã đổi; thao tác đã hủy.");action();}catch(System.Exception ex){Say(ex.Message);}finally{if(!legacyGate.Pending)SetBusy(false);}return;} if(Visible&&!busy&&!projectMode&&Cad.Active!=null&&(bound!=Cad.Active||!Core.Cmp.Equals(contextPath,Cad.DocPath(Cad.Active)))&&Cad.Active.Editor.IsQuiescent)Queue(()=>LoadCurrent(true));}
         private void QueueLegacy(string commandLine){
@@ -279,7 +289,7 @@ namespace HnlLayout {
             browse.Click+=(a,b)=>{using(var f=new FolderBrowserDialog{Description="Chọn thư mục xuất PDF; HNL tạo job mới"})if(f.ShowDialog(this)==DialogResult.OK)folder.Text=f.SelectedPath;};dest.Controls.Add(folder);dest.Controls.Add(browse);
             panel.Controls.Add(LabelFor("Thư mục xuất"),0,7);panel.Controls.Add(dest,1,7);
             stop.Name="pdfStopBetween";stop.Text="Hỏi tiếp tục giữa các PDF riêng";stop.Dock=DockStyle.Fill;panel.Controls.Add(stop,0,8);panel.SetColumnSpan(stop,2);
-            preview.Name="pdfPreview";preview.Multiline=true;preview.ReadOnly=true;preview.ScrollBars=ScrollBars.Both;preview.WordWrap=false;preview.Dock=DockStyle.Fill;preview.BackColor=theme.Input;preview.ForeColor=theme.Ink;
+            preview.Name="pdfPreview";preview.Multiline=true;preview.ReadOnly=true;preview.ScrollBars=ScrollBars.Vertical;preview.WordWrap=true;preview.Dock=DockStyle.Fill;preview.BackColor=theme.Input;preview.ForeColor=theme.Ink;
             panel.Controls.Add(preview,0,9);panel.SetColumnSpan(preview,2);
             var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1};footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,105));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,88));
             message.Dock=DockStyle.Fill;message.TextAlign=ContentAlignment.MiddleLeft;message.ForeColor=theme.Muted;message.AutoEllipsis=true;footer.Controls.Add(message,0,0);
@@ -318,13 +328,13 @@ namespace HnlLayout {
             try{
                 var options=Options();var rows=options.Order(sheets);if(rows.Count==0)throw new InvalidOperationException("Không có Layout.");
                 var lines=new List<string>{rows.Count+" Layout · "+rows.Select(x=>x.Path).Distinct(Core.Cmp).Count()+" DWG · "+(options.Separate?rows.Count:1)+" PDF",options.Overrides?"Tùy chỉnh chỉ lần xuất này; PC3 gốc không đổi.":"Giữ nguyên Page Setup từng Layout.","Chất lượng theo PC3 đã cài; màu theo bảng nét hoặc màu đối tượng.","Xem trước danh sách, chưa phải hình in thực tế.",""};
-                for(int i=0;i<rows.Count;i++){var r=rows[i];lines.Add((i+1)+". "+r.Name+" | "+Path.GetFileName(r.Path)+" | "+(options.Device.Length==0?r.Device:options.Device)+" | "+(options.Media.Length==0?r.Media:options.Media)+" | "+(options.ObjectColors?"Màu đối tượng":options.Style.Length==0?r.Style:options.Style)+" | "+(options.Rotation.Length==0?r.Rotation:options.Rotation)+" | "+options.Stem(r,i)+".pdf");}
+                for(int i=0;i<rows.Count;i++){var r=rows[i];lines.Add((i+1)+". "+r.Name+" | "+Path.GetFileName(r.Path)+" | "+(options.Device.Length==0?r.Device:options.Device)+" | "+(options.Media.Length==0?r.Media:options.Media)+" | "+(options.ObjectColors?"Màu đối tượng":options.Style.Length==0?r.Style:options.Style)+" | "+(options.Rotation.Length==0?r.Rotation:options.Rotation)+" | "+options.Stem(r,i)+".pdf");lines.Add("");}
                 if(options.Device.Length==0&&rows.Select(x=>x.Device).Distinct(Core.Cmp).Count()>1)lines.Add("CẢNH BÁO: Chọn cùng máy in PDF trước khi xuất.");
                 if(options.Style.Length>0&&rows.Any(r=>r.Style.EndsWith(".ctb",StringComparison.OrdinalIgnoreCase)&&options.Style.EndsWith(".stb",StringComparison.OrdinalIgnoreCase)||r.Style.EndsWith(".stb",StringComparison.OrdinalIgnoreCase)&&options.Style.EndsWith(".ctb",StringComparison.OrdinalIgnoreCase)))lines.Add("CẢNH BÁO: Có CTB/STB khác loại; kiểm tra trước khi in.");
                 if(mediaWarning.Length>0)lines.Add(mediaWarning);
                 if(options.Overrides)lines.Add("DSD trong job dùng để chẩn đoán, Page Setup tạm được dọn sau xuất. Không dùng DSD đó để in lại.");
                 preview.Lines=lines.ToArray();message.Text=Directory.Exists(folder.Text)?"Kiểm tra thông số rồi xuất.":"Chọn thư mục xuất; không ghi đè file.";
-                ok.Enabled=Directory.Exists(folder.Text);
+                ok.Enabled=Directory.Exists(folder.Text)&&mediaWarning.Length==0;
             }catch(System.Exception ex){preview.Text="";message.Text=ex.Message;ok.Enabled=false;}
         }
     }
@@ -342,9 +352,9 @@ namespace HnlLayout {
         private readonly TableLayoutPanel search=new TableLayoutPanel(), actionCard=new TableLayoutPanel(), settingsHeader=new TableLayoutPanel();
         private readonly Label title=new Label(), settingsTitle=new Label();
         private readonly UiButton header=new UiButton(), gear=new UiButton(), closeSettings=new UiButton(), resetUi=new UiButton();
-        private readonly UiButton[] railButtons=new UiButton[6];
-        private readonly Panel[] modules=new Panel[6];
-        private readonly FlowLayoutPanel[] flows=new FlowLayoutPanel[6];
+        private readonly UiButton[] railButtons=new UiButton[7];
+        private readonly Panel[] modules=new Panel[7];
+        private readonly FlowLayoutPanel[] flows=new FlowLayoutPanel[7];
         private readonly UiOption skinList=new UiOption(), fontList=new UiOption(), densityList=new UiOption();
         private readonly ToolTip hints=new ToolTip();
         private readonly bool persist;
@@ -358,7 +368,7 @@ namespace HnlLayout {
         // WinForms can retain an equal old Font instance when assigning Font. Keep all four
         // size variants alive until the native control tree is disposed, then release them.
         private readonly Dictionary<int,Font> contentFonts=new Dictionary<int,Font>(), headingFonts=new Dictionary<int,Font>();
-        private static readonly string[] Names={"Hồ sơ","Tăng tốc","Xuất PDF","Layout","Viewport","Danh mục"};
+        private static readonly string[] Names={"Hồ sơ","Tăng tốc","Xuất PDF","Layout","Viewport","Danh mục","Sheet Set"};
         private static readonly string[] Skins={"Cổ điển","Liquid Glass","Liquid Glass Premium","Titanium Graphite","Frosted Light"};
         private const string SettingsKey=@"Software\HNL Tool\LayoutManager\Appearance";
         internal event Action<string> ActionRequested;
@@ -370,7 +380,7 @@ namespace HnlLayout {
             // Right-hand vertical module rail and gear (same placement as HCF).
             rail.Dock=DockStyle.Right;rail.Width=66;rail.Padding=new Padding(3,5,3,5);
             var railStack=new FlowLayoutPanel {Dock=DockStyle.Top,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Margin=new Padding(0)};
-            foreach(int i in new[]{0,3,4,5,2,1}){
+            foreach(int i in new[]{0,3,4,5,6,2,1}){
                 var b=new UiButton {Text=Names[i],Name="rail"+i,AccessibleName=Names[i],RailKind=i<3?i:i+1,Width=43,Height=83,Margin=new Padding(0,0,0,5),TabStop=true};
                 int index=i;b.Click+=(sender,e)=>OpenModule(index);
                 railButtons[i]=b;railStack.Controls.Add(b);hints.SetToolTip(b,Names[i]);
@@ -437,6 +447,8 @@ namespace HnlLayout {
             AddAction(4,"legacyTcdCheck","Kiểm tra chi tiết");
             AddAction(5,"legacyDmbv","Danh mục bản vẽ",true);
             AddAction(5,"legacyDmbvCsv","Xuất danh mục CSV");
+            AddAction(6,"sheetSetPlan","Phương án từ CSV",true);
+            AddAction(6,"sheetSetProbe","Kiểm tra SSO cài đặt");
         }
         private void AddAction(int i,string key,string text,bool primary=false){
             var b=new UiButton{Name="action_"+key,AccessibleName=text,Text=text,Primary=primary,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(0,29),Margin=new Padding(3),Padding=new Padding(7,3,7,3)};
@@ -665,6 +677,7 @@ namespace HnlLayout {
                 else if(RailKind==2){g.DrawRectangle(pen,x-6,y-8,12,16);g.DrawLine(pen,x-3,y-1,x+3,y-1);g.DrawLine(pen,x-3,y+3,x+3,y+3);}
                 else if(RailKind==4){g.DrawRectangle(pen,x-8,y-6,16,12);g.DrawLine(pen,x-4,y-3,x+4,y-3);g.DrawLine(pen,x-4,y+2,x+4,y+2);}
                 else if(RailKind==5){g.DrawRectangle(pen,x-7,y-6,14,12);g.DrawRectangle(pen,x-4,y-3,8,6);}
+                else if(RailKind==7){g.DrawRectangle(pen,x-8,y-7,13,14);g.DrawLine(pen,x+5,y-4,x+8,y-4);g.DrawLine(pen,x+5,y,x+8,y);g.DrawLine(pen,x+5,y+4,x+8,y+4);g.DrawLine(pen,x-5,y-2,x+2,y-2);g.DrawLine(pen,x-5,y+2,x+2,y+2);}
                 else if(RailKind==6){g.DrawRectangle(pen,x-6,y-8,12,16);for(int t=-4;t<=4;t+=4)g.DrawLine(pen,x-3,y+t,x+3,y+t);}
                 else {g.DrawEllipse(pen,x-6,y-6,12,12);g.DrawEllipse(pen,x-2,y-2,4,4);for(int a=0;a<8;a++){double t=a*Math.PI/4;g.DrawLine(pen,x+6*(float)Math.Cos(t),y+6*(float)Math.Sin(t),x+9*(float)Math.Cos(t),y+9*(float)Math.Sin(t));}}
             }
@@ -672,4 +685,91 @@ namespace HnlLayout {
             var state=g.Save();try{g.TranslateTransform(x,Height/2F+11);g.RotateTransform(-90);using(var brush=new SolidBrush(fg))using(var sf=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter})g.DrawString(Text,Font,brush,new RectangleF(-(Height-29)/2F,-Width/2F,Height-29,Width),sf);}finally{g.Restore(state);}
         }
     }
+    internal sealed class SheetSetPlanDialog:Form {
+        private readonly SheetSetPlan plan;private readonly DataGridView table=new DataGridView();private readonly Label status=new Label();
+        private readonly UiOption subset=new UiOption();
+        private readonly TextBox prefix=new TextBox(),suffix=new TextBox(),find=new TextBox(),repl=new TextBox(),titlePrefix=new TextBox(),titleSuffix=new TextBox();
+        private readonly NumericUpDown start=new NumericUpDown{Minimum=0,Maximum=1000000000,Value=1},step=new NumericUpDown{Minimum=1,Maximum=1000000000,Value=1},pad=new NumericUpDown{Minimum=1,Maximum=12,Value=2};
+        private readonly CheckBox num=new CheckBox{Text="Đánh lại Number",AutoSize=true,Name="sheetSetNumber"},title=new CheckBox{Text="Sửa Title",AutoSize=true,Name="sheetSetTitle"};
+        private readonly UiTheme theme;private readonly string[] properties;
+        internal SheetSetPlanDialog(SheetSetPlan p,UiTheme t,Font font){
+            plan=p;theme=t;properties=p.After[0].Custom.Keys.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
+            Text="Sheet Set · Bản xem trước (không ghi DST)";Width=1050;Height=690;MinimumSize=new Size(630,480);StartPosition=FormStartPosition.CenterScreen;
+            Font=font;AutoScaleMode=AutoScaleMode.Dpi;BackColor=t.Surface;ForeColor=t.Ink;
+            var host=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(10)};
+            host.RowStyles.Add(new RowStyle(SizeType.Absolute,60));host.RowStyles.Add(new RowStyle(SizeType.Absolute,44));host.RowStyles.Add(new RowStyle(SizeType.Percent,100));host.RowStyles.Add(new RowStyle(SizeType.Absolute,134));host.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
+            var notice=new Label{Text="Dữ liệu từ CSV do người dùng cung cấp, chưa xác minh trực tiếp Sheet Set Manager. Sửa Number, Title, thuộc tính riêng chỉ lập phương án; DST và DWG không bị thay đổi.",Dock=DockStyle.Fill};host.Controls.Add(notice,0,0);
+            var selection=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};subset.Name="sheetSetSubset";subset.Theme=t;subset.DropDownStyle=ComboBoxStyle.DropDownList;subset.Width=220;subset.Items.Add("(Tất cả subset)");
+            foreach(var s in p.After.Select(x=>x.Subset).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x))subset.Items.Add(s.Length==0?"(Sheet gốc)":s);
+            subset.SelectedIndex=0;selection.Controls.Add(new Label{Text="Subset:",AutoSize=true,Margin=new Padding(2,8,2,2)});selection.Controls.Add(subset);
+            AddButton(selection,"Chọn theo subset",()=>SetSelection(true));AddButton(selection,"Bỏ chọn tất cả",()=>SetSelection(false));
+            host.Controls.Add(selection,0,1);
+            table.Name="sheetSetGrid";table.Dock=DockStyle.Fill;table.AllowUserToAddRows=false;table.AllowUserToDeleteRows=false;table.RowHeadersVisible=false;table.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None;table.BackgroundColor=t.Card;
+            table.EnableHeadersVisualStyles=false;table.ColumnHeadersDefaultCellStyle.BackColor=t.Header;table.ColumnHeadersDefaultCellStyle.ForeColor=t.Ink;table.DefaultCellStyle.BackColor=t.Input;table.DefaultCellStyle.ForeColor=t.Ink;table.DefaultCellStyle.SelectionBackColor=t.Selection;table.DefaultCellStyle.SelectionForeColor=t.Ink;
+            table.Columns.Add(new DataGridViewCheckBoxColumn{HeaderText="Chọn",Width=52,SortMode=DataGridViewColumnSortMode.NotSortable});
+            Column("Subset",135,true);Column("Number cũ",94,true);Column("Number mới",105,false);Column("Title cũ",180,true);Column("Title mới",200,false);Column("DWG",160,true);Column("Layout",102,true);
+            foreach(var property in properties)Column(property,125,false);
+            for(int i=0;i<p.After.Count;i++){
+                var a=p.After[i];var b=p.Before[i];var values=new List<object>{false,a.Subset,b.Number,a.Number,b.Title,a.Title,a.Dwg,a.Layout};foreach(var property in properties)values.Add(a.Custom[property]);
+                int r=table.Rows.Add(values.ToArray());table.Rows[r].Tag=i;
+            }
+            host.Controls.Add(table,0,2);
+            var edits=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true,AutoScroll=true,Padding=new Padding(0,6,0,0)};
+            edits.Controls.Add(num);Field(edits,"Tiền tố",prefix,105);Field(edits,"Bắt đầu",start,85);Field(edits,"Bước",step,78);Field(edits,"Số chữ số",pad,68);Field(edits,"Hậu tố",suffix,90);
+            edits.SetFlowBreak(suffix,true);edits.Controls.Add(title);Field(edits,"Tìm",find,100);Field(edits,"Thay",repl,100);Field(edits,"Tiền tố",titlePrefix,100);Field(edits,"Hậu tố",titleSuffix,100);
+            edits.SetFlowBreak(titleSuffix,true);AddButton(edits,"Áp phương án vào các dòng chọn",Batch);AddButton(edits,"Kiểm tra trùng / liên kết",Validate);host.Controls.Add(edits,0,3);
+            var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2};footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            status.Dock=DockStyle.Fill;status.TextAlign=ContentAlignment.MiddleLeft;status.AutoEllipsis=true;status.Text=p.After.Count+" sheet · Không ghi DST";footer.Controls.Add(status,0,0);
+            var actions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=false};AddButton(actions,"Xuất phương án XML",Export,true);AddButton(actions,"Đóng",Close);footer.Controls.Add(actions,1,0);host.Controls.Add(footer,0,4);
+            Controls.Add(host);
+        }
+        private void Column(string text,int width,bool readOnly){table.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=text,Width=width,ReadOnly=readOnly,SortMode=DataGridViewColumnSortMode.NotSortable});}
+        private void Field(FlowLayoutPanel f,string name,Control box,int width){f.Controls.Add(new Label{Text=name,AutoSize=true,Margin=new Padding(2,7,0,2)});box.Width=width;box.BackColor=theme.Input;box.ForeColor=theme.Ink;f.Controls.Add(box);}
+        private void AddButton(FlowLayoutPanel flow,string text,Action a,bool primary=false){var btn=new UiButton{Text=text,AutoSize=true,MinimumSize=new Size(0,29),Primary=primary,Theme=theme};btn.Click+=(s,e)=>{try{a();}catch(System.Exception ex){MessageBox.Show(this,ex.Message,"Sheet Set",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};flow.Controls.Add(btn);}
+        private void Sync(){table.EndEdit();foreach(DataGridViewRow r in table.Rows){int i=(int)r.Tag;var a=plan.After[i];a.Number=Convert.ToString(r.Cells[3].Value)??"";a.Title=Convert.ToString(r.Cells[5].Value)??"";for(int k=0;k<properties.Length;k++)a.Custom[properties[k]]=Convert.ToString(r.Cells[k+8].Value)??"";}}
+        private void SetSelection(bool yes){table.EndEdit();string scope=Convert.ToString(subset.SelectedItem);foreach(DataGridViewRow r in table.Rows){string current=plan.After[(int)r.Tag].Subset;r.Cells[0].Value=yes&&(subset.SelectedIndex==0||(scope=="(Sheet gốc)"&&current=="")||string.Equals(scope,current,StringComparison.OrdinalIgnoreCase)||current.StartsWith(scope+" / ",StringComparison.OrdinalIgnoreCase));}}
+        private void Batch(){Sync();if(!num.Checked&&!title.Checked)throw new InvalidOperationException("Chọn Number hoặc Title trước.");var ids=table.Rows.Cast<DataGridViewRow>().Where(r=>Convert.ToBoolean(r.Cells[0].Value)).Select(r=>plan.After[(int)r.Tag].Id).ToArray();
+            plan.Batch(ids,num.Checked,prefix.Text,(int)start.Value,(int)step.Value,(int)pad.Value,suffix.Text,title.Checked,find.Text,repl.Text,titlePrefix.Text,titleSuffix.Text);
+            foreach(DataGridViewRow r in table.Rows){var a=plan.After[(int)r.Tag];r.Cells[3].Value=a.Number;r.Cells[5].Value=a.Title;}
+            status.Text="Đã lập phương án · "+ids.Length+" sheet được chọn; chưa lưu DST"; }
+        private void Validate(){Sync();var errors=plan.Issues();status.Text=errors.Count==0?"Không thấy lỗi trong CSV · liên kết Layout và DST native chưa kiểm tra":errors.Count+" vấn đề · xem báo cáo";
+            MessageBox.Show(this,errors.Count==0?status.Text:string.Join("\n",errors.Take(60).ToArray())+(errors.Count>60?"\n… còn "+(errors.Count-60)+" vấn đề":""),"Kiểm tra phương án",MessageBoxButtons.OK,errors.Count==0?MessageBoxIcon.Information:MessageBoxIcon.Warning);}
+        private void Export(){Sync();using(var dialog=new SaveFileDialog{Filter="Phương án Sheet Set (*.xml)|*.xml",DefaultExt="xml",AddExtension=true,OverwritePrompt=false}){if(dialog.ShowDialog(this)!=DialogResult.OK)return;plan.Export(dialog.FileName);status.Text="Đã xuất phương án XML · DST không thay đổi";}}
+    }
+#if !HNL_LAYOUT_UI_SMOKE
+    // Exact installed-host SSO metadata probe. REGKIND_NONE; no COM server activation, no registration,
+    // no interop generation, no file/DST write and no fallback to another AutoCAD version.
+    internal static class SheetSetNativeProbe {
+        [System.Runtime.InteropServices.DllImport("oleaut32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
+        private static extern int LoadTypeLibEx(string path,int regKind,out System.Runtime.InteropServices.ComTypes.ITypeLib lib);
+        internal static string Inspect(){
+            string exe;using(var process=System.Diagnostics.Process.GetCurrentProcess())exe=process.MainModule.FileName;
+            if(!string.Equals(Path.GetFileName(exe),"acad.exe",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Cần chạy trong AutoCAD chính thức để kiểm tra SSO.");
+            int major=System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileMajorPart;
+            if(major<20||major>40)throw new InvalidOperationException("Không nhận diện phiên bản SSO của AutoCAD.");
+            string name="AcSmComponents"+major.ToString(CultureInfo.InvariantCulture)+".tlb";
+            string shared=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Common Files","Autodesk Shared",name);
+            string installed=Path.Combine(Path.GetDirectoryName(exe),name);
+            var exact=new[]{shared,installed}.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToArray();
+            if(exact.Length==0)throw new InvalidOperationException("Không tìm thấy "+name+" đúng phiên bản; không chọn TLB khác.");
+            string digest=SheetSetPlan.FileHash(exact[0]);
+            if(exact.Any(x=>SheetSetPlan.FileHash(x)!=digest))throw new InvalidOperationException("Có hai TLB cùng phiên bản nhưng khác nội dung; cần xác minh cài đặt AutoCAD.");
+            System.Runtime.InteropServices.ComTypes.ITypeLib lib=null;IntPtr attr=IntPtr.Zero;
+            try{
+                int hr=LoadTypeLibEx(exact[0],2,out lib);if(hr<0||lib==null)System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr<0?hr:unchecked((int)0x80004005));
+                lib.GetLibAttr(out attr);
+                var meta=(System.Runtime.InteropServices.ComTypes.TYPELIBATTR)System.Runtime.InteropServices.Marshal.PtrToStructure(attr,typeof(System.Runtime.InteropServices.ComTypes.TYPELIBATTR));
+                var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                int count=lib.GetTypeInfoCount();if(count<1||count>4096)throw new InvalidDataException("Số kiểu trong TLB không hợp lệ.");
+                for(int i=0;i<count;i++){string type,doc,help;int ctx;lib.GetDocumentation(i,out type,out doc,out ctx,out help);names.Add(type);}
+                string[] required={"AcSmSheetSetMgr","IAcSmSheetSetMgr","IAcSmDatabase","IAcSmSheet","IAcSmSubset","IAcSmObjectId","IAcSmCustomPropertyBag","IAcSmEnumComponent"};
+                var absent=required.Where(x=>!names.Contains(x)).ToArray();
+                if(SheetSetPlan.FileHash(exact[0])!=digest)throw new InvalidOperationException("TLB thay đổi trong lúc kiểm tra.");
+                return "AutoCAD major: "+major+"\nTLB: "+exact[0]+"\nSHA-256: "+digest+"\nLIBID: "+meta.guid+" · "+meta.wMajorVerNum+"."+meta.wMinorVerNum+"\nKiểu: "+count+
+                    "\n"+(absent.Length==0?"Có đủ tên kiểu SSO cần thiết.":"Thiếu tên kiểu: "+string.Join(", ",absent))+
+                    "\n\nĐây chỉ là bằng chứng metadata, chưa thử COM đọc/ghi DST. Sheet Set Manager for Web không được hỗ trợ. Không cập nhật registry hoặc tạo DLL.";
+            }finally{if(lib!=null){if(attr!=IntPtr.Zero)lib.ReleaseTLibAttr(attr);System.Runtime.InteropServices.Marshal.ReleaseComObject(lib);}}
+        }
+    }
+#endif
 }
