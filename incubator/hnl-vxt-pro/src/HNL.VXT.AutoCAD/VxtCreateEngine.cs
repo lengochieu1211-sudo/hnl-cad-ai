@@ -148,7 +148,7 @@ namespace HNL.VXT.AutoCAD
                         {
                             var blockDone = mainBlockAvailable &&
                                             AppendMemberBlock(ms, tr, db, mainBlockId, settings.MainBlockName,
-                                                item, mainLayer, ref counts.Main);
+                                                item, mainLayer, session, ref counts.Main, ref counts.FootprintFallbacks);
                             if (!blockDone)
                             {
                                 if (mainBlockRequested) counts.MainFallbacks++;
@@ -157,13 +157,15 @@ namespace HNL.VXT.AutoCAD
                         }
                         else if (item.Kind == PreviewLineKind.Furring)
                         {
+                            var priorFootprintFallbacks = counts.FootprintFallbacks;
                             var blockDone = furringBlockAvailable &&
                                             AppendMemberBlock(ms, tr, db, furringBlockId, settings.FurringBlockName,
-                                                item, furringLayer, ref counts.Furring);
+                                                item, furringLayer, session, ref counts.Furring, ref counts.FootprintFallbacks);
                             if (!blockDone)
                             {
                                 if (furringBlockRequested) counts.FurringFallbacks++;
-                                if (!TryAppendFurringMline(ms, tr, db, item, furringLayer))
+                                if (counts.FootprintFallbacks > priorFootprintFallbacks ||
+                                    !TryAppendFurringMline(ms, tr, db, item, furringLayer))
                                     AppendPolyline(ms, tr, db, item, furringLayer, ref counts.Furring);
                                 else
                                     counts.Furring++;
@@ -312,7 +314,10 @@ namespace HNL.VXT.AutoCAD
             if (counts.FurringFallbacks > 0)
                 parts.Add("XP " + counts.FurringFallbacks);
             return " Cảnh báo: Block động không dùng được cho " + string.Join(", ", parts) +
-                   "; HNL Tool đã dùng hình học dự phòng an toàn.";
+                   "; HNL Tool đã dùng hình học dự phòng an toàn." +
+                   (counts.FootprintFallbacks > 0
+                       ? " Có " + counts.FootprintFallbacks + " Block XC/XP vượt biên hoặc chưa xác minh được hình học; giữ nguyên đoạn tim Preview bằng Polyline."
+                       : string.Empty);
         }
 
         private static void ValidateRequiredResources(VxtSettings settings, VxtPreviewPlan plan, VxtSession session, Database db, Transaction tr)
@@ -345,7 +350,9 @@ namespace HNL.VXT.AutoCAD
             string effectiveName,
             PreviewLine item,
             ObjectId layerId,
-            ref int count)
+            VxtSession session,
+            ref int count,
+            ref int footprintFallbacks)
         {
             var start = ToPoint3d(item.A);
             var end = ToPoint3d(item.B);
@@ -369,8 +376,66 @@ namespace HNL.VXT.AutoCAD
                 return false;
             }
 
+            if (!IsMemberFootprintSafe(br, session))
+            {
+                // Fail closed within this transaction, replacing only this member
+                // with its planned centerline; do not drop or shorten the member.
+                br.Erase();
+                footprintFallbacks++;
+                return false;
+            }
+
             count++;
             return true;
+        }
+
+        private static bool IsMemberFootprintSafe(BlockReference br, VxtSession session)
+        {
+            try
+            {
+                if (session == null || !session.HasBoundary ||
+                    Math.Abs(br.Normal.Z - 1.0) > 1e-8) return false;
+                var toLocalAxes = Matrix3d.Rotation(-br.Rotation, Vector3d.ZAxis, br.Position);
+                var toWorldAxes = toLocalAxes.Inverse();
+                // Use a rotated evaluated reference, not projection of its WCS box.
+                // A world-aligned rectangle is too conservative along rotated members.
+                Extents3d ext;
+                using (var aligned = br.GetTransformedCopy(toLocalAxes))
+                    ext = aligned.GeometricExtents;
+                if (ext.MaxPoint.X - ext.MinPoint.X <= 1e-8 ||
+                    ext.MaxPoint.Y - ext.MinPoint.Y <= 1e-8) return false;
+                var z = br.Position.Z;
+                var worldCorners = new[]
+                {
+                    new Point3d(ext.MinPoint.X, ext.MinPoint.Y, z).TransformBy(toWorldAxes),
+                    new Point3d(ext.MaxPoint.X, ext.MinPoint.Y, z).TransformBy(toWorldAxes),
+                    new Point3d(ext.MaxPoint.X, ext.MaxPoint.Y, z).TransformBy(toWorldAxes),
+                    new Point3d(ext.MinPoint.X, ext.MaxPoint.Y, z).TransformBy(toWorldAxes)
+                };
+                // Refuse a stale/undersized clone extent after dynamic evaluation.
+                var actual = br.GeometricExtents;
+                const double eps = 1e-7;
+                if (actual.MinPoint.X < worldCorners.Min(p => p.X) - eps ||
+                    actual.MaxPoint.X > worldCorners.Max(p => p.X) + eps ||
+                    actual.MinPoint.Y < worldCorners.Min(p => p.Y) - eps ||
+                    actual.MaxPoint.Y > worldCorners.Max(p => p.Y) + eps) return false;
+                var footprint = new Boundary2(worldCorners.Select(p => new Point2(p.X, p.Y)));
+                var safeRegions = 0;
+                for (var i = 0; i < session.Boundaries.Count; i++)
+                {
+                    IReadOnlyList<Boundary2> holes = i < session.BoundaryHoleGroups.Count
+                        ? session.BoundaryHoleGroups[i] : null;
+                    if (VxtMemberFootprintSafety.IsContained(footprint, session.Boundaries[i], holes))
+                        safeRegions++;
+                }
+                // Ambiguous overlapping ownership is not resolved by the center point.
+                return safeRegions == 1;
+            }
+            catch
+            {
+                // Unavailable evaluated extents or transform: no unsafe block.
+                return false;
+            }
         }
 
         private static void AppendPolyline(
@@ -485,6 +550,7 @@ namespace HNL.VXT.AutoCAD
             public int Dimensions;
             public int MainFallbacks;
             public int FurringFallbacks;
+            public int FootprintFallbacks;
         }
     }
 }
