@@ -180,6 +180,8 @@ namespace HNL.VXT.AutoCAD
                 VxtSelectedBoundaryGuard.Remember(session,acceptedIds,accepted,acceptedLayers);
                 session.LayInExistingHatches.Clear();
                 session.ViewModel?.LayIn?.SetPolylineSourceSelected();
+                session.LastDirectionGuidePoints.Clear();
+                session.LastDirectionPartitionStatus = string.Empty;
                 session.ConfirmedManualDirectionMode = null;
                 session.Regions.Clear();
                 session.BoundaryRegionGroups.Clear();
@@ -298,6 +300,8 @@ namespace HNL.VXT.AutoCAD
                 foreach (var holes in acceptedHoleGroups)
                     session.BoundaryHoleGroups.Add(holes ?? new List<Boundary2>());
 
+                session.LastDirectionGuidePoints.Clear();
+                session.LastDirectionPartitionStatus = string.Empty;
                 session.ConfirmedManualDirectionMode = null;
                 session.Regions.Clear();
                 session.BoundaryRegionGroups.Clear();
@@ -612,6 +616,9 @@ namespace HNL.VXT.AutoCAD
             {
                 // Exact backward-compatible TwoPoints path. No region partition is introduced.
                 session.Settings.MainDirection = MainDirectionMode.TwoPoints;
+                session.LastDirectionGuidePoints.Clear();
+                session.LastDirectionGuidePoints.AddRange(pathPoints);
+                session.LastDirectionPartitionStatus = "two-points";
                 session.ConfirmedManualDirectionMode = MainDirectionMode.TwoPoints;
                 session.Settings.DirectionDegrees = firstAngle;
                 session.Regions.Clear();
@@ -639,6 +646,9 @@ namespace HNL.VXT.AutoCAD
                 return;
             }
 
+            session.LastDirectionGuidePoints.Clear();
+            session.LastDirectionGuidePoints.AddRange(pathPoints);
+            session.LastDirectionPartitionStatus = "pending";
             var groups = new List<List<VxtLayoutRegion>>();
             try
             {
@@ -649,7 +659,8 @@ namespace HNL.VXT.AutoCAD
                         pathPoints,
                         session.GlobalFurringFromFarEdge,
                         boundaryIndex < session.BoundaryHoleGroups.Count
-                            ? session.BoundaryHoleGroups[boundaryIndex] : null).ToList();
+                            ? session.BoundaryHoleGroups[boundaryIndex] : null,
+                        requireRectangularClosedGuide: true).ToList();
 
                     if (partitioned.Count != pathPoints.Count - 1)
                         throw new InvalidOperationException(
@@ -675,8 +686,24 @@ namespace HNL.VXT.AutoCAD
                     groups.Add(partitioned);
                 }
             }
+            catch (VxtClosedGuideRequiresRegionsException ex)
+            {
+                // Explicitly invalidate a previously confirmed direction instead of allowing
+                // Create to reuse an older guide after rejecting the new one.
+                session.LastDirectionPartitionStatus = ex.Message;
+                session.ConfirmedManualDirectionMode = null;
+                session.Settings.MainDirection = MainDirectionMode.PolylinePath;
+                session.Regions.Clear();
+                session.BoundaryRegionGroups.Clear();
+                VxtTransientPreview.Instance.Clear();
+                VxtTransientPreview.Instance.ShowBoundarySelection(doc, session.Boundaries, session.BoundaryHoleGroups);
+                session.ViewModel?.SetPreviewError(ex.Message);
+                doc.Editor.WriteMessage("\nHNL Tool - HCF: " + ex.Message);
+                return;
+            }
             catch (System.Exception ex)
             {
+                session.LastDirectionPartitionStatus = ex.Message;
                 doc.Editor.WriteMessage(
                     "\nHNL Tool - Ceiling Framing Pro: Không thể chia mảng theo tuyến gấp khúc: " + ex.Message);
                 return;
@@ -699,6 +726,7 @@ namespace HNL.VXT.AutoCAD
                 }
             }
             // Commit only after every selected ceiling boundary partitions successfully.
+            session.LastDirectionPartitionStatus = "accepted";
             session.Settings.MainDirection = MainDirectionMode.PolylinePath;
             session.ConfirmedManualDirectionMode = MainDirectionMode.PolylinePath;
             session.Settings.DirectionDegrees = firstAngle;
@@ -864,6 +892,8 @@ namespace HNL.VXT.AutoCAD
                     session.Regions.AddRange(group);
                 }
                 session.BoundaryFurringFromFarEdges.Clear();
+                session.LastDirectionGuidePoints.Clear();
+                session.LastDirectionPartitionStatus = "manual-rectangle-regions";
                 session.ConfirmedManualDirectionMode = MainDirectionMode.RectangleRegions;
                 accepted = true;
                 VxtTransientPreview.Instance.Refresh();

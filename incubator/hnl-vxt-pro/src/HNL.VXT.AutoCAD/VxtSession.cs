@@ -69,6 +69,8 @@ namespace HNL.VXT.AutoCAD
             DraftGate.Cancel(); DraftCache=null;
             ViewModel?.WallDraft?.SetStatus("Đổi bản vẽ; chọn lại nguồn.", false);
             ViewModel?.CeilingDraft?.SetStatus("Đổi bản vẽ; chọn lại nguồn.", false);
+            LastDirectionGuidePoints.Clear();
+            LastDirectionPartitionStatus = string.Empty;
             ConfirmedManualDirectionMode = null;
             ClearPointPickSnapshot();
             Boundaries.Clear();
@@ -118,6 +120,9 @@ namespace HNL.VXT.AutoCAD
 
         // V6.7.4 parity: one command can receive a selection set containing many
         // closed ceiling polylines. Each polygon remains an independent ceiling area.
+        internal List<Point2> LastDirectionGuidePoints { get; } = new List<Point2>();
+        internal string LastDirectionPartitionStatus { get; set; } = string.Empty;
+
         public List<Boundary2> Boundaries { get; } = new List<Boundary2>();
         public List<ObjectId> BoundaryIds { get; } = new List<ObjectId>();
         internal VxtPointPickSnapshot PointPickSnapshot { get; private set; }
@@ -149,6 +154,8 @@ namespace HNL.VXT.AutoCAD
             get => Boundaries.Count == 0 ? null : Boundaries[0];
             set
             {
+                LastDirectionGuidePoints.Clear();
+                LastDirectionPartitionStatus = string.Empty;
                 ConfirmedManualDirectionMode = null;
                 ClearPointPickSnapshot();
                 Boundaries.Clear();

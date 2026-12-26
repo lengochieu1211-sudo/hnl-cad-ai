@@ -12,6 +12,11 @@ namespace HNL.VXT.Core.Layout
     /// A single path segment intentionally produces no region split and is handled by the
     /// certified TwoPoints path instead.
     /// </summary>
+    public sealed class VxtClosedGuideRequiresRegionsException : InvalidOperationException
+    {
+        public VxtClosedGuideRequiresRegionsException(string message) : base(message) { }
+    }
+
     public static class VxtPolylineDirectionPartitioner
     {
         private const double Eps = 1e-7;
@@ -21,7 +26,8 @@ namespace HNL.VXT.Core.Layout
             Boundary2 boundary,
             IReadOnlyList<Point2> pathPoints,
             bool furringFromFarEdge = false,
-            IReadOnlyList<Boundary2> boundaryHoles = null)
+            IReadOnlyList<Boundary2> boundaryHoles = null,
+            bool requireRectangularClosedGuide = false)
         {
             if (boundary == null) throw new ArgumentNullException(nameof(boundary));
             if (pathPoints == null) throw new ArgumentNullException(nameof(pathPoints));
@@ -91,6 +97,18 @@ namespace HNL.VXT.Core.Layout
                         break;
                     }
                 }
+            }
+
+            if (rectangularLoop && requireRectangularClosedGuide)
+            {
+                var count = boundaryHoles?.Count ?? 0;
+                var reason = count == 0 ? "Chưa nhận lỗ trong biên trần." :
+                    "Đã nhận " + count + " lỗ nhưng không xác nhận được một vành HCN đúng tuyến.";
+                throw new VxtClosedGuideRequiresRegionsException(
+                    "Tuyến kín vuông góc chưa chia được dải chữ nhật: " + reason +
+                    " Chọn lại điểm vào phần trần quanh lỗ, hoặc chọn chế độ Chia HCN và chia vùng thủ công. " +
+                    "Không tự chia chéo. / Closed orthogonal guide has no verified rectangular ring; " +
+                    "pick the actual ceiling around the opening, or define rectangle regions manually.");
             }
 
             var regions = new List<VxtLayoutRegion>(directions.Count);

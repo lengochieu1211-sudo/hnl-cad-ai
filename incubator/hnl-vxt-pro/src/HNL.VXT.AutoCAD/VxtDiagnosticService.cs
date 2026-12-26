@@ -434,7 +434,25 @@ namespace HNL.VXT.AutoCAD
             }
             if (session.Boundaries.Count > 0) sb.Append("\n  ");
 
-            sb.Append("],\n  \"regions\": [");
+            sb.Append("],\n  \"boundaryHoleGroups\": [");
+            for (int i=0;i<session.Boundaries.Count;i++)
+            {
+                if(i>0) sb.Append(",");
+                sb.Append("[");
+                var holes=i<session.BoundaryHoleGroups.Count ? session.BoundaryHoleGroups[i] : null;
+                if(holes!=null)
+                for(int j=0;j<holes.Count;j++)
+                {
+                    if(j>0) sb.Append(",");
+                    AppendGeometryPoints(sb,holes[j].Vertices);
+                }
+                sb.Append("]");
+            }
+            sb.Append("],\n");
+            JsonProp(sb,"lastDirectionPartitionStatus",session.LastDirectionPartitionStatus,true);
+            sb.Append("  \"lastDirectionGuidePoints\": ");
+            AppendGeometryPoints(sb,session.LastDirectionGuidePoints);
+            sb.Append(",\n  \"regions\": [");
             for (var i = 0; i < session.Regions.Count; i++)
             {
                 var r = session.Regions[i];
@@ -461,6 +479,18 @@ namespace HNL.VXT.AutoCAD
             if (session.Regions.Count > 0) sb.Append("\n  ");
             sb.Append("]\n}\n");
             return sb.ToString();
+        }
+
+        private static void AppendGeometryPoints(StringBuilder sb,IReadOnlyList<Point2> points)
+        {
+            sb.Append("[");
+            for(int i=0;i<points.Count;i++)
+            {
+                if(i>0) sb.Append(",");
+                sb.Append("{\"x\": ").Append(Num(points[i].X))
+                  .Append(", \"y\": ").Append(Num(points[i].Y)).Append("}");
+            }
+            sb.Append("]");
         }
 
         private static string BuildConstraintsJson(VxtPreviewPlan plan)

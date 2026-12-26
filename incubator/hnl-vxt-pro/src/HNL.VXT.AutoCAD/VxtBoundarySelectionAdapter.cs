@@ -107,6 +107,8 @@ namespace HNL.VXT.AutoCAD
                 session.LayInExistingHatches.Clear();
                 session.ViewModel?.LayIn?.SetPolylineSourceSelected();
                 session.Regions.Clear();
+                session.LastDirectionGuidePoints.Clear();
+                session.LastDirectionPartitionStatus = string.Empty;
                 session.ConfirmedManualDirectionMode = null;
                 session.BoundaryRegionGroups.Clear();
                 session.BoundaryHoleGroups.Clear();
