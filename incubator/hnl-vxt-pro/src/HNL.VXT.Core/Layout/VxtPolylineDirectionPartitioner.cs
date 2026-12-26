@@ -53,6 +53,24 @@ namespace HNL.VXT.Core.Layout
                 furringFromFarEdge, out var stripRegions))
                 return stripRegions;
 
+            if (!isClosed && directions.Count > 3 &&
+                IsOrthogonalMultiGuide(directions))
+            {
+                // Strict orthogonal source boundaries can be certified as true strips.
+                // Do not square a skew source or extrapolate unsupported hole geometry.
+                var axis = directions[0];
+                var shape = boundary.Vertices.ToList();
+                if (IsAxisAlignedPolygon(shape, axis))
+                {
+                    if (boundaryHoles != null && boundaryHoles.Count > 0)
+                        throw MultiStripError();
+                    if (!TryPartitionMultiOrthogonalStrip(shape, points, directions,
+                        furringFromFarEdge, out var multiRegions))
+                        throw MultiStripError();
+                    return multiRegions;
+                }
+            }
+
             if (isClosed && TryPartitionRectangularRing(boundary, boundaryHoles, points, directions,
                 furringFromFarEdge, out var ringRegions))
                 return ringRegions;
@@ -228,6 +246,153 @@ namespace HNL.VXT.Core.Layout
                 if (delta != 1 && delta != 3) return false;
             }
             return true;
+        }
+
+        private static InvalidOperationException MultiStripError() =>
+            new InvalidOperationException("Không thể xác nhận chia dải chữ nhật không chồng/lọt vùng. " +
+                "Hãy chia vùng thủ công hoặc thiết lập lại hướng. / Unable to certify rectangular strips; " +
+                "split regions manually or redraw the direction guide.");
+
+        private static bool IsOrthogonalMultiGuide(IReadOnlyList<Vector2> directions)
+        {
+            var u = directions[0];
+            for (int i = 0; i < directions.Count; i++)
+            {
+                var d = directions[i];
+                var off = i % 2 == 0 ? d.X*u.Y-d.Y*u.X : d.X*u.X+d.Y*u.Y;
+                if (Math.Abs(off) > 1e-9) return false;
+            }
+            return true;
+        }
+
+        private static Point2 InBasis(Point2 p, Point2 origin, Vector2 u) =>
+            new Point2((p.X-origin.X)*u.X+(p.Y-origin.Y)*u.Y,
+                -(p.X-origin.X)*u.Y+(p.Y-origin.Y)*u.X);
+
+        private static bool IsAxisAlignedPolygon(IReadOnlyList<Point2> polygon, Vector2 u)
+        {
+            const double t = 1e-5;
+            if (polygon.Count < 4) return false;
+            var origin = polygon[0];
+            for (int i=0; i<polygon.Count; i++)
+            {
+                var a=InBasis(polygon[i],origin,u);
+                var b=InBasis(polygon[(i+1)%polygon.Count],origin,u);
+                var dx=Math.Abs(b.X-a.X); var dy=Math.Abs(b.Y-a.Y);
+                if (Math.Max(dx,dy)<=t || Math.Min(dx,dy)>t) return false;
+            }
+            return true;
+        }
+
+        // For orthogonal polygons the intersection of any two edge bounds is the
+        // actual intersection. Reject nonadjacent touches as well as crossings.
+        private static bool IsSimpleAxisAlignedPolygon(IReadOnlyList<Point2> polygon, Vector2 u)
+        {
+            if (!IsAxisAlignedPolygon(polygon,u)) return false;
+            const double t=1e-5;
+            var p=polygon.Select(q=>InBasis(q,polygon[0],u)).ToArray();
+            for(int i=0;i<p.Length;i++)
+            {
+                var prev=p[(i+p.Length-1)%p.Length]; var a=p[i]; var b=p[(i+1)%p.Length];
+                var ax=a.X-prev.X; var ay=a.Y-prev.Y;
+                var bx=b.X-a.X; var by=b.Y-a.Y;
+                // Adjacent collinear reversal creates an overlapping edge.
+                if (Math.Abs(ax*by-ay*bx)<=t && ax*bx+ay*by<0) return false;
+                for(int j=i+1;j<p.Length;j++)
+                {
+                    if(j==i+1 || (i==0 && j==p.Length-1)) continue;
+                    var c=p[j]; var d=p[(j+1)%p.Length];
+                    if(Math.Max(Math.Min(a.X,b.X),Math.Min(c.X,d.X)) <=
+                        Math.Min(Math.Max(a.X,b.X),Math.Max(c.X,d.X))+t &&
+                       Math.Max(Math.Min(a.Y,b.Y),Math.Min(c.Y,d.Y)) <=
+                        Math.Min(Math.Max(a.Y,b.Y),Math.Max(c.Y,d.Y))+t) return false;
+                }
+            }
+            return true;
+        }
+
+        private static double LocalArea(IReadOnlyList<Point2> polygon, Vector2 u) =>
+            Math.Abs(SignedArea(polygon.Select(p=>InBasis(p,polygon[0],u)).ToList()));
+
+        private static bool IsRectangularStrip(List<Point2> polygon, Vector2 u)
+        {
+            if(!IsSimpleAxisAlignedPolygon(polygon,u)) return false;
+            var p=polygon.Select(q=>InBasis(q,polygon[0],u)).ToList();
+            var area=(p.Max(q=>q.X)-p.Min(q=>q.X))*(p.Max(q=>q.Y)-p.Min(q=>q.Y));
+            return area>=1 && Math.Abs(area-LocalArea(polygon,u))<=Math.Max(.01,area*1e-9);
+        }
+
+        private static bool StrictlyInside(List<Point2> polygon, Point2 p)
+        {
+            if(!ContainsOrTouches(polygon,p)) return false;
+            for(int i=0;i<polygon.Count;i++)
+                if(DistancePointToSegment(p,polygon[i],polygon[(i+1)%polygon.Count])<=.01)
+                    return false;
+            return true;
+        }
+
+        private static bool TryPartitionMultiOrthogonalStrip(List<Point2> boundary,
+            IReadOnlyList<Point2> points, IReadOnlyList<Vector2> directions,
+            bool farEdge, out IReadOnlyList<VxtLayoutRegion> regions)
+        {
+            regions=null;
+            // Generous practical bound, with an independent candidate budget below.
+            if(directions.Count>24 || boundary.Count>256) return false;
+            var axis=directions[0];
+            if(!IsSimpleAxisAlignedPolygon(boundary,axis)) return false;
+            var witnesses=Enumerable.Range(0,directions.Count)
+                .Select(i=>(points[i]+points[i+1])*.5).ToArray();
+            if(witnesses.Any(p=>!StrictlyInside(boundary,p))) return false;
+            var result=new List<VxtLayoutRegion>();
+            int budget=1024;
+            if(!TryPeelMultiStrip(boundary,0,points,directions,witnesses,axis,farEdge,result,ref budget))
+                return false;
+            var area=LocalArea(boundary,axis);
+            var total=result.Sum(r=>LocalArea(r.RegionBoundary.Vertices,axis));
+            if(result.Count!=directions.Count || Math.Abs(area-total)>Math.Max(.01,area*1e-8))
+                return false;
+            regions=result;
+            return true;
+        }
+
+        private static bool TryPeelMultiStrip(List<Point2> remainder, int i,
+            IReadOnlyList<Point2> points, IReadOnlyList<Vector2> directions,
+            IReadOnlyList<Point2> witnesses, Vector2 axis, bool farEdge,
+            List<VxtLayoutRegion> result, ref int budget)
+        {
+            if(i==directions.Count-1)
+            {
+                if(!IsRectangularStrip(remainder,axis) || !StrictlyInside(remainder,witnesses[i]))
+                    return false;
+                result.Add(MakeRegion(remainder,directions[i],farEdge));
+                return true;
+            }
+
+            var sign=Math.Sign(SignedArea(remainder.Select(p=>InBasis(p,remainder[0],axis)).ToList()));
+            var reflexes=Enumerable.Range(0,remainder.Count)
+                .Where(k=>sign*Cross(remainder[(k+remainder.Count-1)%remainder.Count],
+                    remainder[k],remainder[(k+1)%remainder.Count]) < -Eps)
+                .OrderBy(k=>remainder[k].DistanceTo(points[i+1])).ThenBy(k=>k).ToList();
+            var area=LocalArea(remainder,axis);
+            foreach(int k in reflexes)
+            foreach(int sense in new[]{-1,1})
+            {
+                if(--budget<0) return false;
+                var ray=new Vector2(axis.X*sense,axis.Y*sense);
+                if(!TrySplitAtInteriorRay(remainder,k,ray,out var a,out var b)) continue;
+                bool inA=StrictlyInside(a,witnesses[i]), inB=StrictlyInside(b,witnesses[i]);
+                if(inA==inB) continue;
+                var owned=inA?a:b; var rest=inA?b:a;
+                if(!IsRectangularStrip(owned,axis) || !IsSimpleAxisAlignedPolygon(rest,axis)) continue;
+                if(witnesses.Skip(i+1).Any(p=>ContainsOrTouches(owned,p)||!StrictlyInside(rest,p))) continue;
+                if(Math.Abs(LocalArea(owned,axis)+LocalArea(rest,axis)-area)>
+                    Math.Max(.01,area*1e-8)) continue;
+                result.Add(MakeRegion(owned,directions[i],farEdge));
+                if(TryPeelMultiStrip(rest,i+1,points,directions,witnesses,axis,farEdge,result,ref budget))
+                    return true;
+                result.RemoveAt(result.Count-1);
+            }
+            return false;
         }
 
         private static bool TryPartitionOrthogonalStrip(
