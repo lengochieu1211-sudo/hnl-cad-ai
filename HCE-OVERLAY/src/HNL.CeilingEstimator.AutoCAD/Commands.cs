@@ -24,6 +24,9 @@ namespace HNL.CeilingEstimator.AutoCAD
         [CommandMethod("HCECALC", CommandFlags.Modal)]
         public void HceCalculate() { RunCeilingEstimator(); }
 
+        [CommandMethod("HCESTYLE", CommandFlags.Modal)]
+        public void HceStyleResources() { HceCadResources.CreateFromSelectedBases(); }
+
         [CommandMethod("HCEQA", CommandFlags.Modal)]
         public void HatchDiagnostic()
         {
@@ -1215,7 +1218,7 @@ namespace HNL.CeilingEstimator.AutoCAD
         }
 
         private static void AddCadLabel(BlockTableRecord space, Transaction transaction,
-            LabelSpec spec, ObjectId styleId, double labelHeight)
+            LabelSpec spec, ObjectId styleId, double labelHeight, ObjectId layerId)
         {
             var p = spec.Piece.LabelPointWcs;
             if (double.IsNaN(p.X) || double.IsNaN(p.Y) ||
@@ -1233,6 +1236,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                 ColorIndex = spec.ColorIndex
             };
             if (!styleId.IsNull) label.TextStyleId = styleId;
+            if (!layerId.IsNull) label.LayerId = layerId;
             space.AppendEntity(label);
             transaction.AddNewlyCreatedDBObject(label, true);
         }
@@ -1447,6 +1451,8 @@ namespace HNL.CeilingEstimator.AutoCAD
             var rows = cutHeadingRow + (cutDetailsEnabled ? 2 + Math.Max(1, cutRows.Count) : 0);
             using (var transaction = database.TransactionManager.StartTransaction())
             {
+                var tableLayerId=HceCadResources.ResolveOutputLayer(database,transaction,profile.TableLayer);
+                var labelLayerId=drawLabels?HceCadResources.ResolveOutputLayer(database,transaction,profile.LabelLayer):ObjectId.Null;
                 var currentSpace = (BlockTableRecord)transaction.GetObject(
                     database.CurrentSpaceId, OpenMode.ForWrite);
                 using (var table = new Table())
@@ -1464,6 +1470,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                     if (cadTableStyleId.IsNull)
                         throw new InvalidOperationException("HCE DWG has no active CAD Table Style");
                     table.TableStyle = cadTableStyleId;
+                    if (!tableLayerId.IsNull) table.LayerId=tableLayerId;
                     var cadTableStyle = (TableStyle)transaction.GetObject(
                         cadTableStyleId, OpenMode.ForRead);
                     table.SetSize(rows, 4);
@@ -1636,7 +1643,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                     transaction.AddNewlyCreatedDBObject(table, true);
                     if (drawLabels)
                         foreach (var spec in labelSpecs)
-                            AddCadLabel(currentSpace, transaction, spec, styleId, labelHeight);
+                            AddCadLabel(currentSpace, transaction, spec, styleId, labelHeight, labelLayerId);
                     // Both table and labels commit in one AutoCAD transaction.
                     transaction.Commit();
                 }

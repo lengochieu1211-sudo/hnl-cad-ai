@@ -28,6 +28,11 @@ internal static class Program {
         mode.SelectedIndex=1;Flush(view);
         var profile=HceLegacyProfiles.For(Host.DocumentManager.MdiActiveDocument.Database);
         Check("native view mode binding selects D",profile.Module=="D");
+        var labelLayer=Walk(view).OfType<ComboBox>().Single(x=>x.Name=="hceLabelLayer");
+        var tableLayer=Walk(view).OfType<ComboBox>().Single(x=>x.Name=="hceTableLayer");
+        Check("default layer behavior unchanged",labelLayer.SelectedIndex==0&&tableLayer.SelectedIndex==0&&profile.LabelLayer==""&&profile.TableLayer=="");
+        labelLayer.SelectedItem="USER_LAYER";tableLayer.SelectedItem="HNL_HCE_TABLE";Flush(view);
+        Check("independent layer choice and actual profile binding",profile.LabelLayer=="USER_LAYER"&&profile.TableLayer=="HNL_HCE_TABLE");
         var gear=Walk(view).OfType<Button>().Single(x=>x.Name=="hceAppearanceGear");
         gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
         var choices=Walk(view).OfType<ComboBox>().Where(x=>x.Name.StartsWith("appearance")).ToDictionary(x=>x.Name);
@@ -54,11 +59,14 @@ internal static class Program {
         Flush(view);Check("HCF light + 120 percent actual settings",Math.Abs(choices["appearanceAppearanceKind"].FontSize-14.4)<.01);
         Save(window,view,dest,"06-settings-120");
         gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
-        Check("never changed user CAD calculation profile",mode.SelectedIndex==1&&profile.Module=="D"&&Host.DocumentManager.MdiActiveDocument.Commands.Count==0);
+        Check("never changed user CAD calculation profile",mode.SelectedIndex==1&&profile.Module=="D"&&profile.LabelLayer=="USER_LAYER"&&profile.TableLayer=="HNL_HCE_TABLE"&&Host.DocumentManager.MdiActiveDocument.Commands.Count==0);
         Save(window,view,dest,"06-calculator-120");
         window.Width=360;window.Height=535;Flush(view);
         Check("narrow actual client not clipped",view.ActualWidth<=window.ActualWidth&&gear.PointToScreen(new Point(gear.ActualWidth,0)).X<=view.PointToScreen(new Point(view.ActualWidth,0)).X+.5);
         Save(window,view,dest,"07-narrow-calculator");
+        var createResources=Walk(view).OfType<Button>().Single(x=>string.Equals(x.Content as string,"Tạo tài nguyên HNL",StringComparison.Ordinal));
+        createResources.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check("explicit resource command route only",Host.DocumentManager.MdiActiveDocument.Commands.SequenceEqual(new[]{"HCESTYLE\n"}));
         view.UpdateWorkProgress(35,"Phân tích Hatch",false);Flush(view);
         Check("actual real progress displayed",Walk(view).OfType<ProgressBar>().Any(x=>x.Value==35));
         File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),$"PASS {checks} checks; {desktopCount} actual foreground desktop captures; fake host ONLY, not AutoCAD runtime.");

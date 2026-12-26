@@ -20,6 +20,9 @@ namespace HNL.CeilingEstimator.AutoCAD
         public string TableTextStyle = string.Empty;
         // Independent ACAD_TABLESTYLE selection; blank follows DWG CTABLESTYLE.
         public string CadTableStyle = string.Empty;
+        // Blank preserves original current-layer behavior. These only govern new HCE output.
+        public string LabelLayer = string.Empty;
+        public string TableLayer = string.Empty;
         public double TableTextHeight = 0.0;
         // Legacy separate height for N/G/L labels placed in the CAD drawing.
         public double LabelTextHeight = 100.0;
@@ -76,6 +79,15 @@ namespace HNL.CeilingEstimator.AutoCAD
         }
     }
 
+
+    internal static class HceResourceNames
+    {
+        internal const string LabelLayer = "HNL_HCE_LABEL";
+        internal const string TableLayer = "HNL_HCE_TABLE";
+        internal const string TextStyle = "HNL_TEXT";
+        internal const string TableStyle = "HNL_TABLE";
+        // No dimension entity currently emitted by HCE: no unused DimStyle creation.
+    }
 
     // Per-native-DWG session state. Managed Database wrappers are not suitable
     // as ConditionalWeakTable keys across Palette and command contexts.

@@ -13,8 +13,10 @@ namespace Autodesk.AutoCAD.DatabaseServices {
     public sealed class DBDictionary : List<DBDictionaryEntry> { public DBDictionary(){Add(new DBDictionaryEntry{Key="Standard"});Add(new DBDictionaryEntry{Key="User_Table"});} }
     public sealed class TextStyleTable : List<ObjectId> { public TextStyleTable(){Add(new ObjectId(3));Add(new ObjectId(4));} }
     public sealed class TextStyleTableRecord { public string Name="Standard"; }
+    public sealed class LayerTable : List<ObjectId> { public LayerTable(){Add(new ObjectId(6));Add(new ObjectId(7));Add(new ObjectId(8));} }
+    public sealed class LayerTableRecord { public string Name="0"; public bool IsDependent=false; }
     public sealed class Transaction:IDisposable {
-        public object GetObject(ObjectId id,OpenMode mode) { if(id.Value==1)return new DBDictionary();if(id.Value==2)return new TextStyleTable();return new TextStyleTableRecord{Name=id.Value==3?"Standard":"User_Text"}; }
+        public object GetObject(ObjectId id,OpenMode mode) { if(id.Value==1)return new DBDictionary();if(id.Value==2)return new TextStyleTable();if(id.Value==5)return new LayerTable();if(id.Value>=6)return new LayerTableRecord{Name=id.Value==6?"USER_LAYER":id.Value==7?"HNL_HCE_LABEL":"HNL_HCE_TABLE"};return new TextStyleTableRecord{Name=id.Value==3?"Standard":"User_Text"}; }
         public void Dispose(){}
     }
     public sealed class TransactionManager {public Transaction StartTransaction()=>new Transaction();}
@@ -22,6 +24,7 @@ namespace Autodesk.AutoCAD.DatabaseServices {
         public IntPtr UnmanagedObject {get;} = new IntPtr(41);
         public ObjectId TableStyleDictionaryId {get;} =new ObjectId(1);
         public ObjectId TextStyleTableId {get;} =new ObjectId(2);
+        public ObjectId LayerTableId {get;} =new ObjectId(5);
         public TransactionManager TransactionManager {get;} =new TransactionManager();
     }
 }

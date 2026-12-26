@@ -69,6 +69,14 @@ namespace HNL.CeilingEstimator.AutoCAD
             _view?.EndWork(complete);
         }
 
+        internal static void RefreshResourcesAfterCommand()
+        {
+            if(_view==null || !_active)return;
+            try { _view.Dispatcher.BeginInvoke(new Action(()=>_view?.RefreshLegacyControls()),
+                System.Windows.Threading.DispatcherPriority.ApplicationIdle); }
+            catch(System.Exception) { /* committed resource creation must not be reported as failed on UI teardown */ }
+        }
+
         internal static void ForgetDatabase(IntPtr key)
         {
             _view?.ForgetDatabase(key);
@@ -178,6 +186,8 @@ namespace HNL.CeilingEstimator.AutoCAD
         private TextBox? _legacyTolerance;
         private ComboBox? _legacyTableStyle;
         private ComboBox? _legacyCadTableStyle;
+        private ComboBox? _legacyLabelLayer;
+        private ComboBox? _legacyTableLayer;
         private TextBox? _legacyTableHeight;
         private TextBox? _legacyLabelHeight;
         private CheckBox? _legacyCutList;
@@ -1010,6 +1020,9 @@ namespace HNL.CeilingEstimator.AutoCAD
             wrapped.Children.Add(Card(config));
             wrapped.Children.Add(Card(gridSection));
             var table = Section("Bảng CAD", "#A78BFA");
+            var resources=Section("Layer & kiểu CAD","#38BDF8");
+            _legacyLabelLayer=AddLayerChoice(resources,"Layer mã ô N/G/L","hceLabelLayer",true);
+            _legacyTableLayer=AddLayerChoice(resources,"Layer bảng CAD","hceTableLayer",false);
             var cadStyleRow = new Grid { Margin = new Thickness(0, 0, 0, RowSpacing) };
             cadStyleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
             cadStyleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1022,11 +1035,11 @@ namespace HNL.CeilingEstimator.AutoCAD
                 if (profile == null) return;
                 profile.CadTableStyle = _legacyCadTableStyle.SelectedIndex == 0 ? string.Empty :
                     _legacyCadTableStyle.SelectedItem?.ToString() ?? string.Empty;
-                RefreshSelectionState(profile);
+                RefreshSelectionState(profile);MarkResultsOutdated();
             };
             Grid.SetColumn(_legacyCadTableStyle, 1);
             cadStyleRow.Children.Add(_legacyCadTableStyle);
-            table.Children.Add(cadStyleRow);
+            resources.Children.Add(cadStyleRow);
             var styleRow = new Grid { Margin = new Thickness(0, 0, 0, RowSpacing) };
             styleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
             styleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1042,10 +1055,16 @@ namespace HNL.CeilingEstimator.AutoCAD
                 if (profile == null) return;
                 profile.TableTextStyle = _legacyTableStyle.SelectedIndex == 0 ? string.Empty :
                     _legacyTableStyle.SelectedItem?.ToString() ?? string.Empty;
+                MarkResultsOutdated();
             };
             Grid.SetColumn(_legacyTableStyle, 1);
             styleRow.Children.Add(_legacyTableStyle);
-            table.Children.Add(styleRow);
+            resources.Children.Add(styleRow);
+            var makeResources=CommandButton("Tạo tài nguyên HNL","HCESTYLE",false);
+            makeResources.ToolTip="Tạo các mục còn thiếu: HNL_HCE_LABEL, HNL_HCE_TABLE, HNL_TEXT, HNL_TABLE từ lựa chọn hiện tại. Có xác nhận; không ghi đè tên trùng, không đổi kiểu đang dùng.";
+            resources.Children.Add(makeResources);
+            resources.Children.Add(Text("HCE không vẽ Dim; không thêm DimStyle dư.",HintTextSize,_muted,FontWeights.Normal));
+            wrapped.Children.Add(Card(resources));
 
             var heightRow = new Grid { Margin = new Thickness(0, 0, 0, RowSpacing) };
             heightRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
@@ -1309,6 +1328,8 @@ namespace HNL.CeilingEstimator.AutoCAD
             if (_legacyCadTableStyle != null && _legacyCadTableStyle.SelectedIndex >= 0)
                 candidate.CadTableStyle = _legacyCadTableStyle.SelectedIndex == 0
                     ? string.Empty : _legacyCadTableStyle.SelectedItem?.ToString() ?? string.Empty;
+            candidate.LabelLayer=SelectedName(_legacyLabelLayer);
+            candidate.TableLayer=SelectedName(_legacyTableLayer);
             try { candidate.ToOptions(); }
             catch (System.Exception ex)
             {
@@ -1330,6 +1351,8 @@ namespace HNL.CeilingEstimator.AutoCAD
             profile.LabelTextHeight = candidate.LabelTextHeight;
             profile.TableTextStyle = candidate.TableTextStyle;
             profile.CadTableStyle = candidate.CadTableStyle;
+            profile.LabelLayer=candidate.LabelLayer;
+            profile.TableLayer=candidate.TableLayer;
             if (_legacyValidation != null) _legacyValidation.Text = string.Empty;
             RefreshSelectionState(profile);
             HceLegacyProfiles.Queue(document.Database, candidate);
@@ -1405,6 +1428,51 @@ namespace HNL.CeilingEstimator.AutoCAD
             }
             else if (_legacyValidation != null)
                 _legacyValidation.Text = "HNL Tool: Cao mã ô phải lớn hơn 0 và không quá 10000 mm.";
+        }
+
+        private ComboBox AddLayerChoice(StackPanel host,string label,string id,bool forLabel)
+        {
+            var row=new Grid{Margin=new Thickness(0,0,0,RowSpacing)};
+            row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(138)});
+            row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+            row.Children.Add(Text(label,BodyTextSize,_muted,FontWeights.Normal));
+            var selector=new ComboBox{MinHeight=ControlMinHeight,Foreground=_primary,Name=id};
+            selector.ToolTip="Theo Layer hiện hành nếu không chọn. Chỉ áp dụng cho đối tượng mới; Layer cũ không đổi.";
+            selector.SelectionChanged+=(o,e)=>{
+                if(_loadingLegacyControls||selector.SelectedIndex<0)return;
+                var profile=ActiveLegacyProfile();if(profile==null)return;
+                var name=SelectedName(selector);
+                if(forLabel)profile.LabelLayer=name;else profile.TableLayer=name;
+                RefreshSelectionState(profile);MarkResultsOutdated();
+            };
+            Grid.SetColumn(selector,1);row.Children.Add(selector);host.Children.Add(row);return selector;
+        }
+
+        private static string SelectedName(ComboBox? selector)
+            => selector==null||selector.SelectedIndex<=0?string.Empty:selector.SelectedItem?.ToString()??string.Empty;
+
+        private void RefreshOutputLayers(HceLegacyProfile profile)
+        {
+            var names=new System.Collections.Generic.List<string>();
+            var doc=CadApplication.DocumentManager.MdiActiveDocument;
+            if(doc!=null)try{
+                using(var tr=doc.Database.TransactionManager.StartTransaction()){
+                    var layers=(LayerTable)tr.GetObject(doc.Database.LayerTableId,OpenMode.ForRead);
+                    foreach(ObjectId id in layers){var layer=(LayerTableRecord)tr.GetObject(id,OpenMode.ForRead);if(!layer.IsDependent)names.Add(layer.Name);}
+                }
+                names.Sort(StringComparer.OrdinalIgnoreCase);
+            }catch(System.Exception){}
+            FillLayer(_legacyLabelLayer,profile.LabelLayer,names);FillLayer(_legacyTableLayer,profile.TableLayer,names);
+        }
+        private static void FillLayer(ComboBox? selector,string selected,System.Collections.Generic.List<string> names)
+        {
+            if(selector==null)return;
+            selector.Items.Clear();selector.Items.Add("Theo Layer hiện hành");
+            foreach(var n in names)selector.Items.Add(n);
+            int index=0;
+            for(int i=1;i<selector.Items.Count;i++)if(string.Equals(selector.Items[i]?.ToString(),selected,StringComparison.OrdinalIgnoreCase)){index=i;break;}
+            if(index==0&&!string.IsNullOrWhiteSpace(selected)){selector.Items.Add(selected);index=selector.Items.Count-1;}
+            selector.SelectedIndex=index;
         }
 
         private void RefreshCadTableStyles(HceLegacyProfile profile)
@@ -1541,7 +1609,11 @@ namespace HNL.CeilingEstimator.AutoCAD
                 direction == settings.Direction && grid == settings.GridMode &&
                 Math.Abs(tableHeight - settings.TableTextHeight) < 1e-9 &&
                 Math.Abs(labelHeight - settings.LabelTextHeight) < 1e-9 &&
-                (_legacySnap?.IsChecked == true) == settings.SnapEnabled;
+                (_legacySnap?.IsChecked == true) == settings.SnapEnabled &&
+                string.Equals(SelectedName(_legacyTableStyle),settings.TableTextStyle,StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(SelectedName(_legacyCadTableStyle),settings.CadTableStyle,StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(SelectedName(_legacyLabelLayer),settings.LabelLayer,StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(SelectedName(_legacyTableLayer),settings.TableLayer,StringComparison.OrdinalIgnoreCase);
         }
 
         internal void BeginWork(HceLegacyProfile settings, IntPtr nativeDatabase)
@@ -1657,6 +1729,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                     _legacyTolerance.Text = profile.Tolerance.ToString("0.###", CultureInfo.CurrentCulture);
                     _legacyTolerance.IsEnabled = profile.SnapEnabled;
                 }
+                RefreshOutputLayers(profile);
                 RefreshCadTableStyles(profile);
                 RefreshTableStyles(profile);
                 if (_legacyTableHeight != null)
@@ -1820,6 +1893,12 @@ namespace HNL.CeilingEstimator.AutoCAD
                     }
                     if (!CommitPendingCalculationSettings(document)) return;
                     UpdateWorkProgress(0, "Đang chờ AutoCAD nhận lệnh HCECALC...", false);
+                }
+                if(command=="HCESTYLE"){
+                    try{
+                        if(HcePaletteService.IsCalculating||HceLegacyProfiles.IsQueued(document.Database)||Convert.ToInt32(CadApplication.GetSystemVariable("CMDACTIVE"),CultureInfo.InvariantCulture)!=0)
+                        {document.Editor.WriteMessage("\nHNL Tool - Kết thúc lệnh hiện tại trước khi tạo tài nguyên HCE.");return;}
+                    }catch(System.Exception){document.Editor.WriteMessage("\nHNL Tool - Không xác định trạng thái lệnh; hủy tạo tài nguyên.");return;}
                 }
                 document.Editor.WriteMessage("\nHNL Tool - Palette executing " + command + ".");
                 // Invoke from the normal AutoCAD command stack, never from a WPF

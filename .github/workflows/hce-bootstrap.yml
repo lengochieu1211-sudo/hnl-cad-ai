@@ -62,7 +62,7 @@ jobs:
           $profile = 'HCE-OVERLAY/src/HNL.CeilingEstimator.AutoCAD/HceLegacyProfile.cs'
           if (-not (Test-Path $profile)) { throw 'HCE legacy model missing' }
           Copy-Item $profile "$root/src/HNL.CeilingEstimator.AutoCAD/HceLegacyProfile.cs" -Force
-          foreach ($file in @('HceUiPreferences.cs','HcePaletteMaterials.cs','HcePaletteAppearance.cs')) {
+          foreach ($file in @('HceUiPreferences.cs','HcePaletteMaterials.cs','HcePaletteAppearance.cs','HceCadResources.cs')) {
             Copy-Item "HCE-OVERLAY/src/HNL.CeilingEstimator.AutoCAD/$file" "$root/src/HNL.CeilingEstimator.AutoCAD/$file" -Force
           }
           $projects = @(Get-ChildItem "$root/src/Bridges" -Filter 'HNL.CeilingEstimator.AutoCAD.*.csproj' -Recurse -File)
@@ -659,6 +659,10 @@ jobs:
           python -X utf8 HCE-OVERLAY/tests/test_physical_cut_plan.py
           if ($LASTEXITCODE -ne 0) { throw 'HCE physical stock/kerf safety regression failed' }
           Write-Host 'HCE PHYSICAL POSITIVE-KERF CUTTING GATE PASS - synthetic, not manufacturing Golden'
+
+      - name: HCE safe CAD resource naming source contracts
+        shell: pwsh
+        run: python -X utf8 HCE-OVERLAY/tests/test_cad_resources.py
 
       - name: Core regression for six DEMTC modules with X/Y and priority S/D
         shell: powershell
