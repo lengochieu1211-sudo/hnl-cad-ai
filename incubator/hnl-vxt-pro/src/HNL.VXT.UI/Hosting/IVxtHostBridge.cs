@@ -7,6 +7,9 @@ namespace HNL.VXT.UI.Hosting
         string[] GetLayerNames();
     }
 
+    // Active DWG DIMDSEP; null if unavailable. UI locale remains independent.
+    public interface IVxtDecimalHost { string GetDecimalSeparator(); }
+
     public interface IVxtHostBridge
     {
         bool IsDarkTheme { get; }

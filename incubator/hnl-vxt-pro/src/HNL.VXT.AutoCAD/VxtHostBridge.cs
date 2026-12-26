@@ -11,7 +11,7 @@ using HNL.VXT.UI.Hosting;
 
 namespace HNL.VXT.AutoCAD
 {
-    internal sealed class VxtHostBridge : IVxtHostBridge, IVxtLayerCatalog, IVxtDraftHost
+    internal sealed class VxtHostBridge : IVxtHostBridge, IVxtLayerCatalog, IVxtDraftHost, IVxtDecimalHost
     {
         private readonly DispatcherTimer _previewTimer;
         private readonly DispatcherTimer _layInPreviewTimer;
@@ -45,6 +45,18 @@ namespace HNL.VXT.AutoCAD
                 try { return Convert.ToInt32(Application.GetSystemVariable("COLORTHEME")) == 0; }
                 catch { return true; }
             }
+        }
+
+        public string GetDecimalSeparator()
+        {
+            if(Application.DocumentManager.MdiActiveDocument==null)return null;
+            try
+            {
+                var raw=Application.GetSystemVariable("DIMDSEP");
+                if(raw is string s)return s==","||s=="44"?",":".";
+                return Convert.ToInt32(raw)==44?",":".";
+            }
+            catch{return null;}
         }
 
         public string[] GetLayerNames()

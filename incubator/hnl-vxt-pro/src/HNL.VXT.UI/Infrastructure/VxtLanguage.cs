@@ -47,6 +47,9 @@ namespace HNL.VXT.UI.Infrastructure
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             { "Tắt HCF", "Stop HCF" },
+            { "Thanh công cụ HCF", "HCF toolbar" },
+            { "Cuộn để xem các chế độ vẽ", "Scroll to see drawing modes" },
+            { "Cuộn các chế độ HCF", "Scroll HCF modes" },
             { "Layer cũ", "Legacy layers" },
             { "Mối nối ngang không có thanh đỡ", "Unbacked cross joints" },
             { "Chỉ dùng theo cấu tạo được duyệt. Mặc định kiểm tra thanh đỡ; không tự công nhận EI/chịu lực.", "Approved assembly only. Backing is checked by default; no EI or strength certification." },

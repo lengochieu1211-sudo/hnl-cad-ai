@@ -22,6 +22,13 @@ namespace HNL.VXT.UI.Controls
             SyncText();
         }
 
+        public static readonly DependencyProperty DecimalSeparatorProperty=DependencyProperty.RegisterAttached(
+            "DecimalSeparator",typeof(string),typeof(HnlNumericBox),new FrameworkPropertyMetadata(".",FrameworkPropertyMetadataOptions.Inherits,OnDecimalChanged));
+        public static string GetDecimalSeparator(DependencyObject d)=>(string)d.GetValue(DecimalSeparatorProperty);
+        public static void SetDecimalSeparator(DependencyObject d,string separator)=>d.SetValue(DecimalSeparatorProperty,separator);
+        private static void OnDecimalChanged(DependencyObject d,DependencyPropertyChangedEventArgs e)
+        {if(d is HnlNumericBox box&&box.ValueTextBox!=null&&!box.ValueTextBox.IsKeyboardFocusWithin)box.SyncText();}
+
         public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(
             nameof(Value), typeof(double), typeof(HnlNumericBox),
             new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnValueChanged));
@@ -148,7 +155,7 @@ namespace HNL.VXT.UI.Controls
         {
             if (ValueTextBox == null) return;
             _syncing = true;
-            _lastRenderedText = Value.ToString("0.##", CultureInfo.InvariantCulture);
+            _lastRenderedText = HcfDecimalFormat.Format(Value,GetDecimalSeparator(this));
             ValueTextBox.Text = _lastRenderedText;
             _syncing = false;
         }

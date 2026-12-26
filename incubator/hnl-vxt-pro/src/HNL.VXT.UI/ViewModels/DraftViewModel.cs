@@ -114,6 +114,33 @@ namespace HNL.VXT.UI.ViewModels
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(DimStyle)));
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(SelectedDimStyle)));
         }
+        public void RefreshDecimalFormat(string separator)
+        {
+            void Update(ref string field,string property,bool layers=false)
+            {
+                var next=HcfDecimalFormat.ReformatExpression(field,separator,layers);
+                if(next==field)return;
+                field=next;PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(property));
+            }
+            Update(ref _draftStudWidth,nameof(StudWidth));
+            Update(ref _draftStudFlange,nameof(StudFlange));
+            Update(ref _draftStudLip,nameof(StudLip));
+            Update(ref _draftStudGauge,nameof(StudGauge));
+            Update(ref _draftTrackWidth,nameof(TrackWidth));
+            Update(ref _draftTrackFlange,nameof(TrackFlange));
+            Update(ref _draftTrackGauge,nameof(TrackGauge));
+            Update(ref _draftStudSpacing,nameof(StudSpacing));
+            Update(ref _draftMaxXpGap,nameof(MaxXpGap));
+            Update(ref _draftStartOffset,nameof(StartOffset));
+            Update(ref _draftSheetWidth,nameof(SheetWidth));
+            Update(ref _draftSheetLength,nameof(SheetLength));
+            Update(ref _draftMinimumPiece,nameof(MinimumPiece));
+            Update(ref _draftMinimumStagger,nameof(MinimumStagger));
+            Update(ref _draftKerf,nameof(Kerf));
+            Update(ref _draftFaceA,nameof(FaceA),true);
+            Update(ref _draftFaceB,nameof(FaceB),true);
+            Update(ref _draftCeilingLayers,nameof(CeilingLayers),true);
+        }
         public ICommand PreviewCommand{get;}
         public ICommand CreateCommand{get;}
         public ICommand HideCommand{get;}

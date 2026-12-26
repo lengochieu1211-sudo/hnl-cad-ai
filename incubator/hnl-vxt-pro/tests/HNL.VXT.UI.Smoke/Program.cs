@@ -63,6 +63,11 @@ namespace HNL.VXT.UI.Smoke
                 Require(Math.Abs(numeric.Value-1220.0/3)<1e-9,"untouched rounded display cannot round source");
                 numericText.Text="1,234.5";numericText.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Drain(view);
                 Require(Math.Abs(numeric.Value-1220.0/3)<1e-9,"reject mixed grouping and restore value");
+                host.DecimalSeparator=",";view.RefreshCadDecimal(true);Drain(view);
+                Require(numericText.Text=="406,67"&&Math.Abs(numeric.Value-1220.0/3)<1e-9,"CAD comma format preserves exact value");
+                Require(view.ViewModel.WallDraft.StudGauge=="0,55","CAD comma draft value");
+                host.DecimalSeparator=".";view.RefreshCadDecimal(true);Drain(view);
+                Require(numericText.Text=="406.67"&&view.ViewModel.WallDraft.StudGauge=="0.55","CAD dot format and draft value");
                 numeric.Value=originalNumeric;Drain(view);
 
                 // Keep the actual drawing settings non-default so accidental resets are detectable.
@@ -297,7 +302,7 @@ namespace HNL.VXT.UI.Smoke
             return null;
         }
 
-        private sealed class FakeHost : IVxtHostBridge, IVxtLayerCatalog, IVxtDraftHost
+        private sealed class FakeHost : IVxtHostBridge, IVxtLayerCatalog, IVxtDraftHost, IVxtDecimalHost
         {
             public int PreviewCalls { get; private set; }
             public DraftSettings LastDraft {get;private set;}
@@ -307,6 +312,8 @@ namespace HNL.VXT.UI.Smoke
             public bool LastDraftClearErase {get;private set;}
             public void ClearDraft(bool eraseNative=true){ DraftClearCount++;LastDraftClearErase=eraseNative; }
             public bool IsDarkTheme => true;
+            public string DecimalSeparator=".";
+            public string GetDecimalSeparator()=>DecimalSeparator;
             public string[] GetLinetypeNames() => new[] { "Continuous", "HIDDEN" };
             public string[] GetDimStyleNames() => new[] { "Standard" };
             public string[] GetLayerNames() => new[] { "0", "HNL_XC", "HNL_XP" };

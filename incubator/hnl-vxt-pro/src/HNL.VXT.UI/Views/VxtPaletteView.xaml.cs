@@ -1,4 +1,9 @@
+using System;
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Threading;
+using HNL.VXT.UI.Controls;
+using HNL.VXT.Core.Utilities;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
@@ -12,6 +17,25 @@ namespace HNL.VXT.UI.Views
     public partial class VxtPaletteView : UserControl
     {
         private readonly IVxtHostBridge _host;
+        private DispatcherTimer _cadDecimalTimer;
+        private string _cadDecimal;
+        public void RefreshCadDecimal(bool force=false)
+        {
+            if(!force&&Keyboard.FocusedElement is TextBox)return;
+            var raw=(_host as IVxtDecimalHost)?.GetDecimalSeparator();
+            if(raw==null&&_cadDecimal!=null)return;
+            var separator=HcfDecimalFormat.Normalize(raw);
+            if(separator==_cadDecimal&&!force)
+            {
+                ViewModel?.WallDraft?.RefreshDecimalFormat(separator);
+                ViewModel?.CeilingDraft?.RefreshDecimalFormat(separator);
+                return;
+            }
+            _cadDecimal=separator;
+            HnlNumericBox.SetDecimalSeparator(this,separator);
+            ViewModel?.WallDraft?.RefreshDecimalFormat(separator);
+            ViewModel?.CeilingDraft?.RefreshDecimalFormat(separator);
+        }
 
         public VxtPaletteView(IVxtHostBridge host)
         {
@@ -26,6 +50,11 @@ namespace HNL.VXT.UI.Views
             VxtPaletteEnhancer.Apply(this, host, ViewModel);
             InitializePaletteLanguage();
             InitializeSharedSettings();
+            RefreshCadDecimal(true);
+            _cadDecimalTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(1)};
+            _cadDecimalTimer.Tick+=(sender,args)=>RefreshCadDecimal();
+            Loaded+=(sender,args)=>{RefreshCadDecimal();_cadDecimalTimer.Start();};
+            Unloaded+=(sender,args)=>_cadDecimalTimer.Stop();
         }
 
         public VxtPaletteViewModel ViewModel { get; }
