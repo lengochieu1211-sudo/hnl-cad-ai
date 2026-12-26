@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><OutputType>Exe</OutputType><Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings><LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FakeCadHost.cs"/><Compile Include="Program.cs"/>
+    <Compile Include="../../src/HNL.CeilingEstimator.AutoCAD/HcePaletteUi.cs"/>
+    <Compile Include="../../src/HNL.CeilingEstimator.AutoCAD/HceLegacyProfile.cs"/>
+    <Compile Include="../../src/HNL.CeilingEstimator.AutoCAD/HceUiPreferences.cs"/>
+    <Compile Include="../../src/HNL.CeilingEstimator.AutoCAD/HcePaletteAppearance.cs"/>
+    <Compile Include="../../src/HNL.CeilingEstimator.AutoCAD/HcePaletteMaterials.cs"/>
+    <ProjectReference Include="../../../incubator/hnl-ceiling-estimator-pro/src/HNL.CeilingEstimator.Core/HNL.CeilingEstimator.Core.csproj"/>
+  </ItemGroup>
+</Project>

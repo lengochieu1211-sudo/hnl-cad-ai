@@ -198,6 +198,20 @@ namespace HNL.CeilingEstimator.AutoCAD
         private bool _changedWhileCalculating;
         private bool _loadingLegacyControls;
         private IntPtr _lastLegacyDatabaseKey;
+        private readonly bool _hostDark;
+        private HceUiPreferences _appearance;
+        private WpfBorder? _appearancePanel;
+        private UIElement? _mainBody;
+        private WpfButton? _appearanceGear;
+        private bool _loadingAppearance;
+        private readonly System.Collections.Generic.Dictionary<ComboBox, string> _appearanceChoices =
+            new System.Collections.Generic.Dictionary<ComboBox, string>();
+        private readonly System.Collections.Generic.Dictionary<TextBlock, double> _baseTextSizes =
+            new System.Collections.Generic.Dictionary<TextBlock, double>();
+        private readonly System.Collections.Generic.Dictionary<FrameworkElement, Thickness> _baseMargins =
+            new System.Collections.Generic.Dictionary<FrameworkElement, Thickness>();
+        private readonly System.Collections.Generic.Dictionary<FrameworkElement, double> _baseMinHeights =
+            new System.Collections.Generic.Dictionary<FrameworkElement, double>();
 
         public HcePaletteView()
         {
@@ -205,6 +219,8 @@ namespace HNL.CeilingEstimator.AutoCAD
             try { dark = Convert.ToInt32(CadApplication.GetSystemVariable("COLORTHEME"), CultureInfo.InvariantCulture) == 0; }
             catch { /* preserve dark default if host has no theme variable */ }
 
+            _hostDark = dark;
+            _appearance = HceUiPreferences.Load();
             _background = Brush(dark ? "#1B1F23" : "#F3F6F8");
             _surface = Brush(dark ? "#252A30" : "#FFFFFF");
             _border = Brush(dark ? "#3B424A" : "#D7E0E7");
@@ -217,8 +233,12 @@ namespace HNL.CeilingEstimator.AutoCAD
             Background = _background;
             FontFamily = new FontFamily("Segoe UI");
             FontSize = BodyTextSize;
+            UseLayoutRounding=true; SnapsToDevicePixels=true;
             MinWidth = 360;
             Content = BuildLayout();
+            BindThemeTree(this);
+            ApplyAppearance();
+            Loaded += (o,e) => HcePaletteMaterials.RefreshScrollBars(this);
             RefreshLegacyControls();
         }
 
@@ -251,17 +271,17 @@ namespace HNL.CeilingEstimator.AutoCAD
             Resources[SystemColors.InactiveSelectionHighlightTextBrushKey] = _primary;
 
             var popupStyle = new Style(typeof(ComboBoxItem));
-            popupStyle.Setters.Add(new Setter(Control.ForegroundProperty, _primary));
-            popupStyle.Setters.Add(new Setter(Control.BackgroundProperty, inputBackground));
-            popupStyle.Setters.Add(new Setter(Control.BorderBrushProperty, inputBorder));
+            popupStyle.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("PrimaryText")));
+            popupStyle.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("InputBackground")));
+            popupStyle.Setters.Add(new Setter(Control.BorderBrushProperty, new DynamicResourceExtension("InputBorder")));
             popupStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 5, 8, 5)));
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hover.Setters.Add(new Setter(Control.ForegroundProperty, _primary));
-            hover.Setters.Add(new Setter(Control.BackgroundProperty, (Brush)Resources["HoverBackground"]));
+            hover.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("PrimaryText")));
+            hover.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("HoverBackground")));
             popupStyle.Triggers.Add(hover);
             var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
-            selected.Setters.Add(new Setter(Control.ForegroundProperty, _primary));
-            selected.Setters.Add(new Setter(Control.BackgroundProperty, _accentSoft));
+            selected.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("PrimaryText")));
+            selected.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("AccentSoft")));
             popupStyle.Triggers.Add(selected);
             Resources[typeof(ComboBoxItem)] = popupStyle;
 
@@ -274,7 +294,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                 <Setter Property='Background' Value='{DynamicResource InputBackground}'/>
                 <Setter Property='BorderBrush' Value='{DynamicResource InputBorder}'/>
                 <Setter Property='FontFamily' Value='Segoe UI'/>
-                <Setter Property='FontSize' Value='12'/>
+                <Setter Property='FontSize' Value='{DynamicResource HceBodySize}'/>
                 <Setter Property='MinHeight' Value='27'/>
                 <Setter Property='HorizontalAlignment' Value='Stretch'/>
                 <Setter Property='MaxDropDownHeight' Value='320'/>
@@ -295,7 +315,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                   Background='{DynamicResource InputBackground}'
                   BorderBrush='{DynamicResource InputBorder}'
                   BorderThickness='1'
-                  CornerRadius='4'>
+                  CornerRadius='{DynamicResource ControlCornerRadius}'>
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width='*'/>
@@ -345,7 +365,7 @@ namespace HNL.CeilingEstimator.AutoCAD
               Background='{DynamicResource InputBackground}'
               BorderBrush='{DynamicResource InputBorder}'
               BorderThickness='1'
-              CornerRadius='4'>
+              CornerRadius='{DynamicResource ControlCornerRadius}'>
         <ScrollViewer Margin='1' SnapsToDevicePixels='True' VerticalScrollBarVisibility='Auto'
                       ScrollViewer.CanContentScroll='True'
                       KeyboardNavigation.DirectionalNavigation='Contained'>
@@ -359,6 +379,212 @@ namespace HNL.CeilingEstimator.AutoCAD
                 </Setter>
             </Style>";
             Resources[typeof(ComboBox)] = (Style)XamlReader.Parse(comboXaml);
+            InstallCommonStyles();
+            HcePaletteAppearance.ApplyTheme(this, _appearance, _hostDark);
+            Resources["HceBodySize"] = 12.0;
+        }
+
+        private void InstallCommonStyles()
+        {
+            const string common = @"<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+<ControlTemplate x:Key='GlassVerticalScrollTemplate' TargetType='{x:Type ScrollBar}'>
+            <Grid Background='{DynamicResource GlassScrollTrack}' SnapsToDevicePixels='True'>
+                <Track x:Name='PART_Track' Orientation='Vertical' IsDirectionReversed='True'
+                       Minimum='{TemplateBinding Minimum}' Maximum='{TemplateBinding Maximum}'
+                       Value='{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}'
+                       ViewportSize='{TemplateBinding ViewportSize}'>
+                    <Track.DecreaseRepeatButton>
+                        <RepeatButton Command='{x:Static ScrollBar.PageUpCommand}' Focusable='False'
+                                      CommandTarget='{Binding RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}'>
+                            <RepeatButton.Template>
+                                <ControlTemplate TargetType='{x:Type RepeatButton}'><Border Background='Transparent'/></ControlTemplate>
+                            </RepeatButton.Template>
+                        </RepeatButton>
+                    </Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                        <Thumb MinHeight='15' Focusable='False'>
+                            <Thumb.Template><ControlTemplate TargetType='{x:Type Thumb}'>
+                                <Border Background='{DynamicResource GlassScrollThumb}' CornerRadius='3' Margin='4,1,4,1'/>
+                            </ControlTemplate></Thumb.Template>
+                        </Thumb>
+                    </Track.Thumb>
+                    <Track.IncreaseRepeatButton>
+                        <RepeatButton Command='{x:Static ScrollBar.PageDownCommand}' Focusable='False'
+                                      CommandTarget='{Binding RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}'>
+                            <RepeatButton.Template>
+                                <ControlTemplate TargetType='{x:Type RepeatButton}'><Border Background='Transparent'/></ControlTemplate>
+                            </RepeatButton.Template>
+                        </RepeatButton>
+                    </Track.IncreaseRepeatButton>
+                </Track>
+            </Grid>
+        </ControlTemplate>
+<Style TargetType='{x:Type Button}'>
+ <Setter Property='FontFamily' Value='Segoe UI'/><Setter Property='FontSize' Value='{DynamicResource HceBodySize}'/>
+ <Setter Property='Foreground' Value='{DynamicResource PrimaryText}'/><Setter Property='Background' Value='{DynamicResource InputBackground}'/>
+ <Setter Property='BorderBrush' Value='{DynamicResource InputBorder}'/><Setter Property='BorderThickness' Value='1'/>
+ <Setter Property='Padding' Value='10,3'/><Setter Property='MinHeight' Value='27'/>
+ <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='{x:Type Button}'>
+  <Border x:Name='ButtonChrome' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='{DynamicResource ControlCornerRadius}'>
+   <ContentPresenter HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}' VerticalAlignment='Center' Margin='{TemplateBinding Padding}'/>
+  </Border><ControlTemplate.Triggers>
+   <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='ButtonChrome' Property='Background' Value='{DynamicResource HoverBackground}'/><Setter TargetName='ButtonChrome' Property='BorderBrush' Value='{DynamicResource AccentStrong}'/><Setter Property='Foreground' Value='{DynamicResource PrimaryHoverText}'/></Trigger>
+   <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='ButtonChrome' Property='BorderBrush' Value='{DynamicResource AccentStrong}'/></Trigger>
+   <Trigger Property='IsPressed' Value='True'><Setter TargetName='ButtonChrome' Property='Opacity' Value='0.85'/></Trigger>
+   <Trigger Property='IsEnabled' Value='False'><Setter TargetName='ButtonChrome' Property='Opacity' Value='0.55'/></Trigger>
+  </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+</Style>
+<Style TargetType='{x:Type TextBox}'>
+ <Setter Property='FontFamily' Value='Segoe UI'/><Setter Property='FontSize' Value='{DynamicResource HceBodySize}'/>
+ <Setter Property='Foreground' Value='{DynamicResource PrimaryText}'/><Setter Property='Background' Value='{DynamicResource InputBackground}'/>
+ <Setter Property='BorderBrush' Value='{DynamicResource InputBorder}'/><Setter Property='BorderThickness' Value='1'/>
+ <Setter Property='Padding' Value='6,2'/><Setter Property='MinHeight' Value='27'/><Setter Property='VerticalContentAlignment' Value='Center'/>
+ <Setter Property='CaretBrush' Value='{DynamicResource AccentStrong}'/><Setter Property='SelectionBrush' Value='{DynamicResource AccentSoft}'/>
+ <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='{x:Type TextBox}'>
+  <Border x:Name='InputChrome' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='{DynamicResource ControlCornerRadius}' Padding='{TemplateBinding Padding}'>
+   <ScrollViewer x:Name='PART_ContentHost' VerticalAlignment='Center' HorizontalAlignment='Stretch'/>
+  </Border><ControlTemplate.Triggers>
+   <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='InputChrome' Property='BorderBrush' Value='{DynamicResource AccentStrong}'/></Trigger>
+   <Trigger Property='IsEnabled' Value='False'><Setter TargetName='InputChrome' Property='Opacity' Value='0.6'/></Trigger>
+  </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+</Style>
+<Style TargetType='{x:Type CheckBox}'><Setter Property='FontFamily' Value='Segoe UI'/><Setter Property='FontSize' Value='{DynamicResource HceBodySize}'/><Setter Property='Foreground' Value='{DynamicResource PrimaryText}'/><Setter Property='MinHeight' Value='27'/><Setter Property='VerticalContentAlignment' Value='Center'/></Style>
+</ResourceDictionary>";
+            Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(common));
+        }
+
+        // Match by original object identity, not by arbitrary color. Existing local
+        // warning/STOP semantic colors stay independent from appearance.
+        private void BindThemeTree(DependencyObject node)
+        {
+            if (node is FrameworkElement f)
+            {
+                var bind = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<DependencyProperty,string>>();
+                var locals=f.GetLocalValueEnumerator();
+                while(locals.MoveNext())
+                {
+                    var value=locals.Current.Value;
+                    string? key = ReferenceEquals(value,_background)?"AppBackground":
+                        ReferenceEquals(value,_surface)?"CardBackground":
+                        ReferenceEquals(value,_border)?"CardBorder":
+                        ReferenceEquals(value,_primary)?"PrimaryText":
+                        ReferenceEquals(value,_muted)?"SecondaryText":
+                        ReferenceEquals(value,_accent)?"AccentStrong":
+                        ReferenceEquals(value,_accentSoft)?"AccentSoft":null;
+                    if(key!=null) bind.Add(new System.Collections.Generic.KeyValuePair<DependencyProperty,string>(locals.Current.Property,key));
+                }
+                foreach(var pair in bind) f.SetResourceReference(pair.Key,pair.Value);
+                if (f is TextBlock text && !_baseTextSizes.ContainsKey(text)) _baseTextSizes[text]=text.FontSize;
+                if (f is TextBox box)
+                {
+                    box.SetResourceReference(Control.BackgroundProperty,"InputBackground");
+                    box.SetResourceReference(Control.BorderBrushProperty,"InputBorder");
+                    box.SetResourceReference(Control.FontSizeProperty,"HceBodySize");
+                }
+                if (f is ComboBox cb)
+                {
+                    cb.SetResourceReference(Control.FontSizeProperty,"HceBodySize");
+                    cb.SetResourceReference(Control.ForegroundProperty,"PrimaryText");
+                }
+                if ((f is Grid || f is StackPanel || f is WpfBorder) && !_baseMargins.ContainsKey(f))
+                    _baseMargins[f]=f.Margin;
+                if ((f is ComboBox || f is TextBox || f is CheckBox || f is WpfButton) && !_baseMinHeights.ContainsKey(f))
+                    _baseMinHeights[f]=f.MinHeight;
+            }
+            foreach(var child in LogicalTreeHelper.GetChildren(node))
+                if(child is DependencyObject d) BindThemeTree(d);
+        }
+
+        private void ApplyAppearance()
+        {
+            HcePaletteAppearance.ApplyTheme(this,_appearance,_hostDark);
+            var scale = _appearance.TextScale=="90%"?.9 : _appearance.TextScale=="110%"?1.1 : _appearance.TextScale=="120%"?1.2 : 1.0;
+            Resources["HceBodySize"]=BodyTextSize*scale;
+            FontSize=BodyTextSize*scale;
+            var rowGap=_appearance.RowSpacing=="Thoáng"?8.0:_appearance.RowSpacing=="Tiêu chuẩn"?6.0:4.0;
+            var cardGap=_appearance.CardSpacing=="Thoáng"?9.0:_appearance.CardSpacing=="Tiêu chuẩn"?7.0:5.0;
+            var columnGap=_appearance.ColumnSpacing=="Thoáng"?146.0:_appearance.ColumnSpacing=="Gọn"?130.0:138.0;
+            foreach(var item in _baseTextSizes)
+            {
+                item.Key.FontSize=item.Value*scale;
+                item.Key.LineHeight=Math.Max(13.0,item.Value+2.0)*scale;
+            }
+            foreach(var item in _baseMargins)
+            {
+                var m=item.Value;
+                if (m.Bottom==CardSpacing && item.Key is WpfBorder) item.Key.Margin=new Thickness(m.Left,m.Top,m.Right,cardGap);
+                else if (m.Bottom==RowSpacing) item.Key.Margin=new Thickness(m.Left,m.Top,m.Right,rowGap);
+                if(item.Key is Grid grid && grid.ColumnDefinitions.Count==2 && grid.ColumnDefinitions[0].Width.IsAbsolute &&
+                   (Math.Abs(grid.ColumnDefinitions[0].Width.Value-138)<.01 || grid.Tag as string=="HCEAppearanceField"))
+                    grid.Tag="HCEAppearanceField";
+                if(item.Key is Grid field && field.Tag as string=="HCEAppearanceField") field.ColumnDefinitions[0].Width=new GridLength(columnGap);
+            }
+            foreach(var item in _baseMinHeights)
+                if(item.Value>=ControlMinHeight && item.Key.Width!=34) item.Key.MinHeight=item.Value*scale;
+            SetResourceReference(BackgroundProperty,"AppBackground");
+            HcePaletteMaterials.RefreshScrollBars(this);
+            _loadingAppearance=true;
+            try {
+                foreach(var entry in _appearanceChoices)
+                {
+                    var value=typeof(HceUiPreferences).GetProperty(entry.Value)?.GetValue(_appearance,null) as string;
+                    entry.Key.SelectedItem=value;
+                }
+            }finally{_loadingAppearance=false;}
+        }
+
+        private WpfBorder BuildAppearancePanel()
+        {
+            var stack=new StackPanel { Margin=new Thickness(2,5,2,8) };
+            var head=Section("Cài đặt","#38BDF8");
+            var close=new WpfButton { Content="×", ToolTip="Đóng cài đặt", HorizontalAlignment=HorizontalAlignment.Right, Width=30, MinHeight=27 };
+            close.Click+=(o,e)=>ShowAppearance(false);
+            head.Children.Add(close);
+            head.Children.Add(Text("Dùng chung giao diện HCE",HintTextSize,_muted,FontWeights.Normal));
+            stack.Children.Add(Card(head));
+            var fields=new StackPanel();
+            AddAppearanceChoice(fields,"Kiểu giao diện",nameof(HceUiPreferences.AppearanceKind),HceUiPreferences.AppearanceKinds);
+            AddAppearanceChoice(fields,"Chế độ màu",nameof(HceUiPreferences.ThemeMode),HceUiPreferences.ThemeModes);
+            AddAppearanceChoice(fields,"Màu nhấn HNL",nameof(HceUiPreferences.AccentColor),HceUiPreferences.AccentColors);
+            AddAppearanceChoice(fields,"Màu chữ",nameof(HceUiPreferences.TextColor),HceUiPreferences.TextColors);
+            AddAppearanceChoice(fields,"Cỡ chữ",nameof(HceUiPreferences.TextScale),HceUiPreferences.TextScales);
+            AddAppearanceChoice(fields,"Khoảng cách dòng",nameof(HceUiPreferences.RowSpacing),HceUiPreferences.SpacingModes);
+            AddAppearanceChoice(fields,"Khoảng cách cột",nameof(HceUiPreferences.ColumnSpacing),HceUiPreferences.SpacingModes);
+            AddAppearanceChoice(fields,"Khoảng cách các khối",nameof(HceUiPreferences.CardSpacing),HceUiPreferences.SpacingModes);
+            var reset=new WpfButton { Content="Khôi phục giao diện mặc định", MinHeight=27, Margin=new Thickness(0,6,0,4) };
+            reset.Click+=(o,e)=>{
+                if(System.Windows.MessageBox.Show("Khôi phục riêng giao diện HCE? Không đổi cấu hình tính tấm hoặc bản vẽ.","HNL Tool",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No)!=System.Windows.MessageBoxResult.Yes)return;
+                _appearance.Reset();ApplyAppearance();_appearance.Save();
+            };
+            fields.Children.Add(reset);
+            fields.Children.Add(Text("Chỉ thay đổi giao diện HCE. Giữ nguyên thông số DWG, bảng và kết quả. Ngôn ngữ hiện tại: Vi.",HintTextSize,_muted,FontWeights.Normal));
+            stack.Children.Add(Card(fields));
+            var overlay = new WpfBorder { Background=_background, Child=Scroll(stack), Visibility=System.Windows.Visibility.Collapsed };
+            return overlay;
+        }
+
+        private void ShowAppearance(bool open)
+        {
+            if(_appearancePanel!=null)_appearancePanel.Visibility=open?System.Windows.Visibility.Visible:System.Windows.Visibility.Collapsed;
+            if(_mainBody!=null)_mainBody.Visibility=open?System.Windows.Visibility.Collapsed:System.Windows.Visibility.Visible;
+            if(open) HcePaletteMaterials.RefreshScrollBars(this);
+        }
+
+        private void AddAppearanceChoice(StackPanel host,string caption,string property,string[] options)
+        {
+            var row=new Grid { Margin=new Thickness(0,0,0,RowSpacing), Tag="HCEAppearanceField" };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(138) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(1,GridUnitType.Star) });
+            row.Children.Add(Text(caption,BodyTextSize,_muted,FontWeights.Normal));
+            var cb=new ComboBox { MinHeight=ControlMinHeight, ItemsSource=options, Name="appearance"+property, Foreground=_primary };
+            _appearanceChoices.Add(cb,property);
+            cb.SelectionChanged+=(o,e)=>{
+                if(_loadingAppearance || !(cb.SelectedItem is string value))return;
+                if(property==nameof(HceUiPreferences.AppearanceKind))_appearance.SelectAppearance(value);
+                else typeof(HceUiPreferences).GetProperty(property)?.SetValue(_appearance,value,null);
+                ApplyAppearance();_appearance.Save();
+            };
+            Grid.SetColumn(cb,1);row.Children.Add(cb);host.Children.Add(row);
         }
 
         // Copy the proven 36px/30px/106px vertical tab rail from the Framing Pro.
@@ -478,8 +704,11 @@ namespace HNL.CeilingEstimator.AutoCAD
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var body = BuildCalculationTab();
+            _mainBody=body;
             Grid.SetRow(body, 0);
             root.Children.Add(body);
+            _appearancePanel=BuildAppearancePanel();
+            Grid.SetRow(_appearancePanel,0);root.Children.Add(_appearancePanel);
 
             // Compact data-driven progress; height remains fixed on every stage.
             var strip = new Grid();
@@ -611,6 +840,13 @@ namespace HNL.CeilingEstimator.AutoCAD
             _stopHceButton.Click += (sender, args) => RequestStopHce();
             Grid.SetRow(_stopHceButton, 0);
             rightRail.Children.Add(_stopHceButton);
+            var gearIcon=new System.Windows.Shapes.Path { Data=Geometry.Parse("M10 3 L14 3 L14.7 6.2 L16.2 7.1 L19.3 6.2 L21.3 9.7 L19 12 L19 13 L21.3 15.3 L19.3 18.8 L16.2 17.9 L14.7 18.8 L14 22 L10 22 L9.3 18.8 L7.8 17.9 L4.7 18.8 L2.7 15.3 L5 13 L5 12 L2.7 9.7 L4.7 6.2 L7.8 7.1 L9.3 6.2 Z M9 12.5 A3 3 0 1 0 15 12.5 A3 3 0 1 0 9 12.5"), Width=19, Height=19, Stretch=Stretch.Uniform, StrokeThickness=1.7 };
+            gearIcon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,"SecondaryText");
+            _appearanceGear=new WpfButton { Content=gearIcon, Width=34, Height=34, Padding=new Thickness(0),
+                VerticalAlignment=VerticalAlignment.Bottom, Margin=new Thickness(3,5,3,5), ToolTip="Cài đặt giao diện HCE", Name="hceAppearanceGear" };
+            System.Windows.Automation.AutomationProperties.SetName(_appearanceGear,"Cài đặt giao diện HCE");
+            _appearanceGear.Click+=(o,e)=>ShowAppearance(_appearancePanel?.Visibility!=System.Windows.Visibility.Visible);
+            Grid.SetRow(_appearanceGear,1);rightRail.Children.Add(_appearanceGear);
             Grid.SetColumn(rightRail, 1);
             Grid.SetRowSpan(rightRail, 2);
             root.Children.Add(rightRail);
@@ -648,8 +884,10 @@ namespace HNL.CeilingEstimator.AutoCAD
             _workPercent.Text = idle || canceled ? "—" :
                 (indeterminate ? "···" : value.ToString(CultureInfo.InvariantCulture) + "%");
             if (_workIndicator != null)
-                _workIndicator.Background = completed ? _workSuccess :
-                    canceled ? _workCanceled : idle ? _muted : _accent;
+            {
+                if(completed || canceled) _workIndicator.Background=completed?_workSuccess:_workCanceled;
+                else _workIndicator.SetResourceReference(WpfBorder.BackgroundProperty,idle?"SecondaryText":"AccentStrong");
+            }
             if (_stopHceButton != null)
                 _stopHceButton.IsEnabled = !HcePaletteService.IsCalculating;
         }
@@ -691,8 +929,8 @@ namespace HNL.CeilingEstimator.AutoCAD
             result.ToolTip =
                 "Kết quả tính hiển thị trên dòng lệnh AutoCAD. " +
                 "Hatch chưa rõ lưới hoặc đơn vị sẽ được yêu cầu xác nhận.";
-            result.Children.Add(Text("Chưa hỗ trợ xem trước hình học bố trí tấm.",
-                10, Brush("#E5A84E"), FontWeights.SemiBold));
+            var previewNotice=Text("Chưa hỗ trợ xem trước hình học bố trí tấm.",10,Brush("#E5A84E"),FontWeights.SemiBold);
+            previewNotice.SetResourceReference(TextBlock.ForegroundProperty,"HceWarningText");result.Children.Add(previewNotice);
             content.Children.Add(Card(result));
             var check = Section("04  Kiểm tra", "#A78BFA");
             check.Children.Add(CommandButton("Kiểm tra Hatch (HCEQA)", "HCEQA", false));
@@ -882,6 +1120,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             var current = Section("Cấu hình hiện tại", "#F59E0B");
             _legacyStatus = Text("", 11, _primary, FontWeights.SemiBold);
             _legacyValidation = Text("", 10, Brush("#F87171"), FontWeights.SemiBold);
+            _legacyValidation.SetResourceReference(TextBlock.ForegroundProperty,"HceErrorText");
             current.Children.Add(_legacyStatus);
             current.Children.Add(_legacyValidation);
             current.ToolTip =
@@ -1464,11 +1703,12 @@ namespace HNL.CeilingEstimator.AutoCAD
         {
             var panel = new StackPanel();
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, RowSpacing) };
-            row.Children.Add(new WpfBorder
+            var indicator=new WpfBorder
             {
                 Background = Brush(accent), Width = 4, Height = 18,
                 CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 8, 0)
-            });
+            };
+            indicator.SetResourceReference(WpfBorder.BackgroundProperty,"AccentStrong");row.Children.Add(indicator);
             row.Children.Add(Text(title, BodyTextSize, _primary, FontWeights.SemiBold));
             panel.Children.Add(row);
             return panel;
@@ -1476,12 +1716,13 @@ namespace HNL.CeilingEstimator.AutoCAD
 
         private WpfBorder Card(StackPanel content)
         {
-            return new WpfBorder
+            var card=new WpfBorder
             {
                 Background = _surface, BorderBrush = _border, BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6), Padding = new Thickness(10),
                 Margin = new Thickness(2, 0, 2, CardSpacing), Child = content
             };
+            card.SetResourceReference(WpfBorder.CornerRadiusProperty,"SectionCornerRadius");return card;
         }
 
         private UIElement Field(string label, string value)
@@ -1513,6 +1754,10 @@ namespace HNL.CeilingEstimator.AutoCAD
                 Margin = new Thickness(0, RowSpacing, 0, 4),
                 Cursor = System.Windows.Input.Cursors.Hand
             };
+            button.SetResourceReference(Control.BackgroundProperty,emphasized?"PrimaryActionBackground":"InputBackground");
+            button.SetResourceReference(Control.ForegroundProperty,emphasized?"PrimaryActionText":"PrimaryText");
+            button.SetResourceReference(Control.BorderBrushProperty,emphasized?"AccentBorder":"InputBorder");
+            button.SetResourceReference(Control.FontSizeProperty,"HceBodySize");
             button.Click += (sender, args) =>
             {
                 var document = CadApplication.DocumentManager.MdiActiveDocument;

@@ -1,8 +1,8 @@
-name: HCE Bootstrap Universal 2023-2027
+name: HCE HCF Appearance TEST 2023-2027
 
 on:
   push:
-    branches: [research/hce-pro-bootstrap]
+    branches: [research/hce-hcf-ui-test-20261226]
     paths:
       - 'HCE-PAYLOAD/**'
       - 'HCE-OVERLAY/**'
@@ -62,6 +62,9 @@ jobs:
           $profile = 'HCE-OVERLAY/src/HNL.CeilingEstimator.AutoCAD/HceLegacyProfile.cs'
           if (-not (Test-Path $profile)) { throw 'HCE legacy model missing' }
           Copy-Item $profile "$root/src/HNL.CeilingEstimator.AutoCAD/HceLegacyProfile.cs" -Force
+          foreach ($file in @('HceUiPreferences.cs','HcePaletteMaterials.cs','HcePaletteAppearance.cs')) {
+            Copy-Item "HCE-OVERLAY/src/HNL.CeilingEstimator.AutoCAD/$file" "$root/src/HNL.CeilingEstimator.AutoCAD/$file" -Force
+          }
           $projects = @(Get-ChildItem "$root/src/Bridges" -Filter 'HNL.CeilingEstimator.AutoCAD.*.csproj' -Recurse -File)
           if ($projects.Count -ne 5) { throw "Unexpected HCE bridge count: $($projects.Count)" }
           foreach ($p in $projects) {
@@ -522,6 +525,17 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.x
+
+      - name: Exact native WPF HCE appearance fixture (not AutoCAD runtime)
+        shell: pwsh
+        run: dotnet run --project HCE-OVERLAY/tests/UiFixture/HceUiFixture.csproj -c Release -- hce-ui-evidence
+
+      - name: Upload actual WPF fixture evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: HCE-HCF-WPF-TEST-evidence
+          path: hce-ui-evidence/*
+          if-no-files-found: error
 
       - name: Install Inno Setup
         shell: powershell
@@ -987,7 +1001,7 @@ jobs:
           }
           @(
             'Repository: lengochieu1211-sudo/hnl-cad-ai',
-            'Branch: research/hce-pro-bootstrap',
+            'Branch: research/hce-hcf-ui-test-20261226',
             "Exact HEAD: $sha",
             'Version: v0.3.0',
             "Build VN: $env:HCE_BUILD_TIME_VN",

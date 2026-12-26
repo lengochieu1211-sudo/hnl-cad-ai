@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using System.Windows.Media.Imaging;
+using HNL.CeilingEstimator.AutoCAD;
+using Host=Autodesk.AutoCAD.ApplicationServices.Application;
+internal static class Program {
+    private static int checks,desktopCount;
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [STAThread] public static void Main(string[] args){
+        var dest=Path.GetFullPath(args.Length>0?args[0]:"hce-ui-evidence");Directory.CreateDirectory(dest);
+        new HceUiPreferences().Save(); // isolated Windows runner fixture profile ONLY
+        var app=new System.Windows.Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+        var view=new HcePaletteView();
+        var window=new Window{Title="HCE actual WPF fixture (not AutoCAD)",Width=420,Height=700,WindowStartupLocation=WindowStartupLocation.Manual,Left=10,Top=10,Topmost=true,Content=view};
+        window.Show();Flush(view);
+        var main=Walk(view).OfType<ComboBox>().Where(x=>x.Tag is string[]).ToArray();
+        Check("actual calculator 5 real mode selectors",main.Length==5);
+        var mode=main.Single(x=>((string[])x.Tag).SequenceEqual(new[]{"S","D","M"}));
+        mode.SelectedIndex=1;Flush(view);
+        var profile=HceLegacyProfiles.For(Host.DocumentManager.MdiActiveDocument.Database);
+        Check("native view mode binding selects D",profile.Module=="D");
+        var gear=Walk(view).OfType<Button>().Single(x=>x.Name=="hceAppearanceGear");
+        gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
+        var choices=Walk(view).OfType<ComboBox>().Where(x=>x.Name.StartsWith("appearance")).ToDictionary(x=>x.Name);
+        Check("8 appearance preferences accessible",choices.Count==8&&choices.Values.All(x=>x.IsVisible)&&!mode.IsVisible);
+        int i=0;
+        foreach(var skin in HceUiPreferences.AppearanceKinds){
+            choices["appearanceAppearanceKind"].SelectedItem=skin;Flush(view);
+            Check("HCF material "+skin,(view.Resources["AppBackground"] is LinearGradientBrush)==(skin!="Cổ điển"));
+            choices["appearanceTextScale"].SelectedItem="100%";Flush(view);
+            Check("settings 12 DIP field "+skin,Math.Abs(choices["appearanceAppearanceKind"].FontSize-12)<.01&&choices["appearanceAppearanceKind"].ActualHeight>=27);
+            Save(window,view,dest,(++i).ToString("00")+"-settings");
+            gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
+            Check("actual calculator preserved "+skin,mode.IsVisible&&mode.SelectedIndex==1&&profile.Module=="D");
+            Save(window,view,dest,i.ToString("00")+"-calculator");
+            mode.IsDropDownOpen=true;Flush(view);Check("native WPF dropdown opens "+skin,mode.IsDropDownOpen);
+            mode.IsDropDownOpen=false;Flush(view);
+            gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
+        }
+        choices["appearanceAppearanceKind"].SelectedItem="Liquid Glass";
+        choices["appearanceThemeMode"].SelectedItem="Sáng";choices["appearanceAccentColor"].SelectedItem="Cam";
+        choices["appearanceTextColor"].SelectedItem="Xanh HNL";choices["appearanceTextScale"].SelectedItem="120%";
+        choices["appearanceRowSpacing"].SelectedItem="Thoáng";choices["appearanceColumnSpacing"].SelectedItem="Gọn";choices["appearanceCardSpacing"].SelectedItem="Thoáng";
+        Flush(view);Check("HCF light + 120 percent actual settings",Math.Abs(choices["appearanceAppearanceKind"].FontSize-14.4)<.01);
+        Save(window,view,dest,"06-settings-120");
+        gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
+        Check("never changed user CAD calculation profile",mode.SelectedIndex==1&&profile.Module=="D"&&Host.DocumentManager.MdiActiveDocument.Commands.Count==0);
+        Save(window,view,dest,"06-calculator-120");
+        window.Width=360;window.Height=535;Flush(view);Save(window,view,dest,"07-narrow-calculator");
+        view.UpdateWorkProgress(35,"Phân tích Hatch",false);Flush(view);
+        Check("actual real progress displayed",Walk(view).OfType<ProgressBar>().Any(x=>x.Value==35));
+        File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),$"PASS {checks} checks; {desktopCount} actual foreground desktop captures; fake host ONLY, not AutoCAD runtime.");
+        Console.WriteLine($"HCE UI FIXTURE PASS {checks}/{checks}; desktop={desktopCount}");
+        window.Close();app.Shutdown();
+    }
+    private static IEnumerable<DependencyObject> Walk(DependencyObject d){yield return d;foreach(var x in LogicalTreeHelper.GetChildren(d))if(x is DependencyObject child)foreach(var e in Walk(child))yield return e;}
+    private static void Check(string label,bool pass){if(!pass)throw new InvalidOperationException("FAIL "+label);checks++;Console.WriteLine("PASS "+label);}
+    private static void Flush(FrameworkElement el){el.UpdateLayout();el.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);}
+    private static void Save(Window w,FrameworkElement view,string dir,string name){
+        w.Activate();Flush(view);Thread.Sleep(100);Flush(view);
+        var size=new System.Drawing.Size(Math.Max(1,(int)view.ActualWidth),Math.Max(1,(int)view.ActualHeight));
+        var pt=view.PointToScreen(new Point(0,0));var rect=new System.Drawing.Rectangle((int)pt.X,(int)pt.Y,size.Width,size.Height);var screen=System.Windows.Forms.Screen.FromPoint(rect.Location);
+        rect=System.Drawing.Rectangle.Intersect(rect,screen.Bounds);
+        if(GetForegroundWindow()==new WindowInteropHelper(w).Handle && rect.Width>0&&rect.Height>0){
+            using var shot=new System.Drawing.Bitmap(rect.Width,rect.Height,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using(var g=System.Drawing.Graphics.FromImage(shot))g.CopyFromScreen(rect.Location,System.Drawing.Point.Empty,rect.Size);
+            shot.Save(Path.Combine(dir,"desktop-"+name+".png"),System.Drawing.Imaging.ImageFormat.Png);desktopCount++;
+        }else{
+            var bmp=new RenderTargetBitmap(size.Width,size.Height,96,96,PixelFormats.Pbgra32);bmp.Render(view);
+            var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
+            using var fs=File.Create(Path.Combine(dir,"render-not-desktop-"+name+".png"));png.Save(fs);
+        }
+    }
+}
