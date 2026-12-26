@@ -62,7 +62,7 @@ namespace HNL.VXT.Core.Tests
                 Point2 I(Point2 p)=>P(Math.Cos(angle)*(p.X-20000)+Math.Sin(angle)*(p.Y-30000),
                     -Math.Sin(angle)*(p.X-20000)+Math.Cos(angle)*(p.Y-30000));
                 var outer=new Boundary2(f.outer.Vertices.Select(T));
-                var path=(reverse?f.path.Reverse():f.path).Select(T).ToArray();
+                var path=(reverse?Enumerable.Reverse(f.path):f.path.AsEnumerable()).Select(T).ToArray();
                 var regions=VxtPolylineDirectionPartitioner.Partition(outer,path,true);
                 Assert.AreEqual(legs,regions.Count);
                 Assert.AreEqual(f.cells.Count*1e6,regions.Sum(r=>Area(r.RegionBoundary)),.05);
