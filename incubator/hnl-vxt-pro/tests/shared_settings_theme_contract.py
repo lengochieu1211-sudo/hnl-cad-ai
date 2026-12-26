@@ -21,7 +21,9 @@ assert 'SharedSettingsOverlay.Visibility = Visibility.Collapsed;' in s
 assert 'SelectedCeilingTabIndex =' not in s and 'ScrollTo' not in s and 'Snapshot(' not in s and 'RequestPreview' not in s
 assert 'UseLayoutRounding="True" SnapsToDevicePixels="True"' in x
 assert 'ViewModel.Snapshot' not in e and 'RequestPreview(' not in e
-assert 'if (material == null) return;' in m and 'PrimaryActionBackground' in m
+assert 'if (material == null)' in m and 'PrimaryActionBackground' in m
+classic=m.split('if (material == null)',1)[1].split('view.Resources["AppBackground"]',1)[0]
+assert 'Contrast(readable,background)<4.5' in classic and 'view.Resources["AccentStrong"]=accentBrush;' in classic and 'return;' in classic
 assert 'Contrast(foreground, light) >= 4.5' in m and 'Contrast(foreground, shade) >= 4.5' in m
 # Contrast for body text against each of the four material gradient endpoints.
 def lum(h):
