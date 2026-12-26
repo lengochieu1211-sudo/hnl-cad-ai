@@ -47,6 +47,15 @@ public static class HnlWizardSmoke {
    },IntPtr.Zero);
    if(!applied)throw new Exception("Manual AutoCAD input not set by WM_SETTEXT: "+String.Join(",",classes.ToArray()));
  }
+ public static bool HasReadyText(IntPtr parent,string value) {
+   bool found=false;
+   EnumChildWindows(parent,(h,l)=>{
+     if(!IsWindowVisible(h)||!(Class(h).Contains("Memo")||Class(h).Contains("RichEdit")))return true;
+     var b=new StringBuilder(32768);GetTextMessage(h,0x000D,(IntPtr)b.Capacity,b);
+     if(b.ToString().Contains(value)){found=true;return false;}return true;
+   },IntPtr.Zero);
+   return found;
+ }
  public static void Click(IntPtr h){if(h==IntPtr.Zero)throw new Exception("button missing");PostMessage(h,0xF5,IntPtr.Zero,IntPtr.Zero);}
  public static void Close(IntPtr h){PostMessage(h,0x10,IntPtr.Zero,IntPtr.Zero);}
 }
@@ -93,11 +102,15 @@ function Launch($file,$prefix,$manual="") {
   Capture $h ($prefix+'-welcome')
   [HnlWizardSmoke]::Click((Wait-Button $h 'Next'));Start-Sleep -Milliseconds 400
   [void](Wait-Button $h 'Next')
+  Capture $h ($prefix+'-mode')
   if($manual){
+    [HnlWizardSmoke]::Click((Wait-Button $h 'Chọn AutoCAD bằng file acad.exe'))
+    [HnlWizardSmoke]::Click((Wait-Button $h 'Next'))
+    [void](Wait-Button $h 'Next')
     [void][HnlWizardSmoke]::SetForegroundWindow($h)
     [HnlWizardSmoke]::SetInput($h,$manual)
+    Capture $h ($prefix+'-select')
   }
-  Capture $h ($prefix+'-select')
   [HnlWizardSmoke]::Click((Wait-Button $h 'Next'))
   $install=[IntPtr]::Zero
   for($i=0;$i -lt 80;$i++){
@@ -129,6 +142,8 @@ function Close-Wizard($run) {
 # Actual distributable wrapper is exercised up to Ready only. Never click Install.
 $run=Launch ((Resolve-Path $Setup).Path) 'actual'
 [HnlWizardSmoke]::Click((Wait-Button $run.Window 'Back')); Start-Sleep -Milliseconds 300
+[HnlWizardSmoke]::Click((Wait-Button $run.Window 'Chọn AutoCAD bằng file acad.exe'))
+[HnlWizardSmoke]::Click((Wait-Button $run.Window 'Next'))
 [void](Wait-Button $run.Window 'Next')
 Capture $run.Window 'actual-back-to-browse'
 Close-Wizard $run
@@ -146,10 +161,10 @@ package main
 import("os";"time";"strings")
 func main(){
 args:=os.Args[1:];manual,report:="",""
-if len(args)==2&&args[0]=="--report-profile"{os.WriteFile(args[1],[]byte(os.Getenv("APPDATA")+"\n"),0600);return}
 if len(args)==1&&args[0]=="--uninstall"{return}
 for i:=0;i+1<len(args);i+=2{switch args[i]{case "--acad":manual=args[i+1];case "--inspect-report":report=args[i+1]}}
 if report!="" {
+if manual==""{os.WriteFile(report,[]byte("FIXTURE automatic plan: AutoCAD 2023 and AutoCAD 2027\nAutoCAD 2023 (net48)\nAutoCAD 2027 (net10.0-windows)"),0600);return}
 if !strings.HasSuffix(strings.ToLower(manual),"acad.exe"){os.WriteFile(report,[]byte("fixture did not receive manual path"),0600);os.Exit(2)}
 os.WriteFile(report,[]byte("FIXTURE - no CAD writes\nAutoCAD 2023 (net48) - checked manual path:\n"+manual),0600);return
 }
@@ -169,6 +184,11 @@ time.Sleep(5*time.Second);if os.Getenv("HNL_WIZARD_FIXTURE_RESULT")=="error"{os.
     $fixture=Join-Path $tmp 'wizard-output\HNL-Wizard-UI-Fixture.exe'
     $manual=Join-Path $tmp 'acad.exe'
     Set-Content -Path $manual -Value 'Fixture path only; not executable'
+    $auto=Launch $fixture 'fixture-auto'
+    [void](Wait-Button $auto.Window 'Install')
+    if(-not [HnlWizardSmoke]::HasReadyText($auto.Window,'AutoCAD 2023') -or -not [HnlWizardSmoke]::HasReadyText($auto.Window,'AutoCAD 2027')){throw 'Automatic fixture Ready report did not show both detected versions'}
+    Close-Wizard $auto
+    'Default automatic plan went directly to Ready without file picker; fixture lists 2023 and 2027.'|Add-Content (Join-Path $Evidence 'SMOKE.txt')
     foreach($mode in @('success','error')){
       $env:HNL_WIZARD_FIXTURE_RESULT=$mode
       $f=Launch $fixture ("fixture-"+$mode) $manual

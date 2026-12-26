@@ -8,6 +8,7 @@ import (
  "path/filepath"
  "strings"
  "syscall"
+ "time"
  "unsafe"
 )
 
@@ -35,10 +36,78 @@ func knownFolder(g winGUID)(string,error){
  return filepath.Clean(path),nil
 }
 func rootFor(p string)string{return filepath.Join(p,"Autodesk","ApplicationPlugins")}
-func sameProfile(report string)(string,error){
- if report==""{return "",fmt.Errorf("original user profile not verified; do not migrate another account")}
+// Compare operating-system-authenticated user SIDs, not a profile filename,
+// environment string or report produced in an elevated installer's temp directory.
+// Same-account UAC has two tokens with the same user SID. Different-account
+// ("over-the-shoulder") elevation and missing/contradictory identities fail closed.
+func compareSessionIdentity(current,shell,wts string)error{
+ if current==""||(shell==""&&wts==""){return fmt.Errorf("Không xác minh được tài khoản Windows đang đăng nhập. Mở bộ cài từ File Explorer bằng tài khoản hiện tại và cấp quyền UAC cho chính tài khoản đó. Chưa thay đổi dữ liệu.")}
+ if (shell!=""&&!strings.EqualFold(shell,current))||(wts!=""&&!strings.EqualFold(wts,current)){return fmt.Errorf("Tài khoản Administrator khác tài khoản Windows đang đăng nhập. Không thể chuyển bundle TEST của người khác. Đăng nhập chính tài khoản có quyền admin hoặc liên hệ quản trị viên. Chưa thay đổi dữ liệu.")}
+ return nil
+}
+func tokenSID(t syscall.Token)(string,error){
+ u,e:=t.GetTokenUser();if e!=nil{return "",e}
+ if u==nil||u.User.Sid==nil{return "",fmt.Errorf("missing Windows user SID")}
+ return u.User.Sid.String()
+}
+func processSID(pid uint32)(string,error){
+ h,e:=syscall.OpenProcess(0x1000,false,pid);if e!=nil{return "",e};defer syscall.CloseHandle(h)
+ var t syscall.Token
+ if e=syscall.OpenProcessToken(h,syscall.TOKEN_QUERY,&t);e!=nil{return "",e};defer t.Close()
+ return tokenSID(t)
+}
+func processSession(pid uint32)(uint32,error){
+ var session uint32
+ n,_,e:=kernel.NewProc("ProcessIdToSessionId").Call(uintptr(pid),uintptr(unsafe.Pointer(&session)))
+ if n==0{return 0,fmt.Errorf("cannot read Windows session: %v",e)}
+ return session,nil
+}
+func interactiveShellSID(session uint32)(string,error){
+ h,_,_:=user.NewProc("GetShellWindow").Call()
+ if h==0{return "",fmt.Errorf("no desktop shell window")}
+ var pid uint32
+ n,_,_:=user.NewProc("GetWindowThreadProcessId").Call(h,uintptr(unsafe.Pointer(&pid)))
+ if n==0||pid==0{return "",fmt.Errorf("no desktop shell process")}
+ s,e:=processSession(pid);if e!=nil||s!=session{return "",fmt.Errorf("desktop shell is not in current Windows session")}
+ return processSID(pid)
+}
+func wtsText(session,info uint32)(string,error){
+ dll:=syscall.NewLazyDLL(systemDLL("wtsapi32.dll"))
+ var p *uint16;var size uint32
+ n,_,e:=dll.NewProc("WTSQuerySessionInformationW").Call(0,uintptr(session),uintptr(info),uintptr(unsafe.Pointer(&p)),uintptr(unsafe.Pointer(&size)))
+ if n==0||p==nil{return "",fmt.Errorf("Windows session user unavailable: %v",e)}
+ defer dll.NewProc("WTSFreeMemory").Call(uintptr(unsafe.Pointer(p)))
+ if size<2||size>65536||size%2!=0{return "",fmt.Errorf("invalid Windows session user resource")}
+ return syscall.UTF16ToString(unsafe.Slice(p,int(size/2))),nil
+}
+func interactiveWTSSID(session uint32)(string,error){
+ name,e:=wtsText(session,5);if e!=nil||name==""{return "",fmt.Errorf("no Windows session username")}
+ domain,e:=wtsText(session,7);if e!=nil||domain==""{return "",fmt.Errorf("no Windows session domain")}
+ sid,_,kind,e:=syscall.LookupSID("",domain+"\\"+name)
+ if e!=nil||kind!=1||sid==nil{return "",fmt.Errorf("cannot resolve Windows session account SID")}
+ return sid.String()
+}
+func currentSessionIdentity()(current,shell,wts string,e error){
+ t,e:=syscall.OpenCurrentProcessToken();if e!=nil{return "","","",e};defer t.Close()
+ current,e=tokenSID(t);if e!=nil{return "","","",e}
+ session,e:=processSession(uint32(os.Getpid()));if e!=nil||session==0{return current,"","",fmt.Errorf("interactive Windows session unavailable")}
+ // Do not let an unavailable domain controller indefinitely block setup.
+ // The shell token is authoritative independently, and a returned contradictory
+ // session SID must never be overridden.
+ shell,_=interactiveShellSID(session)
+ ch:=make(chan string,1)
+ go func(){sid,_:=interactiveWTSSID(session);ch<-sid}()
+ select{case wts=<-ch:case <-time.After(3*time.Second):}
+ return current,shell,wts,nil
+}
+func verifiedInteractiveProfile(log io.Writer)(string,error){
+ current,shell,wts,e:=currentSessionIdentity()
+ if e!=nil{return "",fmt.Errorf("Không xác minh được phiên Windows đang đăng nhập. Chưa thay đổi dữ liệu. (%v)",e)}
+ if e=compareSessionIdentity(current,shell,wts);e!=nil{return "",e}
  app,e:=knownFolder(roamingID);if e!=nil{return "",e}
- if !sameDirectory(app,report){return "",fmt.Errorf("Windows Administrator credentials belong to a different user; use the same account or resolve old LMP bundle manually. No data changed.")}
+ if e=safeChain(app);e!=nil{return "",e}
+ fmt.Fprintf(log,"Verified same Windows account by OS SID (desktop=%v, WTS=%v); no temporary original-profile report.
+",shell!="",wts!="")
  return app,nil
 }
 // Reject junction/reparse points from volume to leaf, including missing suffix.

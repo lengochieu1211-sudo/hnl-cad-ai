@@ -67,8 +67,10 @@ var
   ProgressPage: TOutputMarqueeProgressWizardPage;
   HelperExe: String;
   InstallSucceeded: Boolean;
+  ModePage: TInputOptionWizardPage;
   CadPage: TInputFileWizardPage;
-  CandidateFile, SelectedArgs, PlanText, OriginalProfile: String;
+  AutoMode: Boolean;
+  CandidateFile, SelectedArgs, PlanText: String;
   PlanAllowed: Boolean;
   ScanCount: Integer;
   CandidateRows: TArrayOfString;
@@ -119,7 +121,6 @@ begin
 end;
 
 procedure InitializeWizard;
-var ProfileReport: String; Lines: TArrayOfString; Code: Integer;
 begin
   InstallSucceeded := False;
   WizardForm.ReadyMemo.WordWrap := True;
@@ -136,17 +137,14 @@ begin
   if CompareText(GetSHA256OfFile(HelperExe), '{#HelperSha}') <> 0 then
     RaiseException('HNL Layout TEST installer helper checksum mismatch.');
   Log('HNL helper SHA256 verified: {#HelperSha}');
-  ProfileReport := ExpandConstant('{tmp}\HNL-Layout-OriginalProfile.txt');
-  if not ExecAsOriginalUser(HelperExe, '--report-profile ' + AddQuotes(ProfileReport),
-       ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-    RaiseException('Không xác minh được hồ sơ người dùng Windows ban đầu. Không di chuyển dữ liệu.');
-  if not LoadStringsFromFile(ProfileReport, Lines) or (GetArrayLength(Lines) <> 1) then
-    RaiseException('Không xác minh được hồ sơ người dùng ban đầu.');
-  OriginalProfile := Trim(Lines[0]);
-  if (OriginalProfile = '') or (Pos('"', OriginalProfile) > 0) then
-    RaiseException('Hồ sơ người dùng không hợp lệ.');
-  CadPage := CreateInputFilePage(wpWelcome, 'Chọn AutoCAD', 'Tự tìm hoặc chọn đúng file acad.exe',
-    'Để trống để dò Registry và thư mục chuẩn. Nếu cài ở ổ khác, bấm Browse chọn acad.exe.');
+  ModePage := CreateInputOptionPage(wpWelcome, 'Cách cài AutoCAD', 'Chọn tự động hoặc thủ công',
+    'Khuyến nghị Tự động: cài tất cả AutoCAD phù hợp đã phát hiện. Không cần chọn file acad.exe.', True, False);
+  ModePage.Add('Tự động (khuyến nghị)');
+  ModePage.Add('Chọn AutoCAD bằng file acad.exe');
+  ModePage.Values[0] := True;
+  AutoMode := True;
+  CadPage := CreateInputFilePage(ModePage.ID, 'Chọn AutoCAD thủ công', 'Chọn đúng file acad.exe',
+    'Dùng khi dò tự động không tìm được hoặc chỉ muốn cài một phiên bản.');
   CadPage.Add('AutoCAD (tùy chọn):', 'AutoCAD (acad.exe)|acad.exe|Tất cả tệp EXE|*.exe', '.exe');
   CandidateFile := ExpandConstant('{tmp}\HNL-Layout-Candidates.txt');
   SetArrayLength(CandidateRows, 0);
@@ -160,24 +158,13 @@ begin
   ScanCount := 0;
 end;
 
-function NextButtonClick(CurPageID: Integer): Boolean;
+procedure ScanPlan(Manual: String);
 var
-  Manual, ReportPath: String;
+  ReportPath: String;
   Lines: TArrayOfString;
   Code, I: Integer;
 begin
-  Result := True;
-  if CurPageID <> CadPage.ID then Exit;
-  Manual := Trim(CadPage.Values[0]);
-  if (Pos('"', Manual) > 0) or (Pos(#13, Manual) > 0) or (Pos(#10, Manual) > 0) then
-  begin
-    MsgBox('Đường dẫn AutoCAD không hợp lệ.', mbError, MB_OK);
-    Result := False;
-    Exit;
-  end;
-  if (Manual <> '') and DirExists(Manual) then
-    Manual := AddBackslash(Manual) + 'acad.exe';
-  SelectedArgs := '--candidates ' + AddQuotes(CandidateFile) + ' --original-profile ' + AddQuotes(OriginalProfile);
+  SelectedArgs := '--candidates ' + AddQuotes(CandidateFile);
   if Manual <> '' then SelectedArgs := SelectedArgs + ' --acad ' + AddQuotes(Manual);
   ScanCount := ScanCount + 1;
   ReportPath := ExpandConstant('{tmp}\HNL-Layout-Plan-') + IntToStr(ScanCount) + '.txt';
@@ -200,8 +187,45 @@ begin
     end;
   end;
   if not PlanAllowed then PlanText := PlanText + #13#10 +
-    'Bấm Back để chọn lại AutoCAD hoặc đóng AutoCAD đang chạy rồi dò lại.';
+    'Đọc lý do ở trên. Bấm Back để thử Tự động lại hoặc chọn file acad.exe thủ công.';
 
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  // The automatic path goes straight to Ready (including a readable reason if
+  // detection fails). Back lets the user deliberately choose manual Browse.
+  Result := (PageID = CadPage.ID) and AutoMode;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var Manual: String;
+begin
+  Result := True;
+  if CurPageID = ModePage.ID then
+  begin
+    AutoMode := ModePage.Values[0];
+    PlanAllowed := False;
+    if AutoMode then ScanPlan('');
+    Exit;
+  end;
+  if CurPageID <> CadPage.ID then Exit;
+  Manual := Trim(CadPage.Values[0]);
+  if (Pos('"', Manual) > 0) or (Pos(#13, Manual) > 0) or (Pos(#10, Manual) > 0) then
+  begin
+    MsgBox('Đường dẫn AutoCAD không hợp lệ.', mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  if (Manual <> '') and DirExists(Manual) then
+    Manual := AddBackslash(Manual) + 'acad.exe';
+  if Manual = '' then
+  begin
+    MsgBox('Chọn file acad.exe hoặc bấm Back để chuyển sang Tự động.', mbInformation, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  ScanPlan(Manual);
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
@@ -256,7 +280,7 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if CurPageID = CadPage.ID then WizardForm.NextButton.Enabled := True;
+  if (CurPageID = CadPage.ID) or (CurPageID = ModePage.ID) then WizardForm.NextButton.Enabled := True;
   if CurPageID = wpReady then WizardForm.NextButton.Enabled := PlanAllowed;
   if (CurPageID = wpFinished) and InstallSucceeded then
     WizardForm.FinishedLabel.Caption :=

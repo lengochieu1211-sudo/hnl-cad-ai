@@ -70,3 +70,24 @@ func TestSystemBundleMigrationAndRollbackFixture(t *testing.T){
  if _,e=backupBundle(src,backupRoot,target,fp,true,io.Discard);e==nil{t.Fatal("unknown file moved")}
  if _,e=os.Stat(filepath.Join(src,"unknown.dwg"));e!=nil{t.Fatal("unrelated data disappeared")}
 }
+
+func TestSameSessionIdentityFailClosed(t *testing.T){
+ a,b:="S-1-5-21-1-2-3-1001","S-1-5-21-1-2-3-1002"
+ cases:=[]struct{current,shell,wts string;ok bool}{
+  {a,a,a,true},{a,a,"",true},{a,"",a,true},{a,b,a,false},{a,a,b,false},{a,b,b,false},{a,"","",false},{"",a,a,false},
+ }
+ for _,x:=range cases{e:=compareSessionIdentity(x.current,x.shell,x.wts);if (e==nil)!=x.ok{t.Fatalf("identity comparison mismatch: %v %v",x,e)}}
+}
+func TestNativeInteractiveProfileEvidence(t *testing.T){
+ current,shell,wts,e:=currentSessionIdentity()
+ t.Logf("Real Windows session: current=%v, shell=%v, WTS=%v, session error=%v",current!="",shell!="",wts!="",e)
+ if current==""{t.Fatal("Windows process user SID unavailable")}
+ app,err:=verifiedInteractiveProfile(io.Discard)
+ if e==nil&&compareSessionIdentity(current,shell,wts)==nil{
+  if err!=nil||!filepath.IsAbs(app){t.Fatalf("Verified Windows profile rejected: %v",err)}
+  t.Log("Verified interactive Windows profile with operating-system SIDs; no original-user temp file")
+ }else{
+  if err==nil{t.Fatal("Missing/different interactive identity accepted")}
+  t.Log("Fail-closed on unavailable or different Windows identity, no migration")
+ }
+}

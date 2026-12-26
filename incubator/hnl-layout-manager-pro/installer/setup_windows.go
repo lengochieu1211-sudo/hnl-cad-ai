@@ -85,7 +85,7 @@ func run(log io.Writer, options setupOptions, inspect bool) (err error) {
  pf,e:=knownFolder(programFilesID);if e!=nil{return e}
  if !offline{return fmt.Errorf("System installation requires verified offline precompiled payload; no elevated build.")}
  if e=safeChain(filepath.Join(pf,"HNL Tool","Layout Manager Pro TEST"));e!=nil{return e}
- app,e:=sameProfile(options.originalProfile);if e!=nil{return e}
+ app,e:=verifiedInteractiveProfile(log);if e!=nil{return e}
 	raw, e := payload.ReadFile("payload/compatibility.csv")
 	if e != nil {
 		return e
@@ -304,14 +304,6 @@ func run(log io.Writer, options setupOptions, inspect bool) (err error) {
 }
 func main() { os.Exit(entry()) }
 func entry() int {
- if len(os.Args)==3&&os.Args[1]=="--report-profile"{
-  self,e:=os.Executable();if e!=nil{return 2}
-  path:=os.Args[2]
-  if filepath.Base(path)!="HNL-Layout-OriginalProfile.txt"||!sameDirectory(filepath.Dir(path),filepath.Dir(self)){return 2}
-  app,e:=knownFolder(roamingID);if e!=nil{return 2}
-  f,e:=os.OpenFile(path,os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600);if e!=nil{return 2};defer f.Close()
-  if _,e=fmt.Fprintln(f,"\uFEFF"+app);e!=nil{return 2};return 0
- }
  if len(os.Args)==2&&os.Args[1]=="--uninstall"{
   pf,e:=knownFolder(programFilesID);if e!=nil{return 2}
   self,e:=os.Executable();if e!=nil||!sameDirectory(filepath.Dir(self),filepath.Join(pf,"HNL Tool","Layout Manager Pro TEST")){return 2}

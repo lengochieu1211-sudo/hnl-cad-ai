@@ -34,7 +34,7 @@ class SetupWizard(unittest.TestCase):
         self.assertIn('peoff+68',P)
         self.assertIn('CreationFlags: 0x08000000',G)
     def test_real_detection_and_preview(self):
-        for x in ('HKLM64','HKCU64','HKLM32','HKCU32','AcadLocation','InstallLocation','CreateInputFilePage','--inspect-report','WizardForm.NextButton.Enabled := PlanAllowed'):
+        for x in ('HKLM64','HKCU64','HKLM32','HKCU32','AcadLocation','InstallLocation','CreateInputFilePage','CreateInputOptionPage','ShouldSkipPage','ModePage.Values[0] := True','ScanPlan(\'\')','--inspect-report','WizardForm.NextButton.Enabled := PlanAllowed'):
             self.assertIn(x,I)
         for x in ('acadIdentity','targetFromManagedIdentities','GetAssemblyName','sdkDLLNames','ProgramW6432','sameDirectory'):
             self.assertIn(x,D)
@@ -42,7 +42,11 @@ class SetupWizard(unittest.TestCase):
         self.assertIn('existingOwnedBundle',G)
         self.assertIn('Backups',G)
         self.assertIn('legacyOwnedBundle',G)
-        self.assertIn('ExecAsOriginalUser',I)
+        self.assertNotIn('ExecAsOriginalUser',I)
+        self.assertNotIn('--report-profile',I)
+        self.assertNotIn('OriginalProfile',I)
+        self.assertNotIn('--original-profile',M)
+        self.assertIn('verifiedInteractiveProfile(log)',G)
         self.assertIn('CurUninstallStepChanged',I)
         self.assertIn('--uninstall',I)
         self.assertIn('HNL Tool\\Layout Manager Pro TEST',I)

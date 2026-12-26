@@ -55,7 +55,7 @@ func TestOwnedBundleGuard(t *testing.T){
 func TestSetupOptions(t *testing.T){
  o,e:=parseSetupOptions([]string{"--acad","D:\\CAD\\acad.exe","--candidates","C:\\Temp\\HNL-Layout-Candidates.txt","--inspect-report","C:\\Temp\\HNL-Layout-Plan-1.txt"})
  if e!=nil||o.manual==""||o.report==""{t.Fatal(e)}
- for _,a:=range [][]string{{"--silent","yes"},{"--acad","x","--acad","y"},{"--acad","a\nb"},{"--acad"}}{if _,e=parseSetupOptions(a);e==nil{t.Fatal("unsupported args accepted")}}
+ for _,a:=range [][]string{{"--original-profile","C:/fake"},{"--silent","yes"},{"--acad","x","--acad","y"},{"--acad","a\nb"},{"--acad"}}{if _,e=parseSetupOptions(a);e==nil{t.Fatal("unsupported args accepted")}}
 }
 
 func TestObservedExeBuildVersionsDoNotSelectSDK(t *testing.T){
@@ -70,4 +70,20 @@ func TestObservedExeBuildVersionsDoNotSelectSDK(t *testing.T){
   ids[1].Name="FakeAssembly";if _,e:=targetFromManagedIdentities(targets,tc.hint,ids);e==nil{t.Fatal("renamed non-SDK DLL accepted")}
   ids[1]=sdkIdentity{"AcDbMgd",tc.apiMajor,tc.apiMinor+1};if _,e:=targetFromManagedIdentities(targets,tc.hint,ids);e==nil{t.Fatal("mixed SDK version accepted")}
  }
+}
+
+func TestAutomaticSelectsEveryValidatedYear(t *testing.T){
+ a:=Target{2023,"R24.2","net48",""}
+ b:=Target{2027,"R26.0","net10.0-windows",""}
+ candidates:=[]cadCandidate{
+  {"C:/Autodesk/AutoCAD 2023","Registry HKLM64 AcadLocation",a.Series},
+  {"C:/Autodesk/AutoCAD 2027","Registry HKLM64 AcadLocation",b.Series},
+  {"C:/Autodesk/AutoCAD 2023","Standard ProgramFiles",a.Series},
+ }
+ probe:=func(c cadCandidate)(cadMatch,error){
+  v:=a;if c.SeriesHint==b.Series{v=b}
+  return cadMatch{v,c.Path,v.Framework,c.Source},nil
+ }
+ got,_:=selectCAD(candidates,"",probe)
+ if len(got)!=2||got[0].Target.Year!=2023||got[1].Target.Year!=2027{t.Fatalf("automatic did not include both unique hosts: %v",got)}
 }

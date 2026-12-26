@@ -64,6 +64,8 @@ jobs:
         shell: pwsh
         working-directory: incubator/hnl-layout-manager-pro/installer
         run: |
+          go test -v -run 'TestSameSessionIdentityFailClosed|TestNativeInteractiveProfileEvidence'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test -tags offline ./...
