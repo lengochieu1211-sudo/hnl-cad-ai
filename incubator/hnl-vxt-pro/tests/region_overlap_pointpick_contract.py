@@ -12,9 +12,15 @@ assert "IsStale=true" in monitor and "StartTransaction" not in monitor
 session=read(cad+"VxtSession.cs")
 assert session.count("ClearPointPickSnapshot();")>=3
 guard=read(cad+"VxtSelectedBoundaryGuard.cs")
-assert guard.index("session.PointPickSnapshot.IsStale") < guard.index("session.SelectedBoundarySources.Count==0")
+assert guard.index("pointPick.IsStale") < guard.index("session.SelectedBoundarySources.Count==0")
 assert "session.ClearPointPickSnapshot();" in guard
-assert "session.RememberPointPick(doc.Database)" in read(cad+"VxtCommands.cs")
+assert "session.RememberPointPick(doc.Database,acceptedSeeds)" in read(cad+"VxtCommands.cs")
 assert "session.ClearPointPickSnapshot()" in read(cad+"LayInCadRuntime.cs")
 assert "session.PointPickSnapshot!=null" in read(cad+"LayInRuntimePlanner.cs")
+bridge=read(cad+"VxtHostBridge.cs")
+assert 'Send(session.HasBoundary || HasManualDimensionSources(session) ? "HNLVXTPREVIEW " : "HNLVXTCLEARPREVIEW ")' in bridge
+assert 'Send(session.HasBoundary ? "HNLCFLAYINPREVIEW " : "HNLCFLAYINCLEAR ")' in bridge
+assert "ReferenceEquals(Application.DocumentManager.MdiActiveDocument, _pendingPreviewDocument)" in bridge
+assert "CancelPendingPreview();" in bridge and "PausePreviews()" in bridge
+assert guard.index("VerifyPointPick(doc,session,pointPick)") < guard.index("session.RememberPointPick(doc.Database,pointPick.Seeds)")
 print("PASS overlap/point-pick source contracts; native DWG event behavior requires AutoCAD runtime.")

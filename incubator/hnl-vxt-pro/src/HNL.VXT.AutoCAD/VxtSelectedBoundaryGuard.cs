@@ -49,6 +49,7 @@ namespace HNL.VXT.AutoCAD
                 var doc=Application.DocumentManager.MdiActiveDocument;
                 if(doc==null||!ReferenceEquals(doc.Database,pointPick.Database))
                     throw new InvalidOperationException("HCF: Bản vẽ đã thay đổi sau khi Chọn điểm. Chọn lại điểm trước khi Preview/Tạo.");
+                RequireModelSpace(doc.Database,tr);
                 if(pointPick.Seeds.Count==0||pointPick.Seeds.Count!=session.Boundaries.Count||
                    !System.Linq.Enumerable.All(pointPick.Seeds, seed=>seed.SameContext(doc.Editor)))
                     throw new InvalidOperationException("HCF: UCS/hướng nhìn đã thay đổi. Chọn lại điểm trước khi Preview/Tạo.");
@@ -59,7 +60,6 @@ namespace HNL.VXT.AutoCAD
                 bool equivalent;
                 try
                 {
-                    RequireModelSpace(doc.Database,tr);
                     equivalent=VxtCommands.VerifyPointPick(doc,session,pointPick);
                 }
                 catch { equivalent=false; }

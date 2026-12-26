@@ -682,6 +682,22 @@ namespace HNL.VXT.AutoCAD
                 return;
             }
 
+            // A transparent CAD command during XP-side prompts can dirty the original point pick.
+            // Do not commit the region plan derived before those prompts unless its topology still matches.
+            if(session.PointPickSnapshot!=null)
+            {
+                try
+                {
+                    using(var read=doc.Database.TransactionManager.StartTransaction())
+                        VxtSelectedBoundaryGuard.Validate(session,read);
+                }
+                catch(System.Exception ex)
+                {
+                    session.ViewModel?.SetPreviewError(ex.Message);
+                    doc.Editor.WriteMessage("\nHNL Tool - HCF: "+ex.Message);
+                    return;
+                }
+            }
             // Commit only after every selected ceiling boundary partitions successfully.
             session.Settings.MainDirection = MainDirectionMode.PolylinePath;
             session.ConfirmedManualDirectionMode = MainDirectionMode.PolylinePath;
