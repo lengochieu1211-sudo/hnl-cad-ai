@@ -106,8 +106,7 @@ func verifiedInteractiveProfile(log io.Writer)(string,error){
  if e=compareSessionIdentity(current,shell,wts);e!=nil{return "",e}
  app,e:=knownFolder(roamingID);if e!=nil{return "",e}
  if e=safeChain(app);e!=nil{return "",e}
- fmt.Fprintf(log,"Verified same Windows account by OS SID (desktop=%v, WTS=%v); no temporary original-profile report.
-",shell!="",wts!="")
+ fmt.Fprintf(log,"Verified same Windows account by OS SID (desktop=%v, WTS=%v); no temporary original-profile report.\n",shell!="",wts!="")
  return app,nil
 }
 // Reject junction/reparse points from volume to leaf, including missing suffix.

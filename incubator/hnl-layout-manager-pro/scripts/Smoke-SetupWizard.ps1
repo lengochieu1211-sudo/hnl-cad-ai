@@ -21,6 +21,7 @@ public static class HnlWizardSmoke {
  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
  [DllImport("user32.dll",EntryPoint="SendMessageW",CharSet=CharSet.Unicode)] static extern IntPtr SetTextMessage(IntPtr h,uint msg,IntPtr w,string text);
  [DllImport("user32.dll",EntryPoint="SendMessageW",CharSet=CharSet.Unicode)] static extern IntPtr GetTextMessage(IntPtr h,uint msg,IntPtr w,StringBuilder text);
+ [DllImport("user32.dll",EntryPoint="SendMessageW")] static extern IntPtr IntMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint flags);
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out RECT r);
@@ -46,6 +47,19 @@ public static class HnlWizardSmoke {
      return true;
    },IntPtr.Zero);
    if(!applied)throw new Exception("Manual AutoCAD input not set by WM_SETTEXT: "+String.Join(",",classes.ToArray()));
+ }
+ public static void ChooseManual(IntPtr parent){
+   IntPtr radio=Button(parent,"Chọn AutoCAD bằng file acad.exe");
+   if(radio!=IntPtr.Zero){Click(radio);return;}
+   IntPtr list=IntPtr.Zero;
+   EnumChildWindows(parent,(h,l)=>{if(IsWindowVisible(h)&&IsWindowEnabled(h)&&Class(h).Contains("CheckListBox")){list=h;return false;}return true;},IntPtr.Zero);
+   if(list==IntPtr.Zero)throw new Exception("Mode option list not found");
+   int h0=IntMessage(list,0x01A1,IntPtr.Zero,IntPtr.Zero).ToInt32(),h1=IntMessage(list,0x01A1,(IntPtr)1,IntPtr.Zero).ToInt32();
+   if(h0<=0||h1<=0||h0>100||h1>100)throw new Exception("Mode row geometry unavailable");
+   IntPtr xy=(IntPtr)(((h0+h1/2)<<16)|9);
+   PostMessage(list,0x0201,(IntPtr)1,xy);
+   PostMessage(list,0x0202,IntPtr.Zero,xy);
+   System.Threading.Thread.Sleep(180);
  }
  public static bool HasReadyText(IntPtr parent,string value) {
    bool found=false;
@@ -104,7 +118,7 @@ function Launch($file,$prefix,$manual="") {
   [void](Wait-Button $h 'Next')
   Capture $h ($prefix+'-mode')
   if($manual){
-    [HnlWizardSmoke]::Click((Wait-Button $h 'Chọn AutoCAD bằng file acad.exe'))
+    [HnlWizardSmoke]::ChooseManual($h)
     [HnlWizardSmoke]::Click((Wait-Button $h 'Next'))
     [void](Wait-Button $h 'Next')
     [void][HnlWizardSmoke]::SetForegroundWindow($h)
@@ -142,7 +156,7 @@ function Close-Wizard($run) {
 # Actual distributable wrapper is exercised up to Ready only. Never click Install.
 $run=Launch ((Resolve-Path $Setup).Path) 'actual'
 [HnlWizardSmoke]::Click((Wait-Button $run.Window 'Back')); Start-Sleep -Milliseconds 300
-[HnlWizardSmoke]::Click((Wait-Button $run.Window 'Chọn AutoCAD bằng file acad.exe'))
+[HnlWizardSmoke]::ChooseManual($run.Window)
 [HnlWizardSmoke]::Click((Wait-Button $run.Window 'Next'))
 [void](Wait-Button $run.Window 'Next')
 Capture $run.Window 'actual-back-to-browse'
