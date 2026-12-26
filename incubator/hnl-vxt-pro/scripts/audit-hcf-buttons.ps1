@@ -387,7 +387,7 @@ if ([regex]::Matches($xaml, '<RotateTransform Angle="-90"').Count -ne 3 -or
 $layInHeaderUi = $layInUi.Substring(0, $layerSectionStart)
 foreach ($section in @(
     @('1.', 'Chọn biên'), @('2.', 'Hệ khung'), @('3.', 'Gốc lưới / Đuổi tấm'),
-    @('4.', 'Ty treo'), @('5.', 'DIM'))) {
+    @('4.', 'Ty treo'), @('5.', 'Kích thước'))) {
     $sectionNum = [regex]::Escape($section[0])
     $sectionLabel = [regex]::Escape($section[1])
     $sectionPattern = '<StackPanel Orientation="Horizontal"[^>]*><TextBlock Text="' +
@@ -397,9 +397,10 @@ foreach ($section in @(
         throw "HCF UI: Lay-in section $($section[0]) does not share concealed heading styles."
     }
 }
-if (-not $layInLayerUi.Contains('<Expander.HeaderTemplate>') -or
-    -not $layInLayerUi.Contains('Text="6." Style="{StaticResource SectionNumber}"') -or
-    -not $layInLayerUi.Contains('Text="Lớp bản vẽ" Style="{StaticResource SectionTitle}"')) {
+$layerHeader = [regex]::Match($layInLayerUi, '(?s)<Expander.Header>(?<body>.*?)</Expander.Header>')
+if (-not $layerHeader.Success -or
+    -not $layerHeader.Groups['body'].Value.Contains('Text="6." Style="{StaticResource SectionNumber}"') -or
+    -not $layerHeader.Groups['body'].Value.Contains('Text="Lớp và hiển thị" Style="{StaticResource SectionTitle}"')) {
     throw 'HCF UI: Lay-in Layer header no longer shares concealed section colors.'
 }
 if (-not $xaml.Contains('<Style x:Key="PickButton" TargetType="Button" BasedOn="{StaticResource CompactButton}">') -or
