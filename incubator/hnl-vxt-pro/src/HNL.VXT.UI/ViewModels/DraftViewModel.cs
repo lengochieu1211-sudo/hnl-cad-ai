@@ -26,6 +26,8 @@ namespace HNL.VXT.UI.ViewModels
         public string Status=>VxtLanguage.Status(status);
         public string StatusHeadline=>Status.Split(new[]{'\n'},2)[0];
         public string StatusDetails=>Status.IndexOf('\n')>=0?Status.Substring(Status.IndexOf('\n')+1):"";
+        public bool HasStatusHeadline=>!string.IsNullOrWhiteSpace(StatusHeadline);
+        public bool HasStatusDetails=>!string.IsNullOrWhiteSpace(StatusDetails);
         public string[] WallModes {get;}=new[] {"Mặt bằng","Mặt đứng"};
         public string[] Directions {get;}
         public bool IsWallElevation=>!IsCeiling&&WallMode=="Mặt đứng";
@@ -147,6 +149,7 @@ namespace HNL.VXT.UI.ViewModels
         public DraftViewModel(IVxtHostBridge bridge,bool ceiling)
         {
             host=bridge as IVxtDraftHost;resourceHost=bridge;IsCeiling=ceiling;
+            if(ceiling)status=string.Empty;
             _draftDimLayer=ceiling?HcfLayerNames.TcSheetDim:HcfLayerNames.WallDim;
             Directions=ceiling?new[]{"Song song XP","Vuông góc XP","Tự động kết hợp"}:new[]{"Tấm đứng","Tấm ngang","Tự động kết hợp"};direction=Directions[0];
             PreviewCommand=new RelayCommand(()=>Request(false),()=>Available&&!busy);
@@ -155,7 +158,7 @@ namespace HNL.VXT.UI.ViewModels
         }
         public void NotifyLanguageChanged()
         {
-            foreach(var property in new[]{nameof(Status),nameof(StatusHeadline),nameof(StatusDetails)})
+            foreach(var property in new[]{nameof(Status),nameof(StatusHeadline),nameof(StatusDetails),nameof(HasStatusHeadline),nameof(HasStatusDetails)})
                 PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(property));
         }
         public void SetStatus(string value,bool canCreate)
@@ -175,6 +178,8 @@ namespace HNL.VXT.UI.ViewModels
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Status)));
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(StatusHeadline)));
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(StatusDetails)));
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(HasStatusHeadline)));
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(HasStatusDetails)));
             (CreateCommand as RelayCommand)?.RaiseCanExecuteChanged();
         }
         private static double Read(string value,string field)
@@ -223,7 +228,7 @@ namespace HNL.VXT.UI.ViewModels
             {
                 s.PreferredStart=Array.IndexOf(SheetStarts,SheetStart);
                 s.SheetDirection=Direction==Directions[1]?SheetDirection.Perpendicular:Direction==Directions[2]?SheetDirection.Mixed:SheetDirection.Parallel;
-                s.AllowCrossSeamsWithoutContinuousBacking=AllowCrossSeams;s.ReuseOffcuts=IsCeiling||ReuseOffcuts;
+                s.AllowCrossSeamsWithoutContinuousBacking=IsCeiling||AllowCrossSeams;s.ReuseOffcuts=IsCeiling||ReuseOffcuts;
                 s.SheetWidth=Read(SheetWidth,"Tấm rộng");s.SheetLength=Read(SheetLength,"Tấm dài");
                 s.MinimumPiece=Read(MinimumPiece,"Mảnh nhỏ nhất");s.MinimumStagger=Read(MinimumStagger,"So le");
                 s.Kerf=Read(Kerf,"Khe cắt");

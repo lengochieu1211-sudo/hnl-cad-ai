@@ -12,7 +12,8 @@ namespace HNL.VXT.Core.Drafting
         public static bool Confirm(DraftSettings settings,DraftPlan plan,Func<bool,bool> ask)
         {
             if(!RequiresConfirmation(plan))return true;
-            return ask!=null&&ask(settings.AllowCrossSeamsWithoutContinuousBacking);
+            return ask!=null&&ask(settings.Mode==DraftMode.ConcealedSheets
+                ? plan.HasUnverifiedCrossSeams : settings.AllowCrossSeamsWithoutContinuousBacking);
         }
     }
 }

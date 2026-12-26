@@ -19,11 +19,15 @@ print("PASS boundary snapshot / MEP / ModelSpace source contracts (not live Auto
 
 # Point-picked detached loops require fresh native trace when dirty, never a sentinel reset alone.
 point=read("VxtCommands.cs")
-assert "acceptedSeeds.Add(seed)" in point and "session.RememberPointPick(doc.Database,acceptedSeeds)" in point
+assert "acceptedSeeds.Add(seed)" in point and "session.RememberPointPick(doc,acceptedSeeds)" in point
 assert "ed.TraceBoundary(seed.UcsPoint,true)" in point and "VxtPointPickTopology.Equivalent" in point
 assert "seed.SameContext(doc.Editor)" in point and "snapshot.Created" in point
 assert "Application.DocumentManager.IsApplicationContext" in guard and "VerifyPointPick(doc,session,pointPick)" in guard
-assert guard.index("if(!equivalent)") < guard.index("session.RememberPointPick(doc.Database,pointPick.Seeds)")
+assert guard.index("if(!equivalent)") < guard.index("session.RememberPointPick(doc,pointPick.Seeds)")
 assert "pointPick.Created" in guard
 assert "MarkCreated()" in read("VxtCreateEngine.cs") and "MarkCreated()" in read("LayInCadRuntime.cs")
 assert "RequireModelSpace(doc.Database,tr)" in guard
+
+# Managed Database wrappers may vary: same live Document + native DB + BlockTable identity only.
+assert "pointPick.MatchesDocument(doc)" in guard
+assert "snapshot.MatchesDocument(doc)" in point

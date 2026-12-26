@@ -111,7 +111,9 @@ namespace HNL.VXT.AutoCAD
                 if(!VxtTransientPreview.Instance.DraftPlanActive)
                     throw Invalid("Preview không sẵn sàng.");
                 session.DraftCache=new DraftPreviewCache{Plan=plan,Settings=s.Clone(),Sources=sources,Watch=new VxtPointPickSnapshot(doc.Database),ResolvedDimStyle=resolvedDimStyle};
-                var readyText=DraftCreateApproval.RequiresConfirmation(plan)
+                var readyText=s.Mode==DraftMode.ConcealedSheets
+                    ? (plan.HasUnverifiedCrossSeams?"Xem trước sẵn sàng • mối nối ngang chưa xác minh.":"Xem trước bản chia tấm 2D • bấm Tạo.")
+                    : DraftCreateApproval.RequiresConfirmation(plan)
                     ? "Xem trước sẵn sàng • bấm Tạo và xác nhận cấu tạo."
                     : "Xem trước sẵn sàng • bấm Tạo.";
                 Report(session,s,readyText+"\n"+plan.Summary+"\n"+string.Join("\n",plan.Candidates.Select(c=>c.ToString()))+
@@ -166,13 +168,14 @@ namespace HNL.VXT.AutoCAD
                         throw Invalid("Kiểu DIM hiện hành đã thay đổi; xem trước lại.");
                     // This is explicit, one-time approval in the modal CAD command. No writes or style creation precede it.
                     RequireCurrent(session,ticket);
-                    var approved=DraftCreateApproval.Confirm(request,cache.Plan,VxtLanguage.ConfirmDraftCreate);
+                    var approved=DraftCreateApproval.Confirm(request,cache.Plan,unbacked=>VxtLanguage.ConfirmDraftCreate(unbacked,request.Mode==DraftMode.ConcealedSheets));
                     RequireCurrent(session,ticket);
                     if(!ReferenceEquals(Application.DocumentManager.MdiActiveDocument,doc)||cache.Watch.IsStale||!VxtPaletteService.IsActive)
                         throw Invalid("Bản vẽ/nguồn đã đổi trong lúc xác nhận; xem trước lại.");
                     if(!approved)
                     {
-                        Report(session,request,VxtLanguage.Pick("Đã hủy tạo; vẫn giữ xem trước. Bấm Tạo lại khi sẵn sàng.","Creation canceled; preview retained. Click Create when ready."),true);
+                        Report(session,request,VxtLanguage.Pick("Đã hủy tạo; vẫn giữ xem trước. Bấm Tạo lại khi sẵn sàng.","Creation canceled; preview retained. Click Create when ready.")+
+                            (cache.Plan.HasUnverifiedCrossSeams?"\nCảnh báo: Mối nối ngang chưa xác minh thanh đỡ. Chỉ là bản chia tấm 2D, không xác nhận cấu tạo.":""),true);
                         doc.Editor.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Đã hủy tạo; không đổi bản vẽ.","\nHNL Tool - Creation canceled; drawing unchanged."));
                         return;
                     }
@@ -215,7 +218,8 @@ namespace HNL.VXT.AutoCAD
                     var vm=request.Mode==DraftMode.ConcealedSheets?session.ViewModel?.CeilingDraft:session.ViewModel?.WallDraft;
                     vm?.RefreshDimStyles(true);
                 }
-                if(session.DraftGate.IsCurrent(ticket))Report(session,request,"Đã tạo • "+cache.Plan.Summary+" • UNDO trong AutoCAD.",false);
+                if(session.DraftGate.IsCurrent(ticket))Report(session,request,"Đã tạo • "+cache.Plan.Summary+" • UNDO trong AutoCAD."+
+                    (cache.Plan.HasUnverifiedCrossSeams?"\nCảnh báo: Mối nối ngang chưa xác minh thanh đỡ. Chỉ là bản chia tấm 2D, không xác nhận cấu tạo.":""),false);
                 doc.Editor.WriteMessage("\nHNL Tool - Đã tạo đúng Preview ("+cache.Plan.Paths.Count+" đường bao, "+cache.Plan.Dimensions.Count+" DIM). Dùng UNDO.");
             }
             catch(System.Exception ex)
@@ -512,7 +516,7 @@ namespace HNL.VXT.AutoCAD
             bool containsBlock=false;
             if(optional)
             {
-                var question=new PromptKeywordOptions(VxtLanguage.Pick("\nChọn thêm thanh đỡ ngang có sẵn?","\nSelect additional existing cross-joint backing?")){AllowNone=true};
+                var question=new PromptKeywordOptions(VxtLanguage.Pick("\nKiểm tra thêm thanh đỡ ngang (tùy chọn, Enter bỏ qua)?","\nCheck additional cross-joint backing (optional, Enter skips)?")){AllowNone=true};
                 var yes=VxtLanguage.Pick("Co","Yes");var no=VxtLanguage.Pick("Khong","No");
                 question.Keywords.Add(yes,yes,VxtLanguage.Pick("Có","Yes"));question.Keywords.Add(no,no,VxtLanguage.Pick("Không","No"));
                 question.Keywords.Default=no;

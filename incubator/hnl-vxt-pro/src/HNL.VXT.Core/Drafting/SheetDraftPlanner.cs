@@ -120,6 +120,8 @@ namespace HNL.VXT.Core.Drafting
                 result.Dimensions.Add(new DraftDim(b.Min,new Point2(b.Max.X,b.Min.Y), new Point2(b.Min.X,b.Min.Y-150)));
                 result.Dimensions.Add(new DraftDim(b.Min,new Point2(b.Min.X,b.Max.Y), new Point2(b.Min.X-150,b.Min.Y)));
             }
+            if(result.HasUnverifiedCrossSeams)
+                result.Notes.Add("Cảnh báo: Mối nối ngang chưa xác minh thanh đỡ. Chỉ là bản chia tấm 2D, không xác nhận cấu tạo.");
             settings.ValidateOutputLayers(result);
             return result;
         }
@@ -157,6 +159,14 @@ namespace HNL.VXT.Core.Drafting
                     .ThenByDescending(c=>c.plan.Remainder).ThenBy(c=>c.plan.Pieces.Count).FirstOrDefault();
                 if(chosen.plan==null)throw Invalid("Lớp "+ (layer+1) + ": Không có phương án chia tấm hợp lệ theo tim xương thực, so le, mảnh tối thiểu và mép đỡ. Không tự sửa khung.");
                 chosen.info.Selected=true;
+                if(kind==DraftKind.SheetCeiling)
+                {
+                    // Only actual interior transverse seams in the chosen plan are checked.
+                    // Missing optional backing is a draft warning, never a claim of compliant construction.
+                    var transverse=chosen.plan.Seams.Where(seam=>!seam.Vertical).ToList();
+                    budget.Spend((long)transverse.Count*ys.Count);
+                    output.HasUnverifiedCrossSeams |= transverse.Any(seam=>!Covered(seam,ys));
+                }
                 foreach(var piece in chosen.plan.Pieces) foreach(var loop in piece.Loops)
                     output.Paths.Add(new DraftPath(loop,true,kind,layer));
                 output.SheetCount+=chosen.plan.Pieces.Count;

@@ -195,6 +195,8 @@ namespace HNL.VXT.Core.Drafting
         public int TrackCount { get; internal set; }
         public int OpeningCount { get; internal set; }
         public int SheetCount { get; internal set; }
+        // Evidence from the chosen clipped sheet geometry, not from an allow flag.
+        public bool HasUnverifiedCrossSeams { get; internal set; }
         public int OriginalSheets { get; internal set; }
         public double PurchasedArea { get; internal set; }
         public double CoveredArea { get; internal set; }

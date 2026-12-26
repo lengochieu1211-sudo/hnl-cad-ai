@@ -47,7 +47,9 @@ namespace HNL.VXT.AutoCAD
             if(pointPick!=null)
             {
                 var doc=Application.DocumentManager.MdiActiveDocument;
-                if(doc==null||!ReferenceEquals(doc.Database,pointPick.Database))
+                if(doc==null)
+                    throw new InvalidOperationException("HCF: Chưa có bản vẽ CAD đang hoạt động. Bấm Xem trước hoặc Tạo khi bản vẽ đã mở.");
+                if(!pointPick.MatchesDocument(doc))
                     throw new InvalidOperationException("HCF: Bản vẽ đã thay đổi sau khi Chọn điểm. Chọn lại điểm trước khi Preview/Tạo.");
                 RequireModelSpace(doc.Database,tr);
                 if(pointPick.Seeds.Count==0||pointPick.Seeds.Count!=session.Boundaries.Count||
@@ -66,7 +68,7 @@ namespace HNL.VXT.AutoCAD
                 if(!equivalent)
                     throw new InvalidOperationException("HCF: Không xác minh lại được biên/lỗ Chọn điểm ("+pointPick.FirstDirtyReason+"). Chọn lại điểm trước khi Preview/Tạo.");
                 var reason=pointPick.FirstDirtyReason;
-                session.RememberPointPick(doc.Database,pointPick.Seeds);
+                session.RememberPointPick(doc,pointPick.Seeds);
                 doc.Editor.WriteMessage("\nHNL Tool - HCF: Đã đối chiếu lại biên và lỗ không đổi ("+reason+"). Giữ hướng đã chọn.");
                 }
             }

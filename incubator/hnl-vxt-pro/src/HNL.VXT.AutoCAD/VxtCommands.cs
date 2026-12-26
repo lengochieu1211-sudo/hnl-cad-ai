@@ -279,7 +279,7 @@ namespace HNL.VXT.AutoCAD
                 if (accepted.Count == 0) return;
 
                 var session = VxtSession.Current;
-                try { session.RememberPointPick(doc.Database,acceptedSeeds); }
+                try { session.RememberPointPick(doc,acceptedSeeds); }
                 catch (System.Exception ex)
                 {
                     ed.WriteMessage("\nHNL Tool - HCF: Không theo dõi được vùng Chọn điểm (" + ex.Message + "); giữ nguyên lựa chọn trước đó.");
@@ -436,7 +436,7 @@ namespace HNL.VXT.AutoCAD
 
         internal static bool VerifyPointPick(Document doc,VxtSession session,VxtPointPickSnapshot snapshot)
         {
-            if(doc==null||snapshot==null||!ReferenceEquals(doc.Database,snapshot.Database)||
+            if(doc==null||snapshot==null||!snapshot.MatchesDocument(doc)||
                 snapshot.Created||snapshot.Seeds.Count!=session.Boundaries.Count||
                 snapshot.Seeds.Count!=session.BoundaryHoleGroups.Count||snapshot.Seeds.Count==0)return false;
             // Each seed must reproduce its own saved outer + complete immediate hole set.

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.ApplicationServices.Core;
+using HNL.VXT.Core.Geometry;
 
 namespace HNL.VXT.AutoCAD
 {
@@ -42,15 +44,46 @@ namespace HNL.VXT.AutoCAD
     internal sealed class VxtPointPickSnapshot : IDisposable
     {
         private Database _database;
+        private Document _ownerDocument;
+        private readonly IntPtr _nativeDatabase;
+        private readonly ObjectId _blockTable;
         internal bool IsStale { get; private set; }
         internal bool Created {get;private set;}
         internal string FirstDirtyReason {get;private set;}
-        internal Database Database=>_database;
+        // Database managed wrappers may differ for the same AcDbDatabase. Never use
+        // wrapper ReferenceEquals here; retain the original wrapper for subscriptions.
+        internal bool MatchesDocument(Document doc)
+        {
+            if(doc==null || _ownerDocument==null || _database==null) return false;
+            try
+            {
+                var db=doc.Database;
+                return db!=null && VxtPointPickIdentity.Matches(_ownerDocument,doc,
+                    _nativeDatabase,db.UnmanagedObject,!_blockTable.IsNull &&
+                    _blockTable==db.BlockTableId);
+            }
+            catch { return false; }
+        }
         internal IReadOnlyList<VxtPointPickSeed> Seeds {get;}
         internal void MarkCreated(){Created=true;}
-        internal VxtPointPickSnapshot(Database db,IReadOnlyList<VxtPointPickSeed> seeds=null)
+        // Seedless dirty watchers for draft and DIM-style cache retain their existing
+        // DB subscription behavior and cannot be mistaken for a point-selected region.
+        internal VxtPointPickSnapshot(Database db):this(db,null,null) { }
+        internal VxtPointPickSnapshot(Document doc,IReadOnlyList<VxtPointPickSeed> seeds)
+            :this(doc?.Database??throw new ArgumentNullException(nameof(doc)),doc,seeds) { }
+
+        private VxtPointPickSnapshot(Database db,Document doc,IReadOnlyList<VxtPointPickSeed> seeds)
         {
-            _database=db ?? throw new ArgumentNullException(nameof(db));
+            _ownerDocument=doc;
+            if(db==null)throw new ArgumentNullException(nameof(db));
+            if(doc!=null)
+            {
+                _nativeDatabase=db.UnmanagedObject;
+                _blockTable=db.BlockTableId;
+                if(_nativeDatabase==IntPtr.Zero || _blockTable.IsNull)
+                    throw new InvalidOperationException("HCF: Không xác định được danh tính bản vẽ Chọn điểm.");
+            }
+            _database=db;
             Seeds=seeds==null?(IReadOnlyList<VxtPointPickSeed>)Array.Empty<VxtPointPickSeed>():new List<VxtPointPickSeed>(seeds).AsReadOnly();
             try
             {
@@ -86,6 +119,7 @@ namespace HNL.VXT.AutoCAD
         {
             var db=_database;
             _database=null;
+            _ownerDocument=null;
             if(db==null) return;
             // Attempt all detach operations independently; native teardown may
             // already be in progress. The callbacks never access the database.

@@ -552,9 +552,17 @@ if($styleSource -match 'db\.(Dimstyle|Textstyle)\s*='){throw 'HCF DIM style chan
 if($draft.Contains('AssemblyVerified') -or $draftUi.Contains('AssemblyVerified')){throw 'Draft Preview still requires persistent assembly approval.'}
 $nativeDraft = Source 'src/HNL.VXT.AutoCAD/DraftCadRuntime.cs'
 $creation = $nativeDraft.Substring($nativeDraft.IndexOf('internal static void Create()'))
-$approval = $creation.IndexOf('DraftCreateApproval.Confirm(request,cache.Plan,VxtLanguage.ConfirmDraftCreate)')
+$approval = $creation.IndexOf('DraftCreateApproval.Confirm(request,cache.Plan,unbacked=>VxtLanguage.ConfirmDraftCreate(unbacked,request.Mode==DraftMode.ConcealedSheets))')
 $write = $creation.IndexOf('OpenMode.ForWrite')
 if($approval -lt 0 -or $write -le $approval -or -not $creation.Contains('if(!approved)') -or -not $creation.Contains('RequireCurrent(session,ticket);')) {throw 'Missing transactional Create assembly confirmation guard.'}
+
+# Ceiling drafts may be divided without optional cross-backing; warn from actual chosen geometry.
+$approvalSource = Source 'src/HNL.VXT.Core/Drafting/DraftCreateApproval.cs'
+$sheetPlanner = Source 'src/HNL.VXT.Core/Drafting/SheetDraftPlanner.cs'
+if(-not $draft.Contains('s.AllowCrossSeamsWithoutContinuousBacking=IsCeiling||AllowCrossSeams;') -or
+   -not $approvalSource.Contains('? plan.HasUnverifiedCrossSeams : settings.AllowCrossSeamsWithoutContinuousBacking') -or
+   -not $sheetPlanner.Contains('transverse.Any(seam=>!Covered(seam,ys))')){throw 'Ceiling draft warning or wall policy regression.'}
+if($draftUi.Contains('HNL_CEILING_SHEET_TECHNICAL')){throw 'Redundant ceiling seam switch still visible.'}
 
 # User window selection may include previously captured boundary/hole IDs and
 # the same selected XP again. Skip identity duplicates only; validate every new entity.

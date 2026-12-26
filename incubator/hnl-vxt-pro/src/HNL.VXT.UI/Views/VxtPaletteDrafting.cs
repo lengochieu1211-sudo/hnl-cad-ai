@@ -116,15 +116,9 @@ namespace HNL.VXT.UI.Views
                 Check(layout,"Tận dụng tấm dư",nameof(vm.ReuseOffcuts),"Tận dụng tấm cắt dư");
                 Check(layout,"Nối ngang không đỡ",nameof(vm.AllowCrossSeams),"Chỉ dùng theo cấu tạo được duyệt. Mặc định kiểm tra thanh đỡ; không tự công nhận EI/chịu lực.");
             }
-            else
-            {
-                var technical=new StackPanel{Margin=new Thickness(0,4,0,2)};
-                Check(technical,"Nối ngang không đỡ",nameof(vm.AllowCrossSeams),"Chỉ dùng theo cấu tạo được duyệt. Mặc định kiểm tra thanh đỡ; không tự công nhận EI/chịu lực.");
-                layout.Children.Add(new Expander{Tag="HNL_CEILING_SHEET_TECHNICAL",Header="Tùy chọn kỹ thuật",IsExpanded=false,Content=technical});
-            }
             sheets.Children.Add(layout);
             var confirmNote=new TextBlock{Text="Xác nhận cấu tạo khi tạo",Style=(Style)Resources["HintText"],TextWrapping=TextWrapping.Wrap,ToolTip="Chỉ tạo tấm sau khi kiểm tra hướng và mối nối theo cấu tạo được duyệt. Xem trước không thay đổi bản vẽ."};
-            confirmNote.SetBinding(VisibilityProperty,new Binding(nameof(vm.DrawSheets)){Converter=new BooleanToVisibilityConverter()});sheets.Children.Add(confirmNote);
+            if(!ceiling){confirmNote.SetBinding(VisibilityProperty,new Binding(nameof(vm.DrawSheets)){Converter=new BooleanToVisibilityConverter()});sheets.Children.Add(confirmNote);}
             var dimInputs=new StackPanel();dimInputs.SetBinding(VisibilityProperty,new Binding(nameof(vm.DrawDimensions)){Converter=new BooleanToVisibilityConverter()});
             if(!ceiling)
             {
@@ -149,7 +143,7 @@ namespace HNL.VXT.UI.Views
             }
             var actions=ceiling?sheets:Card("7. Xem trước / vật tư");
             var headline=new TextBlock{Style=(Style)Resources["FieldLabel"],TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,4)};
-            headline.SetBinding(TextBlock.TextProperty,new Binding(nameof(vm.StatusHeadline)));actions.Children.Add(headline);
+            headline.SetBinding(TextBlock.TextProperty,new Binding(nameof(vm.StatusHeadline)));headline.SetBinding(VisibilityProperty,new Binding(nameof(vm.HasStatusHeadline)){Converter=new BooleanToVisibilityConverter()});actions.Children.Add(headline);
             var btns=new Grid{Margin=new Thickness(0,5,0,0)};
             btns.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
             btns.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
@@ -158,8 +152,8 @@ namespace HNL.VXT.UI.Views
             Grid.SetColumn(hide,1);btns.Children.Add(preview);btns.Children.Add(hide);actions.Children.Add(btns);
             if(ceiling)actions.Children.Add(new Button{Content="Tạo tấm",Style=(Style)Resources["PrimaryButton"],Command=vm.CreateCommand,Margin=new Thickness(0,5,0,0)});
             var output=new TextBlock{Style=(Style)Resources["HintText"],TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,0)};
-            output.SetBinding(TextBlock.TextProperty,new Binding(nameof(vm.StatusDetails)));actions.Children.Add(output);
-            preview.ToolTip="Chọn nguồn trong AutoCAD theo dòng lệnh. Tấm sẽ được xác nhận khi Tạo; xem trước không thay đổi bản vẽ.";
+            output.SetBinding(TextBlock.TextProperty,new Binding(nameof(vm.StatusDetails)));output.SetBinding(VisibilityProperty,new Binding(nameof(vm.HasStatusDetails)){Converter=new BooleanToVisibilityConverter()});actions.Children.Add(output);
+            preview.ToolTip=ceiling?"Chọn biên và tim XP thật. Xem trước bản chia tấm 2D, không thay đổi bản vẽ.":"Chọn nguồn trong AutoCAD theo dòng lệnh. Tấm sẽ được xác nhận khi Tạo; xem trước không thay đổi bản vẽ.";
             return root;
         }
     }

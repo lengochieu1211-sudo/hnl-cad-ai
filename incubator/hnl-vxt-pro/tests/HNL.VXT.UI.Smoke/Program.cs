@@ -278,9 +278,16 @@ namespace HNL.VXT.UI.Smoke
                 wall.WallMode="Mặt đứng";wall.DrawSheets=true;wall.ReuseOffcuts=false;
                 Require(!wall.Snapshot().ReuseOffcuts,"wall stock reuse retains existing independent option");
                 wall.ReuseOffcuts=true;
-                Require(!ceilingDraft.AllowCrossSeams,"unbacked seams default OFF");
-                var advanced=Find<Expander>(sheetHost,e=>Equals(e.Tag,"HNL_CEILING_SHEET_TECHNICAL"));
-                Require(advanced!=null&&!advanced.IsExpanded,"technical options collapsed by default");
+                Require(ceilingDraft.Snapshot().AllowCrossSeamsWithoutContinuousBacking,"ceiling 2D geometry may be drafted without verified transverse backing");
+                Require(!wall.Snapshot().AllowCrossSeamsWithoutContinuousBacking,"wall remains strict by default");
+                Require(Find<Expander>(sheetHost,e=>Equals(e.Tag,"HNL_CEILING_SHEET_TECHNICAL"))==null,"no redundant advanced switch group");
+                Require(Find<TextBlock>(sheetHost,t=>t.Text=="Nối ngang không đỡ"||t.Text=="Xác nhận cấu tạo khi tạo")==null,"no redundant seam or confirmation labels");
+                Require(!new HNL.VXT.UI.ViewModels.DraftViewModel(host,true).HasStatusHeadline,"ceiling initial status empty");
+                ceilingDraft.SetStatus("",false);Drain(view);
+                var statusLabel=Find<TextBlock>(sheetHost,t=>System.Windows.Data.BindingOperations.GetBinding(t,TextBlock.TextProperty)?.Path?.Path=="StatusHeadline");
+                Require(statusLabel!=null&&statusLabel.Visibility==Visibility.Collapsed,"empty status creates no blank row");
+                ceilingDraft.SetStatus("Xem trước sẵn sàng • mối nối ngang chưa xác minh.\nCảnh báo: Mối nối ngang chưa xác minh thanh đỡ. Chỉ là bản chia tấm 2D, không xác nhận cấu tạo.",false);Drain(view);
+                Require(statusLabel.Visibility==Visibility.Visible&&statusLabel.Text.Contains("chưa xác minh"),"warning visible after preview");
                 Require(Find<TextBlock>(sheetHost,t=>t.Text=="Tận dụng tấm dư")==null,"automatic stock reuse has no ceiling switch");
                 Require(Find<TextBlock>(sheetHost,t=>t.Text=="Layer tấm"||t.Text=="Layer DIM"||t.Text=="Kiểu DIM")==null,"no duplicate resource fields in board card");
                 var boardDimHost=Find<ContentControl>(view,e=>e.Name=="ConcealedSheetDimHost");
@@ -311,12 +318,12 @@ namespace HNL.VXT.UI.Smoke
                     foreach(var mode in new[]{0,2})
                     {
                         view.ViewModel.SelectedCeilingTabIndex=mode;
-                        if(mode==0){sheetExpander.IsExpanded=true;advanced.IsExpanded=true;view.ViewModel.CeilingDraft.DrawSheets=true;}
+                        if(mode==0){sheetExpander.IsExpanded=true;view.ViewModel.CeilingDraft.DrawSheets=true;}
                         else {view.ViewModel.WallDraft.WallMode="Mặt đứng";view.ViewModel.WallDraft.DrawSheets=true;}
                         Drain(view);
                         var panel=mode==0?sheetHost:Find<ContentControl>(view,c=>c.Name=="WallDraftHost");
-                        Require(Find<TextBlock>(panel,t=>t.Text=="Xác nhận cấu tạo khi tạo")!=null,"one-time confirmation note in board form");
-                        foreach(var phrase in mode==0?new[]{"Nối ngang không đỡ"}:new[]{"Tận dụng tấm dư","Nối ngang không đỡ"})
+                        Require((Find<TextBlock>(panel,t=>t.Text=="Xác nhận cấu tạo khi tạo")!=null)==(mode==2),"wall one-time note retained, ceiling note removed");
+                        foreach(var phrase in mode==0?Array.Empty<string>():new[]{"Tận dụng tấm dư","Nối ngang không đỡ"})
                         {
                             var label=Find<TextBlock>(panel,t=>t.Text==phrase);
                             Require(label!=null,"short label exists: "+phrase);
@@ -331,8 +338,7 @@ namespace HNL.VXT.UI.Smoke
                         Save(view,outDir,$"board-short-labels-{mode}-{scale.Replace("%","")}.png",144);
                     }
                 }
-                Console.WriteLine("PASS compact board options: automatic ceiling stock reuse, collapsed advanced seams, separate common Layer/DIM controls, 100/120%, no overlap.");
-                advanced.IsExpanded=false;
+                Console.WriteLine("PASS compact board options: automatic ceiling stock reuse, no unnecessary seam switch, actual warning and empty-status visibility, independent Layer/DIM, preserved wall settings, 100/120%.");
                 LayerDisplaySmoke.Run(view,window,outDir);
                 view.ViewModel.SelectedCeilingTabIndex=0;Drain(view);
                 var boardHost=Find<ContentControl>(view,h=>h.Name=="ConcealedSheetHost");
@@ -353,11 +359,12 @@ namespace HNL.VXT.UI.Smoke
                 language.SelectedItem="En";Drain(view);gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
                 Require(Find<TextBlock>((DependencyObject)boardHeader.Header,t=>t.Text=="Ceiling sheets")!=null,"English numbered board heading");
                 boardHeader.IsExpanded=true;Drain(view);
-                Require(Find<TextBlock>(advanced,t=>t.Text=="Technical options"&&t.IsVisible)!=null,"English rendered advanced technical heading");
+                Require(Find<TextBlock>(boardHost,t=>t.Text=="Technical options"||t.Text=="Unbacked cross-seams")==null,"no redundant advanced seam UI in English");
                 Require(Find<TextBlock>(boardDimHost,t=>t.Text=="Board DIM layer")!=null,"English board DIM labels");
                 boardHeader.IsExpanded=true;view.ViewModel.CeilingDraft.DrawSheets=true;
-                view.ViewModel.CeilingDraft.SetStatus("Xem trước sẵn sàng • bấm Tạo và xác nhận cấu tạo.\nMảnh tấm 5 • Tấm nguyên 3 • Dư 1.25 m² • Hao 0.5 m²",false);
+                view.ViewModel.CeilingDraft.SetStatus("Xem trước sẵn sàng • mối nối ngang chưa xác minh.\nMảnh tấm 5 • Tấm nguyên 3 • Dư 1.25 m² • Hao 0.5 m²\nCảnh báo: Mối nối ngang chưa xác minh thanh đỡ. Chỉ là bản chia tấm 2D, không xác nhận cấu tạo.",false);
                 Drain(view);Find<TextBlock>(boardHost,t=>t.Text.StartsWith("Preview ready",StringComparison.Ordinal))?.BringIntoView();Drain(view);
+                Require(view.ViewModel.CeilingDraft.StatusHeadline=="Preview ready • cross-joints not verified."&&view.ViewModel.CeilingDraft.StatusDetails.Contains("assembly not certified"),"English actual warning details");
                 Save(view,outDir,"ceiling-sheets-preview-en.png",144);
                 return 0;
             }

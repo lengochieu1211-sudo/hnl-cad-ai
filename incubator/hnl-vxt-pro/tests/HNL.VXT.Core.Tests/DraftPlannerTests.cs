@@ -68,7 +68,33 @@ namespace HNL.VXT.Core.Tests
                 new[]{new Segment2(P(400,0),P(400,2400))},null,Ceil()));
         }
         [TestMethod]
-        public void UnsupportedCrossSeamBlockedByDefault()
+        public void CeilingDraftWarnsOnlyAboutActualUnverifiedCrossSeamsAndRequiresExplicitCreate()
+        {
+            var settings=Ceil();
+            var xp=XP(1200,4800);
+            var noCross=SheetDraftPlanner.BuildCeiling(Rect(1200,2400),null,XP(1200,2400),null,settings);
+            Assert.IsFalse(noCross.HasUnverifiedCrossSeams,"No interior transverse seam");
+            var unbacked=SheetDraftPlanner.BuildCeiling(Rect(1200,4800),null,xp,null,settings);
+            var partial=SheetDraftPlanner.BuildCeiling(Rect(1200,4800),null,xp,new[]{new Segment2(P(0,2400),P(600,2400))},settings);
+            var supported=SheetDraftPlanner.BuildCeiling(Rect(1200,4800),null,xp,new[]{new Segment2(P(0,2400),P(1200,2400))},settings);
+            foreach(var plan in new[]{unbacked,partial,supported})
+            {
+                Assert.AreEqual(1200*4800.0,plan.CoveredArea,.01);
+                Assert.AreEqual(2,plan.OriginalSheets);
+                Assert.IsTrue(plan.Paths.All(path=>path.Kind==DraftKind.SheetCeiling),"Never creates structural members");
+            }
+            Assert.IsTrue(unbacked.HasUnverifiedCrossSeams);
+            Assert.IsTrue(partial.HasUnverifiedCrossSeams,"Partial backing does not certify seam");
+            Assert.IsFalse(supported.HasUnverifiedCrossSeams,"Full actual backing of chosen seam");
+            Assert.IsTrue(unbacked.Notes.Any(n=>n.Contains("Mối nối ngang chưa xác minh")));
+            Assert.IsFalse(supported.Notes.Any(n=>n.Contains("Mối nối ngang chưa xác minh")));
+            Assert.IsFalse(DraftCreateApproval.Confirm(settings,unbacked,warning=>{Assert.IsTrue(warning);return false;}));
+            Assert.IsTrue(DraftCreateApproval.Confirm(settings,unbacked,warning=>warning));
+            Assert.IsTrue(DraftCreateApproval.Confirm(settings,supported,warning=>!warning));
+            Assert.IsFalse(DraftCreateApproval.Confirm(settings,supported,null),"Even verified geometry requires explicit one-time approval");
+        }
+        [TestMethod]
+        public void ExplicitStrictPlannerStillBlocksUnsupportedCrossSeam()
         {
             var s=Ceil();s.AllowCrossSeamsWithoutContinuousBacking=false;
             Assert.ThrowsException<InvalidOperationException>(()=>SheetDraftPlanner.BuildCeiling(Rect(4800,4000),null,XP(4800,4000),null,s));

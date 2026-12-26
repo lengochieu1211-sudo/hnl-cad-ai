@@ -65,6 +65,12 @@ namespace HNL.VXT.UI.Infrastructure
             { "Preview không sẵn sàng.", "Preview is not ready." },
             { "Xem trước sẵn sàng • bấm Tạo và xác nhận cấu tạo.", "Preview ready • click Create and confirm assembly." },
             { "Xem trước sẵn sàng • bấm Tạo.", "Preview ready • click Create." },
+            { "HCF: Chưa có bản vẽ CAD đang hoạt động. Bấm Xem trước hoặc Tạo khi bản vẽ đã mở.", "HCF: No active CAD drawing. Click Preview or Create after opening the drawing." },
+            { "HCF: Không xác định được danh tính bản vẽ Chọn điểm.", "HCF: Could not identify the point-picked drawing." },
+            { "Xem trước sẵn sàng • mối nối ngang chưa xác minh.", "Preview ready • cross-joints not verified." },
+            { "Xem trước bản chia tấm 2D • bấm Tạo.", "2D board layout preview ready • click Create." },
+            { "Cảnh báo: Mối nối ngang chưa xác minh thanh đỡ. Chỉ là bản chia tấm 2D, không xác nhận cấu tạo.", "Warning: Cross-joint backing not verified. 2D board layout only; assembly not certified." },
+            { "Chọn biên và tim XP thật. Xem trước bản chia tấm 2D, không thay đổi bản vẽ.", "Select the boundary and actual furring axes. Preview the 2D board layout without changing the drawing." },
             { "Chưa xem trước. TEST hình học 2D.", "No preview yet. 2D geometry TEST." },
             { "Đã ẩn xem trước.", "Preview hidden." },
             { "Thông số đã đổi. Chọn và xem trước lại.", "Settings changed. Select and preview again." },
@@ -576,9 +582,12 @@ namespace HNL.VXT.UI.Infrastructure
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
         }
 
-        public static bool ConfirmDraftCreate(bool unbacked)
+        public static bool ConfirmDraftCreate(bool unbacked,bool ceiling=false)
         {
-            var text=unbacked
+            var text=ceiling
+                ? (unbacked?Pick("Cảnh báo: Chưa xác minh thanh đỡ tại mối nối ngang. Chỉ tạo bản chia tấm 2D để tham khảo, không xác nhận cấu tạo/EI/chịu lực.\n\nĐồng ý tạo đúng hình xem trước?","Warning: Cross-joint backing is not verified. Create only a 2D board layout for reference; no assembly/fire/strength certification.\n\nCreate the exact preview?")
+                :Pick("Tạo bản chia tấm 2D đúng hình xem trước? HCF không xác nhận cấu tạo/EI/chịu lực.","Create the exact 2D board layout preview? HCF does not certify assembly, fire resistance or strength."))
+                : unbacked
                 ? Pick("Bạn đã bật Nối ngang không đỡ. Chỉ tạo nếu cấu tạo được duyệt cho phép mối nối không có thanh đỡ liên tục. HCF không chứng nhận EI/chịu lực.\n\nĐã kiểm tra và đồng ý tạo theo hình xem trước?", "Unbacked cross-seams are enabled. Create only if the approved assembly allows joints without continuous backing. HCF does not certify fire resistance or strength.\n\nHave you checked and do you agree to create the preview?")
                 : Pick("Đã kiểm tra hướng tấm và mối nối theo cấu tạo được duyệt chưa? HCF không chứng nhận EI/chịu lực.\n\nĐồng ý tạo theo hình xem trước?", "Have you checked the board direction and joints against the approved assembly? HCF does not certify fire resistance or strength.\n\nCreate the preview?");
             return MessageBox.Show(text,Pick("HNL Tool – Xác nhận tạo tấm","HNL Tool – Confirm board creation"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;

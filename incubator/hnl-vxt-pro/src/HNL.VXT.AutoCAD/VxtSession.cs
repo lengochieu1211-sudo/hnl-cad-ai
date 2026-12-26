@@ -122,10 +122,10 @@ namespace HNL.VXT.AutoCAD
         public List<ObjectId> BoundaryIds { get; } = new List<ObjectId>();
         internal VxtPointPickSnapshot PointPickSnapshot { get; private set; }
 
-        internal void RememberPointPick(Database db,IReadOnlyList<VxtPointPickSeed> seeds)
+        internal void RememberPointPick(Document doc,IReadOnlyList<VxtPointPickSeed> seeds)
         {
             // Create the replacement before disposing the previous selection's watch.
-            var replacement=new VxtPointPickSnapshot(db,seeds);
+            var replacement=new VxtPointPickSnapshot(doc,seeds);
             ClearPointPickSnapshot();
             PointPickSnapshot=replacement;
         }
