@@ -403,8 +403,8 @@ namespace HNL.VXT.AutoCAD
             Boundary2 traceOuter=null;List<Boundary2> traceHoles=null;
             if(strict&&(!TryClassifyPointLoops(loops,seedWorld,out traceOuter,out traceHoles,true)||
                 VxtBoundaryIdentity.ContainsDuplicate(loops)))return false;
-            var sourceLoops=ReadClosedSourceLoopsAtPoint(doc,seedWorld);
-            if(sourceLoops.Count>loops.Count)
+            var sourceLoops=ReadClosedSourceLoopsAtPoint(doc, seedWorld);
+            if (sourceLoops.Count > loops.Count)
             {
                 if(strict)
                 {
