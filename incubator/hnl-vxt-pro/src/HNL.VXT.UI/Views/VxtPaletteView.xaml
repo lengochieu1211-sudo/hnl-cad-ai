@@ -692,14 +692,14 @@
                                     BorderThickness="1,0,0,0" Padding="2,5,2,5">
                                 <!-- Navigation and STOP share one rail, independent of the footer.
                                      The real tab items host is kept intact for selection binding. -->
-                                <ScrollViewer x:Name="RailOverflow" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" CanContentScroll="False" AutomationProperties.Name="Thanh công cụ HCF">
+                                <ScrollViewer x:Name="RailOverflow" Padding="0" BorderThickness="0" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" CanContentScroll="False" AutomationProperties.Name="Thanh công cụ HCF">
                                 <Grid ClipToBounds="True" MinHeight="{Binding ViewportHeight, ElementName=RailOverflow}">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="*" MinHeight="44"/>
                                     </Grid.RowDefinitions>
-                                    <ScrollViewer Grid.Row="0" x:Name="RailTabScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" CanContentScroll="False"
+                                    <ScrollViewer Grid.Row="0" x:Name="RailTabScroll" Padding="0" BorderThickness="0" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" CanContentScroll="False"
                                                   MaxHeight="{Binding ActualHeight, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource HcfRailHeight}, ConverterParameter=Viewport}"
                                                   ToolTip="Cuộn để xem các chế độ vẽ" AutomationProperties.Name="Cuộn các chế độ HCF">
                                     <StackPanel Orientation="Vertical" IsItemsHost="True"
