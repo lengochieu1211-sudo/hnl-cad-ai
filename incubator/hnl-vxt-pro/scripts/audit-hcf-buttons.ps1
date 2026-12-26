@@ -113,6 +113,18 @@ if ($warningMode -lt 0 -or $warningDispatch -le $warningMode -or
     throw 'HCF audit: warning Create is silently routed to strict Create by legacy Ty-only handler.'
 }
 
+# Native-only warning can be present with zero plan HARD diagnostics. The bridge must preserve
+# explicit WARN intent through its queued command and pending Preview retry gate.
+$createCoreStart = $hostBridgeSource.IndexOf('private void RequestCreateCore(bool allowConstraintOverride)')
+$createCoreEnd = $hostBridgeSource.IndexOf('private void PreviewTimer_Tick', $createCoreStart)
+if ($createCoreStart -lt 0 -or $createCoreEnd -lt $createCoreStart) { throw 'HCF audit: missing Create bridge core.' }
+$createCore = $hostBridgeSource.Substring($createCoreStart,$createCoreEnd-$createCoreStart)
+if ($createCore.Contains('Send("HNLVXTCREATE ");') -or
+    $createCore.Contains('overrideable.Count == 0') -or
+    -not $createCore.Contains('if (allowConstraintOverride) session.ViewModel?.RetainExplicitWarningRetry();')) {
+    throw 'HCF audit: explicit WARN was downgraded or lost while refreshing Preview.'
+}
+
 # Existing CAD XC/XP/Ty DIM: both XC and XP source selection MUST accept native
 # AutoCAD MLINE (the HCF Create engine itself can emit XP as MLINE).
 # Also guard DIM-only zero-selection, and keep DIM position pick separate from source pick.

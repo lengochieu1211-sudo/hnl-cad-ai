@@ -28,7 +28,22 @@ namespace HNL.VXT.UI.ViewModels
             => ConstraintDiagnostics.Count(VxtConstraintOverridePolicy.IsManualOverrideAllowed);
 
         private bool _hasNativeFootprintWarning;
-        public bool HasCreateWarning => HasOverrideableHardConstraints || _hasNativeFootprintWarning;
+        private bool _hasExplicitWarningRetry;
+        public bool HasCreateWarning => HasOverrideableHardConstraints || _hasNativeFootprintWarning || _hasExplicitWarningRetry;
+
+        public void RetainExplicitWarningRetry()
+        {
+            _hasExplicitWarningRetry = true;
+            NotifyCreateWarning();
+        }
+
+        public void ClearCreateWarning()
+        {
+            if (!_hasNativeFootprintWarning && !_hasExplicitWarningRetry) return;
+            _hasNativeFootprintWarning = false;
+            _hasExplicitWarningRetry = false;
+            NotifyCreateWarning();
+        }
 
         public bool CanCreateWithWarning => CanCreate && HasCreateWarning;
 
@@ -64,7 +79,9 @@ namespace HNL.VXT.UI.ViewModels
 
         public void SetConstraintDiagnostics(IEnumerable<VxtConstraintDiagnostic> diagnostics)
         {
-            _hasNativeFootprintWarning = false;
+            // Plan diagnostics are not an evaluation of the native block.
+            // Keep native-only or already explicit warning retry state until
+            // the drawing/settings change or a Create succeeds.
             ConstraintDiagnostics.Clear();
             foreach (var item in (diagnostics ?? Enumerable.Empty<VxtConstraintDiagnostic>())
                 .Where(x => x != null)
@@ -83,6 +100,8 @@ namespace HNL.VXT.UI.ViewModels
             if (ConstraintDiagnostics.Count == 0)
             {
                 ConstraintSummary = "✓ Không phát hiện lỗi";
+                if (_hasNativeFootprintWarning || _hasExplicitWarningRetry)
+                    PreviewStatus = "⚠ Kiểm tra hình xem trước; bấm Tạo có cảnh báo để tiếp tục.";
                 return;
             }
 
@@ -92,7 +111,9 @@ namespace HNL.VXT.UI.ViewModels
                                 (hard > 0 && warnings > 0 ? " • " : string.Empty) +
                                 (warnings > 0 ? "⚠ " + warnings + " cảnh báo" : string.Empty);
 
-            PreviewStatus = hard > 0
+            PreviewStatus = (_hasNativeFootprintWarning || _hasExplicitWarningRetry)
+                ? "⚠ Kiểm tra hình xem trước; bấm Tạo có cảnh báo để tiếp tục."
+                : hard > 0
                 ? "⛔ Có " + hard + " lỗi bố trí. Tạo chuẩn sẽ bị chặn; có thể dùng Tạo có cảnh báo để tạo đúng hình xem trước và chỉnh thủ công."
                 : "⚠ Có " + warnings + " cảnh báo bố trí. Mở Kiểm tra bố trí và bấm Mxx để xem chi tiết.";
         }

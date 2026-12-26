@@ -89,7 +89,7 @@ namespace HNL.VXT.AutoCAD
             var detail = count > 0
                 ? "Có " + count + " lỗi bố trí HARD có thể chỉnh thủ công" +
                   (string.IsNullOrWhiteSpace(boundaryCodes) ? "." : " tại " + boundaryCodes + ".")
-                : "HNL Tool sẽ kiểm tra lại lỗi bố trí HARD trước khi tạo.";
+                : "Có thể có cảnh báo hình bao native chưa xuất hiện trong lỗi bố trí. HNL Tool sẽ kiểm tra lại trước khi tạo.";
 
             var answer = System.Windows.MessageBox.Show(
                 "HNL Tool - Ceiling Framing Pro\n\n" +

@@ -412,28 +412,19 @@ namespace HNL.VXT.AutoCAD
                 CancelPendingPreview();
                 session.Settings = pending;
                 Send(session.HasBoundary || HasManualDimensionSources(session) ? "HNLVXTPREVIEW " : "HNLVXTCLEARPREVIEW ");
-                Write("\nHNL Tool - HCF: Preview vừa có thay đổi chưa kịp vẽ. HNL Tool đã cập nhật Preview trước; hãy kiểm tra rồi bấm Tạo lại để bảo đảm WYSIWYG.");
+                if (allowConstraintOverride) session.ViewModel?.RetainExplicitWarningRetry();
+                Write("\nHNL Tool - HCF: Preview vừa có thay đổi chưa kịp vẽ. HNL Tool đã cập nhật Preview trước; hãy kiểm tra rồi bấm " +
+                    (allowConstraintOverride ? "Tạo có cảnh báo lại" : "Tạo lại") + " để bảo đảm WYSIWYG.");
                 return;
             }
 
             if (session.ViewModel != null)
                 session.Settings = session.ViewModel.Snapshot();
 
-            if (allowConstraintOverride)
-            {
-                var overrideable = session.ViewModel?.ConstraintDiagnostics
-                    .Where(VxtConstraintOverridePolicy.IsManualOverrideAllowed)
-                    .ToList() ?? new List<VxtConstraintDiagnostic>();
-
-                // The warning button is driven by the latest Preview diagnostics. If those errors
-                // have disappeared, use normal Create rather than manufacture an override state.
-                if (overrideable.Count == 0)
-                {
-                    Send("HNLVXTCREATE ");
-                    return;
-                }
-            }
-
+            // Explicit warning intent is authoritative even when the latest
+            // plan has zero HARD constraints: native-only footprint diagnostics
+            // are discovered during Create. Never silently send strict Create.
+            // HNLVXTCREATEWARN still asks for confirmation and revalidates native geometry.
             // Do not synchronously touch TransientManager from the palette callback. Both paths use
             // the same latest Snapshot and run entirely inside AutoCAD's queued command context.
             Send(allowConstraintOverride ? "HNLVXTCREATEWARN " : "HNLVXTCREATE ");

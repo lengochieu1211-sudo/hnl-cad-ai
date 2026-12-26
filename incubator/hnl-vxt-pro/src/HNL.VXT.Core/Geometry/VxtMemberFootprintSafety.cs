@@ -41,6 +41,30 @@ namespace HNL.VXT.Core.Geometry
             return true;
         }
 
+        // A genuinely zero-transverse-width evaluated member is a line segment,
+        // not an invalid polygon. Test the entire line, not just its endpoints.
+        // Hole contact is rejected consistently with the finite-width footprint.
+        public static bool IsSegmentContained(Point2 a, Point2 b, Boundary2 outer,
+            IReadOnlyList<Boundary2> holes)
+        {
+            if (!Finite(a.X) || !Finite(a.Y) || !Finite(b.X) || !Finite(b.Y) ||
+                a.DistanceTo(b) <= Eps || !Valid(outer) ||
+                !InsideOrOn(outer,a) || !InsideOrOn(outer,b) || !EdgeInside(outer,a,b))
+                return false;
+            if (holes == null) return true;
+            foreach (var hole in holes)
+            {
+                if (!Valid(hole) || InsideOrOn(hole,a) || InsideOrOn(hole,b)) return false;
+                var v=hole.Vertices;
+                for (int j=0;j<v.Count;j++)
+                    if (IntersectionParameters(a,b,v[j],v[(j+1)%v.Count]).Count != 0)
+                        return false;
+            }
+            return true;
+        }
+
+        private static bool Finite(double value) => !double.IsInfinity(value) && !double.IsNaN(value);
+
         private static bool Valid(Boundary2 p)
         {
             if (p == null) return false;

@@ -74,6 +74,31 @@ namespace HNL.VXT.UI.Smoke
                 view.ViewModel.MainMinSpacing = 725;
                 view.ViewModel.SetBoundaryStatus("✓ Đã chọn 1 mảng trần", true);
                 Drain(view);
+                // Use the real palette Button/Loaded click handler, not a direct
+                // ViewModel command. Native warning can coexist with ZERO HARD
+                // plan constraints, and repeated Preview must retain the action.
+                var create=Find<Button>(view,b=>b.Name=="ConcealedCreateButton");
+                Require(create!=null,"actual concealed Create button");
+                view.ViewModel.SetConstraintDiagnostics(null);
+                view.ViewModel.SetNativeFootprintWarning();Drain(view);
+                Require(view.ViewModel.OverrideableHardConstraintCount==0&&view.ViewModel.HasCreateWarning&&
+                    Equals(create.Content,"Tạo có cảnh báo"),"native-only warning changes actual button");
+                create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
+                Require(host.WarningCreateCalls==1&&host.CreateCalls==0,"actual warning button routes WARN with zero HARD");
+                view.ViewModel.SetConstraintDiagnostics(null);Drain(view);
+                Require(view.ViewModel.HasCreateWarning&&Equals(create.Content,"Tạo có cảnh báo"),"plan refresh retains native warning");
+                create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
+                Require(host.WarningCreateCalls==2&&host.CreateCalls==0,"actual second click preserves WARN");
+                view.ViewModel.SetBoundaryStatus("✓ Đã chọn 1 mảng trần",true);Drain(view);
+                Require(!view.ViewModel.HasCreateWarning,"new boundary clears native-only warning");
+                view.ViewModel.RetainExplicitWarningRetry();view.ViewModel.SetConstraintDiagnostics(null);Drain(view);
+                Require(Equals(create.Content,"Tạo có cảnh báo"),"consumed Preview retains explicit warning intent");
+                create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
+                Require(host.WarningCreateCalls==3&&host.CreateCalls==0,"explicit retry routes WARN");
+                view.ViewModel.ClearCreateWarning();Drain(view);
+                create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
+                Require(host.WarningCreateCalls==3&&host.CreateCalls==1,"normal Create remains separate");
+                Console.WriteLine("PASS actual concealed Create button: native-only warning, repeated Preview, explicit pending-preview retry, normal route.");
                 var settingsBefore = view.ViewModel.Snapshot();
                 var layBefore = view.ViewModel.LayIn.Snapshot();
                 var callsBefore = host.PreviewCalls;
@@ -427,6 +452,8 @@ namespace HNL.VXT.UI.Smoke
         private sealed class FakeHost : IVxtHostBridge, IVxtLayerCatalog, IVxtDraftHost, IVxtDecimalHost
         {
             public int PreviewCalls { get; private set; }
+            public int CreateCalls { get; private set; }
+            public int WarningCreateCalls { get; private set; }
             public DraftSettings LastDraft {get;private set;}
             public bool DraftCreate {get;private set;}
             public void RequestDraft(DraftSettings settings,bool create){LastDraft=settings;DraftCreate=create;}
@@ -451,8 +478,8 @@ namespace HNL.VXT.UI.Smoke
             public string ExportDiagnostics(VxtSettings settings) => "";
             public void RequestRuntimeGolden() { }
             public void HighlightBoundary(int boundaryIndex) { }
-            public void RequestCreate() { }
-            public void RequestCreateWithWarning() { }
+            public void RequestCreate() => CreateCalls++;
+            public void RequestCreateWithWarning() => WarningCreateCalls++;
             public void RequestStopHcf() { }
             public void PickLayInExistingHatches(LayInCeilingSettings settings) { }
             public void RequestLayInPreview(LayInCeilingSettings settings) => PreviewCalls++;

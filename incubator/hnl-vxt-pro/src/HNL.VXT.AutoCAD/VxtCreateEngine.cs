@@ -237,6 +237,7 @@ namespace HNL.VXT.AutoCAD
                     session.Settings = settings.Clone();
                 }
 
+                session.ViewModel?.ClearCreateWarning();
                 if(counts.Dimensions>0&&HcfDimStyleChoice.IsCreate(settings.DimensionStyle))
                 {
                     settings.DimensionStyle=HcfDimStyleChoice.DimName;session.Settings.DimensionStyle=HcfDimStyleChoice.DimName;
@@ -547,7 +548,10 @@ namespace HNL.VXT.AutoCAD
                 if (!VxtDynamicBlockAdapter.TryGetAlignedEntityBounds(entity, origin, axisAngle, out var ext))
                     return false;
                 if (ext.MaxPoint.X - ext.MinPoint.X <= 1e-8 ||
-                    ext.MaxPoint.Y - ext.MinPoint.Y <= 1e-8) return false;
+                    ext.MaxPoint.Y < ext.MinPoint.Y) return false;
+                // Only exactly zero evaluated span qualifies as the line case.
+                // Preserve even very small positive width as a real footprint.
+                var lineLike = ext.MaxPoint.Y == ext.MinPoint.Y;
                 var z = origin.Z;
                 var worldCorners = new[]
                 {
@@ -559,17 +563,26 @@ namespace HNL.VXT.AutoCAD
                 // Refuse a stale/undersized clone extent after dynamic evaluation.
                 var actual = entity.GeometricExtents;
                 const double eps = 1e-7;
+                if (!VxtMemberWarningPolicy.IsFiniteOrdered(actual.MinPoint.X,actual.MaxPoint.X) ||
+                    !VxtMemberWarningPolicy.IsFiniteOrdered(actual.MinPoint.Y,actual.MaxPoint.Y) ||
+                    !VxtMemberWarningPolicy.IsFiniteOrdered(actual.MinPoint.Z,actual.MaxPoint.Z)) return false;
+                if (lineLike && (Math.Abs(actual.MinPoint.Z-z)>eps || Math.Abs(actual.MaxPoint.Z-z)>eps))
+                    return false;
                 if (actual.MinPoint.X < worldCorners.Min(p => p.X) - eps ||
                     actual.MaxPoint.X > worldCorners.Max(p => p.X) + eps ||
                     actual.MinPoint.Y < worldCorners.Min(p => p.Y) - eps ||
                     actual.MaxPoint.Y > worldCorners.Max(p => p.Y) + eps) return false;
-                var footprint = new Boundary2(worldCorners.Select(p => new Point2(p.X, p.Y)));
+                var footprint = lineLike ? null : new Boundary2(worldCorners.Select(p => new Point2(p.X, p.Y)));
+                var segmentA = new Point2(worldCorners[0].X,worldCorners[0].Y);
+                var segmentB = new Point2(worldCorners[1].X,worldCorners[1].Y);
                 var safeRegions = 0;
                 for (var i = 0; i < session.Boundaries.Count; i++)
                 {
                     IReadOnlyList<Boundary2> holes = i < session.BoundaryHoleGroups.Count
                         ? session.BoundaryHoleGroups[i] : null;
-                    if (VxtMemberFootprintSafety.IsContained(footprint, session.Boundaries[i], holes))
+                    if (lineLike
+                        ? VxtMemberFootprintSafety.IsSegmentContained(segmentA,segmentB,session.Boundaries[i],holes)
+                        : VxtMemberFootprintSafety.IsContained(footprint, session.Boundaries[i], holes))
                         safeRegions++;
                 }
                 // Ambiguous overlapping ownership is not resolved by the center point.

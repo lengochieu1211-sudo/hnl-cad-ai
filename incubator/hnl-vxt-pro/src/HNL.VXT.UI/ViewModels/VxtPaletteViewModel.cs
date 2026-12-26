@@ -163,6 +163,7 @@ namespace HNL.VXT.UI.ViewModels
                     ApplyStandardPreset();
                 else if (!_applyingPreset && value == "Layer cũ")
                 {
+                    ClearCreateWarning();
                     HcfLayerNames.UseLegacyConcealed(_settings);
                     OnPropertyChanged(string.Empty);
                     RequestPreview();
@@ -322,6 +323,7 @@ namespace HNL.VXT.UI.ViewModels
 
         public void SetBoundaryStatus(string display, bool hasBoundary)
         {
+            ClearCreateWarning();
             BoundaryStatus = display;
             HasBoundary = hasBoundary;
             LayIn?.SetBoundaryStatus(display, hasBoundary);
@@ -335,6 +337,7 @@ namespace HNL.VXT.UI.ViewModels
         // session and can be validated against the new DWG when actually used.
         public void RefreshDrawingResourceChoices()
         {
+            ClearCreateWarning();
             WallDraft?.RefreshDimStyles();CeilingDraft?.RefreshDimStyles();
             if (!string.IsNullOrWhiteSpace(_settings.DimensionStyle))
             {
@@ -348,6 +351,7 @@ namespace HNL.VXT.UI.ViewModels
 
         public void SetDirection(double degrees, MainDirectionMode mode = MainDirectionMode.TwoPoints)
         {
+            ClearCreateWarning();
             _settings.MainDirection = mode == MainDirectionMode.PolylinePath
                 ? MainDirectionMode.PolylinePath
                 : MainDirectionMode.TwoPoints;
@@ -362,6 +366,7 @@ namespace HNL.VXT.UI.ViewModels
         public void SetBlock(BlockTarget target, string blockName)
         {
             if (string.IsNullOrWhiteSpace(blockName)) return;
+            ClearCreateWarning();
             switch (target)
             {
                 case BlockTarget.Main:
@@ -382,6 +387,7 @@ namespace HNL.VXT.UI.ViewModels
 
         public void SetEquipmentStatus(EquipmentTarget target, int count)
         {
+            ClearCreateWarning();
             var text = count > 0 ? $"Đã chọn: {count}" : "Chưa chọn";
             switch (target)
             {
@@ -393,6 +399,7 @@ namespace HNL.VXT.UI.ViewModels
 
         public void SetDimensionPick(DimensionTarget target, DimensionPosition position, double distance)
         {
+            ClearCreateWarning();
             switch (target)
             {
                 case DimensionTarget.Main:
@@ -426,6 +433,7 @@ namespace HNL.VXT.UI.ViewModels
         {
             var normalized = Normalize(value);
             if (Near(_settings.DirectionDegrees, normalized)) return;
+            ClearCreateWarning();
             _settings.DirectionDegrees = normalized;
             if (!Near(normalized, 0.0) && !Near(normalized, 90.0))
                 _settings.MainDirection = MainDirectionMode.TwoPoints;
@@ -458,6 +466,7 @@ namespace HNL.VXT.UI.ViewModels
 
         private void Changed([CallerMemberName] string propertyName = null)
         {
+            ClearCreateWarning();
             OnPropertyChanged(propertyName);
             OnPropertyChanged(nameof(CanCreate));
             OnPropertyChanged(nameof(CanCreateWithWarning));
@@ -515,6 +524,7 @@ namespace HNL.VXT.UI.ViewModels
 
         private void ApplyStandardPreset()
         {
+            ClearCreateWarning();
             _applyingPreset = true;
             _settings = new VxtSettings();
             OnPropertyChanged(string.Empty);
@@ -527,6 +537,7 @@ namespace HNL.VXT.UI.ViewModels
         private void ResetDefaults()
         {
             if (!VxtLanguage.ConfirmReset(false)) return;
+            ClearCreateWarning();
             // Original V6.7.2 reset restores numeric/layer defaults but does not silently throw
             // away the user's current Dim style or Cad equipment selection sets. Preserve those
             // runtime choices so the status text never lies about still-active obstacle IDs.

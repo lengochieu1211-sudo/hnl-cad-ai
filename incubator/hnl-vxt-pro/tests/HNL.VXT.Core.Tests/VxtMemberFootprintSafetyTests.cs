@@ -13,6 +13,31 @@ namespace HNL.VXT.Core.Tests
             new Boundary2(new[]{P(x1,y1),P(x2,y1),P(x2,y2),P(x1,y2)});
 
         [TestMethod]
+        public void GenuineLineLikeMemberOnBoundaryToRegionSeam_IsContained()
+        {
+            // Synthetic normalized witness using reported measured length and
+            // outer clearance to region seam, not original drawing coordinates.
+            const double length=3860.3607492261;
+            var outer=Rect(-1000,0,1000,length+890.806518);
+            Assert.IsTrue(VxtMemberFootprintSafety.IsSegmentContained(P(0,0),P(0,length),outer,null));
+            Assert.IsTrue(VxtMemberFootprintSafety.IsSegmentContained(P(0,length),P(0,0),outer,null));
+            Assert.IsFalse(VxtMemberFootprintSafety.IsSegmentContained(P(0,0),P(0,length),outer,
+                new[]{Rect(-20,1000,20,1050)}));
+            Assert.IsFalse(VxtMemberFootprintSafety.IsSegmentContained(P(0,0),P(0,length),outer,
+                new[]{Rect(0,1000,20,1050)}),"line touching hole still rejected");
+            Assert.IsFalse(VxtMemberFootprintSafety.IsSegmentContained(P(double.NaN,0),P(0,length),outer,null));
+            Assert.IsFalse(VxtMemberFootprintSafety.IsSegmentContained(P(0,0),P(0,0),outer,null));
+        }
+
+        [TestMethod]
+        public void GenuineLineLikeMemberRejectsConcaveGapDespiteInsideEndpoints()
+        {
+            var u = new Boundary2(new[]{P(0,0),P(100,0),P(100,100),P(70,100),P(70,30),P(30,30),P(30,100),P(0,100)});
+            Assert.IsFalse(VxtMemberFootprintSafety.IsSegmentContained(P(10,50),P(90,50),u,null));
+            Assert.IsTrue(VxtMemberFootprintSafety.IsSegmentContained(P(10,30),P(90,30),u,null));
+        }
+
+        [TestMethod]
         public void USlotRejectsMemberWhenCenterlineAndFourCornersAreInside()
         {
             var u = new Boundary2(new[]{P(0,0),P(100,0),P(100,100),P(70,100),P(70,30),P(30,30),P(30,100),P(0,100)});
