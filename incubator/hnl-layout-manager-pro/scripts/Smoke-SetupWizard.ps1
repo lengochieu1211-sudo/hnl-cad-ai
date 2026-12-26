@@ -92,6 +92,15 @@ function Wait-Button($h,[string]$label) {
   }
   throw "Expected wizard button not found: $label"
 }
+function Wait-ManualInput($h,[string]$value) {
+  # Posting Next is asynchronous; the previous mode page can still expose
+  # its Next button. Wait for the actual file edit, not for a button label.
+  for($i=0;$i -lt 40;$i++){
+    try { [HnlWizardSmoke]::SetInput($h,$value); return }
+    catch { Start-Sleep -Milliseconds 200 }
+  }
+  throw 'Manual file edit did not become available after mode selection'
+}
 function Capture($h,[string]$name) {
   [void][HnlWizardSmoke]::SetForegroundWindow($h)
   Start-Sleep -Milliseconds 200
@@ -122,7 +131,7 @@ function Launch($file,$prefix,$manual="") {
     [HnlWizardSmoke]::Click((Wait-Button $h 'Next'))
     [void](Wait-Button $h 'Next')
     [void][HnlWizardSmoke]::SetForegroundWindow($h)
-    [HnlWizardSmoke]::SetInput($h,$manual)
+    Wait-ManualInput $h $manual
     Capture $h ($prefix+'-select')
   }
   [HnlWizardSmoke]::Click((Wait-Button $h 'Next'))
