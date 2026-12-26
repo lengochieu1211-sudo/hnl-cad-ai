@@ -1,4 +1,4 @@
-name: HNL Layout Legacy TEST CAD 2023 first
+name: HNL Layout Legacy TEST CAD 2023 first (HCF type metrics)
 on:
   workflow_dispatch:
   push:
