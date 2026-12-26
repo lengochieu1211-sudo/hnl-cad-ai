@@ -265,10 +265,10 @@ if ($layInUi.Contains('Content="Vẽ Ty"') -or
 
 # Narrow Palette: each Lay-in Layer field occupies its own aligned row.
 # Keep all 4 dark-theme editable layer selectors; prevent multi-column appearance regression.
-$layerSectionStart = $layInUi.IndexOf('<Expander Header="6. Layer"')
+$layerSectionStart = $layInUi.IndexOf('<Expander x:Name="LayInLayerDisplayExpander"')
 $layerSectionEnd = $layInUi.IndexOf('</Expander>', $layerSectionStart)
 if ($layerSectionStart -lt 0 -or $layerSectionEnd -le $layerSectionStart) {
-    throw 'HCF Layer UI: missing 6. Layer section.'
+    throw 'HCF Layer UI: missing 6. Lớp và hiển thị section.'
 }
 $layInLayerUi = $layInUi.Substring($layerSectionStart, $layerSectionEnd - $layerSectionStart)
 if (-not $xaml.Contains('<Style x:Key="HcfEditableLayerCombo"') -or

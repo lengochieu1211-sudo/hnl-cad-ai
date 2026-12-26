@@ -257,7 +257,7 @@ namespace HNL.VXT.UI.Views
             };
             var title = new TextBlock
             {
-                Text = "Layer & hiển thị",
+                Text = "Lớp và hiển thị",
                 Style = view.TryFindResource("SectionTitle") as Style,
                 VerticalAlignment = VerticalAlignment.Center
             };

@@ -231,6 +231,7 @@ namespace HNL.VXT.UI.Views
         private static void SurfaceLayerAndDimPanel(VxtPaletteView view)
         {
             var layerTitle =
+                FindText(view, "Lớp và hiển thị") ??
                 FindText(view, "Layer & hiển thị") ??
                 FindText(view, "LAYER & HIỂN THỊ") ??
                 FindText(view, "CÀI ĐẶT LAYER & Dim") ??
@@ -238,7 +239,7 @@ namespace HNL.VXT.UI.Views
                 FindText(view, "LAYER & Dim");
             if (layerTitle == null) return;
 
-            layerTitle.Text = "Layer & hiển thị";
+            layerTitle.Text = "Lớp và hiển thị";
             var layerExpander = Ancestor<Expander>(layerTitle);
             if (layerExpander != null) layerExpander.IsExpanded = false;
 

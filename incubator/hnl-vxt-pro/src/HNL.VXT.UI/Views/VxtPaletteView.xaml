@@ -296,12 +296,13 @@
             <Setter Property="Background" Value="{DynamicResource InputBackground}"/>
             <Setter Property="Padding" Value="8,5"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="ToolTip" Value="{Binding}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type ComboBoxItem}">
                         <Border x:Name="ItemChrome" Background="{TemplateBinding Background}"
                                 Padding="{TemplateBinding Padding}" CornerRadius="3">
-                            <ContentPresenter ContentSource="Content"
+                            <ContentPresenter ContentSource="Content" ClipToBounds="True"
                                               VerticalAlignment="Center"
                                               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               RecognizesAccessKey="True"/>
@@ -381,15 +382,16 @@
                                 </ToggleButton>
                             </Grid>
                             <Popup x:Name="PART_Popup" Placement="Bottom" Focusable="False"
+                                   PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
                                    AllowsTransparency="True" PopupAnimation="Fade"
                                    IsOpen="{TemplateBinding IsDropDownOpen}">
                                 <Border Background="{DynamicResource InputBackground}"
                                         BorderBrush="{DynamicResource InputBorder}" BorderThickness="1"
                                         CornerRadius="4" Margin="0,2,0,0"
-                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                        Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" ClipToBounds="True"
                                         MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                     <ScrollViewer Margin="1" VerticalScrollBarVisibility="Auto"
-                                                  ScrollViewer.CanContentScroll="True"
+                                                  ScrollViewer.CanContentScroll="False" HorizontalScrollBarVisibility="Auto"
                                                   KeyboardNavigation.DirectionalNavigation="Contained">
                                         <ItemsPresenter/>
                                     </ScrollViewer>
@@ -1448,7 +1450,7 @@
                                 <Expander.Header>
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <StackPanel Orientation="Horizontal"><TextBlock Text="5." Style="{StaticResource SectionNumber}"/><TextBlock Text="DIM" Style="{StaticResource SectionTitle}"/></StackPanel>
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="5." Style="{StaticResource SectionNumber}"/><TextBlock Text="Kích thước" Style="{StaticResource SectionTitle}"/></StackPanel>
                                         <CheckBox Grid.Column="1" IsChecked="{Binding DrawDimensions, Mode=TwoWay}"
                                                   Style="{StaticResource ToggleSwitch}" ToolTip="Bật/tắt DIM; giữ kiểu DIM đã chọn"/>
                                     </Grid>
@@ -1530,15 +1532,13 @@
                             </Expander>
                         </Border>
                         <Border Style="{StaticResource SectionCard}">
-                            <Expander Header="6. Layer" IsExpanded="False" HorizontalContentAlignment="Stretch">
-                                <Expander.HeaderTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="6." Style="{StaticResource SectionNumber}"/>
-                                            <TextBlock Text="Lớp bản vẽ" Style="{StaticResource SectionTitle}"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </Expander.HeaderTemplate>
+                            <Expander x:Name="LayInLayerDisplayExpander" IsExpanded="False" HorizontalContentAlignment="Stretch">
+                                <Expander.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="6." Style="{StaticResource SectionNumber}"/>
+                                        <TextBlock Text="Lớp và hiển thị" Style="{StaticResource SectionTitle}"/>
+                                    </StackPanel>
+                                </Expander.Header>
                                 <StackPanel Margin="0,8,0,0">
                                     <TextBlock Text="Lớp có sẵn giữ nguyên thuộc tính; màu, nét, độ dày chỉ áp dụng cho lớp mới."
                                                Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,9"/>
@@ -1733,7 +1733,7 @@
                     </StackPanel>
                 </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="8">
-                    <ContentControl x:Name="WallDraftHost"/>
+                    <ContentControl x:Name="WallDraftHost" HorizontalContentAlignment="Stretch" ClipToBounds="True"/>
                 </ScrollViewer>
             </TabItem>
         </TabControl>

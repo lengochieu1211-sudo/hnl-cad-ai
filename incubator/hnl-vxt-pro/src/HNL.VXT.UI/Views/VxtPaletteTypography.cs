@@ -43,7 +43,7 @@ namespace HNL.VXT.UI.Views
                 { "KÍCH THƯỚC", "Kích thước" },
                 { "CÀI ĐẶT LAYER & Dim", "Cài đặt Layer & Dim" },
                 { "LAYER & Dim", "Layer & Dim" },
-                { "LAYER & HIỂN THỊ", "Layer & hiển thị" },
+                { "LAYER & HIỂN THỊ", "Lớp và hiển thị" },
                 { "LAYER & KIỂU NÉT", "Layer & kiểu nét" },
                 { "XEM TRƯỚC TRÊN BẢN VẼ", "Xem trước" },
                 { "XEM TRƯỚC", "Xem trước" },

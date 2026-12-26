@@ -19,7 +19,7 @@ namespace HNL.VXT.UI.Views
 
         private FrameworkElement BuildDraftForm(DraftViewModel vm,bool ceiling)
         {
-            var root=new StackPanel{DataContext=vm,IsEnabled=vm.Available};
+            var root=new StackPanel{DataContext=vm,IsEnabled=vm.Available,HorizontalAlignment=HorizontalAlignment.Stretch,ClipToBounds=!ceiling};
             StackPanel Card(string title,bool expanded=true,string number=null,string toggleProperty=null,string toggleLabel=null)
             {
                 var border=new Border{Style=(Style)Resources["SectionCard"]};
@@ -69,7 +69,7 @@ namespace HNL.VXT.UI.Views
             }
             void Combo(Panel p,string title,string options,string selected)
             {
-                var g=Row(p,title);var cb=new ComboBox{MinWidth=0};
+                var g=Row(p,title);var cb=new ComboBox{MinWidth=0,HorizontalAlignment=HorizontalAlignment.Stretch,ClipToBounds=true};
                 // Bind generated string content to the palette brush instead of the
                 // stock theme TextBlock (which can remain white after switching skins).
                 var item=new FrameworkElementFactory(typeof(TextBlock));
@@ -142,7 +142,7 @@ namespace HNL.VXT.UI.Views
                 Combo(dimInputs,"Kiểu DIM",nameof(vm.DimStyleOptions),nameof(vm.SelectedDimStyle));
                 dim.Children.Add(dimInputs);
 
-                var resource=Card("7. Lớp bản vẽ",false);
+                var resource=Card("7. Lớp và hiển thị",false);
                 Input(resource,"Layer C",nameof(vm.StudLayer));Input(resource,"Layer U",nameof(vm.TrackLayer));
                 Input(resource,"Layer gia cố",nameof(vm.OpeningLayer));Input(resource,"Layer tấm A",nameof(vm.SheetLayerA));Input(resource,"Layer tấm B",nameof(vm.SheetLayerB));
                 var dimLayerInputs=new StackPanel();

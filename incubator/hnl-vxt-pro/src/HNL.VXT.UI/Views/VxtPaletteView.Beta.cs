@@ -171,7 +171,7 @@ namespace HNL.VXT.UI.Views
 <ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
                  xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
                  TargetType='{x:Type ComboBox}'>
-  <Grid SnapsToDevicePixels='True'>
+  <Grid SnapsToDevicePixels='True' ClipToBounds='True'>
     <ToggleButton x:Name='DropDownToggle'
                   Focusable='False'
                   Foreground='{DynamicResource PrimaryText}'
@@ -194,7 +194,7 @@ namespace HNL.VXT.UI.Views
                                 Margin='8,0,4,0'
                                 HorizontalAlignment='Stretch'
                                 VerticalAlignment='Center'
-                                IsHitTestVisible='False'
+                                IsHitTestVisible='False' ClipToBounds='True'
                                 Content='{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}'
                                 ContentTemplate='{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}'
                                 ContentTemplateSelector='{Binding ItemTemplateSelector, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}'/>
@@ -223,19 +223,21 @@ namespace HNL.VXT.UI.Views
 
     <Popup x:Name='PART_Popup'
            Placement='Bottom'
+           PlacementTarget='{Binding RelativeSource={RelativeSource TemplatedParent}}'
            IsOpen='{TemplateBinding IsDropDownOpen}'
            AllowsTransparency='True'
            Focusable='False'
            PopupAnimation='Fade'>
       <Border Margin='0,2,0,0'
-              MinWidth='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}'
+              Width='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}'
+              ClipToBounds='True'
               MaxHeight='{TemplateBinding MaxDropDownHeight}'
               Background='{DynamicResource InputBackground}'
               BorderBrush='{DynamicResource InputBorder}'
               BorderThickness='1'
               CornerRadius='{DynamicResource ControlCornerRadius}'>
         <ScrollViewer Margin='1' SnapsToDevicePixels='True' VerticalScrollBarVisibility='Auto'
-                      ScrollViewer.CanContentScroll='True'
+                      ScrollViewer.CanContentScroll='False' HorizontalScrollBarVisibility='Disabled'
                       KeyboardNavigation.DirectionalNavigation='Contained'>
           <ItemsPresenter KeyboardNavigation.DirectionalNavigation='Contained'/>
         </ScrollViewer>

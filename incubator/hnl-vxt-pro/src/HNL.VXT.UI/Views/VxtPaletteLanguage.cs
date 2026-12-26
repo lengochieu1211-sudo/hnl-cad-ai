@@ -91,7 +91,21 @@ namespace HNL.VXT.UI.Views
                 style.Triggers.Add(disabled);
                 factory.SetValue(FrameworkElement.StyleProperty, style);
                 factory.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
-                factory.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+                // Popup rows wrap to the bounded selector width. The closed
+                // selection stays one line (ToggleButton ancestor), with ellipsis
+                // and full text tooltip for a long CAD resource name.
+                style.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap));
+                foreach (var enabled in new[]{true,false})
+                {
+                    var selectedText = new DataTrigger {
+                        Binding = new Binding("IsEnabled") { RelativeSource = new RelativeSource(
+                            RelativeSourceMode.FindAncestor, typeof(System.Windows.Controls.Primitives.ToggleButton), 1) },
+                        Value = enabled };
+                    selectedText.Setters.Add(new Setter(TextBlock.TextWrappingProperty,TextWrapping.NoWrap));
+                    selectedText.Setters.Add(new Setter(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis));
+                    style.Triggers.Add(selectedText);
+                }
+                factory.SetBinding(FrameworkElement.ToolTipProperty,new Binding("Text"){RelativeSource=RelativeSource.Self});
             }
             return new DataTemplate { VisualTree = factory };
         }

@@ -88,7 +88,7 @@ namespace HNL.VXT.UI.Views
                     case "XEM TRƯỚC": text.Text = "Xem trước"; break;
                     case "LAYER & KIỂU NÉT": text.Text = "Layer & kiểu nét"; break;
                     case "LAYER & Dim": text.Text = "Layer & Dim"; break;
-                    case "LAYER & HIỂN THỊ": text.Text = "Layer & hiển thị"; break;
+                    case "LAYER & HIỂN THỊ": text.Text = "Lớp và hiển thị"; break;
                     case "CÀI ĐẶT LAYER & Dim": text.Text = "Cài đặt Layer & Dim"; break;
                     case "GIAO DIỆN": text.Text = "Giao diện"; break;
                     case "PHÂN TÍCH & KIỂM TRA LỖI": text.Text = "Phân tích & kiểm tra lỗi"; break;

@@ -270,6 +270,7 @@ namespace HNL.VXT.UI.Smoke
                 Console.WriteLine("PASS drafting UI: separate wall tab, formula, disabled fields, stale-preview guard and preview/create bridge (fake host).");
                 Console.WriteLine("PASS actual WPF shared settings: 5 skins, Vi/En, both tabs, no accidental geometry or preview calls, rendering at 96/120/144 DPI.");
                 LightContrastSmoke.Run(view,window,outDir);
+                HcfLocaleSmoke.RunWallNarrow(view,window,outDir);
                 // Actual board toggle rows: full-width label, reserved switch, normal size at both text scales.
                 var ceilingDraft=view.ViewModel.CeilingDraft;
                 ceilingDraft.ReuseOffcuts=false;
@@ -436,7 +437,7 @@ namespace HNL.VXT.UI.Smoke
             public string DecimalSeparator=".";
             public string GetDecimalSeparator()=>DecimalSeparator;
             public string[] GetLinetypeNames() => new[] { "Continuous", "HIDDEN" };
-            public string[] GetDimStyleNames() => new[] { "Standard" };
+            public string[] GetDimStyleNames() => new[] { "Standard", "HNL_TEST_DIMSTYLE_LONG_NAME_2026_WITHOUT_SPACES_FOR_NARROW_PALETTE" };
             public string[] GetLayerNames() => new[] { "0", "HNL_XC", "HNL_XP" };
             public void SelectBoundary() { }
             public void PickBoundaryPoint() { }

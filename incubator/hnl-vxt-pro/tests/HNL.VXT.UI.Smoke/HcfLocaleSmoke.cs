@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media.Imaging;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -52,6 +55,78 @@ namespace HNL.VXT.UI.Smoke
             Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.DataBind, new Action(() => { }));
             return text.Text;
         }
+        internal static void RunWallNarrow(VxtPaletteView view, Window window, string outDir)
+        {
+            var gear=Nodes(view).OfType<Button>().Single(b=>b.Name=="SharedSettingsButton");
+            Action open=()=>{if(!view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}};
+            Action close=()=>{if(view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}};
+            open();
+            var settings=Nodes(view).OfType<ComboBox>().ToArray();
+            var mode=settings.First(c=>Equals(c.Tag,"Chế độ màu"));
+            var font=settings.First(c=>Equals(c.Tag,"Cỡ chữ"));
+            var language=settings.First(c=>Equals(c.Tag,"Ngôn ngữ"));
+            var oldMode=mode.SelectedItem;var oldFont=font.SelectedItem;var oldLanguage=language.SelectedItem;
+            var oldWidth=window.Width;var oldHeight=window.Height;var oldTab=view.ViewModel.SelectedCeilingTabIndex;
+            var wall=view.ViewModel.WallDraft;
+            var oldWallMode=wall.WallMode; var oldSheets=wall.DrawSheets;var oldDim=wall.DrawDimensions;
+            var oldDimStyle=wall.DimStyle;var oldDirection=wall.Direction;
+            const string longStyle="HNL_TEST_DIMSTYLE_LONG_NAME_2026_WITHOUT_SPACES_FOR_NARROW_PALETTE";
+            int openings=0;
+            try
+            {
+                foreach(var width in new[]{360.0,470.0})
+                foreach(var theme in new[]{"Tối","Sáng"})
+                foreach(var lang in new[]{"Vi","En"})
+                {
+                    window.Width=width;window.Height=740;view.ViewModel.SelectedCeilingTabIndex=2;Drain(view);
+                    open();mode.SelectedItem=theme;font.SelectedItem="120%";language.SelectedItem=lang;Drain(view);close();
+                    wall.WallMode="Mặt đứng"; wall.DrawSheets=true;wall.DrawDimensions=true;
+                    wall.DimStyle=longStyle;Drain(view);
+                    var host=Nodes(view).OfType<ContentControl>().Single(c=>c.Name=="WallDraftHost");
+                    foreach(var e in Nodes(host).OfType<Expander>()) e.IsExpanded=true;
+                    Drain(view);
+                    var combos=Nodes(host).OfType<ComboBox>().Where(c=>new[]{"WallModes","Directions","DimStyleOptions"}.Contains(Source(c))).ToArray();
+                    Assert(combos.Length==3,"all three wall selectors");
+                    foreach(var combo in combos)
+                    {
+                        combo.BringIntoView();Drain(view);combo.ApplyTemplate();
+                        Assert(combo.IsVisible&&combo.IsEnabled&&combo.ActualWidth>30,"wall selector realized "+Source(combo));
+                        var bounds=combo.TransformToAncestor(host).TransformBounds(new Rect(0,0,combo.ActualWidth,combo.ActualHeight));
+                        Assert(bounds.Left>=-1&&bounds.Right<=host.ActualWidth+1,"wall selector inside host "+Source(combo));
+                        var selected=combo.SelectedItem;var index=combo.SelectedIndex;
+                        combo.IsDropDownOpen=true;Drain(view);
+                        var popup=combo.Template.FindName("PART_Popup",combo) as Popup;
+                        var child=popup?.Child as FrameworkElement;
+                        Assert(popup!=null&&popup.IsOpen&&child!=null&&child.ActualWidth>0,"wall popup opened "+Source(combo));
+                        Assert(child.ActualWidth<=combo.ActualWidth+2,"wall popup bounded "+Source(combo)+" "+child.ActualWidth+"/"+combo.ActualWidth);
+                        Assert(ReferenceEquals(popup.PlacementTarget,combo),"wall popup anchored to selector");
+                        var r=child.PointToScreen(new Point(child.ActualWidth,0));
+                        var a=combo.PointToScreen(new Point(combo.ActualWidth,0));
+                        Assert(r.X<=a.X+3,"wall popup not extending right of selector "+Source(combo));
+                        if(Source(combo)=="DimStyleOptions")
+                        {
+                            Assert(Equals(combo.SelectedItem,longStyle),"long CAD style preserved");
+                            var bitmap=new RenderTargetBitmap((int)Math.Ceiling(child.ActualWidth),(int)Math.Ceiling(child.ActualHeight),96,96,PixelFormats.Pbgra32);
+                            bitmap.Render(child);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                            var suffix=theme=="Tối"?"dark":"light";
+                            using(var file=File.Create(Path.Combine(outDir,"wall-dropdown-"+width+"-"+suffix+"-"+lang+".png")))encoder.Save(file);
+                        }
+                        combo.IsDropDownOpen=false;Drain(view);
+                        Assert(combo.SelectedIndex==index&&Equals(combo.SelectedItem,selected),"wall choice not changed by opening popup");
+                        openings++;
+                    }
+                }
+                Console.WriteLine("PASS wall responsive: "+openings+" actual selector popups, 360/470 DIP, dark/light, Vi/En, 120%, long CAD style preserved.");
+            }
+            finally
+            {
+                wall.WallMode=oldWallMode;wall.DrawSheets=oldSheets;wall.DrawDimensions=oldDim;
+                wall.DimStyle=oldDimStyle;wall.Direction=oldDirection;
+                window.Width=oldWidth;window.Height=oldHeight;open();mode.SelectedItem=oldMode;font.SelectedItem=oldFont;
+                language.SelectedItem=oldLanguage;Drain(view);close();view.ViewModel.SelectedCeilingTabIndex=oldTab;Drain(view);
+            }
+        }
+
         internal static void Run(VxtPaletteView view, ComboBox language)
         {
             var combos = Nodes(view).OfType<ComboBox>().ToArray();
