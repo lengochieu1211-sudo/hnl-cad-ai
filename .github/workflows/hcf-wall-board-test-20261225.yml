@@ -146,7 +146,7 @@ jobs:
             throw 'Lay-in DimStyle selector / default Ty Block UI gate missing.'
           }
           if (-not $layInCad.Contains('ResolveDimensionStyle(db, session.LayInSettings.DimensionStyle)') -or
-              -not $layInCad.Contains('ResolveDimensionStyle(db, tr, settings.DimensionStyle)') -or
+              -not $layInCad.Contains('HcfDimStyles.Resolve(db,tr,settings.DimensionStyle,true)') -or
               -not $layInCad.Contains('ResolveHangerBlock(blockTable, session.LayInSettings.HangerBlockName)') -or
               -not $layInCad.Contains('ResolveHangerBlock(bt, settings.HangerBlockName)') -or
               -not $layInSession.Contains('LayInSettings.DimensionStyle = string.Empty;') -or
