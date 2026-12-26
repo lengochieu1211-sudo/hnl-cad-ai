@@ -219,13 +219,17 @@ namespace HNL.VXT.UI.Smoke
                     if(normal)Require(tabScroll.ScrollableHeight<=1,"normal rail has no tab scrolling");
                     foreach(TabItem tab in tabs.Items)Require(tab.ActualHeight>=99&&tab.ActualHeight<=117,"responsive tab target height");
                 }
+                FrameworkElement Viewport(ScrollViewer scroll)
+                {
+                    return scroll.Template?.FindName("PART_ScrollContentPresenter",scroll) as FrameworkElement ?? scroll;
+                }
                 void Reach(FrameworkElement item,ScrollViewer scroll)
                 {
                     item.BringIntoView();Drain(view);
-                    var r=Bounds(item,scroll);
+                    var r=Bounds(item,Viewport(scroll));
                     if(r.Top<-1||r.Bottom>scroll.ViewportHeight+1)
                     {
-                        scroll.ScrollToVerticalOffset(scroll.VerticalOffset+r.Top);Drain(view);r=Bounds(item,scroll);
+                        scroll.ScrollToVerticalOffset(scroll.VerticalOffset+r.Top);Drain(view);r=Bounds(item,Viewport(scroll));
                     }
                     Require(r.Top>=-1&&r.Bottom<=scroll.ViewportHeight+1,$"rail item fully reachable {item.Name}/{item.GetType().Name}: {r.Top:0.##}..{r.Bottom:0.##} viewport={scroll.ViewportHeight:0.##}, window={window.Height}");
                 }
@@ -249,7 +253,7 @@ namespace HNL.VXT.UI.Smoke
                         Reach(stop,rail);Reach(gear,rail);
                         if(height>=245)
                         {
-                            var a=Bounds(stop,rail);var b=Bounds(gear,rail);
+                            var a=Bounds(stop,Viewport(rail));var b=Bounds(gear,Viewport(rail));
                             Require(a.Top>=-1&&b.Bottom<=rail.ViewportHeight+1,"both controls visible at usable short heights");
                         }
                         if(height==245)Save(view,outDir,$"rail-{i+1}-short.png",144);
