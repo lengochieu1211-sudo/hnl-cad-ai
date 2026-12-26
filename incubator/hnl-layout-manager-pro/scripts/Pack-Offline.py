@@ -1,5 +1,5 @@
 """Package only actual DLL build outputs; no SDK/compilation on end user PC."""
-import argparse, csv, hashlib, json, os, pathlib, shutil, struct, subprocess, tempfile
+import argparse, csv, hashlib, json, os, pathlib, shutil, struct, subprocess, tempfile, zipfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCES = ('Cad.cs', 'Core.cs', 'HnlLayout.csproj', 'LegacyCommands.cs', 'Panel.cs', 'SplitDrawing.cs')
 def sha(b): return hashlib.sha256(b).hexdigest()
@@ -42,6 +42,53 @@ def inspect(root, artifacts, full):
     if not found: raise ValueError('No verified DLL build artifacts; no installer produced')
     if full and set(found)!=expected: raise ValueError(f'FULL blocked: missing {sorted(expected-set(found))}')
     return found
+def setup_compiler():
+    roots = [os.environ.get('ProgramFiles(x86)'), os.environ.get('ProgramFiles')]
+    paths = [pathlib.Path(r)/'Inno Setup 6'/'ISCC.exe' for r in roots if r]
+    if shutil.which('ISCC.exe'): paths.append(pathlib.Path(shutil.which('ISCC.exe')))
+    for p in paths:
+        if p.is_file(): return p
+    raise ValueError('Inno Setup 6 ISCC.exe is required (same native wizard as HCF)')
+def wrap_helper(root, work, helper, name, found):
+    # Reuse exact HCF 64px wizard logo algorithm, same Inno modern wizard settings.
+    subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',
+        str(root/'scripts'/'Generate-SetupWizardBrand.ps1'),'-InstallerDir',str(work)],check=True)
+    packaged_helper=work/'HNL-Layout-Helper.exe'
+    shutil.copyfile(helper,packaged_helper)
+    helper_bytes=helper.read_bytes();helper_sha=sha(helper_bytes)
+    peoff=struct.unpack_from("<I",helper_bytes,60)[0]+24
+    if struct.unpack_from("<H",helper_bytes,peoff+68)[0]!=2: raise ValueError("Installer helper must use GUI subsystem (no console window)")
+    years=sorted({year for year,_ in found})
+    support=('AutoCAD '+str(years[0])) if len(years)==1 else ('AutoCAD '+str(years[0])+'-'+str(years[-1]))
+    support += ' ('+str(len(found))+' verified variants)'
+    subprocess.run([str(setup_compiler()),'/DSetupOutput='+pathlib.Path(name).stem,
+        '/DSetupTargets='+support,'/DHelperSha='+helper_sha,str(work/'HNL.Layout.Universal.Setup.iss')],
+        cwd=work,check=True)
+    outer=work/'wizard-output'/name
+    if not outer.is_file(): raise ValueError('Native wizard was not produced')
+    outer_bytes=outer.read_bytes()
+    if outer_bytes[:2]!=b'MZ': raise ValueError('Invalid native wizard PE')
+    # Inno may use a Win32 setup loader with x64 checks; installer helper and DLLs remain x64.
+    # Store raw offset if the uncompressed helper is physically contiguous. Exact extraction
+    # SHA is independently checked by the Windows wizard on launch/at installation.
+    raw_offset=outer_bytes.find(helper_bytes)
+    icon_data=(work/'assets'/'HNL-Layout.ico').read_bytes()
+    icon_frames=[]
+    for i in range(struct.unpack_from('<H', icon_data, 4)[0]):
+        length,offset=struct.unpack_from('<II',icon_data,6+16*i+8)
+        icon_frames.append(icon_data[offset:offset+length])
+    matched=sum(frame in outer_bytes for frame in icon_frames)
+    if matched!=len(icon_frames): raise ValueError('Native wizard missing canonical icon frames')
+    # Check actual helper contains every certified DLL (raw Go embed, complete bytes).
+    embedded=[]
+    for (year,tfm),(blob,digest) in sorted(found.items()):
+        ofs=helper_bytes.find(blob)
+        if ofs<0: raise ValueError('Certified DLL missing from native wizard helper')
+        embedded.append(dict(year=year,framework=tfm,sha256=digest,bytes=len(blob),offset=ofs))
+    evidence=dict(helper_sha256=helper_sha,helper_bytes=len(helper_bytes),raw_helper_offset=raw_offset,
+        wrapper_sha256=sha(outer_bytes),wrapper_bytes=len(outer_bytes),canonical_icon_frames=matched,
+        wizard_bitmap_sha256=sha((work/'assets'/'HNL-Layout-Small.bmp').read_bytes()),dlls=embedded)
+    return outer,evidence
 def main():
     p=argparse.ArgumentParser();p.add_argument('--artifacts',type=pathlib.Path,required=True);p.add_argument('--out',type=pathlib.Path,required=True);p.add_argument('--full',action='store_true');a=p.parse_args()
     found=inspect(ROOT,a.artifacts.resolve(),a.full)
@@ -63,10 +110,13 @@ def main():
             if f.is_file() and f.name!='compatibility.csv': f.unlink()
         (target/'index.json').write_text(json.dumps({'version':'2.2.0','entries':[{'year':y,'framework':t,'sha256':d} for (y,t),(_,d) in sorted(found.items())]},indent=2),encoding='utf-8')
         env=dict(os.environ,GOOS='windows',GOARCH='amd64',CGO_ENABLED='0')
-        exe=pathlib.Path(tmp)/name
-        subprocess.run(['go','build','-trimpath','-tags','offline','-o',str(exe),'.'],cwd=work,env=env,check=True)
+        exe=pathlib.Path(tmp)/'HNL-Layout-Helper.exe'
+        subprocess.run(['go','build','-trimpath','-ldflags=-H=windowsgui','-tags','offline','-o',str(exe),'.'],cwd=work,env=env,check=True)
         subprocess.run([sys.executable,str(icon_script),'--verify',str(exe)],check=True)
-        with final.open('xb') as f: f.write(exe.read_bytes())
+        wizard,evidence=wrap_helper(ROOT,work,exe,name,found)
+        with final.open('xb') as f: f.write(wizard.read_bytes())
+        (dest/(name+'.embedding.json')).write_text(json.dumps(evidence,indent=2),encoding='utf-8')
+        print(f'NATIVE HCF STYLE WIZARD PASS: {len(found)} DLL payloads, {evidence["canonical_icon_frames"]} icon frames; helper extraction verified in UI smoke')
         with final.with_suffix('.sha256').open('x') as f: f.write(sha(final.read_bytes())+'  '+name+'\n')
     print(f'BUILD PACKAGE PASS: {len(found)}/17 targets; Windows/CAD runtime PENDING: {final}')
 if __name__=='__main__': main()

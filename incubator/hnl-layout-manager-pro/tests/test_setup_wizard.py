@@ -1,0 +1,37 @@
+"""Ensure the modern shell does not become a second install/uninstall engine."""
+from pathlib import Path
+import unittest
+R=Path(__file__).resolve().parents[1]
+I=(R/'installer/HNL.Layout.Universal.Setup.iss').read_text()
+P=(R/'scripts/Pack-Offline.py').read_text()
+G=(R/'installer/setup_windows.go').read_text()
+class SetupWizard(unittest.TestCase):
+    def test_same_native_shell(self):
+        for s in ('WizardStyle=modern','WizardSmallImageFile=assets\\HNL-Layout-Small.bmp','SetupIconFile=assets\\HNL-Layout.ico'):
+            self.assertIn(s,I)
+    def test_scope(self):
+        for s in ('PrivilegesRequired=lowest','CreateAppDir=no','Uninstallable=no','CreateUninstallRegKey=no','CloseApplications=no','RestartApplications=no','Flags: dontcopy nocompression'):
+            self.assertIn(s,I)
+        for s in ('[InstallDelete]','[UninstallDelete]','DelTree(','[Run]','[Registry]','PrivilegesRequired=admin'):
+            self.assertNotIn(s,I)
+    def test_consent_and_error(self):
+        self.assertIn('Result := not WizardSilent',I)
+        self.assertIn("Exec(HelperExe, '',",I)
+        self.assertIn('else if Code <> 0 then',I)
+        self.assertIn('if (CurPageID = wpFinished) and InstallSucceeded',I)
+        self.assertIn('if msg("Cài bản TEST cho:',G)
+        self.assertIn('Cancelled; nothing installed',G)
+    def test_hash_before_execute(self):
+        x=I.index("function PrepareToInstall")
+        self.assertLess(I.index('GetSHA256OfFile(HelperExe)',x),I.index("Exec(HelperExe, '',",x))
+        self.assertIn('helper_bytes.find(blob)',P)
+        self.assertIn('GetSHA256OfFile(HelperExe)',I)
+        self.assertIn('raw_helper_offset',P)
+    def test_gui_subsystem(self):
+        self.assertIn('-ldflags=-H=windowsgui',P)
+        self.assertIn('peoff+68',P)
+        self.assertIn('CreationFlags: 0x08000000',G)
+    def test_existing_guards(self):
+        for s in ('noCAD()','seriesMatches(t, a, b)','checkedDLL(payload, entry)','os.Lstat(p.dest)','os.Rename(p.stage, p.dest)','Autodesk DLL copy blocked','Previous HNL Layout bundle exists'):
+            self.assertIn(s,G)
+if __name__=='__main__':unittest.main(verbosity=2)

@@ -1,4 +1,4 @@
-name: HNL Layout Legacy TEST CAD 2023 first (HCF type metrics) · Layer Field Block Text TEST
+name: HNL Layout Legacy TEST CAD 2023 first (HCF type metrics) · HCF native Setup wizard TEST
 on:
   workflow_dispatch:
   push:
@@ -43,6 +43,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/test_installer_icon.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/test_setup_wizard.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/test_ci_first.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet run --project tests/CoreTests.csproj -c Release
@@ -68,6 +70,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go vet -tags offline ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install Inno Setup 6 (HCF wizard compiler)
+        shell: pwsh
+        run: choco install innosetup -y --no-progress --limit-output
       - name: Compile CAD 2023 and package just this output
         shell: pwsh
         run: |
@@ -82,3 +87,17 @@ jobs:
           name: HNL-Layout-Setup-CAD2023-PARTIAL-TEST
           path: incubator/hnl-layout-manager-pro/release-2023-*/*
           if-no-files-found: error
+
+      - name: Actual packaged setup and safe wizard fixture
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $exe = Get-ChildItem -Path 'release-2023-*' -Filter '*.exe' -File | Select-Object -First 1
+          if (-not $exe) { throw 'Missing native wizard' }
+          & ./scripts/Smoke-SetupWizard.ps1 -Setup $exe.FullName -Evidence setup-evidence -FixturePages
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HNL-Layout-native-Setup-CAD2023-evidence
+          path: incubator/hnl-layout-manager-pro/setup-evidence/*
+          if-no-files-found: warn

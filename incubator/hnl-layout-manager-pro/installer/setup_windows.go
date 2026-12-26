@@ -61,7 +61,9 @@ func noCAD() error {
 	if !filepath.IsAbs(sys) {
 		return errors.New("SystemRoot unavailable")
 	}
-	out, e := exec.Command(filepath.Join(sys, "System32", "tasklist.exe"), "/FI", "IMAGENAME eq acad.exe", "/FO", "CSV", "/NH").CombinedOutput()
+	cmd := exec.Command(filepath.Join(sys, "System32", "tasklist.exe"), "/FI", "IMAGENAME eq acad.exe", "/FO", "CSV", "/NH")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	out, e := cmd.CombinedOutput()
 	if e != nil {
 		return fmt.Errorf("cannot check AutoCAD process: %w", e)
 	}
@@ -302,7 +304,8 @@ func entry() int {
 		return 1
 	}
 	defer f.Close()
-	log := io.MultiWriter(os.Stdout, f)
+	// GUI subsystem has no console; the file log must remain first and reliable.
+	log := io.Writer(f)
 	fmt.Fprintf(log, "HNL Layout Manager 2.2.3 packaging TEST | offline=%v\n", offline)
 	if e = run(log); e != nil {
 		fmt.Fprintln(log, e)

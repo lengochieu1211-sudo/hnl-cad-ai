@@ -1,4 +1,4 @@
-name: HNL Layout TEST matrix (HCF native tab stripe parity) · Layer Field Block Text TEST
+name: HNL Layout TEST matrix (HCF native tab stripe parity) · HCF native Setup wizard TEST
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.
@@ -93,12 +93,29 @@ jobs:
           pattern: HNL-Layout-*-TEST
           path: incubator/hnl-layout-manager-pro/build-artifacts
       - run: python tests/test_pack_offline.py
+      - run: python tests/test_setup_wizard.py
       - run: python tests/test_installer_icon.py
       - run: go test ./...
         working-directory: incubator/hnl-layout-manager-pro/installer
+      - name: Install Inno Setup 6 (HCF wizard compiler)
+        shell: pwsh
+        run: choco install innosetup -y --no-progress --limit-output
       - run: python scripts/Pack-Offline.py --artifacts build-artifacts --out release
       - uses: actions/upload-artifact@v4
         with:
           name: HNL-Layout-Setup-MATRIX-PARTIAL-TEST
           path: incubator/hnl-layout-manager-pro/release/*
           if-no-files-found: error
+
+      - name: Actual matrix setup wizard smoke (no install)
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $exe = Get-ChildItem release -Filter '*.exe' -File | Select-Object -First 1
+          & ./scripts/Smoke-SetupWizard.ps1 -Setup $exe.FullName -Evidence setup-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HNL-Layout-native-Setup-MATRIX-evidence
+          path: incubator/hnl-layout-manager-pro/setup-evidence/*
+          if-no-files-found: warn
