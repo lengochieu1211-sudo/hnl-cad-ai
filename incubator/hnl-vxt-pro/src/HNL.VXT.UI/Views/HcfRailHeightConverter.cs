@@ -13,7 +13,7 @@ namespace HNL.VXT.UI.Views
         {
             var h=value is double d&&!double.IsNaN(d)&&!double.IsInfinity(d)&&d>0?d:506.0;
             // 10 padding + 38 Stop + 44 Settings, with minimum 100-DIP tab viewport.
-            var available=Math.Max(100.0,h-92.0);
+            var available=Math.Max(104.0,h-92.0);
             return string.Equals(parameter as string,"Viewport",StringComparison.Ordinal)
                 ? available : Math.Max(100.0,Math.Min(116.0,Math.Floor(available/3.0)));
         }

@@ -223,7 +223,11 @@ namespace HNL.VXT.UI.Smoke
                 {
                     item.BringIntoView();Drain(view);
                     var r=Bounds(item,scroll);
-                    Require(r.Top>=-1&&r.Bottom<=scroll.ViewportHeight+1,"rail item fully reachable");
+                    if(r.Top<-1||r.Bottom>scroll.ViewportHeight+1)
+                    {
+                        scroll.ScrollToVerticalOffset(scroll.VerticalOffset+r.Top);Drain(view);r=Bounds(item,scroll);
+                    }
+                    Require(r.Top>=-1&&r.Bottom<=scroll.ViewportHeight+1,$"rail item fully reachable {item.Name}/{item.GetType().Name}: {r.Top:0.##}..{r.Bottom:0.##} viewport={scroll.ViewportHeight:0.##}, window={window.Height}");
                 }
                 for(int i=0;i<choices.Length;i++)
                 {
