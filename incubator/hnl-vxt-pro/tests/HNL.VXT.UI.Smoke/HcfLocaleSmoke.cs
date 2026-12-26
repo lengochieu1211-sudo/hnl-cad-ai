@@ -44,9 +44,11 @@ namespace HNL.VXT.UI.Smoke
         private static string Text(ComboBox combo, string item)
         {
             Assert(combo.ItemTemplate != null, "missing item template " + (Source(combo) ?? Selected(combo)));
-            var text = combo.ItemTemplate.LoadContent() as TextBlock;
+            var presenter=new ContentPresenter{Content=item,ContentTemplate=combo.ItemTemplate};
+            presenter.Measure(new Size(300,32));presenter.Arrange(new Rect(0,0,300,32));
+            presenter.ApplyTemplate();
+            var text=VisualTreeHelper.GetChildrenCount(presenter)>0?VisualTreeHelper.GetChild(presenter,0) as TextBlock:null;
             Assert(text != null, "text item template " + (Source(combo) ?? Selected(combo)));
-            text.DataContext = item;
             Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.DataBind, new Action(() => { }));
             return text.Text;
         }
