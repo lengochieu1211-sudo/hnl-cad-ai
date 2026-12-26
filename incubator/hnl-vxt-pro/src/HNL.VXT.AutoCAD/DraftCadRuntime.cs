@@ -525,10 +525,13 @@ namespace HNL.VXT.AutoCAD
             var selection=ed.GetSelection(options,filter);
             if(selection.Status!=PromptStatus.OK)throw new Cancelled();
             if(selection.Value.Count>10000)throw Invalid("Quá nhiều nguồn XP.");
-            var seenIds=new HashSet<ObjectId>(sources.Select(s=>s.Id));
+            // Window-pick commonly includes the already selected ceiling boundary/holes.
+            // Their IDs remain in sources with the original role and fingerprint: they
+            // are never reinterpreted as XP or reused as perpendicular backing.
+            var pickIds=new DraftSourceSelection<ObjectId>(sources.Select(s=>s.Id));
             foreach(var id in selection.Value.GetObjectIds())
             {
-                if(!seenIds.Add(id))throw Invalid("Đối tượng nguồn trùng.");
+                if(!pickIds.Accept(id))continue;
                 var entity=tr.GetObject(id,OpenMode.ForRead,false) as Entity;
                 if(entity==null||entity.OwnerId!=space)throw Invalid("Nguồn phải nằm trong Model Space.");
                 if(entity is BlockReference br)
@@ -549,6 +552,12 @@ namespace HNL.VXT.AutoCAD
                     result.Add(new Segment2(v[0],v[1]));
                 }
             }
+            if(pickIds.AlreadyCaptured>0||pickIds.DuplicateInPick>0)
+                ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Bỏ qua đối tượng đã chọn ở bước trước: ","\nHNL Tool - Skipped previously captured objects: ")+
+                    pickIds.AlreadyCaptured+VxtLanguage.Pick("; trùng trong lượt chọn: ","; duplicate in selection: ")+pickIds.DuplicateInPick+
+                    VxtLanguage.Pick(". Không tính lại nguồn.",". Sources are not counted twice."));
+            if(optional&&result.Count==0)
+                ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Không có thanh đỡ ngang mới; không dùng lại XP làm thanh đỡ.","\nHNL Tool - No new cross-joint backing; furring axes are not reused as backing."));
             return containsBlock?ExplicitSupportAxisSet.Validate(result).ToList():result;
         }
         private static InvalidOperationException Invalid(string reason)=>new InvalidOperationException(reason);

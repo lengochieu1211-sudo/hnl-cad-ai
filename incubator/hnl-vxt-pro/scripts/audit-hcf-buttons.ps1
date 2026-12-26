@@ -553,3 +553,10 @@ $creation = $nativeDraft.Substring($nativeDraft.IndexOf('internal static void Cr
 $approval = $creation.IndexOf('DraftCreateApproval.Confirm(request,cache.Plan,VxtLanguage.ConfirmDraftCreate)')
 $write = $creation.IndexOf('OpenMode.ForWrite')
 if($approval -lt 0 -or $write -le $approval -or -not $creation.Contains('if(!approved)') -or -not $creation.Contains('RequireCurrent(session,ticket);')) {throw 'Missing transactional Create assembly confirmation guard.'}
+
+# User window selection may include previously captured boundary/hole IDs and
+# the same selected XP again. Skip identity duplicates only; validate every new entity.
+$draftSupports = $nativeDraft.Substring($nativeDraft.IndexOf('private static List<Segment2> ReadSupports('))
+foreach($needle in @('new DraftSourceSelection<ObjectId>(sources.Select(s=>s.Id))','if(!pickIds.Accept(id))continue;','Fingerprint(entity,tr)','DraftExplicitXpBlockReader.Read(br,tr,expectedXpBlockName)','ExplicitSupportAxisSet.Validate(result)')){
+    if(-not $draftSupports.Contains($needle)){throw "HCF source pick dedup/validation missing: $needle"}
+}
