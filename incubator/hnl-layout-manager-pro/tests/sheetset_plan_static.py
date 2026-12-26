@@ -12,7 +12,7 @@ assert not any(x in s for x in ('LockDb(', 'UnlockDb(', 'SetNumber(', 'SetTitle(
 assert 'LoadTypeLibEx(exact[0],2,out lib)' in p and 'GetDocumentation' in p and 'AcSmComponents"+major' in p
 assert not any(x in p for x in ('Activator.CreateInstance','TypeLibConverter','RegAsm','OpenDatabase','LockDb','UnlockDb'))
 assert 'case "sheetSetPlan": OpenSheetSetPlan()' in panel and 'case "sheetSetProbe":' in panel
-assert 'AddAction(6,"sheetSetPlan"' in panel and 'AddAction(6,"sheetSetProbe"' in panel and 'new UiButton[7]' in panel
+assert 'AddAction(6,"sheetSetPlan"' in panel and 'AddAction(6,"sheetSetProbe"' in panel and 'new UiButton[11]' in panel
 assert (root/'src/Core.cs').read_bytes()==(root/'installer/payload/Core.cs').read_bytes()
 assert (root/'src/Panel.cs').read_bytes()==(root/'installer/payload/Panel.cs').read_bytes()
 print('PASS: Sheet Set dedicated group, UTF-8 bounds, duplicate/fingerprint checks, preview-only XML create-only, nonactivating exact TLB probe; runtime pending')

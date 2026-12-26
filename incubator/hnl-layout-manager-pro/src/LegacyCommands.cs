@@ -552,5 +552,338 @@ namespace HnlLayout {
             SaveSuspended(d,all.Where(x=>!done.Contains(x.Viewport)).ToList());
             d.Editor.WriteMessage("\nĐã khôi phục "+valid.Count+" viewport, còn "+(all.Count-valid.Count)+" bản ghi chưa xử lý.");
         });
+        // Layer / Field / Block / Text native subset. Never LOAD Lisp, edit definitions or auto-save a DWG.
+        private static ObjectId[] ResourceSelection(Document d,string prompt,int limit=10000) {
+            Cad.EnsurePaperSafe();
+            var r=d.Editor.GetSelection(new PromptSelectionOptions{MessageForAdding="\n"+prompt+": "});
+            if(r.Status!=PromptStatus.OK)return null;
+            var ids=r.Value.GetObjectIds().Distinct().ToArray();
+            if(ids.Length==0||ids.Length>limit)throw new InvalidOperationException("Phạm vi lựa chọn không hợp lệ hoặc quá "+limit+" đối tượng.");
+            return ids;
+        }
+        private static void ResourceContext(Document d,ObjectId owner) {
+            if(d!=A.DocumentManager.MdiActiveDocument||d.Database.CurrentSpaceId!=owner)throw new InvalidOperationException("DWG hoặc không gian đã đổi; hủy thao tác.");
+            Cad.EnsurePaperSafe();
+        }
+        private static Entity ResourceEntity(Transaction tr,ObjectId id,ObjectId owner,bool editable=false) {
+            var entity=tr.GetObject(id,OpenMode.ForRead) as Entity;
+            if(entity==null||entity.OwnerId!=owner||entity.IsErased)throw new InvalidOperationException("Chỉ hỗ trợ đối tượng trực tiếp trong không gian hiện tại.");
+            var layer=(LayerTableRecord)tr.GetObject(entity.LayerId,OpenMode.ForRead);
+            if(editable&&(layer.IsLocked||layer.IsFrozen||layer.IsOff||layer.IsDependent||entity is Viewport||entity is ProxyEntity))
+                throw new InvalidOperationException("Đối tượng hoặc Layer không thể sửa an toàn: "+entity.Handle);
+            return entity;
+        }
+        private static ObjectId[] CurrentEntities(Document d,Transaction tr,int limit=100000) {
+            var space=(BlockTableRecord)tr.GetObject(d.Database.CurrentSpaceId,OpenMode.ForRead);
+            var list=new List<ObjectId>();foreach(ObjectId id in space){if(list.Count>=limit)throw new InvalidOperationException("Không gian vượt quá "+limit+" đối tượng, chọn phạm vi nhỏ hơn.");list.Add(id);}
+            return list.ToArray();
+        }
+        private static string[] ResourceInputs(string title,string notice,string[] labels,string[] values,bool multi=false) {
+            WF.TextBox[] inputs;using(var f=UiKit.ResourceInput(title,notice,labels,values,multi,Entry.ActiveAppearance,out inputs))
+                return A.ShowModalDialog(f)==WF.DialogResult.OK?inputs.Select(x=>x.Text).ToArray():null;
+        }
+        // Returns underlying data row indexes rather than displayed/sorted row number.
+        private static int[] ResourceReview(string title,string notice,string[] columns,List<string[]> rows,bool selectable=false,string confirm="Chọn") {
+            if(rows.Count>10000)throw new InvalidOperationException("Kết quả vượt quá 10.000 dòng; giảm phạm vi.");
+            WF.DataGridView grid;
+            using(var f=UiKit.ResourceGrid(title,notice,columns,rows,Entry.ActiveAppearance,selectable,confirm,out grid)) {
+                for(int i=0;i<grid.Rows.Count;i++)grid.Rows[i].Tag=i;
+                if(A.ShowModalDialog(f)!=WF.DialogResult.OK)return null;
+                return selectable?grid.SelectedRows.Cast<WF.DataGridViewRow>().Select(r=>(int)r.Tag).Distinct().ToArray():Enumerable.Range(0,rows.Count).ToArray();
+            }
+        }
+        private static void ResourcePick(Document d,ObjectId owner,IEnumerable<ObjectId> values) {
+            ResourceContext(d,owner);var ids=values.Distinct().ToArray();
+            // Don't clear old PICKFIRST for empty hits or cancelled dialogs.
+            if(ids.Length==0){d.Editor.WriteMessage("\nKhông tìm thấy đối tượng chọn được trong không gian hiện tại.");return;}
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                foreach(var id in ids){var e=ResourceEntity(tr,id,owner);var layer=(LayerTableRecord)tr.GetObject(e.LayerId,OpenMode.ForRead);
+                    if(layer.IsOff||layer.IsFrozen||!e.Visible)throw new InvalidOperationException("Kết quả có đối tượng ẩn hoặc Layer tắt/đóng băng.");}
+                tr.Commit();
+            }
+            d.Editor.SetImpliedSelection(ids);d.Editor.WriteMessage("\nĐã chọn "+ids.Length+" đối tượng trực tiếp.");
+        }
+        private static void CheckLayerDraft(Database db,Transaction tr,IEnumerable<LayerDraft> rows) {
+            var layers=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);var lines=(LinetypeTable)tr.GetObject(db.LinetypeTableId,OpenMode.ForRead);
+            foreach(var row in rows){if(layers.Has(row.Name))throw new InvalidOperationException("Layer đã tồn tại, không ghi đè: "+row.Name);
+                if(!lines.Has(row.Linetype)||((LinetypeTableRecord)tr.GetObject(lines[row.Linetype],OpenMode.ForRead)).IsDependent)throw new InvalidOperationException("Kiểu nét chưa có hoặc phụ thuộc Xref: "+row.Linetype);}
+        }
+        [CommandMethod("HNL_LMP_TLE2")]
+        public void CreateLayers()=>Run("HNL_LMP_TLE2",d=>{
+            Cad.EnsurePaperSafe();var owner=d.Database.CurrentSpaceId;
+            var input=ResourceInputs("Tạo Layer từ Excel","Dán các cột TAB: Name / ACI / Linetype (tùy chọn). Chỉ tạo Layer mới; không tải kiểu nét hoặc đổi Layer cũ.",new[]{"Danh sách Layer"},new[]{"HNL_NEW\t7\tContinuous"},true);
+            if(input==null)return;var plan=ResourceTools.Layers(input[0]);
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){CheckLayerDraft(d.Database,tr,plan);tr.Commit();}
+            var preview=ResourceReview("Xem trước Layer mới","Chọn các dòng cần tạo. Nếu tên đã tồn tại hoặc thiếu kiểu nét, toàn bộ đợt tạo sẽ hủy.",new[]{"Tên Layer","Màu ACI","Kiểu nét"},plan.Select(x=>new[]{x.Name,x.Color.ToString(),x.Linetype}).ToList(),true,"Tạo đã chọn");
+            if(preview==null||preview.Length==0||!Confirm("Tạo "+preview.Length+" Layer mới? Không ghi đè Layer cũ."))return;
+            var selected=preview.Select(i=>plan[i]).ToArray();ResourceContext(d,owner);
+            using(var tr=d.Database.TransactionManager.StartTransaction()){
+                CheckLayerDraft(d.Database,tr,selected);
+                var layers=(LayerTable)tr.GetObject(d.Database.LayerTableId,OpenMode.ForWrite);var lt=(LinetypeTable)tr.GetObject(d.Database.LinetypeTableId,OpenMode.ForRead);
+                foreach(var row in selected){var n=new LayerTableRecord{Name=row.Name,Color=Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci,row.Color),LinetypeObjectId=lt[row.Linetype]};layers.Add(n);tr.AddNewlyCreatedDBObject(n,true);}
+                tr.Commit();
+            }d.Editor.WriteMessage("\nĐã tạo "+selected.Length+" Layer mới. Có thể Undo trong CAD.");
+        });
+        private static short? ResourceAci(string title) {
+            var result=ResourceInputs(title,"Nhập số màu ACI 1–255. True Color và ByLayer không được coi là cùng màu ACI.",new[]{"Màu ACI"},new[]{"7"});
+            if(result==null)return null;short index;
+            if(!short.TryParse(result[0],out index)||index<1||index>255)throw new InvalidOperationException("Màu ACI phải từ 1 đến 255.");
+            return index;
+        }
+        private static string ColorKey(Entity e)=>e.Color.ColorMethod.ToString()+":"+e.Color.ToString();
+        private static void ChangeResourcesColor(Document d,short color){
+            var ids=ResourceSelection(d,"Chọn đối tượng trực tiếp cần đổi màu");if(ids==null)return;var owner=d.Database.CurrentSpaceId;
+            var old=new string[ids.Length];var rows=new List<string[]>();
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                for(int i=0;i<ids.Length;i++){var e=ResourceEntity(tr,ids[i],owner,true);old[i]=ColorKey(e);rows.Add(new[]{e.Handle.ToString(),e.ObjectId.ObjectClass.DxfName,e.Layer,old[i],color==256?"ByLayer":"ACI "+color});}tr.Commit();
+            }
+            var selected=ResourceReview("Xem trước màu","Chỉ chỉnh màu trực tiếp của đối tượng đã chọn. Không mở/đổi các định nghĩa Block, DIM override hoặc màu Layer.",new[]{"Handle","Loại","Layer","Màu cũ","Màu mới"},rows,true,"Áp dụng");
+            if(selected==null||selected.Length==0||!Confirm("Đổi màu "+selected.Length+" đối tượng?"))return;ResourceContext(d,owner);
+            using(var tr=d.Database.TransactionManager.StartTransaction()){
+                var work=selected.Select(i=>new{E=ResourceEntity(tr,ids[i],owner,true),Old=old[i]}).ToList();
+                if(work.Any(x=>ColorKey(x.E)!=x.Old))throw new InvalidOperationException("Màu đã thay đổi, hủy toàn bộ.");
+                foreach(var x in work){x.E.UpgradeOpen();x.E.ColorIndex=color;}tr.Commit();
+            }d.Editor.Regen();
+        }
+        [CommandMethod("HNL_LMP_DM2")]
+        public void ChangeColor()=>Run("HNL_LMP_DM2",d=>{var color=ResourceAci("Đổi màu ACI");if(color.HasValue)ChangeResourcesColor(d,color.Value);});
+        [CommandMethod("HNL_LMP_RDM2")]
+        public void RestoreByLayer()=>Run("HNL_LMP_RDM2",d=>{ChangeResourcesColor(d,256);});
+        [CommandMethod("HNL_LMP_FDM2")]
+        public void FindColor()=>Run("HNL_LMP_FDM2",d=>{
+            Cad.EnsurePaperSafe();var color=ResourceAci("Tìm màu ACI");if(!color.HasValue)return;var owner=d.Database.CurrentSpaceId;
+            var hits=new List<ObjectId>();var rows=new List<string[]>();
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                foreach(var id in CurrentEntities(d,tr)){var e=ResourceEntity(tr,id,owner);var lr=(LayerTableRecord)tr.GetObject(e.LayerId,OpenMode.ForRead);
+                    if(e.Visible&&!lr.IsOff&&!lr.IsFrozen&&e.Color.ColorMethod==Autodesk.AutoCAD.Colors.ColorMethod.ByAci&&e.ColorIndex==color.Value){hits.Add(id);rows.Add(new[]{e.Handle.ToString(),id.ObjectClass.DxfName,e.Layer});}}tr.Commit();
+            }
+            var selected=ResourceReview("Đối tượng có ACI "+color,"Tìm màu ACI đặt trực tiếp trong không gian hiện tại, không tính màu kế thừa hay Block lồng.",new[]{"Handle","Loại","Layer"},rows,true);
+            if(selected!=null)ResourcePick(d,owner,selected.Select(i=>hits[i]));
+        });
+        private sealed class FieldRow {
+            internal ObjectId Owner,Field;
+            internal string Location,Code,Status;
+            internal string[] Refs;
+        }
+        private static void AddReadField(Transaction tr,ObjectId container,ObjectId field,string location,List<FieldRow> rows) {
+            if(field.IsNull)return;if(rows.Count>=10000)throw new InvalidOperationException("Quá 10.000 Field, giảm phạm vi.");
+            var f=tr.GetObject(field,OpenMode.ForRead) as Field;
+            if(f==null)throw new InvalidOperationException("Không đọc được Field: "+location);
+            string code=f.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);
+            string status=f.EvaluationStatus.Status.ToString();var refs=ResourceTools.FieldRefs(code);
+            // No evaluation, repair or mutation: cached status may be stale.
+            rows.Add(new FieldRow{Owner=container,Field=field,Location=location,Code=code,Status=status,Refs=refs});
+        }
+        private static List<FieldRow> ReadFields(Document d,Transaction tr,IEnumerable<ObjectId> ids,ObjectId owner){
+            var rows=new List<FieldRow>();int cells=0;
+            foreach(var id in ids){
+                var e=ResourceEntity(tr,id,owner);
+                if((e is DBText||e is MText)&&e.HasFields)AddReadField(tr,id,e.GetField(),e.Handle.ToString()+" · "+id.ObjectClass.DxfName,rows);
+                var block=e as BlockReference;if(block!=null){
+                    foreach(ObjectId aid in block.AttributeCollection){
+                        var a=tr.GetObject(aid,OpenMode.ForRead) as AttributeReference;
+                        if(a==null)throw new InvalidOperationException("Không đọc được ATT.");
+                        if(a.HasFields)AddReadField(tr,id,a.GetField(),e.Handle+" · ATT "+a.Tag,rows);
+                    }
+                }
+                var table=e as Table;if(table!=null){
+                    if((long)table.Rows.Count*table.Columns.Count>10000)throw new InvalidOperationException("Table quá 10.000 ô; chưa hỗ trợ kiểm tra.");
+                    for(int r=0;r<table.Rows.Count;r++)for(int c=0;c<table.Columns.Count;c++){
+                        int n=table.Cells[r,c].Contents.Count;cells+=Math.Max(1,n);if(cells>30000)throw new InvalidOperationException("Quá 30.000 ô/nội dung cần kiểm tra.");
+                        for(int k=0;k<n;k++){var fid=table.GetFieldId(r,c,k);AddReadField(tr,id,fid,e.Handle+" · R"+(r+1)+" C"+(c+1)+" ("+(k+1)+")",rows);}
+                    }
+                }
+            }return rows;
+        }
+        private static Dictionary<string,ObjectId> ResourceIdMap(IEnumerable<ObjectId> ids){
+            var map=new Dictionary<string,ObjectId>(StringComparer.Ordinal);
+            foreach(var id in ids){string key=id.OldIdPtr.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);if(map.ContainsKey(key))throw new InvalidOperationException("ObjectId không duy nhất.");map.Add(key,id);}return map;
+        }
+        private static void FieldReview(Document d,bool sources){
+            var ids=ResourceSelection(d,"Chọn TEXT, MTEXT, Block có ATT hoặc Table cần kiểm tra");if(ids==null)return;
+            var owner=d.Database.CurrentSpaceId;List<FieldRow> fields;Dictionary<string,ObjectId> map;
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                fields=ReadFields(d,tr,ids,owner);map=ResourceIdMap(CurrentEntities(d,tr));tr.Commit();
+            }
+            var counts=fields.SelectMany(x=>x.Refs).GroupBy(x=>x,StringComparer.Ordinal).ToDictionary(x=>x.Key,x=>x.Count(),StringComparer.Ordinal);
+            var rows=fields.Select(x=>new[]{x.Location,x.Status,x.Refs.Length.ToString(),x.Refs.Count(map.ContainsKey).ToString(),
+                x.Refs.Count(refId=>counts[refId]>1).ToString(),x.Code.Length>500?x.Code.Substring(0,500)+"…":x.Code}).ToList();
+            var chosen=ResourceReview(sources?"Chọn nguồn Field (BAS)":"Kiểm tra Field",
+                sources?"Chọn dòng ATT / TEXT / ô Table để chọn nguồn _ObjId hiện có trong không gian này. Không chọn Table cha, không chọn nguồn lồng/Xref.":"Trạng thái đánh giá đã lưu (không ép cập nhật); tham chiếu lặp không nhất thiết lỗi. Liên kết chưa thấy có thể nằm ngoài phạm vi, không tự sửa hoặc xóa Field.",
+                new[]{"Vị trí","Trạng thái lưu","Số ref","Ref ở không gian","Ref lặp","Code (tối đa 500 ký tự)"},rows,true,sources?"Chọn nguồn":"Chọn đối tượng Field");
+            if(chosen==null)return;
+            if(sources)ResourcePick(d,owner,chosen.SelectMany(i=>fields[i].Refs).Where(map.ContainsKey).Select(x=>map[x]).Where(id=>!chosen.Any(i=>fields[i].Owner==id)));
+            else ResourcePick(d,owner,chosen.Select(i=>fields[i].Owner));
+        }
+        [CommandMethod("HNL_LMP_CFM2")]
+        public void AuditFields()=>Run("HNL_LMP_CFM2",d=>{FieldReview(d,false);});
+        [CommandMethod("HNL_LMP_BAS2")]
+        public void FieldSources()=>Run("HNL_LMP_BAS2",d=>{FieldReview(d,true);});
+        [CommandMethod("HNL_LMP_CFL2")]
+        public void MissingLinks()=>Run("HNL_LMP_CFL2",d=>{
+            var candidate=ResourceSelection(d,"Chọn hình học / Block muốn đối chiếu");if(candidate==null)return;var owner=d.Database.CurrentSpaceId;
+            var hits=new List<ObjectId>();var rows=new List<string[]>();
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                var all=ReadFields(d,tr,CurrentEntities(d,tr),owner);var linked=new HashSet<string>(all.SelectMany(x=>x.Refs),StringComparer.Ordinal);
+                foreach(var id in candidate){var e=ResourceEntity(tr,id,owner);string key=id.OldIdPtr.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    if(!linked.Contains(key)){hits.Add(id);rows.Add(new[]{e.Handle.ToString(),id.ObjectClass.DxfName,e.Layer});}}tr.Commit();
+            }
+            var selected=ResourceReview("Nguồn chưa thấy tham chiếu _ObjId","Chỉ đối chiếu Field đọc được trong không gian này. Có thể có liên kết khác ở Layout/Block/Xref hoặc evaluator khác. KHÔNG khẳng định đối tượng mồ côi.",new[]{"Handle","Loại","Layer"},rows,true);
+            if(selected!=null)ResourcePick(d,owner,selected.Select(i=>hits[i]));
+        });
+        private static double GeometryValue(Entity e,string property) {
+            var p=e as Polyline;if(p!=null){if(property=="Area"&&!p.Closed)throw new InvalidOperationException("Diện tích chỉ hỗ trợ Polyline kín.");return property=="Area"?p.Area:p.Length;}
+            var l=e as Line;if(l!=null&&property=="Length")return l.Length;
+            throw new InvalidOperationException("Chỉ hỗ trợ LINE (chiều dài) và LWPOLYLINE (kín nếu diện tích).");
+        }
+        [CommandMethod("HNL_LMP_AFLF2")]
+        public void MakeQuantityField()=>Run("HNL_LMP_AFLF2",d=>{
+            string mode=Pick("Field tổng khối lượng","Tổng chiều dài (đơn vị DWG)","Tổng diện tích (đơn vị DWG²)");if(mode==null)return;
+            string property=mode.StartsWith("Tổng diện")?"Area":"Length";var ids=ResourceSelection(d,"Chọn hình học tạo Field tổng",100);if(ids==null)return;var owner=d.Database.CurrentSpaceId;
+            var refs=new string[ids.Length];var values=new double[ids.Length];var rows=new List<string[]>();
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                for(int i=0;i<ids.Length;i++){var e=ResourceEntity(tr,ids[i],owner);double v=GeometryValue(e,property);if(double.IsNaN(v)||double.IsInfinity(v)||v<0)throw new InvalidOperationException("Khối lượng không hợp lệ.");
+                    values[i]=v;refs[i]=ids[i].OldIdPtr.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);rows.Add(new[]{e.Handle.ToString(),ids[i].ObjectClass.DxfName,v.ToString("G17",System.Globalization.CultureInfo.InvariantCulture)});}tr.Commit();
+            }
+            string code=ResourceTools.FieldSum(refs,property);rows.Add(new[]{"TỔNG",mode,values.Sum().ToString("G17",System.Globalization.CultureInfo.InvariantCulture)});
+            if(ResourceReview("Xem trước Field tổng","Tạo MText mới có Field, không đổi hình học hoặc Field có sẵn; giữ nguyên đơn vị DWG.",new[]{"Handle","Loại","Giá trị"},rows)==null||!Confirm("Tạo một MText Field mới từ "+ids.Length+" đối tượng?"))return;
+            var point=d.Editor.GetPoint("\nChọn vị trí MText Field mới: ");if(point.Status!=PromptStatus.OK)return;ResourceContext(d,owner);
+            using(var tr=d.Database.TransactionManager.StartTransaction()){
+                for(int i=0;i<ids.Length;i++){var e=ResourceEntity(tr,ids[i],owner);if(GeometryValue(e,property)!=values[i])throw new InvalidOperationException("Hình học đã thay đổi; hủy tạo Field.");}
+                var layer=(LayerTableRecord)tr.GetObject(d.Database.Clayer,OpenMode.ForRead);if(layer.IsLocked||layer.IsFrozen||layer.IsOff||layer.IsDependent)throw new InvalidOperationException("Layer hiện hành không cho phép tạo chữ.");
+                var space=(BlockTableRecord)tr.GetObject(owner,OpenMode.ForWrite);
+                var m=new MText();m.SetDatabaseDefaults(d.Database);m.Location=point.Value.TransformBy(d.Editor.CurrentUserCoordinateSystem);
+                if(d.Database.Textsize<=0)throw new InvalidOperationException("Chiều cao chữ hiện hành không hợp lệ.");
+                m.TextHeight=d.Database.Textsize;space.AppendEntity(m);tr.AddNewlyCreatedDBObject(m,true);
+                var f=new Field(code);var fid=m.SetField("Text",f);tr.AddNewlyCreatedDBObject(f,true);
+                if(fid.IsNull||!ResourceTools.FieldRefs(f.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers)).OrderBy(x=>x).SequenceEqual(refs.OrderBy(x=>x)))throw new InvalidOperationException("Không xác minh được liên kết Field vừa tạo; hủy.");
+                tr.Commit();
+            }d.Editor.Regen();d.Editor.WriteMessage("\nĐã tạo Field mới; dùng UPDATEFIELD để cập nhật khi cần.");
+        });
+        private static BlockReference ResourceBlock(Transaction tr,ObjectId id,ObjectId owner,bool editable=false){
+            var b=ResourceEntity(tr,id,owner,editable) as BlockReference;
+            if(b==null||b is MInsertBlock)throw new InvalidOperationException("Chọn Block reference đơn, không MINSERT.");
+            var def=(BlockTableRecord)tr.GetObject(b.IsDynamicBlock?b.DynamicBlockTableRecord:b.BlockTableRecord,OpenMode.ForRead);
+            if(def.IsFromExternalReference||def.IsFromOverlayReference||def.IsDependent)throw new InvalidOperationException("Không thao tác Block Xref/phụ thuộc.");
+            return b;
+        }
+        private static string BlockName(Transaction tr,BlockReference b)=>((BlockTableRecord)tr.GetObject(b.IsDynamicBlock?b.DynamicBlockTableRecord:b.BlockTableRecord,OpenMode.ForRead)).Name;
+        private static string SafeValue(object x) {string value=Convert.ToString(x,System.Globalization.CultureInfo.InvariantCulture)??"";return value.Length>500?value.Substring(0,500)+"…":value;}
+        [CommandMethod("HNL_LMP_ATK2")]
+        public void BlockStats()=>Run("HNL_LMP_ATK2",d=>{
+            var ids=ResourceSelection(d,"Chọn Block để thống kê");if(ids==null)return;var owner=d.Database.CurrentSpaceId;
+            var rows=new List<string[]>();var names=new Dictionary<string,int>(Core.Cmp);
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                foreach(var id in ids){var b=ResourceBlock(tr,id,owner);string name=BlockName(tr,b);int count;names.TryGetValue(name,out count);names[name]=count+1;
+                    rows.Add(new[]{name,b.Handle.ToString(),"INSERT",b.IsDynamicBlock?"Dynamic":"Static"});
+                    foreach(ObjectId aid in b.AttributeCollection){var a=(AttributeReference)tr.GetObject(aid,OpenMode.ForRead);if(rows.Count>=10000)throw new InvalidOperationException("Quá 10.000 dòng.");rows.Add(new[]{name,b.Handle.ToString(),"ATT "+a.Tag,SafeValue(a.TextString)});}
+                    if(b.IsDynamicBlock)foreach(DynamicBlockReferenceProperty p in b.DynamicBlockReferencePropertyCollection){if(rows.Count>=10000)throw new InvalidOperationException("Quá 10.000 dòng.");rows.Add(new[]{name,b.Handle.ToString(),"DYN "+p.PropertyName,SafeValue(p.Value)});}
+                }tr.Commit();
+            }
+            rows.InsertRange(0,names.OrderBy(x=>x.Key).Select(x=>new[]{x.Key,"","Số Block đã chọn",x.Value.ToString()}));
+            ResourceReview("Thống kê Block/ATT/Dynamic","Thống kê dạng đọc, mỗi INSERT là một Block. Không đếm lồng hoặc lấy dữ liệu Xref, không ghi cấu hình Dynamic.",new[]{"Tên hiệu lực","Handle","Thuộc tính","Giá trị"},rows);
+        });
+        [CommandMethod("HNL_LMP_BFM2")]
+        public void FindBlocks()=>Run("HNL_LMP_BFM2",d=>{
+            var selected=ResourceSelection(d,"Chọn đúng một Block mẫu",1);if(selected==null)return;var owner=d.Database.CurrentSpaceId;
+            var hits=new List<ObjectId>();var rows=new List<string[]>();string name;
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                name=BlockName(tr,ResourceBlock(tr,selected[0],owner));
+                foreach(var id in CurrentEntities(d,tr)){var e=ResourceEntity(tr,id,owner);var b=e as BlockReference;if(b==null||b is MInsertBlock)continue;var def=(BlockTableRecord)tr.GetObject(b.IsDynamicBlock?b.DynamicBlockTableRecord:b.BlockTableRecord,OpenMode.ForRead);
+                    var layer=(LayerTableRecord)tr.GetObject(b.LayerId,OpenMode.ForRead);
+                    if(!def.IsFromExternalReference&&!def.IsFromOverlayReference&&!def.IsDependent&&Core.Cmp.Equals(def.Name,name)&&b.Visible&&!layer.IsOff&&!layer.IsFrozen){hits.Add(id);rows.Add(new[]{name,b.Handle.ToString(),b.Layer});}}
+                tr.Commit();
+            }
+            var chosen=ResourceReview("Chọn Block cùng tên hiệu lực","Chỉ trong không gian hiện tại. Block dynamic cùng tên gốc có thể khác Visibility; không lọc hình học theo ranh giới.",new[]{"Tên","Handle","Layer"},rows,true);
+            if(chosen!=null)ResourcePick(d,owner,chosen.Select(i=>hits[i]));
+        });
+        private static bool PlainAtt(AttributeReference a)=>!a.IsMTextAttribute&&!a.IsConstant&&!a.HasFields&&ResourceTools.PlainText(a.TextString);
+        private static Dictionary<string,AttributeReference> Attributes(Transaction tr,BlockReference b) {
+            var map=new Dictionary<string,AttributeReference>(Core.Cmp);
+            foreach(ObjectId id in b.AttributeCollection){var a=(AttributeReference)tr.GetObject(id,OpenMode.ForRead);if(map.ContainsKey(a.Tag))throw new InvalidOperationException("TAG trùng: "+a.Tag);map.Add(a.Tag,a);}
+            return map;
+        }
+        [CommandMethod("HNL_LMP_APA2")]
+        public void CopyAtt()=>Run("HNL_LMP_APA2",d=>{
+            var sample=ResourceSelection(d,"Chọn đúng một Block mẫu",1);if(sample==null)return;var owner=d.Database.CurrentSpaceId;string name;
+            var values=new Dictionary<string,string>(Core.Cmp);
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                var b=ResourceBlock(tr,sample[0],owner);name=BlockName(tr,b);
+                foreach(var x in Attributes(tr,b))if(PlainAtt(x.Value))values.Add(x.Key,x.Value.TextString);tr.Commit();
+            }
+            if(values.Count==0)throw new InvalidOperationException("Block mẫu không có ATT chữ thuần.");
+            string tag=Pick("Chọn TAG sao chép",values.Keys.OrderBy(x=>x).ToArray());if(tag==null)return;
+            var target=ResourceSelection(d,"Chọn Block đích cùng tên",500);if(target==null)return;if(target.Contains(sample[0]))throw new InvalidOperationException("Không chọn lại Block mẫu.");
+            var rows=new List<string[]>();var old=new List<string>();
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                foreach(var id in target){var b=ResourceBlock(tr,id,owner,true);if(!Core.Cmp.Equals(BlockName(tr,b),name))throw new InvalidOperationException("Block khác tên hiệu lực.");
+                    AttributeReference a;if(!Attributes(tr,b).TryGetValue(tag,out a)||!PlainAtt(a)||((LayerTableRecord)tr.GetObject(a.LayerId,OpenMode.ForRead)).IsLocked)throw new InvalidOperationException("ATT bị khóa, thiếu TAG, Field hoặc MText; hủy toàn bộ.");
+                    old.Add(a.TextString);rows.Add(new[]{b.Handle.ToString(),tag,a.TextString,values[tag]});}tr.Commit();
+            }
+            var chosen=ResourceReview("Xem trước sao chép ATT","Chỉ thay giá trị chữ thuần của một TAG trên Block cùng tên; không đổi block definition, ATT có Field/MTEXT/Constant.",new[]{"Handle","TAG","Cũ","Mới"},rows,true,"Áp dụng");
+            if(chosen==null||chosen.Length==0||!Confirm("Sao chép TAG "+tag+" sang "+chosen.Length+" Block?"))return;ResourceContext(d,owner);
+            using(var tr=d.Database.TransactionManager.StartTransaction()){
+                var b=ResourceBlock(tr,sample[0],owner);AttributeReference sa;if(!Attributes(tr,b).TryGetValue(tag,out sa)||!PlainAtt(sa)||sa.TextString!=values[tag])throw new InvalidOperationException("ATT nguồn đã thay đổi.");
+                var work=new List<AttributeReference>();
+                foreach(int i in chosen){var dest=ResourceBlock(tr,target[i],owner,true);AttributeReference a;if(!Core.Cmp.Equals(BlockName(tr,dest),name)||!Attributes(tr,dest).TryGetValue(tag,out a)||!PlainAtt(a)||a.TextString!=old[i]||((LayerTableRecord)tr.GetObject(a.LayerId,OpenMode.ForRead)).IsLocked)throw new InvalidOperationException("ATT đích đã thay đổi hoặc bị khóa.");work.Add(a);}
+                foreach(var a in work){a.UpgradeOpen();a.TextString=values[tag];a.AdjustAlignment(d.Database);}tr.Commit();
+            }d.Editor.Regen();
+        });
+        private static string ReadText(Entity e){var t=e as DBText;if(t!=null&&!(t is AttributeReference)&&!(t is AttributeDefinition))return t.TextString;var mt=e as MText;return mt==null?null:mt.Contents;}
+        private static bool SafeText(Entity e) {var text=ReadText(e);var mt=e as MText;return text!=null&&!e.HasFields&&ResourceTools.PlainText(text)&&(mt==null||mt.Text==text);}
+        [CommandMethod("HNL_LMP_FRMFIND")]
+        public void FindText()=>Run("HNL_LMP_FRMFIND",d=>{
+            Cad.EnsurePaperSafe();var input=ResourceInputs("Tìm TEXT / MTEXT","Tìm chuỗi chữ hiện có, không sửa đối tượng, chỉ trong không gian hiện tại.",new[]{"Chuỗi tìm"},new[]{""});if(input==null)return;if(string.IsNullOrEmpty(input[0]))throw new InvalidOperationException("Nhập nội dung tìm.");
+            var owner=d.Database.CurrentSpaceId;var hits=new List<ObjectId>();var rows=new List<string[]>();
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                foreach(var id in CurrentEntities(d,tr)){var e=ResourceEntity(tr,id,owner);string text=ReadText(e);var layer=(LayerTableRecord)tr.GetObject(e.LayerId,OpenMode.ForRead);if(text!=null&&e.Visible&&!layer.IsOff&&!layer.IsFrozen&&text.IndexOf(input[0],StringComparison.OrdinalIgnoreCase)>=0){hits.Add(id);rows.Add(new[]{e.Handle.ToString(),id.ObjectClass.DxfName,SafeValue(text)});}}tr.Commit();
+            }
+            var chosen=ResourceReview("Kết quả tìm chữ","Kết quả TEXT/MTEXT trực tiếp, không quét ATT bên trong Block hoặc ô Table.",new[]{"Handle","Loại","Nội dung"},rows,true);
+            if(chosen!=null)ResourcePick(d,owner,chosen.Select(i=>hits[i]));
+        });
+        [CommandMethod("HNL_LMP_FRM2")]
+        public void ReplaceText()=>Run("HNL_LMP_FRM2",d=>{
+            var input=ResourceInputs("Tìm và thay chữ","Phân biệt chữ hoa/thường, thay literal. Không sửa Field, ký hiệu, chữ đa dòng có định dạng hoặc nội dung lồng.",new[]{"Tìm","Đổi thành"},new[]{"",""});if(input==null)return;
+            if(input[0].Length==0||!ResourceTools.PlainText(input[0])||!ResourceTools.PlainText(input[1]))throw new InvalidOperationException("Giá trị tìm/thay phải là chữ thuần.");
+            var ids=ResourceSelection(d,"Chọn TEXT / MTEXT cần thay");if(ids==null)return;var owner=d.Database.CurrentSpaceId;
+            var hits=new List<ObjectId>();var before=new List<string>();var after=new List<string>();var rows=new List<string[]>();
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                foreach(var id in ids){var e=ResourceEntity(tr,id,owner,true);if(!SafeText(e))throw new InvalidOperationException("Có chữ không thuần, Field hoặc đối tượng khác: "+e.Handle);
+                    string old=ReadText(e),next=ResourceTools.ReplacePlain(old,input[0],input[1]);if(old==next)continue;
+                    hits.Add(id);before.Add(old);after.Add(next);rows.Add(new[]{e.Handle.ToString(),id.ObjectClass.DxfName,SafeValue(old),SafeValue(next)});}tr.Commit();
+            }
+            var chosen=ResourceReview("Xem trước thay chữ","Chỉ áp dụng các dòng chọn; giữ nguyên hình học chữ và tránh nội dung có Field hoặc định dạng.",new[]{"Handle","Loại","Cũ","Mới"},rows,true,"Thay chữ");
+            if(chosen==null||chosen.Length==0||!Confirm("Thay chữ "+chosen.Length+" đối tượng?"))return;ResourceContext(d,owner);
+            using(var tr=d.Database.TransactionManager.StartTransaction()){
+                var work=chosen.Select(i=>new{E=ResourceEntity(tr,hits[i],owner,true),Old=before[i],Next=after[i]}).ToList();
+                if(work.Any(x=>!SafeText(x.E)||ReadText(x.E)!=x.Old))throw new InvalidOperationException("Dữ liệu đã thay đổi.");
+                foreach(var x in work){x.E.UpgradeOpen();if(x.E is DBText t){t.TextString=x.Next;t.AdjustAlignment(d.Database);}else ((MText)x.E).Contents=x.Next;}tr.Commit();
+            }d.Editor.Regen();
+        });
+        private static ObjectId TextStyle(Entity e)=>e is DBText?((DBText)e).TextStyleId:((MText)e).TextStyleId;
+        [CommandMethod("HNL_LMP_CTS2")]
+        public void ChangeTextStyle()=>Run("HNL_LMP_CTS2",d=>{
+            var ids=ResourceSelection(d,"Chọn TEXT / MTEXT cần đổi kiểu chữ");if(ids==null)return;var owner=d.Database.CurrentSpaceId;var names=new List<string>();
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                var styles=(TextStyleTable)tr.GetObject(d.Database.TextStyleTableId,OpenMode.ForRead);
+                foreach(ObjectId sid in styles){var st=(TextStyleTableRecord)tr.GetObject(sid,OpenMode.ForRead);if(!st.IsDependent&&!st.IsShapeFile)names.Add(st.Name);}tr.Commit();
+            }
+            if(names.Count==0)return;string target=Pick("Chọn TextStyle có sẵn",names.OrderBy(x=>x).ToArray());if(target==null)return;
+            var rows=new List<string[]>();var before=new List<ObjectId>();var values=new List<string>();ObjectId dest;
+            using(var tr=d.Database.TransactionManager.StartOpenCloseTransaction()){
+                var styles=(TextStyleTable)tr.GetObject(d.Database.TextStyleTableId,OpenMode.ForRead);if(!styles.Has(target))throw new InvalidOperationException("Kiểu chữ không tồn tại.");dest=styles[target];
+                foreach(var id in ids){var e=ResourceEntity(tr,id,owner,true);if(!SafeText(e))throw new InvalidOperationException("Chỉ đổi kiểu chữ của TEXT/MTEXT thuần, không sửa Field/inline format.");
+                    var prev=TextStyle(e);before.Add(prev);values.Add(ReadText(e));rows.Add(new[]{e.Handle.ToString(),((TextStyleTableRecord)tr.GetObject(prev,OpenMode.ForRead)).Name,target,SafeValue(ReadText(e))});}tr.Commit();
+            }
+            var chosen=ResourceReview("Xem trước TextStyle","Chỉ gán kiểu chữ có sẵn. Không sửa định nghĩa style, không đổi nội dung hoặc tự thay font style.",new[]{"Handle","Cũ","Mới","Nội dung"},rows,true,"Đổi kiểu");
+            if(chosen==null||chosen.Length==0||!Confirm("Gán TextStyle "+target+" cho "+chosen.Length+" đối tượng?"))return;ResourceContext(d,owner);
+            using(var tr=d.Database.TransactionManager.StartTransaction()){
+                var styles=(TextStyleTable)tr.GetObject(d.Database.TextStyleTableId,OpenMode.ForRead);if(!styles.Has(target)||styles[target]!=dest)throw new InvalidOperationException("Kiểu chữ đã thay đổi.");
+                var work=chosen.Select(i=>new{E=ResourceEntity(tr,ids[i],owner,true),Before=before[i],Value=values[i]}).ToList();
+                if(work.Any(x=>!SafeText(x.E)||TextStyle(x.E)!=x.Before||ReadText(x.E)!=x.Value))throw new InvalidOperationException("Dữ liệu chữ đã thay đổi.");
+                foreach(var x in work){x.E.UpgradeOpen();if(x.E is DBText t){t.TextStyleId=dest;t.AdjustAlignment(d.Database);}else ((MText)x.E).TextStyleId=dest;}tr.Commit();
+            }d.Editor.Regen();
+        });
+
     }
 }

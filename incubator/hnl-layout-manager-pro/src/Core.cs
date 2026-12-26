@@ -229,6 +229,51 @@ namespace HnlLayout {
     }
     // APSSM planning only. A CSV is an operator-supplied inventory, never proof of complete/native DST state.
     // No COM, DST parser, file replacement or write-back is reachable from this implementation.
+    // Native resource operations accept only tightly bounded, local data. No Lisp execution.
+    internal sealed class LayerDraft {
+        internal string Name,Linetype;
+        internal short Color;
+    }
+    internal static class ResourceTools {
+        internal static List<LayerDraft> Layers(string input) {
+            if(input==null||input.Length>262144)throw new InvalidDataException("Danh sách Layer quá lớn.");
+            var list=new List<LayerDraft>();var seen=new HashSet<string>(Core.Cmp);
+            foreach(string raw in input.Replace("\r\n","\n").Split('\n')){
+                if(string.IsNullOrWhiteSpace(raw))continue;
+                var c=raw.Split('\t');
+                if(list.Count==0&&c.Length>=2&&Core.Cmp.Equals(c[0].Trim(),"Name")&&Core.Cmp.Equals(c[1].Trim(),"ACI"))continue;
+                short aci;string name=c[0].Trim(),line=c.Length==3?c[2].Trim():"Continuous";
+                if(c.Length<2||c.Length>3||!SymbolName(name)||!SymbolName(line)||!short.TryParse(c[1].Trim(),NumberStyles.None,CultureInfo.InvariantCulture,out aci)||aci<1||aci>255||!seen.Add(name)||list.Count>=1000)
+                    throw new InvalidDataException("Dòng Layer không hợp lệ hoặc trùng: "+name+" · Tên [tab] ACI 1–255 [tab] kiểu nét.");
+                if(Core.Cmp.Equals(name,"0")||Core.Cmp.Equals(name,"Defpoints"))throw new InvalidDataException("Không tạo Layer hệ thống.");
+                list.Add(new LayerDraft{Name=name,Color=aci,Linetype=line});
+            }
+            if(list.Count==0)throw new InvalidDataException("Chưa có Layer.");return list;
+        }
+        internal static bool SymbolName(string s)=>!string.IsNullOrWhiteSpace(s)&&s.Length<=255&&!s.Any(char.IsControl)&&s.IndexOfAny(new[]{'<','>','/','\\','"',';',':','?','*','|',',','='})<0;
+        // Parse decimal object references, never instantiate an ObjectId from unchecked pointer.
+        // Bound input and count, mark incomplete instead of reporting orphan/repair when unsupported.
+        internal static string[] FieldRefs(string code) {
+            if(string.IsNullOrEmpty(code))return new string[0];
+            if(code.Length>131072)throw new InvalidDataException("Field quá dài.");
+            var tokens=Regex.Matches(code,@"\\_ObjId\s+(-?\d+)\s*(?=>%)");
+            if(tokens.Count>1024)throw new InvalidDataException("Field có quá nhiều tham chiếu.");
+            return tokens.Cast<Match>().Select(m=>m.Groups[1].Value).ToArray();
+        }
+        internal static string FieldSum(IEnumerable<string> refs,string property) {
+            var ids=refs.ToArray();
+            if(ids.Length==0||ids.Length>100||ids.Distinct(StringComparer.Ordinal).Count()!=ids.Length||ids.Any(x=>!Regex.IsMatch(x,@"^-?\d{1,20}$"))||(property!="Area"&&property!="Length"))
+                throw new InvalidDataException("Không thể lập Field tổng cho lựa chọn này.");
+            var terms=ids.Select(x=>@"%<\AcObjProp Object(%<\_ObjId "+x+">%)."+property+">%").ToArray();
+            return @"%<\AcExpr ("+string.Join(" + ",terms)+@") \f ""%lu2%pr2"">%";
+        }
+        // Never flatten MTEXT, replace inline controls, or modify a field-bearing text object.
+        internal static bool PlainText(string s)=>s!=null&&s.Length<=16000&&!s.Contains("%<")&&!s.Contains(">%")&&!s.Contains("%%")&&!s.Contains("\\")&&!s.Contains("{")&&!s.Contains("}")&&!s.Any(char.IsControl);
+        internal static string ReplacePlain(string text,string find,string replacement) {
+            if(!PlainText(text)||!PlainText(find)||!PlainText(replacement)||find.Length==0)throw new InvalidDataException("Chỉ hỗ trợ chữ thuần; giữ nguyên field/định dạng.");
+            var next=text.Replace(find,replacement);if(!PlainText(next))throw new InvalidDataException("Kết quả chữ không hợp lệ.");return next;
+        }
+    }
     internal sealed class SheetSetItem {
         internal string Id,Subset,Number,Title,Dwg,Layout;
         internal Dictionary<string,string> Custom=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);

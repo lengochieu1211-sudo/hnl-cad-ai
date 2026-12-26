@@ -3,15 +3,15 @@ import re, math
 root=Path(__file__).resolve().parents[1]
 panel=(root/'src/Panel.cs').read_text(encoding="utf-8")
 source=(root/'src/LegacyCommands.cs').read_text(encoding="utf-8")
-old={'APT','CVP1','CVP2','SAP','RNL','PSL','DMBV','TAOKHUNG','MS2PS','TKL','CLM','DMBVCSV','CLMCHECK','TCDCHECK','SPLITDWG','SUSPENDVP','RESTOREVP'}
+old={'TLE2','DM2','RDM2','FDM2','CFM2','BAS2','CFL2','AFLF2','ATK2','BFM2','APA2','FRMFIND','FRM2','CTS2','APT','CVP1','CVP2','SAP','RNL','PSL','DMBV','TAOKHUNG','MS2PS','TKL','CLM','DMBVCSV','CLMCHECK','TCDCHECK','SPLITDWG','SUSPENDVP','RESTOREVP'}
 routes=set(re.findall(r'HNL_LMP_([A-Z0-9]+)\\n',panel))
 native=set(re.findall(r'CommandMethod\("HNL_LMP_([A-Z0-9]+)"',source))
 assert old==routes==native
 assert set(re.findall(r'QueueLegacy\("HNL_LMP_([A-Z0-9]+)\\n"\)',panel))==native
 assert set(re.findall(r'=>Run\("HNL_LMP_([A-Z0-9]+)",d=>\{',source))==native
-actions=re.findall(r'AddAction\(\d,"([^"]+)"',panel)
+actions=re.findall(r'AddAction\(\d+,"([^"]+)"',panel)
 cases=re.findall(r'case "([^"]+)":',panel[:panel.index('internal class LayoutSurface')])
-assert len(actions)==48 and sorted(actions)==sorted(cases)
+assert len(actions)==62 and sorted(actions)==sorted(cases)
 assert (root/'src/Panel.cs').read_bytes()==(root/'installer/payload/Panel.cs').read_bytes()
 assert (root/'src/LegacyCommands.cs').read_bytes()==(root/'installer/payload/LegacyCommands.cs').read_bytes()
 assert 'LegacyCommands.cs' in (root/'scripts/Pack-Offline.py').read_text(encoding="utf-8")
@@ -44,7 +44,7 @@ def transform(x,y,scale,vpx,vpy,targetx,targety,cx,cy):
     return (vpx+scale*(x-targetx-cx),vpy+scale*(y-targety-cy))
 assert transform(1100,2100,.1,100,80,1000,2000,100,100)==(100,80)
 assert transform(1200,2300,.1,100,80,1000,2000,100,100)==(110,100)
-print('PASS: 17 legacy command routes, 48 total actions, payload/source stamp and preflight patterns, 5 numerical model assertions. Native compilation and CAD runtime NOT tested.')
+print('PASS: 31 legacy command routes, 62 total actions, payload/source stamp and preflight patterns, 5 numerical model assertions. Native compilation and CAD runtime NOT tested.')
 
 # New read-only/CSV paths: source inspection, file identity and mutation guards.
 assert 'DMBVCSV' in native and 'CLMCHECK' in native and 'TCDCHECK' in native
@@ -106,3 +106,11 @@ assert 'PaintChrome(g)' in panel and 'WM_PRINTCLIENT' not in panel # numeric mes
 assert '#193044' in panel and '#21313F' in panel and '#4A535D' in panel
 assert all(x in panel for x in ("Kiểu giao diện","Chế độ màu","Màu nhấn HNL","Khoảng cách dòng","Khoảng cách cột","Khoảng cách các khối"))
 print('PASS HCF exact resource port, rounded material cards, themed combo chrome and genuine local appearance preferences.')
+
+# Native Layer/Field/Block/Text subset guards.
+lfb=source[source.index('// Layer / Field / Block / Text native subset.'):];
+assert all(x in lfb for x in ('ResourceContext(d,owner)','CheckLayerDraft(d.Database,tr,selected)','Layer đã tồn tại, không ghi đè','FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers','GetFieldId(r,c,k)','FieldRefs(f.GetFieldCode','ResourceTools.ReplacePlain','!a.HasFields','!e.HasFields','GetImpliedSelection') if x!='GetImpliedSelection')
+assert 'SetImpliedSelection(ids)' in lfb and 'OldIdPtr.ToInt64()' in lfb
+assert not any(x in lfb for x in ('SendStringToExecute','LoadLisp','File.Delete','SaveAs(','Erase(','Explode(','BlockTableRecord,OpenMode.ForWrite','LayerTableRecord,OpenMode.ForWrite'))
+assert 'ResourceGrid(' in panel and 'ResourceInput(' in panel and 'ResourceReview(' in lfb
+print('PASS: Layer/Field/Block/Text native routes, write-preview transaction guards, bounded read-only reference inspection, no Lisp load or definition overwrite.')

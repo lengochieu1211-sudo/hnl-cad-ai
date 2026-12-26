@@ -16,6 +16,13 @@ namespace HnlLayout {
             int x=b.Length;b.Append("xref\n0 "+offsets.Count+"\n0000000000 65535 f \n");foreach(var o in offsets.Skip(1))b.Append(o.ToString("D10")+" 00000 n \n");b.Append("trailer\n<< /Size "+offsets.Count+" /Root 1 0 R >>\nstartxref\n"+x+"\n%%EOF\n");return b.ToString();
         }
         static void Main(){
+            var layers=ResourceTools.Layers("Name\tACI\tLinetype\r\nHNL_TEST_A\t1\tContinuous\r\nHNL_TEST_B\t255");
+            Check(layers.Count==2&&layers[0].Name=="HNL_TEST_A"&&layers[1].Linetype=="Continuous","TLE create-only strict TSV");
+            foreach(string bad in new[]{"L\t256","L\t0","L\t1\nl\t2","0\t1","Bad|X\t5","A\t1\tL\tExtra"}){bool fail=false;try{ResourceTools.Layers(bad);}catch(InvalidDataException){fail=true;}Check(fail,"TLE invalid/duplicate/protected row refused");}
+            var code=ResourceTools.FieldSum(new[]{"1234","4321"},"Area");Check(ResourceTools.FieldRefs(code).SequenceEqual(new[]{"1234","4321"})&&code.Contains(".Area"),"Field bounded expression retains exact object references");
+            Check(ResourceTools.FieldRefs(@"abc \_ObjId 24 no closing >%").Length==0,"Field token parser requires field marker");
+            Check(ResourceTools.ReplacePlain("A-A","A","B")=="B-B","FRM plain text literal replace");
+            foreach(string protectedText in new[]{@"%<\AcExpr 2>%",@"{\fArial;ABC}",@"A\PB","A%%d"}){bool fail=false;try{ResourceTools.ReplacePlain(protectedText,"A","B");}catch(InvalidDataException){fail=true;}Check(fail,"FRM protected formatting or field unchanged");}
             // Synthetic inventory/opaque DST fixture: never a native or user DST.
             string sf=Path.Combine(Path.GetTempPath(),"hnl-sheetset-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(sf);
             try{
