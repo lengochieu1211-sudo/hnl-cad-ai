@@ -34,7 +34,8 @@ func ownedBundle(root string,t Target,legacy bool)(string,error){
   f,e:=os.Open(p);if e!=nil{return nil,e};defer f.Close();return io.ReadAll(io.LimitReader(f,max+1))
  }
  expected:=manifest(t);if legacy{expected=legacyManifest(t)}
- xml,e:=read(filepath.Join(root,"PackageContents.xml"),16384);if e!=nil||string(xml)!=expected{return "",fmt.Errorf("existing manifest not exact known LMP TEST manifest")}
+ xml,e:=read(filepath.Join(root,"PackageContents.xml"),16384);if e!=nil{return "",fmt.Errorf("existing manifest unavailable: %w",e)}
+ if string(xml)!=expected && (legacy||string(xml)!=previousSystemManifest(t)){return "",fmt.Errorf("existing manifest not exact known LMP TEST manifest")}
  info,e:=read(filepath.Join(root,"BUILD_INFO.txt"),4096);if e!=nil{return "",e}
  fields:=map[string]string{}
  for _,line:=range strings.Split(strings.TrimSpace(string(info)),"\n"){parts:=strings.SplitN(strings.TrimSpace(line),"=",2);if len(parts)!=2||fields[parts[0]]!=""{return "",fmt.Errorf("invalid existing build metadata")};fields[parts[0]]=parts[1]}

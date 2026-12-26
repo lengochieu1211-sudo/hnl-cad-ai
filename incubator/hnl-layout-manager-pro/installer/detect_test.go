@@ -45,7 +45,12 @@ func TestOwnedBundleGuard(t *testing.T){
  os.WriteFile(filepath.Join(d,"PackageContents.xml"),[]byte(manifest(target)),0644)
  info:=fmt.Sprintf("Owner=HNL.LayoutManager.System.TEST.v1\nBuild=PASS\nRuntime=PENDING\nYear=2023\nFramework=net48\nDLL_SHA256=%x\n",sha256.Sum256(blob))
  os.WriteFile(filepath.Join(d,"BUILD_INFO.txt"),[]byte(info),0644)
- fingerprint,e:=existingOwnedBundle(d,target);if e!=nil||len(fingerprint)!=64{t.Fatalf("verified prior bundle rejected: %v",e)}
+ fingerprint,e:=existingOwnedBundle(d,target);if e!=nil||len(fingerprint)!=64{t.Fatalf("verified current bundle rejected: %v",e)}
+ os.WriteFile(filepath.Join(d,"PackageContents.xml"),[]byte(previousSystemManifest(target)),0644)
+ old,e:=existingOwnedBundle(d,target);if e!=nil||len(old)!=64||old==fingerprint{t.Fatalf("exact 247da1f system upgrade manifest rejected: %v",e)}
+ os.WriteFile(filepath.Join(d,"PackageContents.xml"),[]byte(strings.Replace(previousSystemManifest(target),"HNL Layout Manager","Unknown other plugin",1)),0644)
+ if _,e=existingOwnedBundle(d,target);e==nil{t.Fatal("unknown manifest accepted")}
+ os.WriteFile(filepath.Join(d,"PackageContents.xml"),[]byte(previousSystemManifest(target)),0644)
  os.WriteFile(filepath.Join(d,"unknown.dwg"),[]byte("must not move"),0644)
  if _,e=existingOwnedBundle(d,target);e==nil{t.Fatal("unknown files accepted")}
  os.Remove(filepath.Join(d,"unknown.dwg"))

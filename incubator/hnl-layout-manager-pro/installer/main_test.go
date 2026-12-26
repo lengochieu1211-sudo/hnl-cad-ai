@@ -54,3 +54,21 @@ func TestBadMatrix(t *testing.T) {
 		t.Fatal("accepted bad matrix")
 	}
 }
+
+func TestStartupManifestExactHostAndNoAutomaticPalette(t *testing.T){
+ type req struct {OS string `xml:"OS,attr"`; Platform string `xml:"Platform,attr"`; Min string `xml:"SeriesMin,attr"`; Max string `xml:"SeriesMax,attr"`}
+ type command struct {Global string `xml:"Global,attr"`; Local string `xml:"Local,attr"`; Startup string `xml:"StartupCommand,attr"`}
+ type component struct {Module string `xml:"ModuleName,attr"`; Startup string `xml:"LoadOnAutoCADStartup,attr"`; Demand string `xml:"LoadOnCommandInvocation,attr"`; Appearance string `xml:"LoadOnAppearance,attr"`; Req req `xml:"RuntimeRequirements"`; Commands []command `xml:"Commands>Command"`}
+ type pkg struct {Version string `xml:"AppVersion,attr"`; Product string `xml:"ProductCode,attr"`; Upgrade string `xml:"UpgradeCode,attr"`; Req req `xml:"RuntimeRequirements"`; Components []component `xml:"Components>ComponentEntry"`}
+ for _,v:=range []Target{{2023,"R24.2","net48",""},{2027,"R26.0","net10.0-windows",""}}{
+  var now,prior pkg
+  if e:=xml.Unmarshal([]byte(manifest(v)),&now);e!=nil{t.Fatal(e)}
+  if e:=xml.Unmarshal([]byte(previousSystemManifest(v)),&prior);e!=nil{t.Fatal(e)}
+  if now.Version!="2.2.3.1"||now.Product==prior.Product||now.Upgrade!=prior.Upgrade{t.Fatal("package update identity mismatch")}
+  wanted:=req{"Win64","AutoCAD",v.Series,v.Series}
+  if now.Req!=wanted||len(now.Components)!=1{t.Fatal("root host restriction or component count invalid")}
+  c:=now.Components[0]
+  if c.Req!=wanted||c.Module!="./Contents/Windows/HnlLayout.dll"||c.Startup!="True"||c.Demand!="True"||c.Appearance!="True"{t.Fatal("autoload reasons or component host restriction invalid")}
+  if len(c.Commands)!=2||c.Commands[0]!=(command{"LTO","LTO",""})||c.Commands[1]!=(command{"LMP","LMP",""}){t.Fatal("command declaration or automatic UI launch invalid")}
+ }
+}

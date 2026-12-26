@@ -84,7 +84,23 @@ func legacyManifest(t Target) string {
  </Components>
 </ApplicationPackage>`, t.Year, t.Year, t.Year, t.Series, t.Series)
 }
-func manifest(t Target) string {
+func previousSystemManifest(t Target) string {
  return strings.Replace(legacyManifest(t), `<Command Global="LTO" Local="LTO" />`, `<Command Global="LTO" Local="LTO" /><Command Global="LMP" Local="LMP" />`,1)
+}
+// Startup loads the single managed component and registers both commands.
+// No StartupCommand is set: the palette opens only when the user invokes LTO/LMP.
+// Keep the old system manifest byte-exact for safe replacement of 247da1f.
+func manifest(t Target) string {
+ return fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0" Name="HNL Tool Layout Manager TEST %d" AppVersion="2.2.3.1" ProductCode="{E4575419-2674-4560-8DBA-36D89A01%04d}" UpgradeCode="{89E5C837-7C0A-4E6D-8A26-8118452C%04d}" Description="HNL Layout Manager TEST">
+ <CompanyDetails Name="HNL Tool" />
+ <RuntimeRequirements OS="Win64" Platform="AutoCAD" SeriesMin="%s" SeriesMax="%s" />
+ <Components Description="HNL Layout Manager Pro TEST">
+  <ComponentEntry AppName="HNL Layout Manager" Version="2.2.3.1" ModuleName="./Contents/Windows/HnlLayout.dll" AppDescription="HNL Layout Manager Pro TEST | AutoCAD %d" LoadOnAutoCADStartup="True" LoadOnCommandInvocation="True" LoadOnAppearance="True">
+   <RuntimeRequirements OS="Win64" Platform="AutoCAD" SeriesMin="%s" SeriesMax="%s" />
+   <Commands GroupName="HNL_LAYOUT"><Command Global="LTO" Local="LTO" /><Command Global="LMP" Local="LMP" /></Commands>
+  </ComponentEntry>
+ </Components>
+</ApplicationPackage>`, t.Year,t.Year,t.Year,t.Series,t.Series,t.Year,t.Series,t.Series)
 }
 func dllPath(root string) string { return filepath.Join(root, "Contents", "Windows", "HnlLayout.dll") }
