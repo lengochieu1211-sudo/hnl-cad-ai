@@ -775,7 +775,7 @@ namespace HnlLayout {
         }
         private void PaintFrame(Graphics g){
             var content=DisplayRectangle;
-            using(var outside=new Region(ClientRectangle)){
+            using(var outside=new System.Drawing.Region(ClientRectangle)){
                 outside.Exclude(content);
                 for(int i=0;i<TabCount;i++){
                     var t=GetTabRect(i);
