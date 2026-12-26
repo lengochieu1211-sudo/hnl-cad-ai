@@ -234,21 +234,28 @@ namespace HNL.VXT.Core.Layout
                 Rect(a.X, a.Y, b.X, c.Y), Rect(a.X, d2.Y, b.X, b.Y),
                 Rect(a.X, c.Y, c.X, d2.Y), Rect(d2.X, c.Y, b.X, d2.Y)
             };
-            // Each guide midpoint must lie strictly inside exactly one compatible strip.
+            // The selected closed rectangle specifies directions, not a strip centreline.
+            // Certify the guide shape itself, then assign its two opposite horizontal
+            // and vertical edges by their relative transverse coordinates. This works
+            // on the real outer/inner edge, at a seam, or for a translated guide
+            // without changing the strictly certified rectangular ring.
+            if (!TryRectangle(points.Take(4).Select(Local).ToList(), out var guideMin, out var guideMax) ||
+                guideMax.X-guideMin.X <= 1 || guideMax.Y-guideMin.Y <= 1)
+            { failure = "Tuyến hướng không phải HCN kín hợp lệ."; return false; }
             var claimed = new HashSet<int>();
             var result = new List<VxtLayoutRegion>(4);
             for (int i = 0; i < 4; i++)
             {
                 var m = Local((points[i]+points[i+1])*0.5);
-                int found = -1;
-                for (int k = 0; k < strips.Length; k++)
-                {
-                    if ((k < 2) != (i % 2 == 0)) continue;
-                    var lo = strips[k][0]; var hi = strips[k][2];
-                    if (m.X > lo.X+tol && m.X < hi.X-tol && m.Y > lo.Y+tol && m.Y < hi.Y-tol)
-                        found = k;
-                }
-                if (found < 0 || !claimed.Add(found)) { failure = "Điểm giữa đoạn hướng " + (i+1) + " không thuộc riêng một dải phù hợp."; return false; }
+                var horizontal = i % 2 == 0;
+                var transverse = horizontal ? m.Y : m.X;
+                var low = horizontal ? guideMin.Y : guideMin.X;
+                var high = horizontal ? guideMax.Y : guideMax.X;
+                var onLow = Math.Abs(transverse-low) <= tol;
+                var onHigh = Math.Abs(transverse-high) <= tol;
+                if (onLow == onHigh) { failure = "Không xác định duy nhất cạnh tuyến " + (i+1) + "."; return false; }
+                var found = horizontal ? (onLow ? 0 : 1) : (onLow ? 2 : 3);
+                if (!claimed.Add(found)) { failure = "Tuyến hướng có cạnh trùng."; return false; }
                 var poly = strips[found].Select(World).ToList();
                 if (Math.Abs(SignedArea(strips[found])) < 1) { failure = "Dải quá nhỏ."; return false; }
                 result.Add(MakeRegion(poly, directions[i], farEdge));

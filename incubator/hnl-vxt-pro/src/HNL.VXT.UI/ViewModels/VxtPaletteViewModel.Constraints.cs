@@ -27,8 +27,24 @@ namespace HNL.VXT.UI.ViewModels
         public int OverrideableHardConstraintCount
             => ConstraintDiagnostics.Count(VxtConstraintOverridePolicy.IsManualOverrideAllowed);
 
-        public bool CanCreateWithWarning
-            => CanCreate && HasOverrideableHardConstraints;
+        private bool _hasNativeFootprintWarning;
+        public bool HasCreateWarning => HasOverrideableHardConstraints || _hasNativeFootprintWarning;
+
+        public bool CanCreateWithWarning => CanCreate && HasCreateWarning;
+
+        public void SetNativeFootprintWarning()
+        {
+            _hasNativeFootprintWarning = true;
+            NotifyCreateWarning();
+            PreviewStatus = "⚠ Hình bao Block cần kiểm tra. Chọn Tạo có cảnh báo để giữ đúng tim và chiều dài.";
+        }
+
+        private void NotifyCreateWarning()
+        {
+            OnPropertyChanged(nameof(HasCreateWarning));
+            OnPropertyChanged(nameof(CanCreateWithWarning));
+            (CreateWithWarningCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        }
 
         public ICommand FocusConstraintDiagnosticCommand
         {
@@ -48,6 +64,7 @@ namespace HNL.VXT.UI.ViewModels
 
         public void SetConstraintDiagnostics(IEnumerable<VxtConstraintDiagnostic> diagnostics)
         {
+            _hasNativeFootprintWarning = false;
             ConstraintDiagnostics.Clear();
             foreach (var item in (diagnostics ?? Enumerable.Empty<VxtConstraintDiagnostic>())
                 .Where(x => x != null)
@@ -61,8 +78,7 @@ namespace HNL.VXT.UI.ViewModels
 
             OnPropertyChanged(nameof(HasOverrideableHardConstraints));
             OnPropertyChanged(nameof(OverrideableHardConstraintCount));
-            OnPropertyChanged(nameof(CanCreateWithWarning));
-            (CreateWithWarningCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            NotifyCreateWarning();
 
             if (ConstraintDiagnostics.Count == 0)
             {

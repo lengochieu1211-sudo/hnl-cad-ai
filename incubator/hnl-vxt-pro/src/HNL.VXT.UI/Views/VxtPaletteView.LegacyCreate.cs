@@ -59,7 +59,7 @@ namespace HNL.VXT.UI.Views
             // Ty-only creation without a boundary. Dispatching CreateCommand unconditionally
             // here bypassed the PrimaryCreateButton warning trigger and blocked HARD errors
             // even when the button visibly said "Tạo có cảnh báo".
-            if (vm.HasOverrideableHardConstraints)
+            if (vm.HasCreateWarning)
             {
                 if (!vm.CanCreateWithWarning) return;
                 vm.CreateWithWarningCommand.Execute(null);

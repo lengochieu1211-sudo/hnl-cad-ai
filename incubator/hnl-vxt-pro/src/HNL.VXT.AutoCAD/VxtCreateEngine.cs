@@ -156,7 +156,7 @@ namespace HNL.VXT.AutoCAD
                         {
                             var blockDone = mainBlockAvailable &&
                                             AppendMemberBlock(ms, tr, db, mainBlockId, settings.MainBlockName,
-                                                item, mainLayer, session, ref counts.Main, ref counts.ContactFits);
+                                                item, mainLayer, session, allowConstraintOverride, counts.MemberWarnings, ref counts.Main, ref counts.ContactFits);
                             if (!blockDone)
                             {
                                 if (mainBlockRequested)
@@ -170,7 +170,7 @@ namespace HNL.VXT.AutoCAD
                             var priorFootprintFallbacks = counts.FootprintFallbacks;
                             var blockDone = furringBlockAvailable &&
                                             AppendMemberBlock(ms, tr, db, furringBlockId, settings.FurringBlockName,
-                                                item, furringLayer, session, ref counts.Furring, ref counts.ContactFits);
+                                                item, furringLayer, session, allowConstraintOverride, counts.MemberWarnings, ref counts.Furring, ref counts.ContactFits);
                             if (!blockDone)
                             {
                                 if (furringBlockRequested)
@@ -251,8 +251,8 @@ namespace HNL.VXT.AutoCAD
 
                 VxtDiagnosticService.RecordCreateSuccess(
                     settings, counts.Main, counts.Furring, counts.Hangers, counts.Dimensions,
-                    allowConstraintOverride && committedOverrideDiagnostics.Count > 0,
-                    committedOverrideDiagnostics);
+                    allowConstraintOverride && (committedOverrideDiagnostics.Count > 0 || counts.MemberWarnings.Count > 0),
+                    committedOverrideDiagnostics, counts.MemberWarnings);
 
                 var fallbackWarning = BuildFallbackWarning(counts);
                 doc.Editor.WriteMessage(
@@ -270,6 +270,13 @@ namespace HNL.VXT.AutoCAD
                         ? string.Empty
                         : " | Kiểm tra bố trí: " + constraintReport));
 
+                if (counts.MemberWarnings.Count > 0)
+                {
+                    doc.Editor.WriteMessage("\nHNL Tool - HCF: TẠO CÓ CẢNH BÁO: " + counts.MemberWarnings.Count +
+                        " Block XC/XP có hình bao cần kiểm tra trước khi sử dụng. Giữ đúng tim, chiều dài và Block; không đổi Polyline.");
+                    foreach (var warning in counts.MemberWarnings) doc.Editor.WriteMessage("\n  - " + warning);
+                }
+
                 if(session.PointPickSnapshot?.Created==true)
                 {
                     VxtTransientPreview.Instance.Clear();
@@ -277,6 +284,9 @@ namespace HNL.VXT.AutoCAD
                 }
                 else if (session.HasBoundary) VxtTransientPreview.Instance.Refresh();
                 else VxtTransientPreview.Instance.Clear();
+                if (counts.MemberWarnings.Count > 0)
+                    session.ViewModel?.SetPreviewError("Đã tạo với " + counts.MemberWarnings.Count +
+                        " Block có hình bao cần kiểm tra. Xem chi tiết tại dòng lệnh; không bấm Tạo lại.");
             }
             catch (System.Exception ex)
             {
@@ -299,6 +309,8 @@ namespace HNL.VXT.AutoCAD
                 // Restore the transient preview after rollback, but do not print the same
                 // constraint summary a second time; the Create failure line already explains the block.
                 try { if (session.HasBoundary) VxtTransientPreview.Instance.Refresh(writeConstraintSummary: false); } catch { }
+                if (ex is NativeFootprintWarningException)
+                    session.ViewModel?.SetNativeFootprintWarning();
             }
         }
 
@@ -384,6 +396,8 @@ namespace HNL.VXT.AutoCAD
             PreviewLine item,
             ObjectId layerId,
             VxtSession session,
+            bool allowConstraintOverride,
+            List<string> memberWarnings,
             ref int count,
             ref int contactFits)
         {
@@ -419,10 +433,11 @@ namespace HNL.VXT.AutoCAD
                 // At a nearly perpendicular sloped boundary, a rectangular profile
                 // may contact one corner outside even though both centerline endpoints
                 // are exact. Retry a symmetric fit within the existing 0.1 mm length
-                // tolerance. Never waive the strict evaluated footprint check.
+                // tolerance. Normal Create never waives the strict check.
+                // Warning mode preserves the original exact evaluated member.
                 var fit = false;
                 var dir = vector.GetNormal();
-                foreach (var inset in new[] { 0.01, 0.025, 0.05 })
+                foreach (var inset in allowConstraintOverride ? new double[0] : new[] { 0.01, 0.025, 0.05 })
                 {
                     if (vector.Length - 2 * inset <= VxtDynamicMemberAnchor.EndpointTolerance) break;
                     var newStart = start + dir * inset;
@@ -445,13 +460,66 @@ namespace HNL.VXT.AutoCAD
                     break;
                 }
                 if (!fit)
-                    throw new InvalidOperationException("Block động '" + effectiveName +
-                        "': Hình bao vượt biên/lỗ hoặc chưa xác minh được hình học sau khi căn. " +
-                        anchorDetail + " Đã hoàn tác, không đổi Block thành Polyline.");
+                {
+                    // Retry attempts may have shortened/moved the native reference.
+                    // Restore the exact preview segment, re-evaluate and verify the
+                    // native member before any override; no partial or synthetic block.
+                    var restoredMode = mode;
+                    if (!allowConstraintOverride)
+                    {
+                        br.Position = start;
+                        restoredMode = VxtDynamicBlockAdapter.ApplyMemberLength(br, effectiveName, vector.Length);
+                    }
+                    if (restoredMode != mode ||
+                        !VxtDynamicBlockAdapter.TryAlignEvaluatedMember(br, start, end, out anchorDetail) ||
+                        !TryVerifyWarningGeometry(br, vector.Length, out var nativeDetail))
+                        throw new InvalidOperationException("Block động '" + effectiveName +
+                            "': Không xác minh được hình học native/chiều dài sau khi khôi phục. " +
+                            anchorDetail + " Đã hoàn tác; không cho phép bỏ qua.");
+                    if (!IsEntityFootprintSafe(br, br.Position, br.Rotation, session, out var reason))
+                    {
+                        var detail = item.Kind + " '" + effectiveName + "' " +
+                            "(" + start.X.ToString("0.###") + "," + start.Y.ToString("0.###") + ") → (" +
+                            end.X.ToString("0.###") + "," + end.Y.ToString("0.###") + "): " +
+                            reason + " " + anchorDetail + " " + nativeDetail;
+                        if (!allowConstraintOverride)
+                            throw new NativeFootprintWarningException(detail +
+                                " Tạo chuẩn đã hoàn tác. Có thể chọn Tạo có cảnh báo để kiểm tra/chỉnh thủ công.");
+                        memberWarnings.Add(detail);
+                    }
+                }
             }
 
             count++;
             return true;
+        }
+
+        private sealed class NativeFootprintWarningException : InvalidOperationException
+        {
+            public NativeFootprintWarningException(string message) : base(message) { }
+        }
+
+        private static bool TryVerifyWarningGeometry(BlockReference br, double length, out string detail)
+        {
+            detail = string.Empty;
+            try
+            {
+                if (!VxtDynamicBlockAdapter.TryGetAlignedBounds(br, out var aligned)) return false;
+                var actual = br.GeometricExtents;
+                var origin = br.Position;
+                if (!VxtMemberWarningPolicy.IsFiniteOrdered(actual.MinPoint.X, actual.MaxPoint.X) ||
+                    !VxtMemberWarningPolicy.IsFiniteOrdered(actual.MinPoint.Y, actual.MaxPoint.Y) ||
+                    !VxtMemberWarningPolicy.IsFiniteOrdered(actual.MinPoint.Z, actual.MaxPoint.Z) ||
+                    !VxtMemberWarningPolicy.IsBoundedAlignedGeometry(length,
+                    aligned.MaxPoint.X - aligned.MinPoint.X,
+                    aligned.MinPoint.Y-origin.Y, aligned.MaxPoint.Y-origin.Y,
+                    aligned.MinPoint.Z-origin.Z, aligned.MaxPoint.Z-origin.Z)) return false;
+                detail = "Hình bao aligned (Y " + (aligned.MinPoint.Y-origin.Y).ToString("0.###") +
+                    " … " + (aligned.MaxPoint.Y-origin.Y).ToString("0.###") + "); WCS " +
+                    actual.MinPoint.ToString() + " → " + actual.MaxPoint.ToString() + ".";
+                return true;
+            }
+            catch { return false; }
         }
 
         private static bool IsMemberFootprintSafe(BlockReference br, VxtSession session)
@@ -464,8 +532,11 @@ namespace HNL.VXT.AutoCAD
             catch { return false; }
         }
 
-        private static bool IsEntityFootprintSafe(Entity entity, Point3d origin, double axisAngle, VxtSession session)
+        private static bool IsEntityFootprintSafe(Entity entity, Point3d origin, double axisAngle, VxtSession session) => IsEntityFootprintSafe(entity, origin, axisAngle, session, out _);
+
+        private static bool IsEntityFootprintSafe(Entity entity, Point3d origin, double axisAngle, VxtSession session, out string reason)
         {
+            reason = "Chưa xác minh hình bao.";
             try
             {
                 if (session == null || !session.HasBoundary) return false;
@@ -502,6 +573,8 @@ namespace HNL.VXT.AutoCAD
                         safeRegions++;
                 }
                 // Ambiguous overlapping ownership is not resolved by the center point.
+                if (safeRegions == 0) reason = "Hình bao bảo thủ vượt biên/lỗ.";
+                else if (safeRegions > 1) reason = "Hình bao thuộc nhiều biên chồng nhau; chưa xác minh duy nhất.";
                 return safeRegions == 1;
             }
             catch
@@ -644,6 +717,7 @@ namespace HNL.VXT.AutoCAD
             public int FurringFallbacks;
             public int FootprintFallbacks;
             public int ContactFits;
+            public readonly List<string> MemberWarnings = new List<string>();
         }
     }
 }

@@ -94,8 +94,8 @@ namespace HNL.VXT.AutoCAD
             var answer = System.Windows.MessageBox.Show(
                 "HNL Tool - Ceiling Framing Pro\n\n" +
                 detail +
-                "\n\nNếu tiếp tục, HNL Tool chỉ được phép bỏ chặn các lỗi bố trí có thể chỉnh thủ công." +
-                "\nLỗi cấu hình, tài nguyên CAD, parity Preview/Create hoặc runtime vẫn bị chặn và rollback." +
+                "\n\nNếu tiếp tục, HNL Tool cho phép giữ lỗi bố trí có thể chỉnh thủ công và Block có hình bao vượt biên/lỗ hoặc chưa xác minh hình bao, nếu chiều dài, hai đầu và hình học native hữu hạn đã được kiểm tra." +
+                "\nCần kiểm tra/chỉnh các Block được cảnh báo trước khi sử dụng. Lỗi hình học không đọc được, chiều dài, cấu hình, tài nguyên CAD, parity Preview/Create hoặc runtime vẫn bị hoàn tác." +
                 "\n\nTiếp tục Tạo có cảnh báo?",
                 "HNL Tool - Tạo có cảnh báo",
                 System.Windows.MessageBoxButton.YesNo,

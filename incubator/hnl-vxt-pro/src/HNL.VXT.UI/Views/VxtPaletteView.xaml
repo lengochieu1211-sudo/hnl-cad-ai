@@ -611,11 +611,11 @@
             <Setter Property="IsEnabled" Value="{Binding CanCreate}"/>
             <Setter Property="ToolTip" Value="Tạo khung xương trần theo đúng kết quả Preview hiện tại."/>
             <Style.Triggers>
-                <DataTrigger Binding="{Binding HasOverrideableHardConstraints}" Value="True">
+                <DataTrigger Binding="{Binding HasCreateWarning}" Value="True">
                     <Setter Property="Content" Value="Tạo có cảnh báo"/>
                     <Setter Property="Command" Value="{Binding CreateWithWarningCommand}"/>
                     <Setter Property="IsEnabled" Value="{Binding CanCreateWithWarning}"/>
-                    <Setter Property="ToolTip" Value="Có lỗi bố trí HARD được phép chỉnh thủ công. Nút này sẽ tạo đúng Preview hiện tại kèm cảnh báo."/>
+                    <Setter Property="ToolTip" Value="Có lỗi bố trí hoặc hình bao Block cần kiểm tra. Tạo theo Preview hiện tại kèm cảnh báo nếu hình học hợp lệ."/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>

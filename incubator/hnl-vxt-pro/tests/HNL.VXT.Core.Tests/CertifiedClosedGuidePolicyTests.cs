@@ -27,6 +27,24 @@ namespace HNL.VXT.Core.Tests
             p-b.Vertices[(i+1)%b.Vertices.Count]).Any(v=>Math.Abs(v.X)>.001&&Math.Abs(v.Y)>.001);
 
         [TestMethod]
+        public void RingGuideOnOuterOrInnerEdge_NoMidpointStrictInteriorRequired()
+        {
+            var outer=Rect(0,0,10000,6000);
+            var hole=Rect(2000,1500,8000,4500);
+            foreach(var guideBox in new[]{outer,hole,Rect(1000,750,9000,5250),Rect(300,300,1300,1300)})
+            foreach(var reverse in new[]{false,true})
+            for(int start=0;start<4;start++)
+            {
+                var ordered=(reverse ? guideBox.Vertices.Reverse() : guideBox.Vertices).ToList();
+                var corners=ordered.Skip(start).Concat(ordered.Take(start)).ToList();
+                corners.Add(corners[0]);
+                var strips=VxtPolylineDirectionPartitioner.Partition(outer,corners,false,new[]{hole},true);
+                Assert.AreEqual(4,strips.Count);
+                Assert.IsFalse(strips.Any(r=>HasDiagonal(r.RegionBoundary)));
+                Assert.AreEqual(Area(outer)-Area(hole),strips.Sum(r=>Area(r.RegionBoundary)),.01);
+            }
+        }
+        [TestMethod]
         public void ReportedScale_SolidOuterLegacyReproducesDiagonal_CertifiedUiRefuses()
         {
             var old=VxtPolylineDirectionPartitioner.Partition(Outer,Guide);

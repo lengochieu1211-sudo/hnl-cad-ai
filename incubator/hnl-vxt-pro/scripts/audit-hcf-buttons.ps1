@@ -99,7 +99,7 @@ if (-not $xaml.Contains('x:Name="ConcealedCreateButton"') -or
 # The legacy Ty-only Loaded handler clears the WPF Command binding. It MUST
 # dispatch the actual warning command when the visible Create button switches to
 # "Tạo có cảnh báo"; otherwise it silently sends strict Create and rolls back.
-$warningMode = $legacy.IndexOf('if (vm.HasOverrideableHardConstraints)')
+$warningMode = $legacy.IndexOf('if (vm.HasCreateWarning)')
 $warningDispatch = $legacy.IndexOf('vm.CreateWithWarningCommand.Execute(null);')
 $normalDispatch = $legacy.IndexOf('vm.CreateCommand.Execute(null);')
 if ($warningMode -lt 0 -or $warningDispatch -le $warningMode -or

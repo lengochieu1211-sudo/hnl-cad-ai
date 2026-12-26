@@ -111,21 +111,25 @@ namespace HNL.VXT.AutoCAD
             int hangers,
             int dimensions,
             bool manualOverride = false,
-            IEnumerable<VxtConstraintDiagnostic> overrideDiagnostics = null)
+            IEnumerable<VxtConstraintDiagnostic> overrideDiagnostics = null,
+            IEnumerable<string> memberWarnings = null)
         {
             var overridden = (overrideDiagnostics ?? Enumerable.Empty<VxtConstraintDiagnostic>())
                 .Where(x => x != null && x.IsHard &&
                             VxtConstraintOverridePolicy.IsManualOverrideAllowed(x))
                 .ToList();
 
+            var nativeWarnings = (memberWarnings ?? Enumerable.Empty<string>()).ToList();
             var counts = new Dictionary<string, int>
             {
                 { "main", main }, { "furring", furring }, { "hangers", hangers }, { "dimensions", dimensions },
-                { "overrideErrors", manualOverride ? overridden.Count : 0 }
+                { "overrideErrors", manualOverride ? overridden.Count : 0 },
+                { "nativeFootprintWarnings", nativeWarnings.Count }
             };
 
             var note = manualOverride
-                ? "MANUAL OVERRIDE | " + string.Join(" | ", overridden.Select(x => x.DisplayText))
+                ? "MANUAL OVERRIDE | " + string.Join(" | ", overridden.Select(x => x.DisplayText)) +
+                    " | NATIVE FOOTPRINT WARNINGS: " + string.Join(" | ", nativeWarnings)
                 : string.Empty;
 
             RecordGolden(
