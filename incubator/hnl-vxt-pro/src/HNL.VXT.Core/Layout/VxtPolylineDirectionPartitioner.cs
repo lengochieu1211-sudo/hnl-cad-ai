@@ -12,7 +12,12 @@ namespace HNL.VXT.Core.Layout
     /// A single path segment intentionally produces no region split and is handled by the
     /// certified TwoPoints path instead.
     /// </summary>
-    public sealed class VxtClosedGuideRequiresRegionsException : InvalidOperationException
+    public class VxtGuideRequiresRegionsException : InvalidOperationException
+    {
+        public VxtGuideRequiresRegionsException(string message) : base(message) { }
+    }
+
+    public sealed class VxtClosedGuideRequiresRegionsException : VxtGuideRequiresRegionsException
     {
         public VxtClosedGuideRequiresRegionsException(string message) : base(message) { }
     }
@@ -27,7 +32,8 @@ namespace HNL.VXT.Core.Layout
             IReadOnlyList<Point2> pathPoints,
             bool furringFromFarEdge = false,
             IReadOnlyList<Boundary2> boundaryHoles = null,
-            bool requireRectangularClosedGuide = false)
+            bool requireRectangularClosedGuide = false,
+            bool requireCertifiedOpenGuide = false)
         {
             if (boundary == null) throw new ArgumentNullException(nameof(boundary));
             if (pathPoints == null) throw new ArgumentNullException(nameof(pathPoints));
@@ -77,8 +83,23 @@ namespace HNL.VXT.Core.Layout
                 }
             }
 
+            // Legacy half-plane regions use only adjacent bisectors; on a long bent
+            // corridor nonadjacent regions overlap. Live CAD must certify an actual
+            // polygon partition or refuse rather than preview crisscross framing.
+            if (!isClosed && requireCertifiedOpenGuide)
+            {
+                if (boundaryHoles == null || boundaryHoles.Count == 0)
+                {
+                    if (TryPartitionSkewStrip(boundary, points, directions, furringFromFarEdge, out var skewRegions))
+                        return skewRegions;
+                }
+                throw new VxtGuideRequiresRegionsException(
+                    "Không xác nhận được các dải theo tuyến gấp khúc. Hãy chọn lại tuyến theo tim dải trần hoặc chia vùng thủ công; không tự tạo vùng chồng nhau. / " +
+                    "Cannot certify non-overlapping strips for this guide; redraw the guide along the corridor centre or split regions manually.");
+            }
+            var ringFailure = string.Empty;
             if (isClosed && TryPartitionRectangularRing(boundary, boundaryHoles, points, directions,
-                furringFromFarEdge, out var ringRegions))
+                furringFromFarEdge, out var ringRegions, out ringFailure))
                 return ringRegions;
 
             // Four-sided orthogonal closed guides need an opposite-side bisector too.
@@ -103,7 +124,7 @@ namespace HNL.VXT.Core.Layout
             {
                 var count = boundaryHoles?.Count ?? 0;
                 var reason = count == 0 ? "Chưa nhận lỗ trong biên trần." :
-                    "Đã nhận " + count + " lỗ nhưng không xác nhận được một vành HCN đúng tuyến.";
+                    "Đã nhận " + count + " lỗ nhưng không xác nhận được một vành HCN đúng tuyến: " + ringFailure;
                 throw new VxtClosedGuideRequiresRegionsException(
                     "Tuyến kín vuông góc chưa chia được dải chữ nhật: " + reason +
                     " Chọn lại điểm vào phần trần quanh lỗ, hoặc chọn chế độ Chia HCN và chia vùng thủ công. " +
@@ -182,9 +203,10 @@ namespace HNL.VXT.Core.Layout
         // intermediate strips. Preserve guide ordering and actual hole-edge coordinates.
         private static bool TryPartitionRectangularRing(Boundary2 outer, IReadOnlyList<Boundary2> holes,
             IReadOnlyList<Point2> points, IReadOnlyList<Vector2> directions, bool farEdge,
-            out IReadOnlyList<VxtLayoutRegion> regions)
+            out IReadOnlyList<VxtLayoutRegion> regions, out string failure)
         {
             regions = null;
+            failure = "Cần đúng một lỗ và bốn đoạn hướng.";
             if (holes == null || holes.Count != 1 || holes[0] == null || directions.Count != 4)
                 return false;
             const double tol = 1e-5;
@@ -199,13 +221,14 @@ namespace HNL.VXT.Core.Layout
             {
                 var d = directions[i];
                 var dot = i % 2 == 0 ? d.X*v.X+d.Y*v.Y : d.X*u.X+d.Y*u.Y;
-                if (Math.Abs(dot) > 1e-9) return false;
+                if (Math.Abs(dot) > 1e-9) { failure = "Tuyến hướng không vuông góc chính xác."; return false; }
             }
-            if (!TryRectangle(outer.Vertices.Select(Local).ToList(), out var a, out var b) ||
-                !TryRectangle(holes[0].Vertices.Select(Local).ToList(), out var c, out var d2))
-                return false;
+            if (!TryRectangle(outer.Vertices.Select(Local).ToList(), out var a, out var b))
+            { failure = "Biên ngoài không phải HCN cùng trục tuyến."; return false; }
+            if (!TryRectangle(holes[0].Vertices.Select(Local).ToList(), out var c, out var d2))
+            { failure = "Biên lỗ không phải HCN cùng trục tuyến."; return false; }
             if (c.X-a.X <= 1 || c.Y-a.Y <= 1 || b.X-d2.X <= 1 || b.Y-d2.Y <= 1)
-                return false;
+            { failure = "Lỗ không nằm kín bên trong biên ngoài."; return false; }
 
             var strips = new[] {
                 Rect(a.X, a.Y, b.X, c.Y), Rect(a.X, d2.Y, b.X, b.Y),
@@ -225,15 +248,16 @@ namespace HNL.VXT.Core.Layout
                     if (m.X > lo.X+tol && m.X < hi.X-tol && m.Y > lo.Y+tol && m.Y < hi.Y-tol)
                         found = k;
                 }
-                if (found < 0 || !claimed.Add(found)) return false;
+                if (found < 0 || !claimed.Add(found)) { failure = "Điểm giữa đoạn hướng " + (i+1) + " không thuộc riêng một dải phù hợp."; return false; }
                 var poly = strips[found].Select(World).ToList();
-                if (Math.Abs(SignedArea(strips[found])) < 1) return false;
+                if (Math.Abs(SignedArea(strips[found])) < 1) { failure = "Dải quá nhỏ."; return false; }
                 result.Add(MakeRegion(poly, directions[i], farEdge));
             }
             var wanted = Math.Abs(SignedArea(outer.Vertices.Select(Local).ToList())) -
                 Math.Abs(SignedArea(holes[0].Vertices.Select(Local).ToList()));
             var total = strips.Sum(r => Math.Abs(SignedArea(r)));
-            if (Math.Abs(total-wanted) > Math.Max(0.01, wanted*1e-8)) return false;
+            if (Math.Abs(total-wanted) > Math.Max(0.01, wanted*1e-8)) { failure = "Kiểm tra diện tích không đạt."; return false; }
+            failure = string.Empty;
             regions = result;
             return true;
         }
@@ -247,7 +271,26 @@ namespace HNL.VXT.Core.Layout
             min = new Point2(polygon.Min(p => p.X), polygon.Min(p => p.Y));
             max = new Point2(polygon.Max(p => p.X), polygon.Max(p => p.Y));
             const double tol = 1e-5;
-            // Limit to literal rectangles (no extra collinear points or rounded corners).
+            // Remove only strictly redundant, forward collinear points (PEDIT/JOIN).
+            // This does not square a skew/rounded/concave boundary.
+            var originalArea = Math.Abs(SignedArea(polygon));
+            bool changed;
+            do
+            {
+                changed = false;
+                for(int i=0;i<polygon.Count && polygon.Count>4;i++)
+                {
+                    var a=polygon[(i+polygon.Count-1)%polygon.Count];
+                    var p=polygon[i]; var b=polygon[(i+1)%polygon.Count];
+                    var dx=b.X-a.X; var dy=b.Y-a.Y;
+                    var len2=dx*dx+dy*dy;
+                    if(len2<=1e-12) continue;
+                    var t=((p.X-a.X)*dx+(p.Y-a.Y)*dy)/len2;
+                    if(t<=0 || t>=1 || DistancePointToSegment(p,a,b)>1e-7) continue;
+                    polygon.RemoveAt(i); changed=true; break;
+                }
+            } while(changed);
+            if(Math.Abs(Math.Abs(SignedArea(polygon))-originalArea)>Math.Max(.01,originalArea*1e-10)) return false;
             if (polygon.Count != 4 || max.X-min.X <= 1 || max.Y-min.Y <= 1) return false;
             var corners = Rect(min.X,min.Y,max.X,max.Y);
             var ordered = new List<int>();
@@ -408,6 +451,115 @@ namespace HNL.VXT.Core.Layout
                 result.Add(MakeRegion(owned,directions[i],farEdge));
                 if(TryPeelMultiStrip(rest,i+1,points,directions,witnesses,axis,farEdge,result,ref budget))
                     return true;
+                result.RemoveAt(result.Count-1);
+            }
+            return false;
+        }
+
+        private static bool IsSimplePolygon(List<Point2> polygon)
+        {
+            if (polygon.Count<3) return false;
+            const double tol=1e-7;
+            for(int i=0;i<polygon.Count;i++)
+            {
+                var a=polygon[i]; var b=polygon[(i+1)%polygon.Count];
+                if(a.DistanceTo(b)<=tol) return false;
+                var prev=polygon[(i+polygon.Count-1)%polygon.Count];
+                // Adjacent segments may share one endpoint, never reverse along it.
+                if(DistancePointToSegment(b,prev,a)<=tol ||
+                   DistancePointToSegment(prev,a,b)<=tol) return false;
+                for(int j=i+1;j<polygon.Count;j++)
+                {
+                    if(j==i+1 || (i==0 && j==polygon.Count-1)) continue;
+                    var c=polygon[j]; var d=polygon[(j+1)%polygon.Count];
+                    if(SegmentsProperlyIntersect(a,b,c,d) ||
+                       DistancePointToSegment(a,c,d)<=tol ||
+                       DistancePointToSegment(b,c,d)<=tol ||
+                       DistancePointToSegment(c,a,b)<=tol ||
+                       DistancePointToSegment(d,a,b)<=tol) return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool IsConvexStrip(List<Point2> polygon, Vector2 axis)
+        {
+            if(!IsSimplePolygon(polygon) || LocalArea(polygon,axis)<1) return false;
+            var sign=Math.Sign(SignedArea(polygon.Select(p=>InBasis(p,polygon[0],axis)).ToList()));
+            for(int i=0;i<polygon.Count;i++)
+            {
+                var a=polygon[(i+polygon.Count-1)%polygon.Count];
+                var b=polygon[i]; var c=polygon[(i+1)%polygon.Count];
+                if(sign*Cross(a,b,c)<-Math.Max(Eps,a.DistanceTo(b)*b.DistanceTo(c)*1e-10)) return false;
+            }
+            return true;
+        }
+
+        private static bool TryPartitionSkewStrip(Boundary2 boundary, IReadOnlyList<Point2> points,
+            IReadOnlyList<Vector2> directions,bool farEdge,out IReadOnlyList<VxtLayoutRegion> regions)
+        {
+            regions=null;
+            if(directions.Count>24 || boundary.Vertices.Count>256) return false;
+            var polygon=boundary.Vertices.ToList();
+            if(!IsSimplePolygon(polygon)) return false;
+            var witnesses=Enumerable.Range(0,directions.Count).Select(i=>
+                new[]{.3,.5,.7}.Select(t=>points[i]+(points[i+1]-points[i])*t).ToArray()).ToArray();
+            if(witnesses.SelectMany(w=>w).Any(p=>!StrictlyInside(polygon,p))) return false;
+            var result=new List<VxtLayoutRegion>();
+            int budget=2048;
+            var axis=directions[0];
+            if(!TryPeelSkewStrip(polygon,0,points,directions,witnesses,farEdge,result,ref budget))
+                return false;
+            var area=LocalArea(polygon,axis);
+            if(result.Count!=directions.Count || Math.Abs(result.Sum(r=>LocalArea(r.RegionBoundary.Vertices,axis))-area)>
+                Math.Max(.01,area*1e-8)) return false;
+            regions=result;
+            return true;
+        }
+
+        private static bool TryPeelSkewStrip(List<Point2> remainder,int i,
+            IReadOnlyList<Point2> points,IReadOnlyList<Vector2> directions,Point2[][] witnesses,
+            bool farEdge,List<VxtLayoutRegion> result,ref int budget)
+        {
+            var u=directions[i];
+            if(i==directions.Count-1)
+            {
+                if(!IsConvexStrip(remainder,u) || witnesses[i].Any(p=>!StrictlyInside(remainder,p))) return false;
+                result.Add(MakeRegion(remainder,u,farEdge));
+                return true;
+            }
+
+            var v=directions[i+1];
+            // First (alternating) leg owns the elbow by preference. If its edge
+            // extension cannot make a certified convex strip, try the perpendicular
+            // cut to the other leg, then a true reflex-anchored miter seam. No synthetic
+            // right-angle shape is imposed on an oblique boundary.
+            var owner=i%2==0?u:v; var nonOwner=i%2==0?v:u;
+            var bisector=BisectorNormal(u,v);
+            var rays=new[]{owner,new Vector2(-nonOwner.Y,nonOwner.X),
+                new Vector2(-bisector.Y,bisector.X)};
+            var sign=Math.Sign(SignedArea(remainder.Select(p=>InBasis(p,remainder[0],u)).ToList()));
+            var reflexes=Enumerable.Range(0,remainder.Count)
+                .Where(k=>sign*Cross(remainder[(k+remainder.Count-1)%remainder.Count],
+                    remainder[k],remainder[(k+1)%remainder.Count])<-Eps)
+                .OrderBy(k=>remainder[k].DistanceTo(points[i+1])).ThenBy(k=>k).ToList();
+            var area=LocalArea(remainder,u);
+            foreach(int k in reflexes)
+            foreach(var r in rays)
+            foreach(int sense in new[]{-1,1})
+            {
+                if(--budget<0) return false;
+                var ray=new Vector2(r.X*sense,r.Y*sense);
+                if(!TrySplitAtInteriorRay(remainder,k,ray,out var a,out var b)) continue;
+                bool inA=witnesses[i].All(p=>StrictlyInside(a,p));
+                bool inB=witnesses[i].All(p=>StrictlyInside(b,p));
+                if(inA==inB) continue;
+                var owned=inA?a:b; var rest=inA?b:a;
+                if(!IsConvexStrip(owned,u) || !IsSimplePolygon(rest)) continue;
+                if(witnesses.Skip(i+1).SelectMany(w=>w).Any(p=>ContainsOrTouches(owned,p)||!StrictlyInside(rest,p))) continue;
+                if(Math.Abs(LocalArea(owned,u)+LocalArea(rest,u)-area)>Math.Max(.01,area*1e-8)) continue;
+                result.Add(MakeRegion(owned,u,farEdge));
+                if(TryPeelSkewStrip(rest,i+1,points,directions,witnesses,farEdge,result,ref budget)) return true;
                 result.RemoveAt(result.Count-1);
             }
             return false;

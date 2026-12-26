@@ -660,7 +660,8 @@ namespace HNL.VXT.AutoCAD
                         session.GlobalFurringFromFarEdge,
                         boundaryIndex < session.BoundaryHoleGroups.Count
                             ? session.BoundaryHoleGroups[boundaryIndex] : null,
-                        requireRectangularClosedGuide: true).ToList();
+                        requireRectangularClosedGuide: true,
+                        requireCertifiedOpenGuide: true).ToList();
 
                     if (partitioned.Count != pathPoints.Count - 1)
                         throw new InvalidOperationException(
@@ -686,19 +687,21 @@ namespace HNL.VXT.AutoCAD
                     groups.Add(partitioned);
                 }
             }
-            catch (VxtClosedGuideRequiresRegionsException ex)
+            catch (VxtGuideRequiresRegionsException ex)
             {
                 // Explicitly invalidate a previously confirmed direction instead of allowing
                 // Create to reuse an older guide after rejecting the new one.
-                session.LastDirectionPartitionStatus = ex.Message;
+                var messages=ex.Message.Split(new[]{" / "},2,StringSplitOptions.None);
+                var localized=messages.Length==2?VxtLanguage.Pick(messages[0],messages[1]):ex.Message;
+                session.LastDirectionPartitionStatus = localized;
                 session.ConfirmedManualDirectionMode = null;
                 session.Settings.MainDirection = MainDirectionMode.PolylinePath;
                 session.Regions.Clear();
                 session.BoundaryRegionGroups.Clear();
                 VxtTransientPreview.Instance.Clear();
                 VxtTransientPreview.Instance.ShowBoundarySelection(doc, session.Boundaries, session.BoundaryHoleGroups);
-                session.ViewModel?.SetPreviewError(ex.Message);
-                doc.Editor.WriteMessage("\nHNL Tool - HCF: " + ex.Message);
+                session.ViewModel?.SetPreviewError(localized);
+                doc.Editor.WriteMessage("\nHNL Tool - HCF: " + localized);
                 return;
             }
             catch (System.Exception ex)
