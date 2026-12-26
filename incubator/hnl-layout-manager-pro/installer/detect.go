@@ -47,8 +47,7 @@ func selectCAD(candidates []cadCandidate,manual string,probe cadProbe) ([]cadMat
   }
   if c.SeriesHint!="" && c.SeriesHint!=m.Target.Series {notes=append(notes,fmt.Sprintf("%s | %s: registry release %s differs from actual %s",c.Source,c.Path,c.SeriesHint,m.Target.Series));continue}
   if existing,ok:=matches[m.Target.Year];ok {
-   if existing.Framework!=m.Framework {conflict[m.Target.Year]=true; notes=append(notes,fmt.Sprintf("AutoCAD %d: conflicting runtimes %s / %s; no bundle created for this release",m.Target.Year,existing.Framework,m.Framework))}
-   else if !strings.EqualFold(existing.Dir,m.Dir) {notes=append(notes,fmt.Sprintf("AutoCAD %d: additional valid same-runtime host %s",m.Target.Year,m.Dir))}
+   if existing.Framework!=m.Framework {conflict[m.Target.Year]=true; notes=append(notes,fmt.Sprintf("AutoCAD %d: conflicting runtimes %s / %s; no bundle created for this release",m.Target.Year,existing.Framework,m.Framework))} else if !strings.EqualFold(existing.Dir,m.Dir) {notes=append(notes,fmt.Sprintf("AutoCAD %d: additional valid same-runtime host %s",m.Target.Year,m.Dir))}
   }else{matches[m.Target.Year]=m}
   if c.Source=="Manual Browse" {copy:=m;manualMatch=&copy}
  }

@@ -261,6 +261,7 @@ func run(log io.Writer, options setupOptions, inspect bool) error {
 	}
 	installed := []string{}
 	for _, p := range plans {
+		if e=noCAD();e!=nil{return fmt.Errorf("%w; installed: %v",e,installed)}
 		m,err:=probeCAD(ts,cadCandidate{p.dir,"Recheck",p.t.Series})
 		if err!=nil||m.Target.Year!=p.t.Year||m.Framework!=p.tfm {return fmt.Errorf("AutoCAD %d changed since preview; installed: %v",p.t.Year,installed)}
 		backup := ""
