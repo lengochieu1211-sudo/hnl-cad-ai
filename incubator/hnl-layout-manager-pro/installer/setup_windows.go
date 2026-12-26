@@ -22,8 +22,8 @@ import (
 //go:embed payload/*
 var payload embed.FS
 var kernel = syscall.NewLazyDLL("kernel32.dll")
-var version = syscall.NewLazyDLL("version.dll")
-var user = syscall.NewLazyDLL("user32.dll")
+var version = syscall.NewLazyDLL(systemDLL("version.dll"))
+var user = syscall.NewLazyDLL(systemDLL("user32.dll"))
 
 func ptr(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return p }
 func msg(body string, flags uintptr) uintptr {
@@ -57,11 +57,8 @@ func fileVersion(p string) (uint32, uint32, error) {
 }
 func exists(p string) bool { _, e := os.Stat(p); return e == nil }
 func noCAD() error {
-	sys := os.Getenv("SystemRoot")
-	if !filepath.IsAbs(sys) {
-		return errors.New("SystemRoot unavailable")
-	}
-	cmd := exec.Command(filepath.Join(sys, "System32", "tasklist.exe"), "/FI", "IMAGENAME eq acad.exe", "/FO", "CSV", "/NH")
+	sys,e:=systemDirectory();if e!=nil{return e}
+	cmd := exec.Command(filepath.Join(sys,"tasklist.exe"), "/FI", "IMAGENAME eq acad.exe", "/FO", "CSV", "/NH")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	out, e := cmd.CombinedOutput()
 	if e != nil {
@@ -81,6 +78,7 @@ type installTarget struct {
 }
 
 func run(log io.Writer, options setupOptions, inspect bool) (err error) {
+ if !adminToken(){return fmt.Errorf("Administrator token required; start native Setup")}
 	if e := noCAD(); e != nil {
 		return e
 	}
@@ -188,6 +186,7 @@ func run(log io.Writer, options setupOptions, inspect bool) (err error) {
 	if e = os.MkdirAll(root, 0755); e != nil {
 		return e
 	}
+ if e=safeChain(root);e!=nil{return e}
 	work, e := os.MkdirTemp(root, "HNL-Layout-staging-")
 	if e != nil {
 		return e
@@ -338,6 +337,7 @@ func entry() int {
 		return 1
 	}
 	dir = filepath.Join(dir, "HNL", "LayoutManager", "Logs")
+ if e=safeChain(dir);e!=nil{msg(e.Error(),0x10);return 1}
 	if e = os.MkdirAll(dir, 0755); e != nil {
 		msg(e.Error(), 0x10)
 		return 1

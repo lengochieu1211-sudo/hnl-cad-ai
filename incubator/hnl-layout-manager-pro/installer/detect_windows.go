@@ -110,9 +110,8 @@ func probeCAD(ts []Target,c cadCandidate)(cadMatch,error){
 // manifest without loading the Autodesk DLL into any application domain.
 // Paths are environment data, not interpolated into PowerShell commands.
 func readManagedIdentities(dir string)([]sdkIdentity,error) {
- sys:=os.Getenv("SystemRoot")
- if !filepath.IsAbs(sys){return nil,fmt.Errorf("SystemRoot unavailable")}
- ps:=filepath.Join(sys,"System32","WindowsPowerShell","v1.0","powershell.exe")
+ sys,e:=systemDirectory();if e!=nil{return nil,e}
+ ps:=filepath.Join(sys,"WindowsPowerShell","v1.0","powershell.exe")
  const script=`$ErrorActionPreference='Stop'; $files=@('AcMgd','AcDbMgd','AcCoreMgd'); $rows=@(foreach($name in $files){ $a=[Reflection.AssemblyName]::GetAssemblyName([IO.Path]::Combine($env:HNL_METADATA_DIR,$name+'.dll')); [PSCustomObject]@{Name=$a.Name; Major=$a.Version.Major; Minor=$a.Version.Minor} }); ConvertTo-Json -Compress -InputObject $rows`
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
  cmd:=exec.CommandContext(ctx,ps,"-NoLogo","-NoProfile","-NonInteractive","-Command",script)

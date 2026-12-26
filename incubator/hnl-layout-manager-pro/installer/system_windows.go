@@ -15,11 +15,21 @@ import (
 type winGUID struct {D1 uint32; D2,D3 uint16; D4 [8]byte}
 var programFilesID=winGUID{0x905e63b6,0xc1bf,0x494e,[8]byte{0xb2,0x9c,0x65,0xb7,0x32,0xd3,0xd2,0x1a}}
 var roamingID=winGUID{0x3eb685db,0x65f9,0x4cf6,[8]byte{0xa0,0x3a,0xe3,0xef,0x65,0x72,0x9f,0x3d}}
+func systemDirectory()(string,error){
+ b:=make([]uint16,32768)
+ n,_,_:=kernel.NewProc("GetSystemDirectoryW").Call(uintptr(unsafe.Pointer(&b[0])),uintptr(len(b)))
+ if n==0||n>=uintptr(len(b)){return "",fmt.Errorf("cannot determine Windows system directory")}
+ p:=syscall.UTF16ToString(b)
+ if !filepath.IsAbs(p){return "",fmt.Errorf("invalid Windows system directory")}
+ return p,nil
+}
+func systemDLL(name string)string{p,e:=systemDirectory();if e!=nil{panic(e)};return filepath.Join(p,name)}
+func adminToken()bool{r,_,_:=syscall.NewLazyDLL(systemDLL("shell32.dll")).NewProc("IsUserAnAdmin").Call();return r!=0}
 func knownFolder(g winGUID)(string,error){
  var p *uint16
- ret,_,_:=syscall.NewLazyDLL("shell32.dll").NewProc("SHGetKnownFolderPath").Call(uintptr(unsafe.Pointer(&g)),0,0,uintptr(unsafe.Pointer(&p)))
+ ret,_,_:=syscall.NewLazyDLL(systemDLL("shell32.dll")).NewProc("SHGetKnownFolderPath").Call(uintptr(unsafe.Pointer(&g)),0,0,uintptr(unsafe.Pointer(&p)))
  if ret!=0||p==nil{return "",fmt.Errorf("Windows known folder unavailable (0x%x)",ret)}
- defer syscall.NewLazyDLL("ole32.dll").NewProc("CoTaskMemFree").Call(uintptr(unsafe.Pointer(p)))
+ defer syscall.NewLazyDLL(systemDLL("ole32.dll")).NewProc("CoTaskMemFree").Call(uintptr(unsafe.Pointer(p)))
  path:=syscall.UTF16ToString(unsafe.Slice(p,32768))
  if !filepath.IsAbs(path)||len(filepath.VolumeName(path))!=2{return "",fmt.Errorf("not an absolute local Windows folder")}
  return filepath.Clean(path),nil
@@ -72,6 +82,7 @@ func restoreBundle(backup,p string)error{
 // Uninstall only owned system bundles. Move to protected recovery location rather than
 // recursively deleting data; Inno removes its own helper and registration afterward.
 func uninstallSystem(log io.Writer)error{
+ if !adminToken(){return fmt.Errorf("Administrator token required")}
  if e:=noCAD();e!=nil{return e}
  pf,e:=knownFolder(programFilesID);if e!=nil{return e}
  root:=rootFor(pf)
