@@ -36,6 +36,7 @@ namespace HnlLayout {
         internal static bool BeginLegacy(Document d,string command,string token)=>view!=null&&view.BeginLegacy(d,command,token);
         internal static void EndLegacy(Document d,string command,string result){if(view!=null)view.EndLegacy(d,command,result);}
         internal static UiAppearance ActiveAppearance=>view==null?throw new InvalidOperationException("Mở LTO trước."):view.AppearanceForDialogs;
+        [CommandMethod("LMP")] public void ShowAlias() { Show(); }
         [CommandMethod("LTO")] public void Show() {
             if(palette==null) {
                 view=new PanelView();

@@ -43,7 +43,7 @@ func TestOwnedBundleGuard(t *testing.T){
  blob:=[]byte("fixture prior DLL bytes")
  os.WriteFile(dllPath(d),blob,0644)
  os.WriteFile(filepath.Join(d,"PackageContents.xml"),[]byte(manifest(target)),0644)
- info:=fmt.Sprintf("Build=PASS\nRuntime=PENDING\nYear=2023\nFramework=net48\nDLL_SHA256=%x\n",sha256.Sum256(blob))
+ info:=fmt.Sprintf("Owner=HNL.LayoutManager.System.TEST.v1\nBuild=PASS\nRuntime=PENDING\nYear=2023\nFramework=net48\nDLL_SHA256=%x\n",sha256.Sum256(blob))
  os.WriteFile(filepath.Join(d,"BUILD_INFO.txt"),[]byte(info),0644)
  fingerprint,e:=existingOwnedBundle(d,target);if e!=nil||len(fingerprint)!=64{t.Fatalf("verified prior bundle rejected: %v",e)}
  os.WriteFile(filepath.Join(d,"unknown.dwg"),[]byte("must not move"),0644)

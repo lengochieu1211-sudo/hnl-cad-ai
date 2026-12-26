@@ -17,7 +17,7 @@ for name,s in files.items():
             if not stack or stack.pop()!=pairs[c]:good=False;break
     check(name+' balanced delimiters',good and not stack)
 panel,cad,core=files['Panel'],files['Cad'],files['Core']
-check('single user-facing LTO command + internal publish dispatch', re.findall(r'\[CommandMethod\("([^"]+)"',panel)==['HNL_LTO_PUBLISH_INTERNAL','LTO'] and 'CommandFlags.NoHistory' in panel)
+check('LTO and LMP alias + internal publish dispatch', re.findall(r'\[CommandMethod\("([^"]+)"',panel)==['HNL_LTO_PUBLISH_INTERNAL','LMP','LTO'] and 'CommandFlags.NoHistory' in panel)
 check('native modeless PaletteSet', 'new PaletteSet(' in panel and 'palette.Add(' in panel and 'palette.Visible=true' in panel)
 check('Idle dispatch rejects wrong/busy document','doc!=Cad.Active||!Core.Cmp.Equals(queuedPath,Cad.DocPath(doc))||!doc.Editor.IsQuiescent' in panel)
 check('document lock for active actions','using(d.LockDocument())a(d)' in panel)

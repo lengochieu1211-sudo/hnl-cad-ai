@@ -146,6 +146,8 @@ package main
 import("os";"time";"strings")
 func main(){
 args:=os.Args[1:];manual,report:="",""
+if len(args)==2&&args[0]=="--report-profile"{os.WriteFile(args[1],[]byte(os.Getenv("APPDATA")+"\n"),0600);return}
+if len(args)==1&&args[0]=="--uninstall"{return}
 for i:=0;i+1<len(args);i+=2{switch args[i]{case "--acad":manual=args[i+1];case "--inspect-report":report=args[i+1]}}
 if report!="" {
 if !strings.HasSuffix(strings.ToLower(manual),"acad.exe"){os.WriteFile(report,[]byte("fixture did not receive manual path"),0600);os.Exit(2)}
@@ -159,7 +161,10 @@ time.Sleep(5*time.Second);if os.Getenv("HNL_WIZARD_FIXTURE_RESULT")=="error"{os.
     if($LASTEXITCODE){throw 'Fixture compile failed'}
     $sum=(Get-FileHash $dummy -Algorithm SHA256).Hash.ToLowerInvariant()
     $iscc=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-    & $iscc '/DSetupOutput=HNL-Wizard-UI-Fixture' '/DSetupTargets=FIXTURE - no AutoCAD writes' "/DHelperSha=$sum" (Join-Path $tmp 'HNL.Layout.Universal.Setup.iss')
+    $fixtureDest=Join-Path $tmp 'Fixture-Registered-App'
+    $fixtureReg='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{93F1D39B-594E-4A12-9B5A-9B2D973D4750}_is1'
+    if(Test-Path -LiteralPath $fixtureReg){throw 'Fixture uninstall registration already exists'}
+    & $iscc "/DHnlFixtureDir=$fixtureDest" '/DSetupOutput=HNL-Wizard-UI-Fixture'  '/DSetupTargets=FIXTURE - no AutoCAD writes' "/DHelperSha=$sum" (Join-Path $tmp 'HNL.Layout.Universal.Setup.iss')
     if($LASTEXITCODE){throw 'Fixture wizard compile failed'}
     $fixture=Join-Path $tmp 'wizard-output\HNL-Wizard-UI-Fixture.exe'
     $manual=Join-Path $tmp 'acad.exe'
@@ -174,6 +179,19 @@ time.Sleep(5*time.Second);if os.Getenv("HNL_WIZARD_FIXTURE_RESULT")=="error"{os.
       if($mode -eq 'success'){
         [HnlWizardSmoke]::Click((Wait-Button $f.Window 'Finish'))
         Start-Sleep -Milliseconds 700
+        if(-not (Test-Path -LiteralPath $fixtureReg)){throw 'Native Windows uninstall registration missing'}
+        $reg=Get-ItemProperty -LiteralPath $fixtureReg
+        if($reg.DisplayName -ne 'HNL Layout Manager Pro TEST'){throw 'Wrong native display name'}
+        if(-not (Test-Path -LiteralPath (Join-Path $fixtureDest 'HNL-Layout-Helper.exe'))){throw 'Owned helper missing'}
+        $uninstaller=Get-ChildItem -LiteralPath $fixtureDest -Filter 'unins*.exe' -File | Select-Object -First 1
+        if(-not $uninstaller){throw 'Native uninstaller not installed'}
+        $unlog=Join-Path $Evidence 'fixture-uninstall.log'
+        $u=Start-Process -FilePath $uninstaller.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$unlog+'"')) -Wait -PassThru
+        if($u.ExitCode -ne 0){throw "Fixture uninstall failed $($u.ExitCode)"}
+        for($w=0;$w -lt 30 -and (Test-Path -LiteralPath $fixtureReg);$w++){Start-Sleep -Milliseconds 200}
+        if(Test-Path -LiteralPath $fixtureReg){throw 'Native registration remained after uninstall'}
+        if(Test-Path -LiteralPath (Join-Path $fixtureDest 'HNL-Layout-Helper.exe')){throw 'Fixture helper remained after uninstall'}
+        'Native fixture install/uninstall registry and helper registration: PASS'|Add-Content (Join-Path $Evidence 'SMOKE.txt')
       } else { Close-Wizard $f }
       if([HnlWizardSmoke]::Wizard() -ne [IntPtr]::Zero){throw 'Fixture did not close'}
     }

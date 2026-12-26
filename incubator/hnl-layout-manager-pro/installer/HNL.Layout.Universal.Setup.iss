@@ -1,6 +1,6 @@
 ; HCF's native Inno Setup modern wizard, using the same HNL logo master.
-; Installation mechanics deliberately remain in the verified Go helper. No
-; writes to Program Files, additional uninstall cleanup or elevation here.
+; Windows Administrator/UAC, native Programs and Features registration.
+; Bundle migration and uninstall are handled by checksum-verifying Go helper.
 #define AppTitle "HNL Layout Manager Pro"
 #define AppVersion "2.2.3 PARTIAL TEST"
 #define AppPublisher "HNL Tool"
@@ -14,8 +14,15 @@
   #error HelperSha required
 #endif
 
+#ifdef HnlFixtureDir
+  #define AppLocation HnlFixtureDir
+  #define SetupAppId "{{93F1D39B-594E-4A12-9B5A-9B2D973D4750}"
+#else
+  #define AppLocation "{commonpf}\HNL Tool\Layout Manager Pro TEST"
+  #define SetupAppId "{{BDA6E1C2-29C7-4388-AD3C-55595EC3F3A0}"
+#endif
 [Setup]
-AppId={{BDA6E1C2-29C7-4388-AD3C-55595EC3F3A0}
+AppId={#SetupAppId}
 AppName={#AppTitle}
 AppVersion={#AppVersion}
 AppVerName={#AppTitle} {#AppVersion}
@@ -24,14 +31,16 @@ VersionInfoVersion=2.2.3.0
 VersionInfoCompany={#AppPublisher}
 VersionInfoProductName={#AppTitle}
 VersionInfoDescription=HNL Layout Manager Pro TEST Installer
-DefaultDirName={tmp}\HNL-Layout-Setup
-CreateAppDir=no
+DefaultDirName={#AppLocation}
+CreateAppDir=yes
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 UsePreviousAppDir=no
-Uninstallable=no
-CreateUninstallRegKey=no
-PrivilegesRequired=lowest
+Uninstallable=yes
+CreateUninstallRegKey=yes
+UninstallDisplayName=HNL Layout Manager Pro TEST
+UninstallDisplayIcon={app}\HNL-Layout-Helper.exe
+PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -49,8 +58,9 @@ DisableWelcomePage=no
 DisableStartupPrompt=yes
 
 [Files]
-; Extracted only to the temporary setup location; Inno never copies DWG/bundle files.
+; Native Inno tracks a single protected uninstaller helper, not the user DWG or CAD bundles.
 Source: "HNL-Layout-Helper.exe"; Flags: dontcopy nocompression
+Source: "HNL-Layout-Helper.exe"; DestDir: "{app}"; Flags: ignoreversion nocompression
 
 [Code]
 var
@@ -58,7 +68,7 @@ var
   HelperExe: String;
   InstallSucceeded: Boolean;
   CadPage: TInputFileWizardPage;
-  CandidateFile, SelectedArgs, PlanText: String;
+  CandidateFile, SelectedArgs, PlanText, OriginalProfile: String;
   PlanAllowed: Boolean;
   ScanCount: Integer;
   CandidateRows: TArrayOfString;
@@ -109,13 +119,14 @@ begin
 end;
 
 procedure InitializeWizard;
+var ProfileReport: String; Lines: TArrayOfString; Code: Integer;
 begin
   InstallSucceeded := False;
   WizardForm.ReadyMemo.WordWrap := True;
   WizardForm.ReadyMemo.ScrollBars := ssVertical;
   WizardForm.WelcomeLabel2.Caption :=
     '{#SetupTargets}' + #13#10#13#10 +
-    'Cài bản TEST cho AutoCAD tương thích đã có trên máy.' + #13#10 +
+    'Cài trong Program Files (Administrator), đăng ký gỡ cài trong Windows.' + #13#10 +
     'Không xóa bundle lạ. Bản TEST hợp lệ được sao lưu trước khi cập nhật.' + #13#10#13#10 +
     'Hãy đóng AutoCAD trước khi cài đặt.';
   ProgressPage := CreateOutputMarqueeProgressPage('Cài đặt Layout Manager Pro', 'Kiểm tra và chép bundle TEST');
@@ -125,6 +136,15 @@ begin
   if CompareText(GetSHA256OfFile(HelperExe), '{#HelperSha}') <> 0 then
     RaiseException('HNL Layout TEST installer helper checksum mismatch.');
   Log('HNL helper SHA256 verified: {#HelperSha}');
+  ProfileReport := ExpandConstant('{tmp}\HNL-Layout-OriginalProfile.txt');
+  if not ExecAsOriginalUser(HelperExe, '--report-profile ' + AddQuotes(ProfileReport),
+       ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    RaiseException('Không xác minh được hồ sơ người dùng Windows ban đầu. Không di chuyển dữ liệu.');
+  if not LoadStringsFromFile(ProfileReport, Lines) or (GetArrayLength(Lines) <> 1) then
+    RaiseException('Không xác minh được hồ sơ người dùng ban đầu.');
+  OriginalProfile := Trim(Lines[0]);
+  if (OriginalProfile = '') or (Pos('"', OriginalProfile) > 0) then
+    RaiseException('Hồ sơ người dùng không hợp lệ.');
   CadPage := CreateInputFilePage(wpWelcome, 'Chọn AutoCAD', 'Tự tìm hoặc chọn đúng file acad.exe',
     'Để trống để dò Registry và thư mục chuẩn. Nếu cài ở ổ khác, bấm Browse chọn acad.exe.');
   CadPage.Add('AutoCAD (tùy chọn):', 'AutoCAD (acad.exe)|acad.exe|Tất cả tệp EXE|*.exe', '.exe');
@@ -157,7 +177,7 @@ begin
   end;
   if (Manual <> '') and DirExists(Manual) then
     Manual := AddBackslash(Manual) + 'acad.exe';
-  SelectedArgs := '--candidates ' + AddQuotes(CandidateFile);
+  SelectedArgs := '--candidates ' + AddQuotes(CandidateFile) + ' --original-profile ' + AddQuotes(OriginalProfile);
   if Manual <> '' then SelectedArgs := SelectedArgs + ' --acad ' + AddQuotes(Manual);
   ScanCount := ScanCount + 1;
   ReportPath := ExpandConstant('{tmp}\HNL-Layout-Plan-') + IntToStr(ScanCount) + '.txt';
@@ -188,7 +208,8 @@ function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoType
   MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
   Result := '{#SetupTargets}' + NewLine + NewLine + PlanText + NewLine +
-    'Vị trí: ApplicationPlugins của người dùng hiện tại. Không thay đổi bảo mật CAD.' + NewLine +
+    'Vị trí: Program Files\Autodesk\ApplicationPlugins. Không chỉnh bảo mật CAD.' + NewLine +
+    'Chỉ chuyển bundle TEST đã biết của tài khoản Windows hiện tại; không đụng hồ sơ khác.' + NewLine +
     'TEST — chưa nghiệm thu trên AutoCAD thực tế.';
 end;
 
@@ -198,6 +219,11 @@ var
 begin
   Result := '';
   NeedsRestart := False;
+  if CompareText(ExpandConstant('{app}'), ExpandConstant('{#AppLocation}')) <> 0 then
+  begin
+    Result := 'Vị trí cài không đúng. Không thực hiện cài đặt.';
+    Exit;
+  end;
   if InstallSucceeded then Exit;
   if not PlanAllowed then
   begin
@@ -235,6 +261,23 @@ begin
   if (CurPageID = wpFinished) and InstallSucceeded then
     WizardForm.FinishedLabel.Caption :=
       'Cài đặt Layout Manager Pro TEST hoàn tất.' + #13#10#13#10 +
-      'Mở AutoCAD và gõ LTO. Chưa nghiệm thu runtime; nên thử trên DWG bản sao.' + #13#10 +
+      'Mở lại AutoCAD và gõ LTO hoặc LMP. Chưa nghiệm thu runtime; thử trên DWG bản sao.' + #13#10 +
       'Không nạp Lisp LTO cũ cùng lúc.';
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var P: String; Code: Integer;
+begin
+  if CurUninstallStep <> usUninstall then Exit;
+  P := ExpandConstant('{app}\HNL-Layout-Helper.exe');
+  if not FileExists(P) or (CompareText(GetSHA256OfFile(P), '{#HelperSha}') <> 0) then
+  begin
+    MsgBox('Không xác minh được helper gỡ cài. Giữ nguyên bundle và đăng ký Windows.', mbError, MB_OK);
+    Abort;
+  end;
+  if not Exec(P, '--uninstall', ExpandConstant('{app}'), SW_SHOWNORMAL, ewWaitUntilTerminated, Code) or (Code <> 0) then
+  begin
+    MsgBox('Gỡ cài chưa hoàn tất. Không xóa đăng ký và file hệ thống.', mbError, MB_OK);
+    Abort;
+  end;
 end;

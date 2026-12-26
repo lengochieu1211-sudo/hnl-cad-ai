@@ -1,6 +1,6 @@
 //go:build windows && amd64
 package main
-import("fmt";"os/exec";"os";"path/filepath";"strings";"testing")
+import("crypto/sha256";"io";"fmt";"os/exec";"os";"path/filepath";"strings";"testing")
 func TestActualWindowsIdentityRejectsNonAutodeskExe(t *testing.T){
  dir:=t.TempDir()
  self,e:=os.Executable();if e!=nil{t.Fatal(e)}
@@ -44,4 +44,29 @@ func TestActualWindowsReproducesObservedExecutableVersions(t *testing.T){
    if _,e:=probeCAD(targets,cadCandidate{dir,"Registry HKLM64 AcadLocation","R25.1"});e==nil{t.Fatal("contradictory registry accepted")}
   })
  }
+}
+
+func TestSystemBundleMigrationAndRollbackFixture(t *testing.T){
+ target:=Target{2023,"R24.2","net48",""}
+ tmp:=t.TempDir()
+ src:=filepath.Join(tmp,"Autodesk","ApplicationPlugins",bundleName(target))
+ backupRoot:=filepath.Join(tmp,"HNL","Backups")
+ if e:=os.MkdirAll(filepath.Dir(dllPath(src)),0755);e!=nil{t.Fatal(e)}
+ blob:=[]byte("fixture migration only")
+ hash:=fmt.Sprintf("%x",sha256.Sum256(blob))
+ key:=fmt.Sprintf("2023/net48/%s",hash)
+ priorLegacySHA[key]=true;defer delete(priorLegacySHA,key)
+ if e:=os.WriteFile(dllPath(src),blob,0644);e!=nil{t.Fatal(e)}
+ if e:=os.WriteFile(filepath.Join(src,"PackageContents.xml"),[]byte(legacyManifest(target)),0644);e!=nil{t.Fatal(e)}
+ info:="Build=PASS\nRuntime=PENDING\nYear=2023\nFramework=net48\nDLL_SHA256="+hash+"\n"
+ if e:=os.WriteFile(filepath.Join(src,"BUILD_INFO.txt"),[]byte(info),0644);e!=nil{t.Fatal(e)}
+ fp,e:=legacyOwnedBundle(src,target);if e!=nil{t.Fatal(e)}
+ if _,e=existingOwnedBundle(src,target);e==nil{t.Fatal("legacy treated as system owned")}
+ p,e:=backupBundle(src,backupRoot,target,fp,true,io.Discard);if e!=nil{t.Fatal(e)}
+ if _,e=os.Stat(src);!os.IsNotExist(e){t.Fatal("duplicate legacy left")}
+ if e=restoreBundle(p,src);e!=nil{t.Fatal(e)}
+ if _,e=legacyOwnedBundle(src,target);e!=nil{t.Fatal(e)}
+ if e=os.WriteFile(filepath.Join(src,"unknown.dwg"),[]byte("preserve"),0644);e!=nil{t.Fatal(e)}
+ if _,e=backupBundle(src,backupRoot,target,fp,true,io.Discard);e==nil{t.Fatal("unknown file moved")}
+ if _,e=os.Stat(filepath.Join(src,"unknown.dwg"));e!=nil{t.Fatal("unrelated data disappeared")}
 }

@@ -12,9 +12,9 @@ class SetupWizard(unittest.TestCase):
         for s in ('WizardStyle=modern','WizardSmallImageFile=assets\\HNL-Layout-Small.bmp','SetupIconFile=assets\\HNL-Layout.ico'):
             self.assertIn(s,I)
     def test_scope(self):
-        for s in ('PrivilegesRequired=lowest','CreateAppDir=no','Uninstallable=no','CreateUninstallRegKey=no','CloseApplications=no','RestartApplications=no','Flags: dontcopy nocompression'):
+        for s in ('PrivilegesRequired=admin','CreateAppDir=yes','Uninstallable=yes','CreateUninstallRegKey=yes','CloseApplications=no','RestartApplications=no','Flags: dontcopy nocompression'):
             self.assertIn(s,I)
-        for s in ('[InstallDelete]','[UninstallDelete]','DelTree(','[Run]','[Registry]','PrivilegesRequired=admin'):
+        for s in ('[InstallDelete]','[UninstallDelete]','DelTree(','[Run]','[Registry]','PrivilegesRequired=lowest'):
             self.assertNotIn(s,I)
     def test_consent_and_error(self):
         self.assertIn('Result := not WizardSilent',I)
@@ -41,8 +41,13 @@ class SetupWizard(unittest.TestCase):
         self.assertIn('if inspect {',G)
         self.assertIn('existingOwnedBundle',G)
         self.assertIn('Backups',G)
+        self.assertIn('legacyOwnedBundle',G)
+        self.assertIn('ExecAsOriginalUser',I)
+        self.assertIn('CurUninstallStepChanged',I)
+        self.assertIn('--uninstall',I)
+        self.assertIn('HNL Tool\\Layout Manager Pro TEST',I)
         self.assertIn('Manual Browse',M)
     def test_existing_guards(self):
-        for s in ('noCAD()','checkedDLL(payload, entry)','os.Lstat(p.dest)','os.Rename(p.stage, p.dest)','Autodesk DLL copy blocked','Previous HNL Layout bundle exists'):
+        for s in ('noCAD()','checkedDLL(payload, entry)','existsBundle(p.dest)','os.Rename(p.stage,p.dest)','Autodesk DLL copy blocked','Previous generic HNL Layout bundle exists'):
             self.assertIn(s,G)
 if __name__=='__main__':unittest.main(verbosity=2)

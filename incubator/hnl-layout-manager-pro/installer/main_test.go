@@ -30,7 +30,8 @@ func TestMatrix(t *testing.T) {
 		if e := xml.Unmarshal([]byte(manifest(v)), &x); e != nil || x.XMLName.Local != "ApplicationPackage" {
 			t.Fatal(e)
 		}
-		if !strings.Contains(manifest(v), `SeriesMin="`+v.Series+`" SeriesMax="`+v.Series+`"`) {
+		if !strings.Contains(manifest(v), `<Command Global="LMP" Local="LMP" />`){t.Fatal("alias absent")}
+  if !strings.Contains(manifest(v), `SeriesMin="`+v.Series+`" SeriesMax="`+v.Series+`"`) {
 			t.Fatal(v)
 		}
 	}

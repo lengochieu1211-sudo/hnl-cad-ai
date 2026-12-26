@@ -37,7 +37,7 @@ $xml=@"
   <Components>
     <RuntimeRequirements OS="Win64" Platform="AutoCAD" SeriesMin="$series" SeriesMax="$series" />
     <ComponentEntry AppName="HNL Layout Manager" Version="2.2.0" ModuleName="./Contents/Windows/HnlLayout.dll" AppType=".Net" LoadOnCommandInvocation="True">
-      <Commands GroupName="HNL_LAYOUT"><Command Global="LTO" Local="LTO" /></Commands>
+      <Commands GroupName="HNL_LAYOUT"><Command Global="LTO" Local="LTO" /><Command Global="LMP" Local="LMP" /></Commands>
     </ComponentEntry>
   </Components>
 </ApplicationPackage>

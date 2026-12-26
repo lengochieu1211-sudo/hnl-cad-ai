@@ -58,16 +58,16 @@ func selectCAD(candidates []cadCandidate,manual string,probe cadProbe) ([]cadMat
  return out,notes
 }
 
-type setupOptions struct { manual,candidates,report string }
+type setupOptions struct { manual,candidates,report,originalProfile string }
 func parseSetupOptions(args []string)(setupOptions,error){
  var o setupOptions
- if len(args)>6||len(args)%2!=0{return o,fmt.Errorf("invalid installer arguments")}
+ if len(args)>8||len(args)%2!=0{return o,fmt.Errorf("invalid installer arguments")}
  seen:=map[string]bool{}
  for i:=0;i<len(args);i+=2{
   key,value:=args[i],args[i+1]
   if seen[key]||len(value)>32767||strings.ContainsAny(value,"\r\n\x00\""){return o,fmt.Errorf("invalid installer path argument")}
   seen[key]=true
-  switch key{case "--acad":o.manual=value;case "--candidates":o.candidates=value;case "--inspect-report":o.report=value;default:return o,fmt.Errorf("unsupported installer argument")}
+  switch key{case "--acad":o.manual=value;case "--candidates":o.candidates=value;case "--original-profile":o.originalProfile=value;case "--inspect-report":o.report=value;default:return o,fmt.Errorf("unsupported installer argument")}
  }
  return o,nil
 }

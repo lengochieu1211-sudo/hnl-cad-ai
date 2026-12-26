@@ -75,7 +75,7 @@ func seriesMatches(t Target, major, minor uint32) bool {
 	return t.Series == fmt.Sprintf("R%d.%d", major, minor)
 }
 func bundleName(t Target) string { return fmt.Sprintf("HNL.LayoutManager.TEST.%d.bundle", t.Year) }
-func manifest(t Target) string {
+func legacyManifest(t Target) string {
 	return fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?>
 <ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" Name="HNL Tool Layout Manager TEST %d" AppVersion="2.2.0" ProductCode="{E4575419-2674-4560-8DBA-36D89A00%04d}" UpgradeCode="{89E5C837-7C0A-4E6D-8A26-8118452C%04d}" Description="HNL Layout Manager TEST">
  <CompanyDetails Name="HNL Tool" />
@@ -83,5 +83,8 @@ func manifest(t Target) string {
  <ComponentEntry AppName="HNL Layout Manager" Version="2.2.0" ModuleName="./Contents/Windows/HnlLayout.dll" AppType=".Net" LoadOnCommandInvocation="True" LoadOnAutoCADStartup="False"><Commands GroupName="HNL_LAYOUT"><Command Global="LTO" Local="LTO" /></Commands></ComponentEntry>
  </Components>
 </ApplicationPackage>`, t.Year, t.Year, t.Year, t.Series, t.Series)
+}
+func manifest(t Target) string {
+ return strings.Replace(legacyManifest(t), `<Command Global="LTO" Local="LTO" />`, `<Command Global="LTO" Local="LTO" /><Command Global="LMP" Local="LMP" />`,1)
 }
 func dllPath(root string) string { return filepath.Join(root, "Contents", "Windows", "HnlLayout.dll") }
