@@ -228,6 +228,16 @@ namespace HNL.VXT.UI.Views
                 nameof(VxtPaletteViewModel.DimensionLinetype),
                 nameof(VxtPaletteViewModel.DimensionLineweight)));
 
+            if(view.CeilingSheetLayerPanel!=null)
+                body.Children.Add(new Expander
+                {
+                    Tag="HNL_CEILING_SHEET_LAYER",
+                    Header=new TextBlock {Text="Tấm trần",FontWeight=FontWeights.SemiBold,FontSize=10.5},
+                    Style=view.TryFindResource(typeof(Expander)) as Style,
+                    Margin=new Thickness(0,0,0,3),IsExpanded=false,
+                    Content=view.CeilingSheetLayerPanel
+                });
+
             expander.Content = body;
             card.Child = expander;
             return card;
@@ -288,13 +298,9 @@ namespace HNL.VXT.UI.Views
 
             if (title == "Dim")
             {
-                panel.Children.Add(CreateDimStyleRow(view));
-                panel.Children.Add(new TextBlock
-                {
-                    Text = "Layer/DimStyle này được dùng cho cả Preview Dim và Dim tạo thật.",
-                    Style = view.TryFindResource("HintText") as Style,
-                    Margin = new Thickness(CommonLabelWidth, 2, 0, 0)
-                });
+                var dimStyle=CreateDimStyleRow(view);
+                dimStyle.ToolTip="Layer/DimStyle này được dùng cho cả Preview Dim và Dim tạo thật.";
+                panel.Children.Add(dimStyle);
             }
 
             expander.Content = panel;

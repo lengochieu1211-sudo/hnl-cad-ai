@@ -1190,7 +1190,8 @@
                             </Grid>
                         </Expander.Header>
 
-                        <StackPanel Margin="0,11,0,0" IsEnabled="{Binding AutoDimension}">
+                        <StackPanel Margin="0,11,0,0">
+                            <StackPanel IsEnabled="{Binding AutoDimension}">
                             <Grid Margin="0,0,0,7">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
                                 <CheckBox IsChecked="{Binding DimMain}" Style="{StaticResource SecondaryToggleSwitch}"/>
@@ -1227,6 +1228,8 @@
                                     </Grid>
                                 </StackPanel>
                             </Border>
+                            </StackPanel>
+                            <ContentControl x:Name="ConcealedSheetDimHost"/>
                         </StackPanel>
                     </Expander>
                 </Border>

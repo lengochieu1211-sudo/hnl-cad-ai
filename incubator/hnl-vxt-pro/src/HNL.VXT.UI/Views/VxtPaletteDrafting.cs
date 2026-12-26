@@ -8,6 +8,9 @@ namespace HNL.VXT.UI.Views
 {
     public partial class VxtPaletteView
     {
+        // Construct once with the draft VM; the common concealed cards host these rows.
+        internal StackPanel CeilingSheetLayerPanel { get; private set; }
+
         private void InitializeDrafting()
         {
             WallDraftHost.Content=BuildDraftForm(ViewModel.WallDraft,false);
@@ -108,21 +111,42 @@ namespace HNL.VXT.UI.Views
             Input(layout,"Rộng tấm",nameof(vm.SheetWidth));Input(layout,"Dài tấm",nameof(vm.SheetLength));
             Input(layout,"Mảnh tối thiểu",nameof(vm.MinimumPiece));Input(layout,"So le tối thiểu",nameof(vm.MinimumStagger));
             Input(layout,"Khe cắt",nameof(vm.Kerf));
-            Check(layout,"Tận dụng tấm dư",nameof(vm.ReuseOffcuts),"Tận dụng tấm cắt dư");
-            Check(layout,"Nối ngang không đỡ",nameof(vm.AllowCrossSeams),"Chỉ dùng theo cấu tạo được duyệt. Mặc định kiểm tra thanh đỡ; không tự công nhận EI/chịu lực.");
+            if(!ceiling)
+            {
+                Check(layout,"Tận dụng tấm dư",nameof(vm.ReuseOffcuts),"Tận dụng tấm cắt dư");
+                Check(layout,"Nối ngang không đỡ",nameof(vm.AllowCrossSeams),"Chỉ dùng theo cấu tạo được duyệt. Mặc định kiểm tra thanh đỡ; không tự công nhận EI/chịu lực.");
+            }
+            else
+            {
+                var technical=new StackPanel{Margin=new Thickness(0,4,0,2)};
+                Check(technical,"Nối ngang không đỡ",nameof(vm.AllowCrossSeams),"Chỉ dùng theo cấu tạo được duyệt. Mặc định kiểm tra thanh đỡ; không tự công nhận EI/chịu lực.");
+                layout.Children.Add(new Expander{Tag="HNL_CEILING_SHEET_TECHNICAL",Header="Tùy chọn kỹ thuật",IsExpanded=false,Content=technical});
+            }
             sheets.Children.Add(layout);
             var confirmNote=new TextBlock{Text="Xác nhận cấu tạo khi tạo",Style=(Style)Resources["HintText"],TextWrapping=TextWrapping.Wrap,ToolTip="Chỉ tạo tấm sau khi kiểm tra hướng và mối nối theo cấu tạo được duyệt. Xem trước không thay đổi bản vẽ."};
             confirmNote.SetBinding(VisibilityProperty,new Binding(nameof(vm.DrawSheets)){Converter=new BooleanToVisibilityConverter()});sheets.Children.Add(confirmNote);
-            Panel resource=ceiling?sheets:Card("6. Layer và DIM",false);
+            var dimInputs=new StackPanel();dimInputs.SetBinding(VisibilityProperty,new Binding(nameof(vm.DrawDimensions)){Converter=new BooleanToVisibilityConverter()});
             if(!ceiling)
             {
+                var resource=Card("6. Layer và DIM",false);
                 Input(resource,"Layer C",nameof(vm.StudLayer));Input(resource,"Layer U",nameof(vm.TrackLayer));
                 Input(resource,"Layer gia cố",nameof(vm.OpeningLayer));Input(resource,"Layer tấm A",nameof(vm.SheetLayerA));Input(resource,"Layer tấm B",nameof(vm.SheetLayerB));
+                Check(resource,"Vẽ DIM",nameof(vm.DrawDimensions));
+                Input(dimInputs,"Layer DIM",nameof(vm.DimLayer));
+                Combo(dimInputs,"Kiểu DIM",nameof(vm.DimStyleOptions),nameof(vm.SelectedDimStyle));
+                resource.Children.Add(dimInputs);
             }
-            else Input(resource,"Layer tấm",nameof(vm.CeilingSheetLayer));
-            Check(resource,"Vẽ DIM",nameof(vm.DrawDimensions));
-            var dimInputs=new StackPanel();dimInputs.SetBinding(VisibilityProperty,new Binding(nameof(vm.DrawDimensions)){Converter=new BooleanToVisibilityConverter()});
-            Input(dimInputs,"Layer DIM",nameof(vm.DimLayer));Combo(dimInputs,"Kiểu DIM",nameof(vm.DimStyleOptions),nameof(vm.SelectedDimStyle));resource.Children.Add(dimInputs);
+            else
+            {
+                CeilingSheetLayerPanel=new StackPanel{DataContext=vm,IsEnabled=vm.Available,Margin=new Thickness(0,5,0,3)};
+                Input(CeilingSheetLayerPanel,"Layer tấm",nameof(vm.CeilingSheetLayer));
+                var boardDimPanel=new StackPanel{DataContext=vm,IsEnabled=vm.Available,Margin=new Thickness(0,7,0,0)};
+                Check(boardDimPanel,"Vẽ DIM tấm",nameof(vm.DrawDimensions));
+                Input(dimInputs,"Layer DIM tấm",nameof(vm.DimLayer));
+                Combo(dimInputs,"DimStyle tấm",nameof(vm.DimStyleOptions),nameof(vm.SelectedDimStyle));
+                boardDimPanel.Children.Add(dimInputs);
+                ConcealedSheetDimHost.Content=boardDimPanel;
+            }
             var actions=ceiling?sheets:Card("7. Xem trước / vật tư");
             var headline=new TextBlock{Style=(Style)Resources["FieldLabel"],TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,4)};
             headline.SetBinding(TextBlock.TextProperty,new Binding(nameof(vm.StatusHeadline)));actions.Children.Add(headline);

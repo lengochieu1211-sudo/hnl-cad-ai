@@ -47,7 +47,7 @@ namespace HNL.VXT.UI.Smoke
             Require(gear!=null&&card!=null,"actual concealed Layer & display card");
             var root=card.Child as Expander;Require(root!=null,"actual section expander");
             var subs=((StackPanel)root.Content).Children.OfType<Expander>().ToArray();
-            Require(subs.Length==4,"XC/XP/Ty/DIM sections");
+            Require(subs.Length==5,"XC/XP/Ty/DIM/board layer sections");
             var commonExpander=(Style)view.TryFindResource(typeof(Expander));
             var old=(Style)view.TryFindResource("SubExpanderStyle");
             var commonCombo=(Style)view.TryFindResource(typeof(ComboBox));
@@ -65,7 +65,7 @@ namespace HNL.VXT.UI.Smoke
                 Require(standardTemplate!=null,"real common HCF settings dropdown template");
                 gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
                 root.IsExpanded=true;
-                for(int i=0;i<subs.Length;i++)subs[i].IsExpanded=i==0||i==3;
+                for(int i=0;i<subs.Length;i++)subs[i].IsExpanded=i==0||i==3||i==4;
                 Drain(view);card.BringIntoView();Drain(view);
                 var combos=Tree(card).OfType<ComboBox>().ToArray();
                 Require(combos.Length==13,"13 color/linetype/lineweight/DIM style selectors");
@@ -88,7 +88,7 @@ namespace HNL.VXT.UI.Smoke
                 Save(view,folder,"layer-display-after-"+suffix+".png",144);
                 Save(view,folder,"layer-display-full-"+suffix+".png",144);
             }
-            Console.WriteLine("PASS Layer/display: 4 sections common chevron, 13 native HCF selectors, both themes x 100/120%, resource selections retained, actual comparative renders.");
+            Console.WriteLine("PASS Layer/display: 5 sections common chevron, 13 native HCF selectors, both themes x 100/120%, resource selections retained, actual comparative renders.");
         }
     }
 }

@@ -74,7 +74,7 @@ namespace HNL.VXT.UI.ViewModels
         private bool _draftAllowCrossSeams;
         public bool AllowCrossSeams{get=>_draftAllowCrossSeams;set=>Assign(ref _draftAllowCrossSeams,value,nameof(AllowCrossSeams));}
         private bool _draftReuseOffcuts=true;
-        public bool ReuseOffcuts{get=>_draftReuseOffcuts;set=>Assign(ref _draftReuseOffcuts,value,nameof(ReuseOffcuts));}
+        public bool ReuseOffcuts{get=>IsCeiling||_draftReuseOffcuts;set=>Assign(ref _draftReuseOffcuts,IsCeiling||value,nameof(ReuseOffcuts));}
         private string _draftSheetWidth="1220";
         public string SheetWidth{get=>_draftSheetWidth;set=>Assign(ref _draftSheetWidth,value,nameof(SheetWidth));}
         private string _draftSheetLength="2440";
@@ -223,7 +223,7 @@ namespace HNL.VXT.UI.ViewModels
             {
                 s.PreferredStart=Array.IndexOf(SheetStarts,SheetStart);
                 s.SheetDirection=Direction==Directions[1]?SheetDirection.Perpendicular:Direction==Directions[2]?SheetDirection.Mixed:SheetDirection.Parallel;
-                s.AllowCrossSeamsWithoutContinuousBacking=AllowCrossSeams;s.ReuseOffcuts=ReuseOffcuts;
+                s.AllowCrossSeamsWithoutContinuousBacking=AllowCrossSeams;s.ReuseOffcuts=IsCeiling||ReuseOffcuts;
                 s.SheetWidth=Read(SheetWidth,"Tấm rộng");s.SheetLength=Read(SheetLength,"Tấm dài");
                 s.MinimumPiece=Read(MinimumPiece,"Mảnh nhỏ nhất");s.MinimumStagger=Read(MinimumStagger,"So le");
                 s.Kerf=Read(Kerf,"Khe cắt");
