@@ -33,7 +33,7 @@ func msg(body string, flags uintptr) uintptr {
 func fileVersion(p string) (uint32, uint32, error) {
 	var handle uint32
 	n, _, _ := version.NewProc("GetFileVersionInfoSizeW").Call(uintptr(unsafe.Pointer(ptr(p))), uintptr(unsafe.Pointer(&handle)))
-	if n == 0 {
+	if n == 0 || n > 16*1024*1024 {
 		return 0, 0, errors.New("cannot read CAD DLL version")
 	}
 	b := make([]byte, n)
@@ -75,16 +75,16 @@ func noCAD() error {
 
 type installTarget struct {
 	t                     Target
-	dir, tfm, stage, dest string
+	dir, tfm, stage, dest, previousFingerprint string
 }
 
-func run(log io.Writer) error {
+func run(log io.Writer, options setupOptions, inspect bool) error {
 	if e := noCAD(); e != nil {
 		return e
 	}
 	pf := os.Getenv("ProgramFiles")
 	app := os.Getenv("APPDATA")
-	if !filepath.IsAbs(pf) || !filepath.IsAbs(app) {
+	if !filepath.IsAbs(app) {
 		return errors.New("Windows folders unavailable")
 	}
 	raw, e := payload.ReadFile("payload/compatibility.csv")
@@ -118,45 +118,29 @@ func run(log io.Writer) error {
 	}
 	plans := []installTarget{}
 	var skipped []string
-	for _, t := range ts {
-		dir := filepath.Join(pf, "Autodesk", fmt.Sprintf("AutoCAD %d", t.Year))
-		if !exists(filepath.Join(dir, "acad.exe")) {
-			continue
-		}
-		if !exists(filepath.Join(dir, "AcCoreMgd.dll")) || !exists(filepath.Join(dir, "AcDbMgd.dll")) {
-			skipped = append(skipped, fmt.Sprint(t.Year, " missing SDK DLL"))
-			continue
-		}
-		a, b, e := fileVersion(filepath.Join(dir, "AcMgd.dll"))
-		if e != nil || !seriesMatches(t, a, b) {
-			skipped = append(skipped, fmt.Sprint(t.Year, " SDK series mismatch"))
-			continue
-		}
-		data, _ := os.ReadFile(filepath.Join(dir, "acad.runtimeconfig.json"))
-		tfm, e := framework(t, data)
-		if e != nil {
-			skipped = append(skipped, fmt.Sprintf("%d: %v", t.Year, e))
-			continue
-		}
+	matches, e := discoverCAD(ts, log, options.manual, options.candidates)
+	if e != nil { return e }
+	for _, m := range matches {
+		t,dir,tfm := m.Target,m.Dir,m.Framework
 		if offline {
 			if _, ok := compiled[targetKey(t.Year, tfm)]; !ok {
-				skipped = append(skipped, fmt.Sprintf("%d (%s): no compiled DLL", t.Year, tfm))
+				skipped = append(skipped, fmt.Sprintf("AutoCAD %d (%s): không có DLL phù hợp trong bộ cài này", t.Year, tfm))
 				continue
 			}
 		}
 		dest := filepath.Join(root, bundleName(t))
-		if _, e = os.Lstat(dest); !os.IsNotExist(e) {
-			skipped = append(skipped, fmt.Sprint(t.Year, " TEST bundle already exists or inaccessible"))
-			continue
+		previous := ""
+		if _, err := os.Lstat(dest); !os.IsNotExist(err) {
+			previous, e = existingOwnedBundle(dest,t)
+			if e != nil {
+				skipped = append(skipped,fmt.Sprintf("AutoCAD %d: bundle TEST hiện có không xác minh được (%v). Không ghi đè.",t.Year,e))
+				continue
+			}
 		}
-		plans = append(plans, installTarget{t: t, dir: dir, tfm: tfm, dest: dest})
+		plans = append(plans, installTarget{t: t, dir: dir, tfm: tfm, dest: dest, previousFingerprint:previous})
 	}
-	if len(skipped) > 0 {
-		fmt.Fprintln(log, "Skipped:", strings.Join(skipped, "; "))
-	}
-	if len(plans) == 0 {
-		return errors.New("No eligible AutoCAD installation in standard Autodesk folders; see log")
-	}
+	if len(skipped) > 0 { fmt.Fprintln(log,"Skipped:", strings.Join(skipped,"; ")) }
+	if len(plans)==0 { return fmt.Errorf("Đã phát hiện AutoCAD nhưng chưa thể cài:\n%s", strings.Join(skipped,"\n")) }
 	dotnet := filepath.Join(pf, "dotnet", "dotnet.exe")
 	if !offline {
 		if !exists(dotnet) {
@@ -178,12 +162,15 @@ func run(log io.Writer) error {
 	}
 	names := []string{}
 	for _, p := range plans {
-		names = append(names, fmt.Sprintf("AutoCAD %d (%s)", p.t.Year, p.tfm))
+		action := "Cài mới"
+		if p.previousFingerprint!="" {action="Cập nhật TEST (giữ bản sao lưu ngoài ApplicationPlugins)"}
+		names = append(names, fmt.Sprintf("AutoCAD %d (%s) — %s\n%s", p.t.Year, p.tfm, action, p.dir))
 	}
 	mode := "Bộ cài sẽ biên dịch trên máy bằng SDK đã cài (NuGet có thể cần mạng)."
 	if offline {
 		mode = "Cài DLL đã biên dịch, không cần SDK hoặc mạng. Các phiên bản không có DLL sẽ bỏ qua."
 	}
+	if inspect { fmt.Fprintln(log,"\nKẾ HOẠCH CÀI:");fmt.Fprintln(log,strings.Join(names,"\n"));return nil }
 	if msg("Cài bản TEST cho:\n"+strings.Join(names, "\n")+"\n\n"+mode+" Không thay đổi bảo mật CAD. Chưa nghiệm thu runtime.\nBấm Yes để tiếp tục.", 0x24) != 6 {
 		return errors.New("Cancelled; nothing installed")
 	}
@@ -274,19 +261,51 @@ func run(log io.Writer) error {
 	}
 	installed := []string{}
 	for _, p := range plans {
-		if _, e = os.Lstat(p.dest); !os.IsNotExist(e) {
-			return fmt.Errorf("destination appeared: %s; installed: %v", p.dest, installed)
+		m,err:=probeCAD(ts,cadCandidate{p.dir,"Recheck",p.t.Series})
+		if err!=nil||m.Target.Year!=p.t.Year||m.Framework!=p.tfm {return fmt.Errorf("AutoCAD %d changed since preview; installed: %v",p.t.Year,installed)}
+		backup := ""
+		if p.previousFingerprint=="" {
+			if _, e = os.Lstat(p.dest); !os.IsNotExist(e) {
+				return fmt.Errorf("destination appeared: %s; installed: %v", p.dest, installed)
+			}
+		} else {
+			current,err:=existingOwnedBundle(p.dest,p.t)
+			if err!=nil||current!=p.previousFingerprint{return fmt.Errorf("Existing TEST bundle changed after confirmation: %s; installed: %v",p.dest,installed)}
+			backupRoot:=filepath.Join(app,"HNL","LayoutManager","Backups")
+			if err=os.MkdirAll(backupRoot,0755);err!=nil{return err}
+			if st,err:=os.Lstat(backupRoot);err!=nil||!st.IsDir()||st.Mode()&os.ModeSymlink!=0{return fmt.Errorf("backup directory is not a regular directory")}
+			container,err:=os.MkdirTemp(backupRoot,fmt.Sprintf("CAD%d-",p.t.Year));if err!=nil{return err}
+			backup=filepath.Join(container,bundleName(p.t))
+			if err=os.Rename(p.dest,backup);err!=nil{return fmt.Errorf("cannot back up prior LMP TEST bundle: %w",err)}
+			fmt.Fprintln(log,"Previous TEST bundle backed up (outside ApplicationPlugins):",backup)
 		}
 		if e = os.Rename(p.stage, p.dest); e != nil {
+			if backup!="" {
+				if _,err:=os.Lstat(p.dest);os.IsNotExist(err) {
+					if err=os.Rename(backup,p.dest);err!=nil{return fmt.Errorf("install failed; restore manually from retained backup %s: %w",backup,err)}
+				}else{return fmt.Errorf("install failed; destination now occupied; retained backup %s: %w",backup,e)}
+			}
 			return fmt.Errorf("install %d failed: %w; installed: %v", p.t.Year, e, installed)
 		}
 		installed = append(installed, p.dest)
 		fmt.Fprintln(log, "Installed:", p.dest)
 	}
+
 	return nil
 }
 func main() { os.Exit(entry()) }
 func entry() int {
+	options,err:=parseSetupOptions(os.Args[1:])
+	if err!=nil {msg(err.Error(),0x10);return 1}
+	if options.report!="" {
+		self,e:=os.Executable();if e!=nil{return 2}
+		name:=filepath.Base(options.report)
+		if !strings.HasPrefix(name,"HNL-Layout-Plan-")||!strings.HasSuffix(name,".txt")||!sameDirectory(filepath.Dir(options.report),filepath.Dir(self)){return 2}
+		f,e:=os.OpenFile(options.report,os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600);if e!=nil{return 2}
+		defer f.Close()
+		if e=run(f,options,true);e!=nil {fmt.Fprintln(f,"\nCHƯA THỂ CÀI:",e);return 2}
+		return 0
+	}
 	kernel.NewProc("SetConsoleOutputCP").Call(65001)
 	dir, e := os.UserCacheDir()
 	if e != nil {
@@ -307,7 +326,7 @@ func entry() int {
 	// GUI subsystem has no console; the file log must remain first and reliable.
 	log := io.Writer(f)
 	fmt.Fprintf(log, "HNL Layout Manager 2.2.3 packaging TEST | offline=%v\n", offline)
-	if e = run(log); e != nil {
+	if e = run(log,options,false); e != nil {
 		fmt.Fprintln(log, e)
 		msg("Chưa hoàn tất cài đặt:\n"+e.Error()+"\nLog: "+f.Name(), 0x10)
 		return 1

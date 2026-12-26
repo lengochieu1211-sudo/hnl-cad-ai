@@ -18,7 +18,8 @@ public static class HnlWizardSmoke {
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder s,int n);
  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
- [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SetWindowText(IntPtr h,string text);
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint flags);
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out RECT r);
@@ -27,7 +28,9 @@ public static class HnlWizardSmoke {
  public static string Text(IntPtr h) { var b=new StringBuilder(1024); GetWindowText(h,b,b.Capacity); return b.ToString(); }
  public static string Class(IntPtr h) { var b=new StringBuilder(256); GetClassName(h,b,b.Capacity); return b.ToString(); }
  public static IntPtr Wizard() { IntPtr result=IntPtr.Zero; EnumWindows((h,l)=>{if(IsWindowVisible(h)&&Class(h)=="TWizardForm" && Text(h).Contains("HNL Layout Manager Pro")){result=h;return false;}return true;},IntPtr.Zero);return result;}
- public static IntPtr Button(IntPtr parent,string label) { IntPtr result=IntPtr.Zero;EnumChildWindows(parent,(h,l)=>{if(IsWindowVisible(h)&&IsWindowEnabled(h)&&Text(h).Replace("&","").Trim().TrimEnd('>').Trim().Equals(label,StringComparison.OrdinalIgnoreCase)&&Class(h).Contains("Button")){result=h;return false;}return true;},IntPtr.Zero);return result; }
+ public static IntPtr Button(IntPtr parent,string label) {return AnyButton(parent,label,false);}
+ public static IntPtr AnyButton(IntPtr parent,string label,bool allowDisabled) { IntPtr result=IntPtr.Zero;EnumChildWindows(parent,(h,l)=>{if(IsWindowVisible(h)&&(allowDisabled||IsWindowEnabled(h))&&Text(h).Replace("&","").Trim().TrimEnd('>').Trim().Equals(label,StringComparison.OrdinalIgnoreCase)&&Class(h).Contains("Button")){result=h;return false;}return true;},IntPtr.Zero);return result; }
+ public static void SetInput(IntPtr parent,string value) {IntPtr result=IntPtr.Zero;EnumChildWindows(parent,(h,l)=>{if(IsWindowVisible(h)&&IsWindowEnabled(h)&&(Class(h)=="TEdit"||Class(h)=="TNewEdit"||Class(h)=="TPasswordEdit")){result=h;return false;}return true;},IntPtr.Zero); if(result==IntPtr.Zero||!SetWindowText(result,value))throw new Exception("Manual AutoCAD input not found");}
  public static void Click(IntPtr h){if(h==IntPtr.Zero)throw new Exception("button missing");PostMessage(h,0xF5,IntPtr.Zero,IntPtr.Zero);}
  public static void Close(IntPtr h){PostMessage(h,0x10,IntPtr.Zero,IntPtr.Zero);}
 }
@@ -67,14 +70,26 @@ function Capture($h,[string]$name) {
     $bmp.Save((Join-Path $Evidence ($name+'.png')),[System.Drawing.Imaging.ImageFormat]::Png)
   } finally {$g.Dispose();$bmp.Dispose()}
 }
-function Launch($file,$prefix) {
+function Launch($file,$prefix,$manual="") {
   $log=Join-Path $Evidence ($prefix+'.log')
   $p=Start-Process -FilePath $file -ArgumentList @('/NORESTART',('/LOG="'+$log+'"')) -PassThru
   $h=Wait-Wizard
   Capture $h ($prefix+'-welcome')
   [HnlWizardSmoke]::Click((Wait-Button $h 'Next'));Start-Sleep -Milliseconds 400
-  [void](Wait-Button $h 'Install')
+  [void](Wait-Button $h 'Next')
+  if($manual){[HnlWizardSmoke]::SetInput($h,$manual)}
+  Capture $h ($prefix+'-select')
+  [HnlWizardSmoke]::Click((Wait-Button $h 'Next'))
+  $install=[IntPtr]::Zero
+  for($i=0;$i -lt 80;$i++){
+    $install=[HnlWizardSmoke]::AnyButton($h,'Install',$true)
+    if($install -ne [IntPtr]::Zero){break}
+    Start-Sleep -Milliseconds 150
+  }
+  if($install -eq [IntPtr]::Zero){throw 'No Ready page'}
   Capture $h ($prefix+'-ready')
+  if($prefix -eq 'actual' -and [HnlWizardSmoke]::IsWindowEnabled($install)){throw 'CI has no eligible real AutoCAD: Install must be disabled'}
+  if($prefix -ne 'actual' -and -not [HnlWizardSmoke]::IsWindowEnabled($install)){throw 'Valid dummy detection report should enable Install'}
   return [pscustomobject]@{Process=$p;Window=$h;Log=$log}
 }
 function Close-Wizard($run) {
@@ -95,7 +110,7 @@ function Close-Wizard($run) {
 # Actual distributable wrapper is exercised up to Ready only. Never click Install.
 $run=Launch ((Resolve-Path $Setup).Path) 'actual'
 Close-Wizard $run
-'Exact package: real Inno wizard welcome/ready + extracted helper SHA256 confirmed. No install.' | Set-Content (Join-Path $Evidence 'SMOKE.txt')
+'Exact package: actual Inno welcome/AutoCAD Browse/Ready, no eligible CAD blocks Install; embedded helper SHA verified. No install.' | Set-Content (Join-Path $Evidence 'SMOKE.txt')
 if($FixturePages){
   $root=Split-Path -Parent $PSScriptRoot
   $tmp=Join-Path ([IO.Path]::GetTempPath()) ('HNL-wizard-fixture-'+[Guid]::NewGuid())
@@ -106,8 +121,16 @@ if($FixturePages){
     & (Join-Path $PSScriptRoot 'Generate-SetupWizardBrand.ps1') -InstallerDir $tmp
     @'
 package main
-import("os";"time")
-func main(){time.Sleep(5*time.Second);if os.Getenv("HNL_WIZARD_FIXTURE_RESULT")=="error"{os.Exit(1)}}
+import("os";"time";"strings")
+func main(){
+args:=os.Args[1:];manual,report:="",""
+for i:=0;i+1<len(args);i+=2{switch args[i]{case "--acad":manual=args[i+1];case "--inspect-report":report=args[i+1]}}
+if report!="" {
+if !strings.HasSuffix(strings.ToLower(manual),"acad.exe"){os.WriteFile(report,[]byte("fixture did not receive manual path"),0600);os.Exit(2)}
+os.WriteFile(report,[]byte("FIXTURE - no CAD writes\nAutoCAD 2023 (net48) - checked manual path:\n"+manual),0600);return
+}
+time.Sleep(5*time.Second);if os.Getenv("HNL_WIZARD_FIXTURE_RESULT")=="error"{os.Exit(1)}
+}
 '@ | Set-Content -Encoding ascii (Join-Path $tmp 'fixture.go')
     $dummy=Join-Path $tmp 'HNL-Layout-Helper.exe'
     & go build '-ldflags=-H=windowsgui' -o $dummy (Join-Path $tmp 'fixture.go')
@@ -117,9 +140,11 @@ func main(){time.Sleep(5*time.Second);if os.Getenv("HNL_WIZARD_FIXTURE_RESULT")=
     & $iscc '/DSetupOutput=HNL-Wizard-UI-Fixture' '/DSetupTargets=FIXTURE - no AutoCAD writes' "/DHelperSha=$sum" (Join-Path $tmp 'HNL.Layout.Universal.Setup.iss')
     if($LASTEXITCODE){throw 'Fixture wizard compile failed'}
     $fixture=Join-Path $tmp 'wizard-output\HNL-Wizard-UI-Fixture.exe'
+    $manual=Join-Path $tmp 'acad.exe'
+    Set-Content -Path $manual -Value 'Fixture path only; not executable'
     foreach($mode in @('success','error')){
       $env:HNL_WIZARD_FIXTURE_RESULT=$mode
-      $f=Launch $fixture ("fixture-"+$mode)
+      $f=Launch $fixture ("fixture-"+$mode) $manual
       [HnlWizardSmoke]::Click((Wait-Button $f.Window 'Install'));Start-Sleep -Milliseconds 1300
       Capture $f.Window ("fixture-"+$mode+'-progress')
       Start-Sleep -Milliseconds 5000
@@ -130,7 +155,7 @@ func main(){time.Sleep(5*time.Second);if os.Getenv("HNL_WIZARD_FIXTURE_RESULT")=
       } else { Close-Wizard $f }
       if([HnlWizardSmoke]::Wizard() -ne [IntPtr]::Zero){throw 'Fixture did not close'}
     }
-    'Progress/success/error exercised in same wizard with harmless dummy helper. No AutoCAD/bundle writes.'|Add-Content (Join-Path $Evidence 'SMOKE.txt')
+    'Manual file input passed to harmless dummy read-only plan, then progress/success/error exercised. No AutoCAD/bundle writes.'|Add-Content (Join-Path $Evidence 'SMOKE.txt')
   }finally{
     Remove-Item Env:HNL_WIZARD_FIXTURE_RESULT -ErrorAction SilentlyContinue
     Remove-Item $tmp -Recurse -Force
