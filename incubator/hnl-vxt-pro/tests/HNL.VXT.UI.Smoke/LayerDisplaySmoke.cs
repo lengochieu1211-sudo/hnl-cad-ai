@@ -33,7 +33,10 @@ namespace HNL.VXT.UI.Smoke
         private static void Save(FrameworkElement view,string folder,string name,double dpi)
         {
             var scale=dpi/96.0;var bitmap=new RenderTargetBitmap((int)Math.Ceiling(view.ActualWidth*scale),(int)Math.Ceiling(view.ActualHeight*scale),dpi,dpi,PixelFormats.Pbgra32);
-            bitmap.Render(view);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));using var file=File.Create(Path.Combine(folder,name));png.Save(file);
+            bitmap.Render(view);
+            var stride=bitmap.PixelWidth*4;var pixels=new byte[stride*bitmap.PixelHeight];bitmap.CopyPixels(pixels,stride,0);
+            Require(pixels.Where((value,index)=>index%4==3&&value>0).Count()>bitmap.PixelWidth*bitmap.PixelHeight/2,"visible screenshot alpha");
+            var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));using var file=File.Create(Path.Combine(folder,name));png.Save(file);
         }
         internal static void Run(VxtPaletteView view,Window window,string folder)
         {
@@ -77,12 +80,12 @@ namespace HNL.VXT.UI.Smoke
                 // Render baseline subsection template only to document the actual previous visual,
                 // without changing product source or selected model values.
                 foreach(var sub in subs)sub.Style=old;
-                Drain(view);Save(card,folder,"layer-display-before-"+suffix+".png",144);
+                Drain(view);card.BringIntoView();Drain(view);Save(view,folder,"layer-display-before-"+suffix+".png",144);
                 foreach(var sub in subs)sub.Style=commonExpander;
                 Drain(view);card.BringIntoView();Drain(view);
                 Require(subs.All(e=>ReferenceEquals(e.Template,root.Template)),"same native HCF expander template");
                 Require(selected.SequenceEqual(combos.Select(x=>x.SelectedItem)),"selected resources preserved");
-                Save(card,folder,"layer-display-after-"+suffix+".png",144);
+                Save(view,folder,"layer-display-after-"+suffix+".png",144);
                 Save(view,folder,"layer-display-full-"+suffix+".png",144);
             }
             Console.WriteLine("PASS Layer/display: 4 sections common chevron, 13 native HCF selectors, both themes x 100/120%, resource selections retained, actual comparative renders.");

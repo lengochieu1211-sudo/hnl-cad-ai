@@ -631,7 +631,9 @@ namespace HNL.VXT.AutoCAD
                     var partitioned = VxtPolylineDirectionPartitioner.Partition(
                         session.Boundaries[boundaryIndex],
                         pathPoints,
-                        session.GlobalFurringFromFarEdge).ToList();
+                        session.GlobalFurringFromFarEdge,
+                        boundaryIndex < session.BoundaryHoleGroups.Count
+                            ? session.BoundaryHoleGroups[boundaryIndex] : null).ToList();
 
                     if (partitioned.Count != pathPoints.Count - 1)
                         throw new InvalidOperationException(

@@ -20,7 +20,8 @@ namespace HNL.VXT.Core.Layout
         public static IReadOnlyList<VxtLayoutRegion> Partition(
             Boundary2 boundary,
             IReadOnlyList<Point2> pathPoints,
-            bool furringFromFarEdge = false)
+            bool furringFromFarEdge = false,
+            IReadOnlyList<Boundary2> boundaryHoles = null)
         {
             if (boundary == null) throw new ArgumentNullException(nameof(boundary));
             if (pathPoints == null) throw new ArgumentNullException(nameof(pathPoints));
@@ -51,6 +52,10 @@ namespace HNL.VXT.Core.Layout
             if (!isClosed && TryPartitionOrthogonalStrip(boundary, points, directions,
                 furringFromFarEdge, out var stripRegions))
                 return stripRegions;
+
+            if (isClosed && TryPartitionRectangularRing(boundary, boundaryHoles, points, directions,
+                furringFromFarEdge, out var ringRegions))
+                return ringRegions;
 
             // Four-sided orthogonal closed guides need an opposite-side bisector too.
             // Adjacent corner bisectors alone overlap for elongated rectangles (KX.dxf).
@@ -134,6 +139,95 @@ namespace HNL.VXT.Core.Layout
             }
 
             return regions;
+        }
+
+        // Only a true rectangular ring with one explicitly selected hole qualifies.
+        // The first and opposite legs own the four corners. Remaining legs fill the
+        // intermediate strips. Preserve guide ordering and actual hole-edge coordinates.
+        private static bool TryPartitionRectangularRing(Boundary2 outer, IReadOnlyList<Boundary2> holes,
+            IReadOnlyList<Point2> points, IReadOnlyList<Vector2> directions, bool farEdge,
+            out IReadOnlyList<VxtLayoutRegion> regions)
+        {
+            regions = null;
+            if (holes == null || holes.Count != 1 || holes[0] == null || directions.Count != 4)
+                return false;
+            const double tol = 1e-5;
+            var u = directions[0];
+            var v = new Vector2(-u.Y, u.X);
+            var origin = outer.Vertices[0];
+            Point2 Local(Point2 p) => new Point2((p.X-origin.X)*u.X+(p.Y-origin.Y)*u.Y,
+                (p.X-origin.X)*v.X+(p.Y-origin.Y)*v.Y);
+            Point2 World(Point2 p) => new Point2(origin.X+p.X*u.X+p.Y*v.X,
+                origin.Y+p.X*u.Y+p.Y*v.Y);
+            for (int i = 0; i < 4; i++)
+            {
+                var d = directions[i];
+                var dot = i % 2 == 0 ? d.X*v.X+d.Y*v.Y : d.X*u.X+d.Y*u.Y;
+                if (Math.Abs(dot) > 1e-9) return false;
+            }
+            if (!TryRectangle(outer.Vertices.Select(Local).ToList(), out var a, out var b) ||
+                !TryRectangle(holes[0].Vertices.Select(Local).ToList(), out var c, out var d2))
+                return false;
+            if (c.X-a.X <= 1 || c.Y-a.Y <= 1 || b.X-d2.X <= 1 || b.Y-d2.Y <= 1)
+                return false;
+
+            var strips = new[] {
+                Rect(a.X, a.Y, b.X, c.Y), Rect(a.X, d2.Y, b.X, b.Y),
+                Rect(a.X, c.Y, c.X, d2.Y), Rect(d2.X, c.Y, b.X, d2.Y)
+            };
+            // Each guide midpoint must lie strictly inside exactly one compatible strip.
+            var claimed = new HashSet<int>();
+            var result = new List<VxtLayoutRegion>(4);
+            for (int i = 0; i < 4; i++)
+            {
+                var m = Local((points[i]+points[i+1])*0.5);
+                int found = -1;
+                for (int k = 0; k < strips.Length; k++)
+                {
+                    if ((k < 2) != (i % 2 == 0)) continue;
+                    var lo = strips[k][0]; var hi = strips[k][2];
+                    if (m.X > lo.X+tol && m.X < hi.X-tol && m.Y > lo.Y+tol && m.Y < hi.Y-tol)
+                        found = k;
+                }
+                if (found < 0 || !claimed.Add(found)) return false;
+                var poly = strips[found].Select(World).ToList();
+                if (Math.Abs(SignedArea(strips[found])) < 1) return false;
+                result.Add(MakeRegion(poly, directions[i], farEdge));
+            }
+            var wanted = Math.Abs(SignedArea(outer.Vertices.Select(Local).ToList())) -
+                Math.Abs(SignedArea(holes[0].Vertices.Select(Local).ToList()));
+            var total = strips.Sum(r => Math.Abs(SignedArea(r)));
+            if (Math.Abs(total-wanted) > Math.Max(0.01, wanted*1e-8)) return false;
+            regions = result;
+            return true;
+        }
+
+        private static List<Point2> Rect(double x0, double y0, double x1, double y1)
+            => new List<Point2> { new Point2(x0,y0), new Point2(x1,y0),
+                new Point2(x1,y1), new Point2(x0,y1) };
+
+        private static bool TryRectangle(List<Point2> polygon, out Point2 min, out Point2 max)
+        {
+            min = new Point2(polygon.Min(p => p.X), polygon.Min(p => p.Y));
+            max = new Point2(polygon.Max(p => p.X), polygon.Max(p => p.Y));
+            const double tol = 1e-5;
+            // Limit to literal rectangles (no extra collinear points or rounded corners).
+            if (polygon.Count != 4 || max.X-min.X <= 1 || max.Y-min.Y <= 1) return false;
+            var corners = Rect(min.X,min.Y,max.X,max.Y);
+            var ordered = new List<int>();
+            foreach (var p in polygon)
+            {
+                var k = corners.FindIndex(q => q.DistanceTo(p) <= tol);
+                if (k < 0 || ordered.Contains(k)) return false;
+                ordered.Add(k);
+            }
+            // Reject crossed ordering; winding may be CW or CCW.
+            for (int i=0; i<4; i++)
+            {
+                int delta = Math.Abs(ordered[i]-ordered[(i+1)%4]);
+                if (delta != 1 && delta != 3) return false;
+            }
+            return true;
         }
 
         private static bool TryPartitionOrthogonalStrip(
