@@ -352,7 +352,8 @@ namespace HNL.VXT.UI.Smoke
                 if(!view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}
                 language.SelectedItem="En";Drain(view);gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
                 Require(Find<TextBlock>((DependencyObject)boardHeader.Header,t=>t.Text=="Ceiling sheets")!=null,"English numbered board heading");
-                Require(Equals(advanced.Header,"Technical options"),"English advanced technical heading");
+                boardHeader.IsExpanded=true;Drain(view);
+                Require(Find<TextBlock>(advanced,t=>t.Text=="Technical options"&&t.IsVisible)!=null,"English rendered advanced technical heading");
                 Require(Find<TextBlock>(boardDimHost,t=>t.Text=="Board DIM layer")!=null,"English board DIM labels");
                 boardHeader.IsExpanded=true;view.ViewModel.CeilingDraft.DrawSheets=true;
                 view.ViewModel.CeilingDraft.SetStatus("Xem trước sẵn sàng • bấm Tạo và xác nhận cấu tạo.\nMảnh tấm 5 • Tấm nguyên 3 • Dư 1.25 m² • Hao 0.5 m²",false);
