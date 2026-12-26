@@ -32,6 +32,7 @@ internal static class Program {
         gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
         var choices=Walk(view).OfType<ComboBox>().Where(x=>x.Name.StartsWith("appearance")).ToDictionary(x=>x.Name);
         Check("8 appearance preferences accessible",choices.Count==8&&choices.Values.All(x=>x.IsVisible)&&!mode.IsVisible);
+        Check("settings close aligned with title",Walk(view).OfType<Button>().Any(x=>x.Name=="hceCloseAppearance"&&x.IsVisible&&x.ActualHeight>0));
         int i=0;
         foreach(var skin in HceUiPreferences.AppearanceKinds){
             choices["appearanceAppearanceKind"].SelectedItem=skin;Flush(view);
@@ -55,7 +56,9 @@ internal static class Program {
         gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
         Check("never changed user CAD calculation profile",mode.SelectedIndex==1&&profile.Module=="D"&&Host.DocumentManager.MdiActiveDocument.Commands.Count==0);
         Save(window,view,dest,"06-calculator-120");
-        window.Width=360;window.Height=535;Flush(view);Save(window,view,dest,"07-narrow-calculator");
+        window.Width=360;window.Height=535;Flush(view);
+        Check("narrow actual client not clipped",view.ActualWidth<=window.ActualWidth&&gear.PointToScreen(new Point(gear.ActualWidth,0)).X<=view.PointToScreen(new Point(view.ActualWidth,0)).X+.5);
+        Save(window,view,dest,"07-narrow-calculator");
         view.UpdateWorkProgress(35,"Phân tích Hatch",false);Flush(view);
         Check("actual real progress displayed",Walk(view).OfType<ProgressBar>().Any(x=>x.Value==35));
         File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),$"PASS {checks} checks; {desktopCount} actual foreground desktop captures; fake host ONLY, not AutoCAD runtime.");

@@ -234,11 +234,12 @@ namespace HNL.CeilingEstimator.AutoCAD
             FontFamily = new FontFamily("Segoe UI");
             FontSize = BodyTextSize;
             UseLayoutRounding=true; SnapsToDevicePixels=true;
-            MinWidth = 360;
+            MinWidth = 0; // PaletteSet retains 360 minimum; the child must fit the actual client viewport.
             Content = BuildLayout();
             BindThemeTree(this);
             ApplyAppearance();
-            Loaded += (o,e) => HcePaletteMaterials.RefreshScrollBars(this);
+            Loaded += (o,e) => { HcePaletteMaterials.RefreshScrollBars(this); ScheduleFieldWidths(); };
+            SizeChanged += (o,e)=>ScheduleFieldWidths();
             RefreshLegacyControls();
         }
 
@@ -324,12 +325,14 @@ namespace HNL.CeilingEstimator.AutoCAD
               <ContentPresenter Grid.Column='0'
                                 TextElement.Foreground='{DynamicResource PrimaryText}'
                                 Margin='8,0,4,0'
-                                HorizontalAlignment='Left'
+                                HorizontalAlignment='Stretch'
                                 VerticalAlignment='Center'
                                 IsHitTestVisible='False'
-                                Content='{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}'
-                                ContentTemplate='{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}'
-                                ContentTemplateSelector='{Binding ItemTemplateSelector, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}'/>
+                                Content='{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}'>
+                  <ContentPresenter.ContentTemplate><DataTemplate>
+                    <TextBlock Text='{Binding}' TextWrapping='NoWrap' TextTrimming='CharacterEllipsis' VerticalAlignment='Center'/>
+                  </DataTemplate></ContentPresenter.ContentTemplate>
+                </ContentPresenter>
               <Border Grid.Column='1' BorderBrush='{DynamicResource InputBorder}' BorderThickness='1,0,0,0'>
                 <Path Width='8' Height='5' Stretch='Fill'
                       HorizontalAlignment='Center' VerticalAlignment='Center'
@@ -485,6 +488,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                 {
                     cb.SetResourceReference(Control.FontSizeProperty,"HceBodySize");
                     cb.SetResourceReference(Control.ForegroundProperty,"PrimaryText");
+                    if(cb.ToolTip==null) cb.SetBinding(FrameworkElement.ToolTipProperty,new System.Windows.Data.Binding("SelectedItem"){Source=cb});
                 }
                 if ((f is Grid || f is StackPanel || f is WpfBorder) && !_baseMargins.ContainsKey(f))
                     _baseMargins[f]=f.Margin;
@@ -517,12 +521,13 @@ namespace HNL.CeilingEstimator.AutoCAD
                 if(item.Key is Grid grid && grid.ColumnDefinitions.Count==2 && grid.ColumnDefinitions[0].Width.IsAbsolute &&
                    (Math.Abs(grid.ColumnDefinitions[0].Width.Value-138)<.01 || grid.Tag as string=="HCEAppearanceField"))
                     grid.Tag="HCEAppearanceField";
-                if(item.Key is Grid field && field.Tag as string=="HCEAppearanceField") field.ColumnDefinitions[0].Width=new GridLength(columnGap);
+                if(item.Key is Grid field && field.Tag as string=="HCEAppearanceField") field.ColumnDefinitions[0].Width=new GridLength(field.ActualWidth>0?Math.Min(columnGap,Math.Max(82,field.ActualWidth*.46)):columnGap);
             }
             foreach(var item in _baseMinHeights)
                 if(item.Value>=ControlMinHeight && item.Key.Width!=34) item.Key.MinHeight=item.Value*scale;
             SetResourceReference(BackgroundProperty,"AppBackground");
             HcePaletteMaterials.RefreshScrollBars(this);
+            ScheduleFieldWidths();
             _loadingAppearance=true;
             try {
                 foreach(var entry in _appearanceChoices)
@@ -536,10 +541,13 @@ namespace HNL.CeilingEstimator.AutoCAD
         private WpfBorder BuildAppearancePanel()
         {
             var stack=new StackPanel { Margin=new Thickness(2,5,2,8) };
-            var head=Section("Cài đặt","#38BDF8");
-            var close=new WpfButton { Content="×", ToolTip="Đóng cài đặt", HorizontalAlignment=HorizontalAlignment.Right, Width=30, MinHeight=27 };
-            close.Click+=(o,e)=>ShowAppearance(false);
-            head.Children.Add(close);
+            var head=new StackPanel();
+            var header=new Grid();
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(1,GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width=GridLength.Auto });
+            header.Children.Add(Text("Cài đặt",BodyTextSize,_primary,FontWeights.SemiBold));
+            var close=new WpfButton { Content="×", ToolTip="Đóng cài đặt", HorizontalAlignment=HorizontalAlignment.Right, Width=30, MinHeight=27, Name="hceCloseAppearance" };
+            close.Click+=(o,e)=>ShowAppearance(false);Grid.SetColumn(close,1);header.Children.Add(close);head.Children.Add(header);
             head.Children.Add(Text("Dùng chung giao diện HCE",HintTextSize,_muted,FontWeights.Normal));
             stack.Children.Add(Card(head));
             var fields=new StackPanel();
@@ -563,6 +571,18 @@ namespace HNL.CeilingEstimator.AutoCAD
             return overlay;
         }
 
+        private bool _fieldWidthPending;
+        private void ScheduleFieldWidths()
+        {
+            if(_fieldWidthPending)return;_fieldWidthPending=true;
+            Dispatcher.BeginInvoke(new Action(()=>{
+                _fieldWidthPending=false;
+                var cap=_appearance.ColumnSpacing=="Thoáng"?146.0:_appearance.ColumnSpacing=="Gọn"?130.0:138.0;
+                foreach(var item in _baseMargins)
+                    if(item.Key is Grid field && field.Tag as string=="HCEAppearanceField" && field.ActualWidth>0)
+                        field.ColumnDefinitions[0].Width=new GridLength(Math.Min(cap,Math.Max(82,field.ActualWidth*.46)));
+            }),System.Windows.Threading.DispatcherPriority.Loaded);
+        }
         private void ShowAppearance(bool open)
         {
             if(_appearancePanel!=null)_appearancePanel.Visibility=open?System.Windows.Visibility.Visible:System.Windows.Visibility.Collapsed;
