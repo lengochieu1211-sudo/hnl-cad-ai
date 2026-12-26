@@ -146,7 +146,7 @@ internal static class UiSmoke {
                         if(GetForegroundWindow()==legacy.Handle){SendKeys.SendWait("{F4}");Application.DoEvents();Check("native F4 opens dropdown",combo.DroppedDown);SendKeys.SendWait("{END}");Application.DoEvents();SendKeys.SendWait("{ENTER}");Application.DoEvents();Check("native keyboard selects last item",!combo.DroppedDown&&combo.SelectedIndex==2);SendKeys.SendWait("{F4}");Application.DoEvents();SendKeys.SendWait("{ESC}");Application.DoEvents();Check("native Escape closes dropdown",!combo.DroppedDown);}
                         legacy.TopMost=false;
                     }
-                    Save(legacy,dest,"legacy_skin_"+si+"_"+pct);legacy.Close();
+                    Save(legacy,dest,"legacy_skin_"+si+"_"+pct);CheckActualTabChrome(legacy,tabs,look,si,pct);legacy.Close();
                 }
             }
             // Preview-only Sheet Set fixture: no DST parsing/COM activation.
@@ -191,6 +191,18 @@ internal static class UiSmoke {
     private static void Check(string name,bool pass){if(!pass)throw new InvalidOperationException("FAIL: "+name);checks++;Console.WriteLine("PASS: "+name);}
     private static void Save(Control host,string dir,string name){using(var bitmap=new Bitmap(host.Width,host.Height,PixelFormat.Format32bppArgb)){host.DrawToBitmap(bitmap,new Rectangle(Point.Empty,host.Size));bitmap.Save(Path.Combine(dir,name+".png"),ImageFormat.Png);}
         if(name.StartsWith("appearance_")||name.StartsWith("pdf_skin_")||name.StartsWith("sheetset_skin_")||name.StartsWith("legacy_skin_")||name.StartsWith("hidden_skin_")||name.StartsWith("split_skin_")) CaptureDesktop(host,dir,name);
+    }
+    private static void CheckActualTabChrome(Form f,TabControl tabs,UiAppearance look,int skin,int pct){
+        bool old=f.TopMost;try{
+            f.TopMost=true;f.Activate();Flush(f);Thread.Sleep(100);Application.DoEvents();
+            if(GetForegroundWindow()!=f.Handle)return;
+            var tab=tabs.GetTabRect(0);var p=tabs.PointToScreen(new Point(tabs.Width-10,tab.Top+tab.Height/2));
+            if(GetAncestor(WindowFromPoint(p),2)!=f.Handle)return;
+            using(var pixel=new Bitmap(1,1)){using(var g=Graphics.FromImage(pixel))g.CopyFromScreen(p,Point.Empty,new Size(1,1),CopyPixelOperation.SourceCopy);
+                var c=pixel.GetPixel(0,0);var want=look.Theme.Surface;
+                Check("actual nested tab background "+skin+" "+pct,Math.Abs(c.R-want.R)<=4&&Math.Abs(c.G-want.G)<=4&&Math.Abs(c.B-want.B)<=4);
+            }
+        }finally{f.TopMost=old;}
     }
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point p);

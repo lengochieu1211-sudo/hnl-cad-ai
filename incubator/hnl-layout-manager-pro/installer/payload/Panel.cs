@@ -765,6 +765,30 @@ namespace HnlLayout {
     internal sealed class UiReviewTabs:TabControl {
         internal UiTheme Theme=UiTheme.Resolve("Cổ điển");
         internal UiReviewTabs(){DrawMode=TabDrawMode.OwnerDrawFixed;Padding=new Point(10,4);}
+        // Native owner-draw covers only each tab, not the exposed strip/frame.
+        // Paint only outside page content and tab rectangles; never overlay overflow arrows.
+        protected override void WndProc(ref System.Windows.Forms.Message m){
+            base.WndProc(ref m);
+            if(Theme==null||!IsHandleCreated||TabCount==0||Width<10||Height<10)return;
+            if(m.Msg==0x000F){using(var g=Graphics.FromHwnd(Handle))PaintFrame(g);}
+            else if(m.Msg==0x0318&&m.WParam!=IntPtr.Zero){using(var g=Graphics.FromHdc(m.WParam))PaintFrame(g);}
+        }
+        private void PaintFrame(Graphics g){
+            var content=DisplayRectangle;
+            using(var outside=new Region(ClientRectangle)){
+                outside.Exclude(content);
+                for(int i=0;i<TabCount;i++){
+                    var t=GetTabRect(i);
+                    if(!ClientRectangle.Contains(t))return;
+                    t.Inflate(1,1);outside.Exclude(t);
+                }
+                var state=g.Save();try{
+                    g.SetClip(outside,CombineMode.Intersect);
+                    using(var fill=new SolidBrush(Theme.Surface))g.FillRectangle(fill,ClientRectangle);
+                    var frame=Rectangle.Inflate(content,1,1);using(var pen=new Pen(Theme.InputBorder))g.DrawRectangle(pen,frame);
+                }finally{g.Restore(state);}
+            }
+        }
         protected override void OnDrawItem(DrawItemEventArgs e){
             if(e.Index<0||e.Index>=TabPages.Count)return;
             var r=e.Bounds;bool selected=e.Index==SelectedIndex;
