@@ -94,8 +94,8 @@ namespace HNL.VXT.Core.Layout
                         return skewRegions;
                 }
                 throw new VxtGuideRequiresRegionsException(
-                    "Không xác nhận được các dải theo tuyến gấp khúc. Hãy chọn lại tuyến theo tim dải trần hoặc chia vùng thủ công; không tự tạo vùng chồng nhau. / " +
-                    "Cannot certify non-overlapping strips for this guide; redraw the guide along the corridor centre or split regions manually.");
+                    "Không xác nhận được các dải theo tuyến gấp khúc. Hãy chọn hướng dọc cạnh biên hoặc trong dải trần, hoặc chia vùng thủ công; không tự tạo vùng chồng nhau. / " +
+                    "Cannot certify non-overlapping strips for this guide; pick a guide along the source edge or inside the strip, or split regions manually.");
             }
             var ringFailure = string.Empty;
             if (isClosed && TryPartitionRectangularRing(boundary, boundaryHoles, points, directions,
@@ -502,9 +502,10 @@ namespace HNL.VXT.Core.Layout
             if(directions.Count>24 || boundary.Vertices.Count>256) return false;
             var polygon=boundary.Vertices.ToList();
             if(!IsSimplePolygon(polygon)) return false;
-            var witnesses=Enumerable.Range(0,directions.Count).Select(i=>
-                new[]{.3,.5,.7}.Select(t=>points[i]+(points[i+1]-points[i])*t).ToArray()).ToArray();
-            if(witnesses.SelectMany(w=>w).Any(p=>!StrictlyInside(polygon,p))) return false;
+            var witnesses=new Point2[directions.Count][];
+            for(int i=0;i<directions.Count;i++)
+                if(!TryBuildSkewGuideWitnesses(polygon,points[i],points[i+1],directions[i],out witnesses[i]))
+                    return false;
             var result=new List<VxtLayoutRegion>();
             int budget=2048;
             var axis=directions[0];
@@ -514,6 +515,90 @@ namespace HNL.VXT.Core.Layout
             if(result.Count!=directions.Count || Math.Abs(result.Sum(r=>LocalArea(r.RegionBoundary.Vertices,axis))-area)>
                 Math.Max(.01,area*1e-8)) return false;
             regions=result;
+            return true;
+        }
+
+        // A guide defines direction, not necessarily the centreline. If it lies
+        // on an actual source edge (or continuous collinear chain), determine
+        // ownership witnesses halfway across the *actual* local inward section.
+        // Never change the original picked guide direction or source geometry.
+        private static bool TryBuildSkewGuideWitnesses(List<Point2> polygon,Point2 start,Point2 end,
+            Vector2 direction,out Point2[] witnesses)
+        {
+            witnesses=new[]{.3,.5,.7}.Select(t=>start+(end-start)*t).ToArray();
+            if(witnesses.All(p=>StrictlyInside(polygon,p))) return true;
+
+            // Require the ENTIRE guide leg to be covered by collinear source
+            // edges with consistent interior side. An isolated touch, gap,
+            // crossing or arbitrary offset cannot become an edge guide.
+            const double tol=1e-5;
+            var intervals=new List<(double lo,double hi)>();
+            var length=start.DistanceTo(end);
+            int edgeSense=0;
+            for(int i=0;i<polygon.Count;i++)
+            {
+                var a=polygon[i]; var b=polygon[(i+1)%polygon.Count];
+                var ax=a.X-start.X; var ay=a.Y-start.Y;
+                var bx=b.X-start.X; var by=b.Y-start.Y;
+                if(Math.Abs(ax*direction.Y-ay*direction.X)>tol ||
+                   Math.Abs(bx*direction.Y-by*direction.X)>tol) continue;
+                var ta=ax*direction.X+ay*direction.Y;
+                var tb=bx*direction.X+by*direction.Y;
+                var lo=Math.Max(0,Math.Min(ta,tb));
+                var hi=Math.Min(length,Math.Max(ta,tb));
+                if(hi-lo<=tol) continue;
+                int sense=Math.Sign(tb-ta);
+                if(edgeSense!=0 && edgeSense!=sense) return false;
+                edgeSense=sense;
+                intervals.Add((lo,hi));
+            }
+            if(edgeSense==0) return false;
+            double covered=0;
+            foreach(var span in intervals.OrderBy(x=>x.lo))
+            {
+                if(span.lo>covered+tol) return false;
+                covered=Math.Max(covered,span.hi);
+            }
+            if(covered<length-tol) return false;
+
+            // Inward normal from the validated simple polygon winding and source
+            // edge traversal (works for CW/CCW and reversed picked directions).
+            int sign=Math.Sign(SignedArea(polygon.Select(p=>InBasis(p,polygon[0],direction)).ToList()));
+            if(sign==0) return false;
+            var inward=new Vector2(-direction.Y*sign*edgeSense,direction.X*sign*edgeSense);
+            for(int i=0;i<witnesses.Length;i++)
+            {
+                if(!TryInwardSectionWitness(polygon,witnesses[i],inward,out var inside))return false;
+                witnesses[i]=inside;
+            }
+            return true;
+        }
+
+        private static bool TryInwardSectionWitness(List<Point2> polygon,Point2 origin,
+            Vector2 inward,out Point2 witness)
+        {
+            witness=origin;
+            double best=double.PositiveInfinity;
+            for(int i=0;i<polygon.Count;i++)
+            {
+                var a=polygon[i];var b=polygon[(i+1)%polygon.Count];
+                var dx=b.X-a.X;var dy=b.Y-a.Y;
+                var det=inward.X*dy-inward.Y*dx;
+                if(Math.Abs(det)<=Eps)continue;
+                var ax=a.X-origin.X;var ay=a.Y-origin.Y;
+                var t=(ax*dy-ay*dx)/det;
+                var u=(ax*inward.Y-ay*inward.X)/det;
+                if(t>1e-5 && u>=-Eps && u<=1+Eps && t<best)best=t;
+            }
+            // The first exit bounds the local section. Verify interior near
+            // both ends as well as at the chosen witness; no fixed offset.
+            if(double.IsInfinity(best)||best<=.1)return false;
+            foreach(double t in new[]{.1,.5,.9})
+            {
+                var p=new Point2(origin.X+inward.X*best*t,origin.Y+inward.Y*best*t);
+                if(!StrictlyInside(polygon,p))return false;
+            }
+            witness=new Point2(origin.X+inward.X*best*.5,origin.Y+inward.Y*best*.5);
             return true;
         }
 
