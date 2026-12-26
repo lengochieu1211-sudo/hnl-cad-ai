@@ -19,7 +19,8 @@ public static class HnlWizardSmoke {
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder s,int n);
  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
- [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SetWindowText(IntPtr h,string text);
+ [DllImport("user32.dll",EntryPoint="SendMessageW",CharSet=CharSet.Unicode)] static extern IntPtr SetTextMessage(IntPtr h,uint msg,IntPtr w,string text);
+ [DllImport("user32.dll",EntryPoint="SendMessageW",CharSet=CharSet.Unicode)] static extern IntPtr GetTextMessage(IntPtr h,uint msg,IntPtr w,StringBuilder text);
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint flags);
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out RECT r);
@@ -30,7 +31,22 @@ public static class HnlWizardSmoke {
  public static IntPtr Wizard() { IntPtr result=IntPtr.Zero; EnumWindows((h,l)=>{if(IsWindowVisible(h)&&Class(h)=="TWizardForm" && Text(h).Contains("HNL Layout Manager Pro")){result=h;return false;}return true;},IntPtr.Zero);return result;}
  public static IntPtr Button(IntPtr parent,string label) {return AnyButton(parent,label,false);}
  public static IntPtr AnyButton(IntPtr parent,string label,bool allowDisabled) { IntPtr result=IntPtr.Zero;EnumChildWindows(parent,(h,l)=>{if(IsWindowVisible(h)&&(allowDisabled||IsWindowEnabled(h))&&Text(h).Replace("&","").Trim().TrimEnd('>').Trim().Equals(label,StringComparison.OrdinalIgnoreCase)&&Class(h).Contains("Button")){result=h;return false;}return true;},IntPtr.Zero);return result; }
- public static void SetInput(IntPtr parent,string value) {IntPtr result=IntPtr.Zero;EnumChildWindows(parent,(h,l)=>{if(IsWindowVisible(h)&&IsWindowEnabled(h)&&Class(h).Contains("Edit")){result=h;return false;}return true;},IntPtr.Zero); if(result==IntPtr.Zero||!SetWindowText(result,value))throw new Exception("Manual AutoCAD input not found");}
+ public static void SetInput(IntPtr parent,string value) {
+   bool applied=false;var classes=new List<string>();
+   EnumChildWindows(parent,(h,l)=>{
+     if(!IsWindowVisible(h)||!IsWindowEnabled(h))return true;
+     classes.Add(Class(h));
+     if(!Class(h).Contains("Edit"))return true;
+     // SetWindowText cannot set an edit control owned by another process.
+     // Standard system WM_SETTEXT / WM_GETTEXT are cross-process marshalled.
+     SetTextMessage(h,0x000C,IntPtr.Zero,value);
+     var actual=new StringBuilder(32768);
+     GetTextMessage(h,0x000D,(IntPtr)actual.Capacity,actual);
+     if(actual.ToString()==value){applied=true;return false;}
+     return true;
+   },IntPtr.Zero);
+   if(!applied)throw new Exception("Manual AutoCAD input not set by WM_SETTEXT: "+String.Join(",",classes.ToArray()));
+ }
  public static void Click(IntPtr h){if(h==IntPtr.Zero)throw new Exception("button missing");PostMessage(h,0xF5,IntPtr.Zero,IntPtr.Zero);}
  public static void Close(IntPtr h){PostMessage(h,0x10,IntPtr.Zero,IntPtr.Zero);}
 }
@@ -79,11 +95,7 @@ function Launch($file,$prefix,$manual="") {
   [void](Wait-Button $h 'Next')
   if($manual){
     [void][HnlWizardSmoke]::SetForegroundWindow($h)
-    try {[HnlWizardSmoke]::SetInput($h,$manual)}
-    catch {
-      # Input-file page has initial focus on the actual edit field; fallback only in isolated UI fixture.
-      [System.Windows.Forms.SendKeys]::SendWait($manual)
-    }
+    [HnlWizardSmoke]::SetInput($h,$manual)
   }
   Capture $h ($prefix+'-select')
   [HnlWizardSmoke]::Click((Wait-Button $h 'Next'))
