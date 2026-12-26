@@ -57,3 +57,17 @@ func TestSetupOptions(t *testing.T){
  if e!=nil||o.manual==""||o.report==""{t.Fatal(e)}
  for _,a:=range [][]string{{"--silent","yes"},{"--acad","x","--acad","y"},{"--acad","a\nb"},{"--acad"}}{if _,e=parseSetupOptions(a);e==nil{t.Fatal("unsupported args accepted")}}
 }
+
+func TestObservedExeBuildVersionsDoNotSelectSDK(t *testing.T){
+ targets:=[]Target{{2023,"R24.2","net48",""},{2027,"R26.0","net10.0-windows",""}}
+ for _,tc:=range []struct{year int;hint string;exeMajor,exeMinor,apiMajor,apiMinor uint32}{
+  {2023,"R24.2",30,2,24,2},{2027,"R26.0",32,0,26,0},
+ } {
+  for _,tgt:=range targets{if seriesMatches(tgt,tc.exeMajor,tc.exeMinor){t.Fatal("fixture no longer reproduces old bug")}}
+  ids:=[]sdkIdentity{{"AcMgd",tc.apiMajor,tc.apiMinor},{"AcDbMgd",tc.apiMajor,tc.apiMinor},{"AcCoreMgd",tc.apiMajor,tc.apiMinor}}
+  for _,h:=range []string{tc.hint,""}{match,e:=targetFromManagedIdentities(targets,h,ids);if e!=nil||match.Year!=tc.year{t.Fatalf("valid SDK rejected %v %v",match,e)}}
+  if _,e:=targetFromManagedIdentities(targets,"R25.1",ids);e==nil{t.Fatal("stale contradictory registry accepted")}
+  ids[1].Name="FakeAssembly";if _,e:=targetFromManagedIdentities(targets,tc.hint,ids);e==nil{t.Fatal("renamed non-SDK DLL accepted")}
+  ids[1]=sdkIdentity{"AcDbMgd",tc.apiMajor,tc.apiMinor+1};if _,e:=targetFromManagedIdentities(targets,tc.hint,ids);e==nil{t.Fatal("mixed SDK version accepted")}
+ }
+}

@@ -36,7 +36,7 @@ class SetupWizard(unittest.TestCase):
     def test_real_detection_and_preview(self):
         for x in ('HKLM64','HKCU64','HKLM32','HKCU32','AcadLocation','InstallLocation','CreateInputFilePage','--inspect-report','WizardForm.NextButton.Enabled := PlanAllowed'):
             self.assertIn(x,I)
-        for x in ('acadIdentity','seriesMatches(target,sa,sb)','AcCoreMgd.dll','AcDbMgd.dll','ProgramW6432','sameDirectory'):
+        for x in ('acadIdentity','targetFromManagedIdentities','GetAssemblyName','sdkDLLNames','ProgramW6432','sameDirectory'):
             self.assertIn(x,D)
         self.assertIn('if inspect {',G)
         self.assertIn('existingOwnedBundle',G)

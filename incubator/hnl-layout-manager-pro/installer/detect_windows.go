@@ -3,7 +3,11 @@
 package main
 
 import (
+ "context"
  "debug/pe"
+ "os/exec"
+ "time"
+ "encoding/json"
  "fmt"
  "io"
  "os"
@@ -74,19 +78,24 @@ func probeCAD(ts []Target,c cadCandidate)(cadMatch,error){
  machine,characteristics:=f.Machine,f.Characteristics; f.Close()
  if machine!=pe.IMAGE_FILE_MACHINE_AMD64||characteristics&pe.IMAGE_FILE_DLL!=0{return cadMatch{},fmt.Errorf("acad.exe must be x64 executable")}
  if _,e=acadIdentity(exe);e!=nil{return cadMatch{},e}
- a,b,e:=fileVersion(exe);if e!=nil{return cadMatch{},e}
- var target Target
- for _,t:=range ts{if seriesMatches(t,a,b){target=t;break}}
- if target.Year==0{return cadMatch{},fmt.Errorf("acad.exe release R%d.%d unsupported",a,b)}
- for _,name:=range []string{"AcMgd.dll","AcDbMgd.dll","AcCoreMgd.dll"}{
-  dll:=filepath.Join(dir,name);d,err:=pe.Open(dll)
-  if err!=nil{return cadMatch{},fmt.Errorf("missing/invalid %s: %w",name,err)}
-  isDLL:=d.Characteristics&pe.IMAGE_FILE_DLL!=0;d.Close()
-  if !isDLL{return cadMatch{},fmt.Errorf("%s is not a DLL",name)}
+ // acad.exe FileVersion is an internal build number, not the API series.
+ // Real AutoCAD 2023/2027 installations report 30.2 / 32.0 here.
+ for _,name:=range sdkDLLNames {
+  dll:=filepath.Join(dir,name+".dll");d,err:=pe.Open(dll)
+  if err!=nil{return cadMatch{},fmt.Errorf("missing/invalid %s.dll: %w",name,err)}
+  isDLL:=d.Characteristics&pe.IMAGE_FILE_DLL!=0
+  var clr bool
+  switch h:=d.OptionalHeader.(type) {
+  case *pe.OptionalHeader64: clr=h.NumberOfRvaAndSizes>=15&&h.DataDirectory[14].VirtualAddress!=0&&h.DataDirectory[14].Size>=72
+  case *pe.OptionalHeader32: clr=d.Machine==pe.IMAGE_FILE_MACHINE_I386&&h.NumberOfRvaAndSizes>=15&&h.DataDirectory[14].VirtualAddress!=0&&h.DataDirectory[14].Size>=72
+  }
+  d.Close()
+  if !isDLL||!clr{return cadMatch{},fmt.Errorf("%s.dll is not a managed PE DLL",name)}
  }
- sa,sb,e:=fileVersion(filepath.Join(dir,"AcMgd.dll"))
- if e!=nil{return cadMatch{},fmt.Errorf("cannot read AcMgd.dll release: %w",e)}
- if !seriesMatches(target,sa,sb){return cadMatch{},fmt.Errorf("acad.exe %s but AcMgd.dll R%d.%d",target.Series,sa,sb)}
+ ids,e:=readManagedIdentities(dir)
+ if e!=nil{return cadMatch{},e}
+ target,e:=targetFromManagedIdentities(ts,c.SeriesHint,ids)
+ if e!=nil{return cadMatch{},e}
  var data []byte
  if target.Updated!="" {
   f,e:=os.Open(filepath.Join(dir,"acad.runtimeconfig.json"));if e!=nil{return cadMatch{},e}
@@ -95,6 +104,28 @@ func probeCAD(ts []Target,c cadCandidate)(cadMatch,error){
  }
  tfm,e:=framework(target,data);if e!=nil{return cadMatch{},e}
  return cadMatch{target,dir,tfm,c.Source},nil
+}
+
+// Use the Windows system .NET metadata-only API. It opens/closes the assembly
+// manifest without loading the Autodesk DLL into any application domain.
+// Paths are environment data, not interpolated into PowerShell commands.
+func readManagedIdentities(dir string)([]sdkIdentity,error) {
+ sys:=os.Getenv("SystemRoot")
+ if !filepath.IsAbs(sys){return nil,fmt.Errorf("SystemRoot unavailable")}
+ ps:=filepath.Join(sys,"System32","WindowsPowerShell","v1.0","powershell.exe")
+ const script=`$ErrorActionPreference='Stop'; $files=@('AcMgd','AcDbMgd','AcCoreMgd'); $rows=@(foreach($name in $files){ $a=[Reflection.AssemblyName]::GetAssemblyName([IO.Path]::Combine($env:HNL_METADATA_DIR,$name+'.dll')); [PSCustomObject]@{Name=$a.Name; Major=$a.Version.Major; Minor=$a.Version.Minor} }); ConvertTo-Json -Compress -InputObject $rows`
+ ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
+ cmd:=exec.CommandContext(ctx,ps,"-NoLogo","-NoProfile","-NonInteractive","-Command",script)
+ cmd.SysProcAttr=&syscall.SysProcAttr{HideWindow:true,CreationFlags:0x08000000}
+ env:=[]string{}
+ for _,v:=range os.Environ(){if !strings.HasPrefix(strings.ToUpper(v),"HNL_METADATA_DIR="){env=append(env,v)}}
+ cmd.Env=append(env,"HNL_METADATA_DIR="+dir)
+ out,err:=cmd.Output()
+ if err!=nil{return nil,fmt.Errorf("cannot read managed SDK metadata: %w",err)}
+ if len(out)>8192{return nil,fmt.Errorf("invalid SDK metadata size")}
+ var ids []sdkIdentity
+ if e:=json.Unmarshal(out,&ids);e!=nil{return nil,fmt.Errorf("invalid SDK metadata: %w",e)}
+ return ids,nil
 }
 
 func sameDirectory(a,b string)bool {

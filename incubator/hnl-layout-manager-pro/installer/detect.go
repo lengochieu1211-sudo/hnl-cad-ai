@@ -71,3 +71,23 @@ func parseSetupOptions(args []string)(setupOptions,error){
  }
  return o,nil
 }
+
+// API series is determined by the three managed assembly manifests, never
+// acad.exe internal build FileVersion. Registry/standard folder series is an
+// independent consistency check, not an authority for selecting a binary.
+var sdkDLLNames=[]string{"AcMgd","AcDbMgd","AcCoreMgd"}
+type sdkIdentity struct {Name string; Major,Minor uint32}
+func targetFromManagedIdentities(ts []Target,hint string,ids []sdkIdentity)(Target,error){
+ if len(ids)!=len(sdkDLLNames){return Target{},fmt.Errorf("missing managed SDK identities")}
+ var target Target
+ for i,id:=range ids {
+  if !strings.EqualFold(id.Name,sdkDLLNames[i]){return Target{},fmt.Errorf("unexpected SDK assembly: %s (expected %s)",id.Name,sdkDLLNames[i])}
+  var match Target
+  for _,t:=range ts {if seriesMatches(t,id.Major,id.Minor){match=t;break}}
+  if match.Year==0 {return Target{},fmt.Errorf("%s managed assembly release R%d.%d unsupported",id.Name,id.Major,id.Minor)}
+  if target.Year!=0&&target.Year!=match.Year{return Target{},fmt.Errorf("managed SDK release conflict: %s is %s, expected %s",id.Name,match.Series,target.Series)}
+  target=match
+ }
+ if hint!=""&&target.Series!=hint{return Target{},fmt.Errorf("registry/folder release %s conflicts with managed SDK %s",hint,target.Series)}
+ return target,nil
+}
