@@ -233,6 +233,7 @@ namespace HNL.VXT.AutoCAD
 
                     tr.Commit();
                     committed = true;
+                    if(counts.Main+counts.Furring+counts.Hangers+counts.Dimensions>0)session.PointPickSnapshot?.MarkCreated();
                     session.Settings = settings.Clone();
                 }
 
@@ -269,7 +270,12 @@ namespace HNL.VXT.AutoCAD
                         ? string.Empty
                         : " | Kiểm tra bố trí: " + constraintReport));
 
-                if (session.HasBoundary) VxtTransientPreview.Instance.Refresh();
+                if(session.PointPickSnapshot?.Created==true)
+                {
+                    VxtTransientPreview.Instance.Clear();
+                    session.ViewModel?.SetPreviewError("Đã tạo vùng Chọn điểm. Chọn lại vùng nếu muốn tạo tiếp, tránh trùng.");
+                }
+                else if (session.HasBoundary) VxtTransientPreview.Instance.Refresh();
                 else VxtTransientPreview.Instance.Clear();
             }
             catch (System.Exception ex)

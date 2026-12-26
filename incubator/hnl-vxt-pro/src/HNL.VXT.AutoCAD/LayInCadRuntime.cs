@@ -340,6 +340,7 @@ namespace HNL.VXT.AutoCAD
                         throw new InvalidOperationException("Lay-in Preview/Create materialization count mismatch.");
                     tr.Commit();
                     committed = true;
+                    if(hatchCount+hangerCount+dimensionCount+startTileCount>0)session.PointPickSnapshot?.MarkCreated();
                 }
                 if(dimensionCount>0&&HcfDimStyleChoice.IsCreate(settings.DimensionStyle))
                 {

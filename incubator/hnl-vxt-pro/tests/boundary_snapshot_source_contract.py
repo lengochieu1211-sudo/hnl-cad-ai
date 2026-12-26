@@ -16,3 +16,14 @@ f=read("VxtLayoutContextFactory.cs")
 assert "VxtSelectedBoundaryGuard.Validate" in f and "settings.UseAvoidance" in f and "invalid>0" in f
 assert "SelectedBoundarySources.Clear();" in read("VxtSession.cs")
 print("PASS boundary snapshot / MEP / ModelSpace source contracts (not live AutoCAD)")
+
+# Point-picked detached loops require fresh native trace when dirty, never a sentinel reset alone.
+point=read("VxtCommands.cs")
+assert "acceptedSeeds.Add(seed)" in point and "session.RememberPointPick(doc.Database,acceptedSeeds)" in point
+assert "ed.TraceBoundary(seed.UcsPoint,true)" in point and "VxtPointPickTopology.Equivalent" in point
+assert "seed.SameContext(doc.Editor)" in point and "snapshot.Created" in point
+assert "Application.DocumentManager.IsApplicationContext" in guard and "VerifyPointPick(doc,session,pointPick)" in guard
+assert guard.index("if(!equivalent)") < guard.index("session.RememberPointPick(doc.Database,pointPick.Seeds)")
+assert "pointPick.Created" in guard
+assert "MarkCreated()" in read("VxtCreateEngine.cs") and "MarkCreated()" in read("LayInCadRuntime.cs")
+assert "RequireModelSpace(doc.Database,tr)" in guard

@@ -224,6 +224,7 @@ namespace HNL.VXT.AutoCAD
             var ed = doc.Editor;
             var accepted = new List<Boundary2>();
             var acceptedHoleGroups = new List<List<Boundary2>>();
+            var acceptedSeeds=new List<VxtPointPickSeed>();
 
             var selectionCommitted = false;
             var provisionalShown = false;
@@ -250,93 +251,12 @@ namespace HNL.VXT.AutoCAD
                         return;
                     }
 
-                    var seedWorld3d = result.Value.TransformBy(ed.CurrentUserCoordinateSystem);
-                    var seedWorld = new Point2(seedWorld3d.X, seedWorld3d.Y);
-                    DBObjectCollection traced = null;
-                    try
+                    var seed=new VxtPointPickSeed(ed,result.Value);
+                    if(!TryResolvePointRegion(doc,seed,false,out var boundary,out var holes))
                     {
-                        // detectIslands=true is required for ring-shaped ceiling regions.
-                        // The picked seed remains in UCS per AutoCAD API contract; sampled loop
-                        // geometry is classified below in WCS before entering the pure Core.
-                        traced = ed.TraceBoundary(result.Value, true);
-                    }
-                    catch (System.Exception ex)
-                    {
-                        ed.WriteMessage("\nHNL Tool - HCF: TraceBoundary không hoàn tất (" + ex.Message +
-                                        "); thử nhận đường bao kín trực tiếp.");
-                    }
-
-                    var loops = new List<Boundary2>();
-                    try
-                    {
-                        if (traced != null)
-                        {
-                            foreach (DBObject item in traced)
-                            {
-                                var polyline = item as Polyline;
-                                if (polyline == null) continue;
-
-                                BoundarySampleInfo info;
-                                Boundary2 sampled;
-                                if (BoundarySampler.TryFromPolyline(polyline, out sampled, out info))
-                                    loops.Add(sampled);
-                            }
-                        }
-                    }
-                    finally
-                    {
-                        if (traced != null)
-                        {
-                            foreach (DBObject item in traced)
-                                item?.Dispose();
-                        }
-                    }
-
-                    // TraceBoundary requires source geometry visible in the editor.
-                    // It may also miss a closed SPLINE island while returning the
-                    // outer loop. Scan closed source loops once per Pick point and
-                    // prefer them only if they recover more loops; never auto-close
-                    // multiple unconnected entities.
-                    var sourceLoops = ReadClosedSourceLoopsAtPoint(doc, seedWorld);
-                    if (sourceLoops.Count > loops.Count)
-                    {
-                        loops = sourceLoops;
-                        ed.WriteMessage("\nHNL Tool - HCF: Đã nhận đường bao kín và lỗ trực tiếp từ bản vẽ.");
-                    }
-                    if (loops.Count == 0)
-                    {
-                        ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - HCF: Không tìm thấy đường bao kín chứa điểm. Kiểm tra khe hở, Z và Zoom.", "\nHNL Tool - HCF: No closed boundary containing this point. Check gaps, Z and zoom."));
+                        ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - HCF: Không xác định được vùng chứa điểm đã chọn. Kiểm tra khe hở, Z và Zoom.", "\nHNL Tool - HCF: Could not identify the selected region. Check gaps, Z and zoom."));
                         continue;
                     }
-
-                    // The selected region is bounded by the smallest traced loop containing the seed.
-                    // Larger containing loops are ancestors; loops immediately inside the selected outer
-                    // loop and not containing the seed are holes of this picked ceiling region.
-                    var boundary = loops
-                        .Where(loop => BoundaryContainsPoint(loop, seedWorld))
-                        .OrderBy(loop => Math.Abs(PolygonArea(loop.Vertices)))
-                        .FirstOrDefault();
-
-                    if (boundary == null)
-                    {
-                        // A returned contour that does not contain the chosen point
-                        // is not evidence of the requested ceiling region.
-                        ed.WriteMessage(VxtLanguage.Pick("\nHNL Tool - HCF: Không xác định được vùng chứa điểm đã chọn. Hãy Zoom và chọn điểm lại.", "\nHNL Tool - HCF: Could not identify the selected region. Zoom and pick again."));
-                        continue;
-                    }
-
-                    var nested = loops
-                        .Where(loop => !ReferenceEquals(loop, boundary) &&
-                                       BoundaryInside(loop, boundary) &&
-                                       !BoundaryContainsPoint(loop, seedWorld))
-                        .ToList();
-
-                    var holes = nested
-                        .Where(candidate => !nested.Any(parent =>
-                            !ReferenceEquals(parent, candidate) &&
-                            Math.Abs(PolygonArea(parent.Vertices)) > Math.Abs(PolygonArea(candidate.Vertices)) &&
-                            BoundaryInside(candidate, parent)))
-                        .ToList();
 
                     if (ContainsEquivalentBoundary(accepted, boundary))
                     {
@@ -346,6 +266,7 @@ namespace HNL.VXT.AutoCAD
 
                     accepted.Add(boundary);
                     acceptedHoleGroups.Add(holes);
+                    acceptedSeeds.Add(seed);
                     provisionalShown = true;
                     VxtTransientPreview.Instance.ShowBoundarySelection(doc, accepted, acceptedHoleGroups);
                     ed.WriteMessage("\nHNL Tool - Ceiling Framing Pro: Đã nhận M" +
@@ -358,7 +279,7 @@ namespace HNL.VXT.AutoCAD
                 if (accepted.Count == 0) return;
 
                 var session = VxtSession.Current;
-                try { session.RememberPointPick(doc.Database); }
+                try { session.RememberPointPick(doc.Database,acceptedSeeds); }
                 catch (System.Exception ex)
                 {
                     ed.WriteMessage("\nHNL Tool - HCF: Không theo dõi được vùng Chọn điểm (" + ex.Message + "); giữ nguyên lựa chọn trước đó.");
@@ -448,6 +369,85 @@ namespace HNL.VXT.AutoCAD
                     doc.SendStringToExecute("HNLVXTREGION ", true, false, false);
                     break;
             }
+        }
+
+        private static bool TryResolvePointRegion(Document doc,VxtPointPickSeed seed,bool strict,
+            out Boundary2 boundary,out List<Boundary2> holes)
+        {
+            boundary=null;holes=new List<Boundary2>();
+            var ed=doc.Editor;
+            var seedWorld=new Point2(seed.WorldPoint.X,seed.WorldPoint.Y);
+            DBObjectCollection traced=null;
+            var loops=new List<Boundary2>();
+            try
+            {
+                // TraceBoundary expects the same picked UCS point; returns detached objects.
+                traced=ed.TraceBoundary(seed.UcsPoint,true);
+                if(traced!=null)
+                    foreach(DBObject item in traced)
+                    {
+                        var polyline=item as Polyline;
+                        if(polyline!=null&&BoundarySampler.TryFromPolyline(polyline,out var sampled,out var info))loops.Add(sampled);
+                        else if(strict)return false;
+                    }
+            }
+            catch(System.Exception ex)
+            {
+                if(strict)return false;
+                ed.WriteMessage("\nHNL Tool - HCF: TraceBoundary không hoàn tất ("+ex.Message+"); thử nhận đường bao kín trực tiếp.");
+            }
+            finally
+            {
+                if(traced!=null)foreach(DBObject item in traced)item?.Dispose();
+            }
+            Boundary2 traceOuter=null;List<Boundary2> traceHoles=null;
+            if(strict&&(!TryClassifyPointLoops(loops,seedWorld,out traceOuter,out traceHoles,true)||
+                VxtBoundaryIdentity.ContainsDuplicate(loops)))return false;
+            var sourceLoops=ReadClosedSourceLoopsAtPoint(doc,seedWorld);
+            if(sourceLoops.Count>loops.Count)
+            {
+                if(strict)
+                {
+                    if(!TryClassifyPointLoops(sourceLoops,seedWorld,out var fallbackOuter,out var fallbackHoles,true)||
+                        !VxtPointPickTopology.TraceConsistent(traceOuter,traceHoles,fallbackOuter,fallbackHoles))return false;
+                }
+                loops=sourceLoops;
+                if(!strict)ed.WriteMessage("\nHNL Tool - HCF: Đã nhận đường bao kín và lỗ trực tiếp từ bản vẽ.");
+            }
+            return TryClassifyPointLoops(loops,seedWorld,out boundary,out holes,strict);
+        }
+
+        private static bool TryClassifyPointLoops(List<Boundary2> loops,Point2 seedWorld,
+            out Boundary2 boundary,out List<Boundary2> holes,bool strict=false)
+        {
+            var containing=loops.Where(loop=>BoundaryContainsPoint(loop,seedWorld))
+                .OrderBy(loop=>Math.Abs(PolygonArea(loop.Vertices))).ToList();
+            var outer=containing.FirstOrDefault();
+            boundary=outer;holes=new List<Boundary2>();
+            if(outer==null)return false;
+            if(strict&&containing.Skip(1).Any(parent=>!BoundaryInside(outer,parent)))return false;
+            var nested=loops.Where(loop=>!ReferenceEquals(loop,outer)&&BoundaryInside(loop,outer)&&
+                !BoundaryContainsPoint(loop,seedWorld)).ToList();
+            holes=nested.Where(candidate=>!nested.Any(parent=>!ReferenceEquals(parent,candidate)&&
+                Math.Abs(PolygonArea(parent.Vertices))>Math.Abs(PolygonArea(candidate.Vertices))&&
+                BoundaryInside(candidate,parent))).ToList();
+            return true;
+        }
+
+        internal static bool VerifyPointPick(Document doc,VxtSession session,VxtPointPickSnapshot snapshot)
+        {
+            if(doc==null||snapshot==null||!ReferenceEquals(doc.Database,snapshot.Database)||
+                snapshot.Created||snapshot.Seeds.Count!=session.Boundaries.Count||
+                snapshot.Seeds.Count!=session.BoundaryHoleGroups.Count||snapshot.Seeds.Count==0)return false;
+            // Each seed must reproduce its own saved outer + complete immediate hole set.
+            // Do not mutate selected geometry, region direction, or drawing.
+            for(var i=0;i<snapshot.Seeds.Count;i++)
+            {
+                var seed=snapshot.Seeds[i];
+                if(!seed.SameContext(doc.Editor)||!TryResolvePointRegion(doc,seed,true,out var boundary,out var holes)||
+                    !VxtPointPickTopology.Equivalent(session.Boundaries[i],session.BoundaryHoleGroups[i],boundary,holes))return false;
+            }
+            return true;
         }
 
         private sealed class SourceClosedLoop
@@ -587,6 +587,22 @@ namespace HNL.VXT.AutoCAD
             }
 
             var session = VxtSession.Current;
+            // Point-selected regions may have been dirtied by unrelated DWG events.
+            // Revalidate before changing guide-region state; explicit Polyline path is unchanged.
+            if(session.PointPickSnapshot!=null)
+            {
+                try
+                {
+                    using(var read=doc.Database.TransactionManager.StartTransaction())
+                        VxtSelectedBoundaryGuard.Validate(session,read);
+                }
+                catch(System.Exception ex)
+                {
+                    session.ViewModel?.SetPreviewError(ex.Message);
+                    doc.Editor.WriteMessage("\nHNL Tool - HCF: "+ex.Message);
+                    return;
+                }
+            }
             var firstAngle = NormalizeAngle(
                 Math.Atan2(
                     pathPoints[1].Y - pathPoints[0].Y,
