@@ -33,7 +33,7 @@ namespace HNL.VXT.Core.Tests
                     return a+dirs[i-1]*t;
                 }).ToArray();
             }
-            return new Boundary2(Side(1).Concat(Side(-1).Reverse()));
+            return new Boundary2(Side(1).Concat(Enumerable.Reverse(Side(-1))));
         }
         private static bool Inside(Boundary2 b,Point2 p)
         {
