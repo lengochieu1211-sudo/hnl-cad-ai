@@ -1,4 +1,4 @@
-name: HCF Wall and Board TEST d95ea8d Universal 2019-2027 Matrix
+name: HCF Wall and Board TEST adb1a32 Universal 2019-2027 Matrix
 
 on:
   push:
@@ -29,9 +29,9 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          git merge-base --is-ancestor "d95ea8db819e0b5c1a6cba8f12bc95f8922de4d3" HEAD
+          git merge-base --is-ancestor "adb1a32de5e76c1c49ef48009060bf03019554c0" HEAD
           if ($LASTEXITCODE -ne 0) { throw "Unexpected reviewed source ancestry" }
-          git diff --exit-code "d95ea8db819e0b5c1a6cba8f12bc95f8922de4d3" HEAD -- incubator/hnl-vxt-pro
+          git diff --exit-code "adb1a32de5e76c1c49ef48009060bf03019554c0" HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
         with:
@@ -409,7 +409,7 @@ jobs:
         run: dotnet run --project "$env:VXT_ROOT\tests\HNL.VXT.UI.Smoke\HNL.VXT.UI.Smoke.csproj" -c Release -- "$env:VXT_ROOT\ci-ui-preview"
       - uses: actions/upload-artifact@v4
         with:
-          name: HNL-HCF-d95ea8d-WPF-SETTINGS-SCREENSHOTS
+          name: HNL-HCF-adb1a32-WPF-SETTINGS-SCREENSHOTS
           path: ${{ env.VXT_ROOT }}/ci-ui-preview/*.png
           if-no-files-found: error
 
@@ -472,9 +472,9 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          git merge-base --is-ancestor "d95ea8db819e0b5c1a6cba8f12bc95f8922de4d3" HEAD
+          git merge-base --is-ancestor "adb1a32de5e76c1c49ef48009060bf03019554c0" HEAD
           if ($LASTEXITCODE -ne 0) { throw "Unexpected reviewed source ancestry" }
-          git diff --exit-code "d95ea8db819e0b5c1a6cba8f12bc95f8922de4d3" HEAD -- incubator/hnl-vxt-pro
+          git diff --exit-code "adb1a32de5e76c1c49ef48009060bf03019554c0" HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
         with:
@@ -534,9 +534,9 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          git merge-base --is-ancestor "d95ea8db819e0b5c1a6cba8f12bc95f8922de4d3" HEAD
+          git merge-base --is-ancestor "adb1a32de5e76c1c49ef48009060bf03019554c0" HEAD
           if ($LASTEXITCODE -ne 0) { throw "Unexpected reviewed source ancestry" }
-          git diff --exit-code "d95ea8db819e0b5c1a6cba8f12bc95f8922de4d3" HEAD -- incubator/hnl-vxt-pro
+          git diff --exit-code "adb1a32de5e76c1c49ef48009060bf03019554c0" HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - name: Download all certified bridge artifacts
         uses: actions/download-artifact@v4
@@ -594,7 +594,7 @@ jobs:
           Get-Content $sha
       - uses: actions/upload-artifact@v4
         with:
-          name: HNL-HCF-d95ea8d-Universal-TEST-AutoCAD2019-2027
+          name: HNL-HCF-adb1a32-Universal-TEST-AutoCAD2019-2027
           path: |
             ${{ env.VXT_ROOT }}/artifacts/universal-installer/HNL_Ceiling_Framing_Pro_Universal_Setup_7.0.0-beta.1.exe
             ${{ env.VXT_ROOT }}/artifacts/universal-installer/HNL_Ceiling_Framing_Pro_Universal_Setup_7.0.0-beta.1.exe.sha256.txt
