@@ -2,9 +2,9 @@
 from pathlib import Path
 import unittest
 R=Path(__file__).resolve().parents[1]
-I=(R/'installer/HNL.Layout.Universal.Setup.iss').read_text()
-P=(R/'scripts/Pack-Offline.py').read_text()
-G=(R/'installer/setup_windows.go').read_text()
+I=(R/'installer/HNL.Layout.Universal.Setup.iss').read_text(encoding='utf-8-sig')
+P=(R/'scripts/Pack-Offline.py').read_text(encoding='utf-8-sig')
+G=(R/'installer/setup_windows.go').read_text(encoding='utf-8-sig')
 class SetupWizard(unittest.TestCase):
     def test_same_native_shell(self):
         for s in ('WizardStyle=modern','WizardSmallImageFile=assets\\HNL-Layout-Small.bmp','SetupIconFile=assets\\HNL-Layout.ico'):
