@@ -226,6 +226,8 @@ namespace HNL.VXT.AutoCAD
             var document=Application.DocumentManager.MdiActiveDocument;
             if (_stopRequested || settings == null || document == null)
                 throw new InvalidOperationException("HCF hoặc bản vẽ chưa sẵn sàng.");
+            if(IsCadCommandActive())
+                throw new InvalidOperationException(HNL.VXT.UI.Infrastructure.VxtLanguage.Pick("AutoCAD đang chạy lệnh. Nhấn Esc kết thúc lệnh rồi bấm Chọn và xem trước/Tạo.","AutoCAD has an active command. Press Esc to finish it, then click Preview/Create."));
             var session=VxtSession.Current;
             var ticket=session.DraftGate.Queue(settings.Clone(),create);
             try

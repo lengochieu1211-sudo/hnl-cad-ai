@@ -145,7 +145,7 @@ namespace HNL.VXT.UI.Smoke
                 var frameOnly=wall.Snapshot();
                 Require(frameOnly.SheetWidth==1220&&frameOnly.DimStyle==""&&!frameOnly.DrawDimensions,
                     "disabled board/DIM input cannot block frame-only");
-                wall.DrawSheets=true;wall.AssemblyVerified=true;
+                wall.DrawSheets=true;
                 bool rejectedActive=false;
                 try{wall.Snapshot();}catch(InvalidOperationException){rejectedActive=true;}
                 Require(rejectedActive,"active invalid sheet size must reject");
@@ -153,7 +153,7 @@ namespace HNL.VXT.UI.Smoke
                 wall.DrawDimensions=true;wall.DimStyle="";
                 Drain(view);
                 Require(Find<ComboBox>(view,c=>Equals(c.SelectedItem,"Mặt đứng"))!=null,"wall dropdown selected elevation");
-                view.ViewModel.WallDraft.PreviewCommand.Execute(null);
+                ClickDraftPreview(view,wall.PreviewCommand);
                 Require(host.LastDraft!=null && host.LastDraft.Mode==DraftMode.WallElevation && Math.Abs(host.LastDraft.StudSpacing-1210.0/3)<1e-7,"wall command uses exact formula");
                 wall.SetStatus("TEST preview",true);
                 Require(wall.CreateCommand.CanExecute(null),"successful Preview enables Create");
@@ -177,6 +177,13 @@ namespace HNL.VXT.UI.Smoke
                 Save(view,outDir,"08-wall-elevation.png",120);
                 view.ViewModel.WallDraft.WallMode="Mặt bằng";
                 Drain(view);
+                ClickDraftPreview(view,wall.PreviewCommand);
+                Require(host.LastDraft.Mode==DraftMode.WallPlan&&!host.LastDraft.DrawSheets,"wall plan framing-only actual preview click");
+                wall.SetStatus("TEST preview",false);
+                wall.WallMode="Mặt đứng";wall.DrawSheets=true;Drain(view);
+                ClickDraftPreview(view,wall.PreviewCommand);
+                Require(host.LastDraft.Mode==DraftMode.WallElevation&&host.LastDraft.DrawSheets&&!host.LastDraft.AllowCrossSeamsWithoutContinuousBacking,"wall sheet actual preview click without persistent approval");
+                wall.SetStatus("TEST preview",false);wall.DrawSheets=false;wall.WallMode="Mặt bằng";Drain(view);
                 Save(view,outDir,"09-wall-plan.png",96);
                 view.ViewModel.SelectedCeilingTabIndex=0;
                 Require(host.LastDraftClearErase,"concealed switch clears wall draft visual");
@@ -187,11 +194,10 @@ namespace HNL.VXT.UI.Smoke
                 Require(sheetExpander!=null&&!sheetExpander.IsExpanded&&!view.ViewModel.CeilingDraft.DrawSheets,"board advanced off/collapsed");
                 sheetExpander.IsExpanded=true;
                 view.ViewModel.CeilingDraft.DrawSheets=true;
-                view.ViewModel.CeilingDraft.AssemblyVerified=true;
                 view.ViewModel.CeilingDraft.Direction="Tự động kết hợp";
                 Drain(view);
                 Require(Find<ComboBox>(sheetHost,c=>Equals(c.SelectedItem,"Tự động kết hợp"))!=null && Find<ComboBox>(sheetHost,c=>Equals(c.SelectedItem,"Tự động chọn"))!=null,"board dropdowns have visible selected values");
-                view.ViewModel.CeilingDraft.PreviewCommand.Execute(null);
+                ClickDraftPreview(view,view.ViewModel.CeilingDraft.PreviewCommand);
                 Require(host.LastDraft.Mode==DraftMode.ConcealedSheets&&host.LastDraft.SheetDirection==SheetDirection.Mixed,"concealed board command reads mode");
                 var concealedScroll=Find<ScrollViewer>(view,v=>v.Content is StackPanel panel&&panel.Children.Contains(sheetHost));
                 concealedScroll?.ScrollToBottom();
@@ -265,7 +271,7 @@ namespace HNL.VXT.UI.Smoke
                 Console.WriteLine("PASS actual WPF shared settings: 5 skins, Vi/En, both tabs, no accidental geometry or preview calls, rendering at 96/120/144 DPI.");
                 LightContrastSmoke.Run(view,window,outDir);
                 // Actual board toggle rows: full-width label, reserved switch, normal size at both text scales.
-                var shortLabels=new[]{"Tận dụng tấm dư","Nối ngang không đỡ","Đã kiểm tra cấu tạo"};
+                var shortLabels=new[]{"Tận dụng tấm dư","Nối ngang không đỡ"};
                 foreach(var scale in new[]{"100%","120%"})
                 {
                     if(!view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}
@@ -279,6 +285,7 @@ namespace HNL.VXT.UI.Smoke
                         else {view.ViewModel.WallDraft.WallMode="Mặt đứng";view.ViewModel.WallDraft.DrawSheets=true;}
                         Drain(view);
                         var panel=mode==0?sheetHost:Find<ContentControl>(view,c=>c.Name=="WallDraftHost");
+                        Require(Find<TextBlock>(panel,t=>t.Text=="Xác nhận cấu tạo khi tạo")!=null,"one-time confirmation note in board form");
                         foreach(var phrase in shortLabels)
                         {
                             var label=Find<TextBlock>(panel,t=>t.Text==phrase);
@@ -298,6 +305,17 @@ namespace HNL.VXT.UI.Smoke
                 return 0;
             }
             finally { window.Close(); app.Shutdown(); }
+        }
+
+        private static void ClickDraftPreview(FrameworkElement view,System.Windows.Input.ICommand command)
+        {
+            var button=Find<Button>(view,b=>b.Command==command&&b.IsVisible);
+            Require(button!=null&&button.IsEnabled,"actual Preview button enabled");
+            button.BringIntoView();Drain(view);
+            var peer=new System.Windows.Automation.Peers.ButtonAutomationPeer(button);
+            var invoke=peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke) as System.Windows.Automation.Provider.IInvokeProvider;
+            Require(invoke!=null,"actual WPF Preview automation invoke");
+            invoke.Invoke();Drain(view);
         }
 
         private static void Require(bool condition, string what)

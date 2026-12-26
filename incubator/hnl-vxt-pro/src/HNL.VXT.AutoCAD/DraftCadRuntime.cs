@@ -76,12 +76,12 @@ namespace HNL.VXT.AutoCAD
                     else
                     {
                         // A single physical region and actual XP linework, not guessed block bounds.
-                        var outer=ReadSelectedClosed(doc.Editor,tr,space,sources,"Chọn Polyline kín biên trần: ");
+                        var outer=ReadSelectedClosed(doc.Editor,tr,space,sources,VxtLanguage.Pick("Chọn Polyline kín biên trần: ","Select closed ceiling boundary polyline: "));
                         var holes=ReadOptionalLoops(doc.Editor,tr,space,sources);
-                        var xp=ReadSupports(doc.Editor,tr,space,sources,false,"Chọn tim XP thật (LINE/Polyline thẳng hoặc Block XP mẫu HCF có tim AP_TC_TRUC): ",session.Settings.FurringBlockName);
+                        var xp=ReadSupports(doc.Editor,tr,space,sources,false,VxtLanguage.Pick("Chọn tim XP thật (LINE/Polyline thẳng hoặc Block XP mẫu HCF có tim AP_TC_TRUC): ","Select actual furring axes (LINE/straight polyline or HCF furring block with AP_TC_TRUC): "),session.Settings.FurringBlockName);
                         if(xp.Count==0)throw Invalid("Chưa chọn XP.");
                         var backing=ReadSupports(doc.Editor,tr,space,sources,true,
-                            "Chọn tim các thanh đỡ nối ngang thực tế, Enter nếu không có: ");
+                            VxtLanguage.Pick("Chọn tim thanh đỡ nối ngang có sẵn: ","Select existing cross-joint backing axes: "));
                         var origin=outer[0];
                         var d=xp[0].B-xp[0].A;
                         var angle=Math.Atan2(d.Y,d.X)-Math.PI/2;
@@ -111,7 +111,10 @@ namespace HNL.VXT.AutoCAD
                 if(!VxtTransientPreview.Instance.DraftPlanActive)
                     throw Invalid("Preview không sẵn sàng.");
                 session.DraftCache=new DraftPreviewCache{Plan=plan,Settings=s.Clone(),Sources=sources,Watch=new VxtPointPickSnapshot(doc.Database),ResolvedDimStyle=resolvedDimStyle};
-                Report(session,s,plan.Summary+"\n"+string.Join("\n",plan.Candidates.Select(c=>c.ToString()))+
+                var readyText=DraftCreateApproval.RequiresConfirmation(plan)
+                    ? VxtLanguage.Pick("Xem trước sẵn sàng • bấm Tạo và xác nhận cấu tạo.","Preview ready • click Create and confirm assembly.")
+                    : VxtLanguage.Pick("Xem trước sẵn sàng • bấm Tạo.","Preview ready • click Create.");
+                Report(session,s,readyText+"\n"+plan.Summary+"\n"+string.Join("\n",plan.Candidates.Select(c=>c.ToString()))+
                     "\n"+string.Join("\n",plan.Notes),true);
                 doc.Editor.WriteMessage("\nHNL Tool - "+plan.Summary+"\n"+string.Join("\n",plan.Notes));
             }
@@ -161,6 +164,20 @@ namespace HNL.VXT.AutoCAD
                     var dimStyle=ValidateResources(db,tr,request,cache.Plan);
                     if(dimStyle!=cache.ResolvedDimStyle)
                         throw Invalid("Kiểu DIM hiện hành đã thay đổi; xem trước lại.");
+                    // This is explicit, one-time approval in the modal CAD command. No writes or style creation precede it.
+                    RequireCurrent(session,ticket);
+                    var approved=DraftCreateApproval.Confirm(request,cache.Plan,VxtLanguage.ConfirmDraftCreate);
+                    RequireCurrent(session,ticket);
+                    if(!ReferenceEquals(Application.DocumentManager.MdiActiveDocument,doc)||cache.Watch.IsStale||!VxtPaletteService.IsActive)
+                        throw Invalid("Bản vẽ/nguồn đã đổi trong lúc xác nhận; xem trước lại.");
+                    if(!approved)
+                    {
+                        Report(session,request,VxtLanguage.Pick("Đã hủy tạo; vẫn giữ xem trước. Bấm Tạo lại khi sẵn sàng.","Creation canceled; preview retained. Click Create when ready."),true);
+                        doc.Editor.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Đã hủy tạo; không đổi bản vẽ.","\nHNL Tool - Creation canceled; drawing unchanged."));
+                        return;
+                    }
+                    if(ValidateResources(db,tr,request,cache.Plan)!=cache.ResolvedDimStyle)
+                        throw Invalid("Kiểu DIM đã đổi trong lúc xác nhận; xem trước lại.");
                     VxtTransientPreview.Instance.Clear();
                     if(VxtTransientPreview.Instance.TrackedDrawableCount>0)
                         throw Invalid("Không thể xóa Preview cũ, chưa tạo.");
@@ -370,7 +387,7 @@ namespace HNL.VXT.AutoCAD
         }
         private static List<Point2> SelectPath(Editor ed,Transaction tr,ObjectId space,List<DraftSource> sources)
         {
-            var result=EntityOption(ed,"Chọn Polyline hở tuyến vách hoặc Enter để chọn điểm: ",true);
+            var result=EntityOption(ed,VxtLanguage.Pick("Chọn Polyline hở tim vách hoặc Enter để chọn điểm: ","Select open wall centerline polyline or Enter to pick points: "),true);
             if(result.Status==PromptStatus.OK)
             {
                 var p=(Polyline)Load(result.ObjectId,tr,space,sources);
@@ -394,7 +411,7 @@ namespace HNL.VXT.AutoCAD
         }
         private static (Point2 origin,double angle,double width,double height) SelectElevation(Editor ed,Transaction tr,ObjectId space,List<DraftSource> sources)
         {
-            var selected=EntityOption(ed,"Chọn hình chữ nhật mặt đứng hoặc Enter để chọn 2 góc (WCS): ",true);
+            var selected=EntityOption(ed,VxtLanguage.Pick("Chọn hình chữ nhật mặt đứng hoặc Enter để chọn 2 góc (WCS): ","Select wall elevation rectangle or Enter to pick 2 WCS corners: "),true);
             if(selected.Status==PromptStatus.OK)
             {
                 var p=(Polyline)Load(selected.ObjectId,tr,space,sources);
@@ -448,7 +465,7 @@ namespace HNL.VXT.AutoCAD
             var loops=new List<List<Point2>>();
             for(var i=0;i<32;i++)
             {
-                var r=EntityOption(ed,"Chọn Polyline kín lỗ mở hoặc Enter kết thúc: ",true);
+                var r=EntityOption(ed,VxtLanguage.Pick("Chọn Polyline kín lỗ mở hoặc Enter nếu không có/thêm xong: ","Select closed opening polyline or Enter for none/finish: "),true);
                 if(r.Status==PromptStatus.None)break;
                 if(r.Status!=PromptStatus.OK)throw new Cancelled();
                 if(i==32)throw Invalid("Tối đa 32 lỗ mở; Enter kết thúc hoặc chia vùng.");
@@ -495,11 +512,12 @@ namespace HNL.VXT.AutoCAD
             bool containsBlock=false;
             if(optional)
             {
-                var question=new PromptKeywordOptions("\nChọn thêm thanh đỡ ngang có sẵn?"){AllowNone=true};
-                question.Keywords.Add("Co","Co","Có");question.Keywords.Add("Khong","Khong","Không");
-                question.Keywords.Default="Khong";
+                var question=new PromptKeywordOptions(VxtLanguage.Pick("\nChọn thêm thanh đỡ ngang có sẵn?","\nSelect additional existing cross-joint backing?")){AllowNone=true};
+                var yes=VxtLanguage.Pick("Co","Yes");var no=VxtLanguage.Pick("Khong","No");
+                question.Keywords.Add(yes,yes,VxtLanguage.Pick("Có","Yes"));question.Keywords.Add(no,no,VxtLanguage.Pick("Không","No"));
+                question.Keywords.Default=no;
                 var choice=ed.GetKeywords(question);
-                if(choice.Status==PromptStatus.None||choice.Status==PromptStatus.OK&&choice.StringResult=="Khong")return result;
+                if(choice.Status==PromptStatus.None||choice.Status==PromptStatus.OK&&choice.StringResult==no)return result;
                 if(choice.Status!=PromptStatus.OK)throw new Cancelled();
             }
             var options=new PromptSelectionOptions{MessageForAdding="\nHNL Tool - "+prompt};

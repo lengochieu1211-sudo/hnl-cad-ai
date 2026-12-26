@@ -544,3 +544,12 @@ foreach($needle in @('if(!create)return id;','sourceText.Clone()','source.Clone(
     if(-not $styleSource.Contains($needle)){throw "HCF DIM style safety guard missing: $needle"}
 }
 if($styleSource -match 'db\.(Dimstyle|Textstyle)\s*='){throw 'HCF DIM style changes global drawing style.'}
+
+# Preview never requires persistent assembly approval. Native modal Create checks
+# explicit approval and ticket before any drawing/Layer/DIMSTYLE writes.
+if($draft.Contains('AssemblyVerified') -or $draftUi.Contains('AssemblyVerified')){throw 'Draft Preview still requires persistent assembly approval.'}
+$nativeDraft = Source 'src/HNL.VXT.AutoCAD/DraftCadRuntime.cs'
+$creation = $nativeDraft.Substring($nativeDraft.IndexOf('internal static void Create()'))
+$approval = $creation.IndexOf('DraftCreateApproval.Confirm(request,cache.Plan,VxtLanguage.ConfirmDraftCreate)')
+$write = $creation.IndexOf('OpenMode.ForWrite')
+if($approval -lt 0 -or $write -le $approval -or -not $creation.Contains('if(!approved)') -or -not $creation.Contains('RequireCurrent(session,ticket);')) {throw 'Missing transactional Create assembly confirmation guard.'}

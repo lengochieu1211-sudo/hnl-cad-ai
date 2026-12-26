@@ -24,6 +24,8 @@ namespace HNL.VXT.UI.ViewModels
         private bool busy;
         private string pendingFingerprint;
         public string Status=>status;
+        public string StatusHeadline=>status.Split(new[]{'\n'},2)[0];
+        public string StatusDetails=>status.IndexOf('\n')>=0?status.Substring(status.IndexOf('\n')+1):"";
         public string[] WallModes {get;}=new[] {"Mặt bằng","Mặt đứng"};
         public string[] Directions {get;}
         public bool IsWallElevation=>!IsCeiling&&WallMode=="Mặt đứng";
@@ -69,8 +71,6 @@ namespace HNL.VXT.UI.ViewModels
         public bool DrawDimensions{get=>_draftDrawDimensions;set=>Assign(ref _draftDrawDimensions,value,nameof(DrawDimensions));}
         private bool _draftDoubleJamb=true;
         public bool DoubleJamb{get=>_draftDoubleJamb;set=>Assign(ref _draftDoubleJamb,value,nameof(DoubleJamb));}
-        private bool _draftAssemblyVerified;
-        public bool AssemblyVerified{get=>_draftAssemblyVerified;set=>Assign(ref _draftAssemblyVerified,value,nameof(AssemblyVerified));}
         private bool _draftAllowCrossSeams;
         public bool AllowCrossSeams{get=>_draftAllowCrossSeams;set=>Assign(ref _draftAllowCrossSeams,value,nameof(AllowCrossSeams));}
         private bool _draftReuseOffcuts=true;
@@ -168,6 +168,8 @@ namespace HNL.VXT.UI.ViewModels
             status=value??"";ready=canCreate;busy=false;
             (PreviewCommand as RelayCommand)?.RaiseCanExecuteChanged();
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Status)));
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(StatusHeadline)));
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(StatusDetails)));
             (CreateCommand as RelayCommand)?.RaiseCanExecuteChanged();
         }
         private static double Read(string value,string field)
@@ -186,9 +188,8 @@ namespace HNL.VXT.UI.ViewModels
         }
         public DraftSettings Snapshot()
         {
-            if(IsCeiling&&!DrawSheets) throw new InvalidOperationException("Bật Vẽ tấm trước khi xem trước.");
-            if((IsCeiling||DrawSheets)&&!AssemblyVerified)
-                throw new InvalidOperationException("Xác nhận hướng/mép nối tấm theo cấu tạo được duyệt trước khi vẽ.");
+            if(IsCeiling&&!DrawSheets) throw new InvalidOperationException(VxtLanguage.Pick("Bật Vẽ tấm rồi bấm Chọn và xem trước.","Enable Draw boards, then select and preview."));
+
             var s=new DraftSettings
             {
                 Mode=IsCeiling?DraftMode.ConcealedSheets:IsWallElevation?DraftMode.WallElevation:DraftMode.WallPlan,
@@ -230,7 +231,7 @@ namespace HNL.VXT.UI.ViewModels
             {
                 var settings=Snapshot();
                 pendingFingerprint=settings.Fingerprint();
-                SetStatus(create?"Đang kiểm tra xem trước và tạo…":"Đang đợi chọn hình học trong AutoCAD…",false);
+                SetStatus(create?VxtLanguage.Pick("Đang kiểm tra trước khi tạo…","Checking before creation…"):VxtLanguage.Pick("Chọn nguồn trong AutoCAD; xem dòng lệnh (F2).","Select source in AutoCAD; see the command line (F2)."),false);
                 busy=true;(PreviewCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 (CreateCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 host?.RequestDraft(settings,create);

@@ -129,6 +129,9 @@ namespace HNL.VXT.UI.Infrastructure
             { "Tận dụng tấm dư", "Reuse offcuts" },
             { "Nối ngang không đỡ", "Unbacked cross-seams" },
             { "Đã kiểm tra cấu tạo", "Assembly checked" },
+            { "Xác nhận cấu tạo khi tạo", "Confirm assembly on Create" },
+            { "Chỉ tạo tấm sau khi kiểm tra hướng và mối nối theo cấu tạo được duyệt. Xem trước không thay đổi bản vẽ.", "Create boards only after checking direction and joints against the approved assembly. Preview does not change the drawing." },
+            { "Chọn nguồn trong AutoCAD theo dòng lệnh. Tấm sẽ được xác nhận khi Tạo; xem trước không thay đổi bản vẽ.", "Select source in AutoCAD as prompted. Confirm boards on Create; preview does not change the drawing." },
             { "Trần chìm", "Concealed ceiling" },
             { "Trần nổi", "Lay-in ceiling" },
             { "Cấu hình", "Preset" },
@@ -461,6 +464,14 @@ namespace HNL.VXT.UI.Infrastructure
                        "Restore concealed ceiling defaults?\n\nEdited settings will be replaced. Created drawing objects will not be deleted.");
             return MessageBox.Show(prompt, Pick("HNL Tool – Khôi phục mặc định", "HNL Tool – Restore defaults"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+        }
+
+        public static bool ConfirmDraftCreate(bool unbacked)
+        {
+            var text=unbacked
+                ? Pick("Bạn đã bật Nối ngang không đỡ. Chỉ tạo nếu cấu tạo được duyệt cho phép mối nối không có thanh đỡ liên tục. HCF không chứng nhận EI/chịu lực.\n\nĐã kiểm tra và đồng ý tạo theo hình xem trước?", "Unbacked cross-seams are enabled. Create only if the approved assembly allows joints without continuous backing. HCF does not certify fire resistance or strength.\n\nHave you checked and do you agree to create the preview?")
+                : Pick("Đã kiểm tra hướng tấm và mối nối theo cấu tạo được duyệt chưa? HCF không chứng nhận EI/chịu lực.\n\nĐồng ý tạo theo hình xem trước?", "Have you checked the board direction and joints against the approved assembly? HCF does not certify fire resistance or strength.\n\nCreate the preview?");
+            return MessageBox.Show(text,Pick("HNL Tool – Xác nhận tạo tấm","HNL Tool – Confirm board creation"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
         }
 
         public static bool ConfirmAppearanceReset()
