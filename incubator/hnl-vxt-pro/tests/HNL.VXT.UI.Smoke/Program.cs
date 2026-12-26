@@ -302,6 +302,7 @@ namespace HNL.VXT.UI.Smoke
                     }
                 }
                 Console.WriteLine("PASS concise board toggle labels on both modes, 100/120%, single-line and no overlap.");
+                LayerDisplaySmoke.Run(view,window,outDir);
                 return 0;
             }
             finally { window.Close(); app.Shutdown(); }

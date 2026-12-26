@@ -270,7 +270,8 @@ namespace HNL.VXT.UI.Views
             {
                 IsExpanded = expanded,
                 Margin = new Thickness(0, 0, 0, 3),
-                Style = view.TryFindResource("SubExpanderStyle") as Style,
+                // Use the same expander/caret as every normal HCF section; badge identity remains in the header.
+                Style = view.TryFindResource(typeof(Expander)) as Style,
                 Header = new TextBlock
                 {
                     Text = title,
@@ -357,6 +358,7 @@ namespace HNL.VXT.UI.Views
                 values.Insert(0, selected);
             var combo = new ComboBox
             {
+                Style = view.TryFindResource(typeof(ComboBox)) as Style,
                 Height = 27.0,
                 IsEditable = false,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
