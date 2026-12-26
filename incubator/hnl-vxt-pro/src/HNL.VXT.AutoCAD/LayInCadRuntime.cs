@@ -33,6 +33,8 @@ namespace HNL.VXT.AutoCAD
         private static readonly List<Tuple<Drawable, DateTime>> Retired = new List<Tuple<Drawable, DateTime>>();
         private static readonly List<Drawable> Quarantine = new List<Drawable>();
         private static bool Mutating;
+        private static HcfDimStyles.PreviewStamp dimStyleStamp;
+        private static void ResetDimStyleStamp(){dimStyleStamp?.Dispose();dimStyleStamp=null;}
         internal static int ActiveDrawableCount => Active.Count;
         internal static int RetiredDrawableCount => Retired.Count;
         internal static int TransitionQuarantineCount => Quarantine.Count;
@@ -40,6 +42,7 @@ namespace HNL.VXT.AutoCAD
 
         internal static void AbandonForDocumentTransition()
         {
+            ResetDimStyleStamp();
             // Native graphics may still refer to the wrappers; never call TransientManager
             // or dispose during a document activation/destruction callback.
             Quarantine.AddRange(Active);
@@ -48,6 +51,7 @@ namespace HNL.VXT.AutoCAD
 
         internal static void ClearPreview()
         {
+            ResetDimStyleStamp();
             if (Mutating) return;
             Mutating = true;
             try { ClearCore(); DrainRetired(); }
@@ -90,6 +94,7 @@ namespace HNL.VXT.AutoCAD
             var previewWatch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
+                ResetDimStyleStamp();
                 ClearCore();
                 DrainRetired();
                 if (Active.Count > 0)
@@ -174,6 +179,8 @@ namespace HNL.VXT.AutoCAD
                         item.Plan.FirstTileOrigin.HasValue)
                         PreviewStartTile(db, item.Plan, session.LayInSettings, markerPreviewColor);
                 }
+                if(dimensionCount>0&&HcfDimStyleChoice.IsCreate(session.LayInSettings.DimensionStyle))
+                    dimStyleStamp=new HcfDimStyles.PreviewStamp(db,session.LayInSettings.DimensionStyle,dimStyleId);
                 int main, longCross, shortCross, hangers;
                 double waste;
                 LayInRuntimePlanner.Summarize(plans, out main, out longCross, out shortCross, out hangers, out waste);
@@ -189,6 +196,7 @@ namespace HNL.VXT.AutoCAD
             }
             catch (Exception ex)
             {
+                ResetDimStyleStamp();
                 ClearCore();
                 VxtSession.Current.ViewModel?.LayIn?.SetPreviewError(ex.Message);
                 doc.Editor.WriteMessage("\nHNL Tool - Lay-in Preview: " + ex.Message);
@@ -239,6 +247,9 @@ namespace HNL.VXT.AutoCAD
                 // Preview and Create both invoke the identical Core planner and phases.
                 var settings = session.LayInSettings.Clone();
                 var plans = LayInRuntimePlanner.Build(session, settings);
+                if(plans.Any(p=>p.Plan.DimensionRuns.Count>0)&&HcfDimStyleChoice.IsCreate(settings.DimensionStyle))
+                    using(var styleTr=doc.Database.TransactionManager.StartTransaction())
+                        HcfDimStyles.RequirePreview(dimStyleStamp,doc.Database,styleTr,settings.DimensionStyle);
                 ClearPreview();
                 if (Active.Count > 0)
                     throw new InvalidOperationException("Previous preview graphics are still attached.");
@@ -269,9 +280,8 @@ namespace HNL.VXT.AutoCAD
                         : ObjectId.Null;
                     var hangerBlock = settings.DrawHangers
                         ? ResolveHangerBlock(bt, settings.HangerBlockName) : ObjectId.Null;
-                    var dimStyleId = !settings.DrawDimensions ||
-                                     settings.DimensionMode == LayInDimensionMode.Off
-                        ? db.Dimstyle : ResolveDimensionStyle(db, tr, settings.DimensionStyle);
+                    var dimStyleId = plans.Any(p=>p.Plan.DimensionRuns.Count>0)
+                        ? HcfDimStyles.Resolve(db,tr,settings.DimensionStyle,true) : db.Dimstyle;
                     var startBlock = settings.DrawStartTileBlock
                         ? (string.IsNullOrWhiteSpace(settings.StartMarkerBlockName)
                             ? EnsureDefaultStartTileBlock(db, tr)
@@ -330,6 +340,11 @@ namespace HNL.VXT.AutoCAD
                         throw new InvalidOperationException("Lay-in Preview/Create materialization count mismatch.");
                     tr.Commit();
                     committed = true;
+                }
+                if(dimensionCount>0&&HcfDimStyleChoice.IsCreate(settings.DimensionStyle))
+                {
+                    session.LayInSettings.DimensionStyle=HcfDimStyleChoice.DimName;
+                    session.ViewModel?.LayIn?.UseCreatedDimStyle();
                 }
                 doc.Editor.WriteMessage("\nHNL Tool - Lay-in Create: " +
                     hatchCount + " Hatch, " + hangerCount + " Ty, " +
@@ -766,6 +781,7 @@ namespace HNL.VXT.AutoCAD
             var result = new RotatedDimension(
                 Math.Atan2(dy, dx), a, b, linePoint, run.Label, dimStyleId);
             result.SetDatabaseDefaults(db);
+            result.DimensionStyle=dimStyleId;
             return result;
         }
 
@@ -780,12 +796,7 @@ namespace HNL.VXT.AutoCAD
         private static ObjectId ResolveDimensionStyle(
             Database db, Transaction tr, string dimStyleName)
         {
-            if (string.IsNullOrWhiteSpace(dimStyleName)) return db.Dimstyle;
-            var table = (DimStyleTable)tr.GetObject(db.DimStyleTableId, OpenMode.ForRead);
-            if (!table.Has(dimStyleName))
-                throw new InvalidOperationException(
-                    "HNL Tool - DimStyle not found in current DWG: " + dimStyleName);
-            return table[dimStyleName];
+            return HcfDimStyles.Resolve(db,tr,dimStyleName,false);
         }
 
         private static ObjectId ResolveHangerBlock(BlockTable table, string name)
@@ -811,7 +822,10 @@ namespace HNL.VXT.AutoCAD
         private static void Append(Database db, Transaction tr, BlockTableRecord ms,
             Entity entity, ObjectId layer)
         {
+            var dimension=entity as Dimension;
+            var dimStyle=dimension==null?ObjectId.Null:dimension.DimensionStyle;
             entity.SetDatabaseDefaults(db);
+            if(dimension!=null)dimension.DimensionStyle=dimStyle;
             VxtCadResources.ApplyByLayer(entity, layer);
             ms.AppendEntity(entity);
             tr.AddNewlyCreatedDBObject(entity, true);

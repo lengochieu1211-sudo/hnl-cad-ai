@@ -534,3 +534,9 @@ $pickLayerSource = Source 'src/HNL.VXT.AutoCAD/VxtSelectionParity.cs'
 if ($pickLayerSource -match '(MainLayer|FurringLayer|HangerLayer)\s*=\s*layer;' -or -not $pickLayerSource.Contains('Layer đầu ra (giữ nguyên)')) {
     throw 'HCF audit: sample block selection silently changed the output layer.'
 }
+
+$styleSource = Source 'src/HNL.VXT.AutoCAD/HcfDimStyles.cs'
+foreach($needle in @('if(!create)return id;','sourceText.Clone()','source.Clone()','dim.Dimtxsty=textId','if(table.Has(HcfDimStyleChoice.DimName))','source.Annotative==AnnotativeStates.True')) {
+    if(-not $styleSource.Contains($needle)){throw "HCF DIM style safety guard missing: $needle"}
+}
+if($styleSource -match 'db\.(Dimstyle|Textstyle)\s*='){throw 'HCF DIM style changes global drawing style.'}

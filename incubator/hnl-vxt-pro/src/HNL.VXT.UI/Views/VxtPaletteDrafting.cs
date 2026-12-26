@@ -119,7 +119,7 @@ namespace HNL.VXT.UI.Views
             else Input(resource,"Layer tấm",nameof(vm.CeilingSheetLayer));
             Check(resource,"Vẽ DIM",nameof(vm.DrawDimensions));
             var dimInputs=new StackPanel();dimInputs.SetBinding(VisibilityProperty,new Binding(nameof(vm.DrawDimensions)){Converter=new BooleanToVisibilityConverter()});
-            Input(dimInputs,"Layer DIM",nameof(vm.DimLayer));Input(dimInputs,"Kiểu DIM",nameof(vm.DimStyle));resource.Children.Add(dimInputs);
+            Input(dimInputs,"Layer DIM",nameof(vm.DimLayer));Combo(dimInputs,"Kiểu DIM",nameof(vm.DimStyleOptions),nameof(vm.SelectedDimStyle));resource.Children.Add(dimInputs);
             var actions=ceiling?sheets:Card("7. Xem trước / vật tư");
             var output=new TextBlock{Style=(Style)Resources["HintText"],TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,4)};
             output.SetBinding(TextBlock.TextProperty,new Binding(nameof(vm.Status)));actions.Children.Add(output);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Media;
+using HNL.VXT.Core.Models;
 
 namespace HNL.VXT.UI.ViewModels
 {
@@ -75,16 +76,17 @@ namespace HNL.VXT.UI.ViewModels
             }
         }
 
+        public void UseCreatedDimStyle()
+        {
+            _settings.DimensionStyle=HcfDimStyleChoice.DimName;
+            OnPropertyChanged(nameof(DimStyleOptions));OnPropertyChanged(nameof(DimensionStyle));OnPropertyChanged(nameof(SelectedDimensionStyle));
+        }
+
         public string[] DimStyleOptions
         {
             get
             {
-                var result = new List<string> { "Hiện hành" };
-                var names = _host.GetDimStyleNames() ?? Array.Empty<string>();
-                result.AddRange(names.Where(x => !string.IsNullOrWhiteSpace(x))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(x => x));
-                return result.ToArray();
+                return HcfDimStyleChoice.Options(_host.GetDimStyleNames());
             }
         }
 

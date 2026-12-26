@@ -97,16 +97,16 @@ namespace HNL.VXT.UI.ViewModels
             "Lưới + mép cắt"
         };
 
+        public void UseCreatedDimStyle()
+        {
+            _settings.DimensionStyle=HcfDimStyleChoice.DimName;
+            OnPropertyChanged(nameof(DimStyleOptions));OnPropertyChanged(nameof(SelectedDimensionStyle));
+        }
         public string[] DimStyleOptions
         {
             get
             {
-                var list = new List<string> { "Hiện hành" };
-                var names = _host.GetDimStyleNames() ?? Array.Empty<string>();
-                list.AddRange(names.Where(n => !string.IsNullOrWhiteSpace(n))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(n => n));
-                return list.ToArray();
+                return HcfDimStyleChoice.Options(_host.GetDimStyleNames());
             }
         }
 

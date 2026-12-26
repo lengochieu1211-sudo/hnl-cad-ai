@@ -63,6 +63,8 @@ namespace HNL.VXT.AutoCAD
         internal int LastActualDrawableCount { get; private set; }
         internal int LastRenderedDimensionCount { get; private set; }
         internal string LastManualDimensionFingerprint { get; private set; }
+        internal HcfDimStyles.PreviewStamp DimStyleStamp {get;private set;}
+        private void ResetDimStyleStamp(){DimStyleStamp?.Dispose();DimStyleStamp=null;}
 
         public void Refresh()
             => Refresh(writeConstraintSummary: true);
@@ -85,6 +87,7 @@ namespace HNL.VXT.AutoCAD
                 LastActualDrawableCount = 0;
                 LastRenderedDimensionCount = 0;
                 LastManualDimensionFingerprint = null;
+                ResetDimStyleStamp();
 
                 // AutoCAD may release erased transient graphics asynchronously. Do not destroy the
                 // managed/native wrapper immediately after EraseTransient reports success. A short
@@ -220,6 +223,9 @@ namespace HNL.VXT.AutoCAD
                             }
                         }
 
+                        if(VxtCadResources.NeedsDimensionResources(settings)&&HcfDimStyleChoice.IsCreate(settings.DimensionStyle))
+                            DimStyleStamp=new HcfDimStyles.PreviewStamp(db,settings.DimensionStyle,HcfDimStyles.Resolve(db,tr,settings.DimensionStyle,false));
+
                         // Preview is a strict read-only DB operation. Disposing an uncommitted read
                         // transaction guarantees no helper can accidentally persist drawing changes.
                     }
@@ -259,6 +265,7 @@ namespace HNL.VXT.AutoCAD
                 }
                 catch (System.Exception ex)
                 {
+                    ResetDimStyleStamp();
                     session.ViewModel?.SetPreviewError(ex.Message);
                     doc.Editor.WriteMessage("\nHNL Tool - HCF Preview: " + ex.Message);
                 }
@@ -365,6 +372,7 @@ namespace HNL.VXT.AutoCAD
 
         public void Clear()
         {
+            ResetDimStyleStamp();
             InvalidateDraftVisual();
             if (_isMutating)
             {
@@ -403,6 +411,7 @@ namespace HNL.VXT.AutoCAD
         /// </summary>
         internal void AbandonForDocumentTransition()
         {
+            ResetDimStyleStamp();
             DraftPlanActive=false;
             if (_isMutating)
             {
@@ -656,6 +665,7 @@ namespace HNL.VXT.AutoCAD
                     string.Empty,
                     dimStyleId);
                 dim.SetDatabaseDefaults(db);
+                dim.DimensionStyle=dimStyleId;
                 ApplyAppearance(dim, settings.DimensionLayer, settings.DimensionColorIndex,
                     settings.DimensionLinetype, settings.DimensionLineweight, layerTable, linetypeTable);
 
@@ -764,11 +774,7 @@ namespace HNL.VXT.AutoCAD
         }
 
         internal static ObjectId ResolveDimStyle(string dimStyleName, Database db, DimStyleTable dimStyleTable)
-        {
-            if (dimStyleTable != null && !string.IsNullOrWhiteSpace(dimStyleName) && dimStyleTable.Has(dimStyleName))
-                return dimStyleTable[dimStyleName];
-            return db.Dimstyle;
-        }
+            => HcfDimStyles.Resolve(db,db.TransactionManager.TopTransaction,dimStyleName,false);
 
         private void AddDrawable(Drawable drawable)
         {

@@ -33,7 +33,7 @@ namespace HNL.VXT.AutoCAD
             LayerTable layerTable,
             DimStyleTable dimStyleTable,
             VxtSession session,
-            VxtSettings settings)
+            VxtSettings settings, ObjectId resolvedDimStyle)
         {
             var counts = new Counts();
 
@@ -43,7 +43,7 @@ namespace HNL.VXT.AutoCAD
             if (settings.AutoDimension && (session.HasBoundary ||
                 VxtWorkflowEligibility.IsManualDimensionOnlyStart(settings)))
                 counts.Dimensions += AppendManualDimensions(
-                    db, tr, modelSpace, layerTable, dimStyleTable, session, settings);
+                    db, tr, modelSpace, layerTable, dimStyleTable, session, settings,resolvedDimStyle);
 
             return counts;
         }
@@ -146,7 +146,7 @@ namespace HNL.VXT.AutoCAD
             LayerTable layerTable,
             DimStyleTable dimStyleTable,
             VxtSession session,
-            VxtSettings settings)
+            VxtSettings settings,ObjectId dimStyleId)
         {
             var needMain = settings.DimMain && !settings.DrawMain && session.ManualMainIds.Length > 0;
             var needFurring = settings.DimFurring && !settings.DrawFurring && session.ManualFurringIds.Length > 0;
@@ -156,7 +156,6 @@ namespace HNL.VXT.AutoCAD
             var mainCenters = needMain ? ReadCenters(session.ManualMainIds, tr, settings) : new List<Point2>();
             var furringCenters = needFurring ? ReadCenters(session.ManualFurringIds, tr, settings) : new List<Point2>();
             var hangerCenters = needHanger ? ReadCenters(session.ManualHangerIds, tr) : new List<Point2>();
-            var dimStyleId = VxtTransientPreview.ResolveDimStyle(settings.DimensionStyle, db, dimStyleTable);
             var dimLayerId = layerTable[settings.DimensionLayer];
             var count = 0;
 
@@ -165,11 +164,13 @@ namespace HNL.VXT.AutoCAD
                 // Boundary-free tim-to-tim plan: no fabricated outer/inner ceiling edge DIM.
                 foreach (var item in BuildBoundaryFreeDimensions(session, settings, tr))
                 {
+                    if(dimStyleId.IsNull)dimStyleId=HcfDimStyles.Resolve(db,tr,settings.DimensionStyle,true);
                     var dim = new RotatedDimension(
                         item.RotationRadians, ToPoint3d(item.ExtensionPoint1),
                         ToPoint3d(item.ExtensionPoint2), ToPoint3d(item.DimensionLinePoint),
                         string.Empty, dimStyleId);
                     dim.SetDatabaseDefaults(db);
+                    dim.DimensionStyle=dimStyleId;
                     VxtCadResources.ApplyByLayer(dim, dimLayerId);
                     modelSpace.AppendEntity(dim);
                     tr.AddNewlyCreatedDBObject(dim, true);
@@ -225,6 +226,7 @@ namespace HNL.VXT.AutoCAD
 
                     foreach (var item in dimensions)
                     {
+                    if(dimStyleId.IsNull)dimStyleId=HcfDimStyles.Resolve(db,tr,settings.DimensionStyle,true);
                         var dim = new RotatedDimension(
                             item.RotationRadians,
                             ToPoint3d(item.ExtensionPoint1),
@@ -233,6 +235,7 @@ namespace HNL.VXT.AutoCAD
                             string.Empty,
                             dimStyleId);
                         dim.SetDatabaseDefaults(db);
+                    dim.DimensionStyle=dimStyleId;
                         VxtCadResources.ApplyByLayer(dim, dimLayerId);
                         modelSpace.AppendEntity(dim);
                         tr.AddNewlyCreatedDBObject(dim, true);

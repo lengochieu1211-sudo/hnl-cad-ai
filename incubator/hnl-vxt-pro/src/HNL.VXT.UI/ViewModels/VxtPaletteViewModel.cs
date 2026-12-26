@@ -333,6 +333,7 @@ namespace HNL.VXT.UI.ViewModels
         // session and can be validated against the new DWG when actually used.
         public void RefreshDrawingResourceChoices()
         {
+            WallDraft?.RefreshDimStyles();CeilingDraft?.RefreshDimStyles();
             if (!string.IsNullOrWhiteSpace(_settings.DimensionStyle))
             {
                 _settings.DimensionStyle = string.Empty;

@@ -14,6 +14,9 @@ namespace HNL.VXT.UI.ViewModels
     public sealed class DraftViewModel : INotifyPropertyChanged
     {
         private readonly IVxtDraftHost host;
+        private readonly IVxtHostBridge resourceHost;
+        public string[] DimStyleOptions=>HcfDimStyleChoice.Options(resourceHost?.GetDimStyleNames());
+        public string SelectedDimStyle { get => string.IsNullOrWhiteSpace(DimStyle)?HcfDimStyleChoice.Current:DimStyle; set => DimStyle=HcfDimStyleChoice.BaseName(value)==string.Empty&&!HcfDimStyleChoice.IsCreate(value)?string.Empty:value; }
         public bool IsCeiling { get; }
         public bool Available => host!=null;
         private string status="Chưa xem trước. TEST hình học 2D.";
@@ -103,13 +106,20 @@ namespace HNL.VXT.UI.ViewModels
         private string _draftDimLayer;
         public string DimLayer{get=>_draftDimLayer;set=>Assign(ref _draftDimLayer,value,nameof(DimLayer));}
         private string _draftDimStyle="";
-        public string DimStyle{get=>_draftDimStyle;set=>Assign(ref _draftDimStyle,value,nameof(DimStyle));}
+        public string DimStyle{get=>_draftDimStyle;set{Assign(ref _draftDimStyle,value,nameof(DimStyle));PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(SelectedDimStyle)));}}
+        public void RefreshDimStyles(bool created=false)
+        {
+            _draftDimStyle=created?HcfDimStyleChoice.DimName:string.Empty;
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(DimStyleOptions)));
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(DimStyle)));
+            PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(SelectedDimStyle)));
+        }
         public ICommand PreviewCommand{get;}
         public ICommand CreateCommand{get;}
         public ICommand HideCommand{get;}
         public DraftViewModel(IVxtHostBridge bridge,bool ceiling)
         {
-            host=bridge as IVxtDraftHost;IsCeiling=ceiling;
+            host=bridge as IVxtDraftHost;resourceHost=bridge;IsCeiling=ceiling;
             _draftDimLayer=ceiling?HcfLayerNames.TcSheetDim:HcfLayerNames.WallDim;
             Directions=ceiling?new[]{"Song song XP","Vuông góc XP","Tự động kết hợp"}:new[]{"Tấm đứng","Tấm ngang","Tự động kết hợp"};direction=Directions[0];
             PreviewCommand=new RelayCommand(()=>Request(false),()=>Available&&!busy);

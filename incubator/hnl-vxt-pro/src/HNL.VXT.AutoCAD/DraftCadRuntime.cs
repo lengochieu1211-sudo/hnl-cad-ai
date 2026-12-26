@@ -8,6 +8,7 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.Geometry;
 using HNL.VXT.Core.Drafting;
+using HNL.VXT.Core.Models;
 using HNL.VXT.Core.Geometry;
 using HNL.VXT.UI.ViewModels;
 using HNL.VXT.UI.Infrastructure;
@@ -165,6 +166,7 @@ namespace HNL.VXT.AutoCAD
                         throw Invalid("Không thể xóa Preview cũ, chưa tạo.");
                     var ms=(BlockTableRecord)tr.GetObject(space,OpenMode.ForWrite);
                     var paths=cache.Plan.Paths;var dims=cache.Plan.Dimensions;
+                    if(dims.Count>0)dimStyle=HcfDimStyles.Resolve(db,tr,request.DimStyle,true);
                     var layerIds=new Dictionary<string,ObjectId>(StringComparer.OrdinalIgnoreCase);
                     var ltypes=(LinetypeTable)tr.GetObject(db.LinetypeTableId,OpenMode.ForRead);
                     var byLayerType=ltypes["ByLayer"];
@@ -191,6 +193,11 @@ namespace HNL.VXT.AutoCAD
                 }
                 // Commit is complete: do not call an update that can falsely report rollback.
                 session.DraftCache=null;
+                if(cache.Plan.Dimensions.Count>0&&HcfDimStyleChoice.IsCreate(request.DimStyle))
+                {
+                    var vm=request.Mode==DraftMode.ConcealedSheets?session.ViewModel?.CeilingDraft:session.ViewModel?.WallDraft;
+                    vm?.RefreshDimStyles(true);
+                }
                 if(session.DraftGate.IsCurrent(ticket))Report(session,request,"Đã tạo • "+cache.Plan.Summary+" • UNDO trong AutoCAD.",false);
                 doc.Editor.WriteMessage("\nHNL Tool - Đã tạo đúng Preview ("+cache.Plan.Paths.Count+" đường bao, "+cache.Plan.Dimensions.Count+" DIM). Dùng UNDO.");
             }
@@ -297,19 +304,7 @@ namespace HNL.VXT.AutoCAD
             try{e.SetDatabaseDefaults(db);e.DimensionStyle=style;return e;}catch{e.Dispose();throw;}
         }
         internal static ObjectId DimStyle(Database db,Transaction tr,string name)
-        {
-            ObjectId id;
-            if(string.IsNullOrWhiteSpace(name))id=db.Dimstyle;
-            else
-            {
-                var table=(DimStyleTable)tr.GetObject(db.DimStyleTableId,OpenMode.ForRead);
-                if(!table.Has(name))throw Invalid("Kiểu DIM không tồn tại.");
-                id=table[name];
-            }
-            var record=tr.GetObject(id,OpenMode.ForRead,false) as DimStyleTableRecord;
-            if(record==null||record.IsDependent)throw Invalid("Kiểu DIM thuộc xref hoặc không đọc được.");
-            return id;
-        }
+            => HcfDimStyles.Resolve(db,tr,name,false);
         private static ObjectId ValidateResources(Database db,Transaction tr,DraftSettings s,DraftPlan plan)
         {
             s.ValidateOutputLayers(plan);

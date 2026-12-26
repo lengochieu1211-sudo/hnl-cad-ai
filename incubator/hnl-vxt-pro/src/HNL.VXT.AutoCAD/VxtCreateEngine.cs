@@ -46,8 +46,14 @@ namespace HNL.VXT.AutoCAD
                 return;
             }
 
-            VxtTransientPreview.Instance.Clear();
             var db = doc.Database;
+            if(VxtCadResources.NeedsDimensionResources(settings)&&HcfDimStyleChoice.IsCreate(settings.DimensionStyle))
+            {
+                try{using(var styleTr=db.TransactionManager.StartTransaction())
+                    HcfDimStyles.RequirePreview(VxtTransientPreview.Instance.DimStyleStamp,db,styleTr,settings.DimensionStyle);}
+                catch(System.Exception ex){doc.Editor.WriteMessage("\\nHNL Tool - HCF: "+ex.Message);return;}
+            }
+            VxtTransientPreview.Instance.Clear();
             var counts = new CreateCounts();
             var constraintReport = string.Empty;
             var manualNotchBoundaryCount = 0;
@@ -196,9 +202,10 @@ namespace HNL.VXT.AutoCAD
                         }
                     }
 
+                    var dimStyleId=ObjectId.Null;
                     if (settings.AutoDimension && plan.Dimensions.Count > 0)
                     {
-                        var dimStyleId = VxtTransientPreview.ResolveDimStyle(settings.DimensionStyle, db, dst);
+                        dimStyleId = HcfDimStyles.Resolve(db,tr,settings.DimensionStyle,true);
                         foreach (var item in plan.Dimensions)
                         {
                             var dim = new RotatedDimension(
@@ -209,6 +216,7 @@ namespace HNL.VXT.AutoCAD
                                 string.Empty,
                                 dimStyleId);
                             dim.SetDatabaseDefaults(db);
+                            dim.DimensionStyle=dimStyleId;
                             VxtCadResources.ApplyByLayer(dim, dimLayer);
                             ms.AppendEntity(dim);
                             tr.AddNewlyCreatedDBObject(dim, true);
@@ -219,7 +227,7 @@ namespace HNL.VXT.AutoCAD
                     ValidatePlanMaterializationParity(settings, plan, counts);
 
                     var manualCounts = VxtManualExistingEngine.Append(
-                        db, tr, ms, bt, lt, dst, session, settings);
+                        db, tr, ms, bt, lt, dst, session, settings,dimStyleId);
                     counts.Hangers += manualCounts.Hangers;
                     counts.Dimensions += manualCounts.Dimensions;
 
@@ -228,6 +236,11 @@ namespace HNL.VXT.AutoCAD
                     session.Settings = settings.Clone();
                 }
 
+                if(counts.Dimensions>0&&HcfDimStyleChoice.IsCreate(settings.DimensionStyle))
+                {
+                    settings.DimensionStyle=HcfDimStyleChoice.DimName;session.Settings.DimensionStyle=HcfDimStyleChoice.DimName;
+                    session.ViewModel?.UseCreatedDimStyle();
+                }
                 var committedOverrideDiagnostics = diagnosticPlan == null
                     ? new List<VxtConstraintDiagnostic>()
                     : diagnosticPlan.Diagnostics
@@ -352,12 +365,8 @@ namespace HNL.VXT.AutoCAD
                                         ((settings.DimMain && !settings.DrawMain && session.ManualMainIds.Length > 0) ||
                                          (settings.DimFurring && !settings.DrawFurring && session.ManualFurringIds.Length > 0) ||
                                          (settings.DimHanger && !settings.DrawHangers && session.ManualHangerIds.Length > 0));
-            if ((needsPlanDimensions || needsManualDimensions) && !string.IsNullOrWhiteSpace(settings.DimensionStyle))
-            {
-                var dst = (DimStyleTable)tr.GetObject(db.DimStyleTableId, OpenMode.ForRead);
-                if (!dst.Has(settings.DimensionStyle))
-                    throw new InvalidOperationException("Không tìm thấy DimStyle '" + settings.DimensionStyle + "'.");
-            }
+            if (needsPlanDimensions || needsManualDimensions)
+                HcfDimStyles.Resolve(db,tr,settings.DimensionStyle,false);
         }
 
         private static bool AppendMemberBlock(
