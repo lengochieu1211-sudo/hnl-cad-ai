@@ -1,4 +1,4 @@
-name: HNL Layout Legacy TEST CAD 2023 first (HCF type metrics)
+name: HNL Layout Legacy TEST CAD 2023 first (HCF type metrics) · Layer Field Block Text TEST
 on:
   workflow_dispatch:
   push:

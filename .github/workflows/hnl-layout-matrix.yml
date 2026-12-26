@@ -1,4 +1,4 @@
-name: HNL Layout TEST matrix (HCF native tab stripe parity)
+name: HNL Layout TEST matrix (HCF native tab stripe parity) · Layer Field Block Text TEST
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.
