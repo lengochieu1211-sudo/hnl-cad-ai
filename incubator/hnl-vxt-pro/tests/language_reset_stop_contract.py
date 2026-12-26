@@ -26,7 +26,9 @@ for f,branch in [('VxtPaletteViewModel.cs','false'),('LayInCeilingViewModel.cs',
     method=text.split('private void ResetDefaults()',1)[1]
     assert method.index('if (!VxtLanguage.ConfirmReset('+branch+')) return;') < method.index('_settings = new ')
 assert 'ConfirmAppearanceReset()) return;' in (ui/'Views/VxtPaletteEnhancer.cs').read_text(encoding='utf-8-sig')
-assert 'combo.SetCurrentValue(ItemsControl.ItemTemplateProperty, LocaleTextTemplate)' in visual
+assert 'combo.SetCurrentValue(ItemsControl.ItemTemplateProperty, next)' in visual
+assert 'var next = dim ? LocaleDimOptionTemplate : LocaleOptionTemplate;' in visual
+assert 'EnsureLocaleOptionTemplate(combo);' in (ui/'Views/VxtPaletteView.Beta.cs').read_text(encoding='utf-8-sig')
 assert 'SelectedItem =' not in visual and 'ItemsSource =' not in visual
 assert 'combo.IsEditable' in visual and 'LocaleOptionPaths' in visual
 assert 'Clear();' in (acad/'VxtPaletteService.cs').read_text(encoding='utf-8-sig')
