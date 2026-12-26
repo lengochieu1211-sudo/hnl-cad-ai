@@ -380,6 +380,8 @@ namespace HNL.VXT.UI.Views
             Resources["AccentBorder"] = Brush(dark ? "#155E75" : "#BAE6FD");
             Resources["HeaderBackground"] = Brush(dark ? "#0B1118" : "#0F172A");
             Resources["Success"] = Brush("#22C55E");
+            Resources["DisabledBackground"] = Brush(dark ? "#29323B" : "#DFE8F0");
+            Resources["DisabledText"] = Brush(dark ? "#AEB8C4" : "#40566C");
 
             ApplyComboBoxTheme();
         }

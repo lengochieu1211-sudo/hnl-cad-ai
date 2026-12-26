@@ -79,9 +79,9 @@ namespace HNL.VXT.UI.Views
 
         private static void FixCombo(ComboBox combo, Brush primary, Brush secondary, Brush input, Brush border, Brush selected)
         {
-            combo.Foreground = combo.IsEnabled ? primary : secondary;
-            combo.Background = input;
-            combo.BorderBrush = border;
+            combo.SetResourceReference(Control.ForegroundProperty, combo.IsEnabled?"PrimaryText":"DisabledText");
+            combo.SetResourceReference(Control.BackgroundProperty,"InputBackground");
+            combo.SetResourceReference(Control.BorderBrushProperty,"InputBorder");
             // Popup items must use HNL foreground/background even under AutoCAD stock themes.
             var popupItemStyle = combo.TryFindResource("HnlComboItemStyle") as Style;
             if (popupItemStyle != null)
@@ -110,6 +110,7 @@ namespace HNL.VXT.UI.Views
             if (!combo.IsEditable)
                 combo.Template = HnlComboTemplate();
 
+            EnsureLocaleOptionTemplate(combo);
             combo.ApplyTemplate();
             ApplyEditableTextBoxColors(combo, primary, input, border);
             if (combo.IsEditable)
@@ -125,8 +126,8 @@ namespace HNL.VXT.UI.Views
             if (combo == null) return;
             var primary = FindBrush(combo, "PrimaryText", Brushes.Black);
             var secondary = FindBrush(combo, "SecondaryText", Brushes.Gray);
-            combo.Foreground = combo.IsEnabled ? primary : secondary;
-            combo.Opacity = combo.IsEnabled ? 1.0 : 0.82;
+            combo.SetResourceReference(Control.ForegroundProperty,combo.IsEnabled?"PrimaryText":"DisabledText");
+            combo.Opacity = 1.0;
             var input = FindBrush(combo, "InputBackground", Brushes.White);
             var border = FindBrush(combo, "InputBorder", Brushes.Gray);
             if (combo.IsEditable)
@@ -191,7 +192,7 @@ namespace HNL.VXT.UI.Views
               <ContentPresenter Grid.Column='0'
                                 TextElement.Foreground='{DynamicResource PrimaryText}'
                                 Margin='8,0,4,0'
-                                HorizontalAlignment='Left'
+                                HorizontalAlignment='Stretch'
                                 VerticalAlignment='Center'
                                 IsHitTestVisible='False'
                                 Content='{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}'
@@ -256,10 +257,10 @@ namespace HNL.VXT.UI.Views
                 var box = child as TextBox;
                 if (box != null)
                 {
-                    box.Foreground = foreground;
-                    box.Background = background;
-                    box.BorderBrush = border;
-                    box.CaretBrush = foreground;
+                    box.SetResourceReference(Control.ForegroundProperty,box.IsEnabled?"PrimaryText":"DisabledText");
+                    box.SetResourceReference(Control.BackgroundProperty,"InputBackground");
+                    box.SetResourceReference(Control.BorderBrushProperty,"InputBorder");
+                    box.SetResourceReference(TextBox.CaretBrushProperty,"AccentStrong");
                 }
                 ApplyEditableTextBoxColors(child, foreground, background, border);
             }

@@ -24,18 +24,16 @@ namespace HNL.VXT.UI.Views
             public string AutomationName;
             public DataTemplate ContentTemplate;
             public DataTemplate HeaderTemplate;
-            public DataTemplate ItemTemplate;
             public bool ContentApplied;
             public bool HeaderApplied;
-            public bool ItemsApplied;
         }
 
         private bool _languagePolishReady;
         private readonly ConditionalWeakTable<DependencyObject, OriginalLabel> _languageOriginals =
             new ConditionalWeakTable<DependencyObject, OriginalLabel>();
 
-        // Only fixed semantic options are translated. Never translate Layer, Linetype, DimStyle,
-        // file names, block names, editable input, or the actual SelectedItem.
+        // Only fixed semantic options and reserved DIM actions are translated. Never translate
+        // actual resource names, editable input, or SelectedItem.
         private static readonly HashSet<string> LocaleOptionPaths = new HashSet<string>(StringComparer.Ordinal)
         {
             "Presets", "OptimizationModeOptions", "MainDirectionOptions", "MainLayoutOptions",
@@ -44,15 +42,57 @@ namespace HNL.VXT.UI.Views
             "QuickColorOptions", "LineweightOptions", "WallModes", "Directions", "SheetStarts"
         };
 
-        private static readonly DataTemplate LocaleTextTemplate = CreateLocaleTextTemplate();
+        // Runtime Layer/DIM controls may supply a snapshot array instead of ItemsSource binding.
+        // Match exact semantic SelectedItem bindings, never guess by Vietnamese-looking text.
+        private static readonly HashSet<string> LocaleSelectedPaths = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "SelectedMainColor", "SelectedFurringColor", "SelectedHangerColor", "SelectedDimensionColor",
+            "SelectedMainLineweight", "SelectedFurringLineweight", "SelectedHangerLineweight", "SelectedDimensionLineweight",
+        };
 
-        private static DataTemplate CreateLocaleTextTemplate()
+        private static readonly DataTemplate LocaleTextTemplate = CreateLocaleTextTemplate();
+        private static readonly DataTemplate LocaleOptionTemplate = CreateLocaleTextTemplate(true);
+        private static readonly DataTemplate LocaleDimOptionTemplate = CreateLocaleTextTemplate(true, true);
+
+        internal static void EnsureLocaleOptionTemplate(ComboBox combo)
+        {
+            if (combo == null || combo.IsEditable || !string.IsNullOrEmpty(combo.DisplayMemberPath)) return;
+            var path = BindingOperations.GetBinding(combo, ItemsControl.ItemsSourceProperty)?.Path?.Path;
+            var selected = BindingOperations.GetBinding(combo, ComboBox.SelectedItemProperty)?.Path?.Path;
+            var items = combo.ItemsSource;
+            var preferenceOptions = ReferenceEquals(items, VxtUiPreferences.ThemeModes) ||
+                ReferenceEquals(items, VxtUiPreferences.AccentColors) ||
+                ReferenceEquals(items, VxtUiPreferences.TextColors) ||
+                ReferenceEquals(items, VxtUiPreferences.SpacingModes);
+            bool dim = path == "DimStyleOptions";
+            if (!dim && !preferenceOptions && !(path != null && LocaleOptionPaths.Contains(path)) &&
+                !(selected != null && LocaleSelectedPaths.Contains(selected))) return;
+            var next = dim ? LocaleDimOptionTemplate : LocaleOptionTemplate;
+            // Idempotent even when earlier legacy theme passes replace ItemTemplate.
+            // Install the bilingual display binding in both Vi/En; no source/selection mutation.
+            if (!ReferenceEquals(combo.ItemTemplate, next))
+                combo.SetCurrentValue(ItemsControl.ItemTemplateProperty, next);
+        }
+
+        private static DataTemplate CreateLocaleTextTemplate(bool option = false, bool dim = false)
         {
             var factory = new FrameworkElementFactory(typeof(TextBlock));
-            var binding = new MultiBinding { Converter = new LocaleDisplayConverter(), Mode = BindingMode.OneWay };
+            var binding = new MultiBinding { Converter = new LocaleDisplayConverter(), ConverterParameter = dim ? "dim" : null, Mode = BindingMode.OneWay };
             binding.Bindings.Add(new Binding());
             binding.Bindings.Add(new Binding(nameof(VxtLanguage.IsEnglish)) { Source = VxtLanguage.Instance, Mode = BindingMode.OneWay });
             factory.SetBinding(TextBlock.TextProperty, binding);
+            if (option)
+            {
+                // Resolve the palette brush in both selected item and popup; do not retain old skin colours.
+                var style = new Style(typeof(TextBlock));
+                style.Setters.Add(new Setter(TextBlock.ForegroundProperty, new DynamicResourceExtension("PrimaryText")));
+                var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+                disabled.Setters.Add(new Setter(TextBlock.ForegroundProperty, new DynamicResourceExtension("DisabledText")));
+                style.Triggers.Add(disabled);
+                factory.SetValue(FrameworkElement.StyleProperty, style);
+                factory.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+                factory.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            }
             return new DataTemplate { VisualTree = factory };
         }
 
@@ -61,7 +101,7 @@ namespace HNL.VXT.UI.Views
             public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
             {
                 var text = values.Length > 0 ? values[0] as string : null;
-                return values.Length > 1 && values[1] is bool en && en ? VxtLanguage.English(text ?? "") : text ?? "";
+                return VxtLanguage.OptionText(text ?? "", values.Length > 1 && values[1] is bool en && en, Equals(parameter, "dim"));
             }
             public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
                 => throw new NotSupportedException("Display-only translation");
@@ -177,27 +217,7 @@ namespace HNL.VXT.UI.Views
                     }
                 }
                 if (node is ComboBox combo)
-                {
-                    var path = BindingOperations.GetBinding(combo, ItemsControl.ItemsSourceProperty)?.Path?.Path;
-                    var items = combo.ItemsSource;
-                    var preferenceOptions = ReferenceEquals(items, VxtUiPreferences.ThemeModes) ||
-                        ReferenceEquals(items, VxtUiPreferences.AccentColors) ||
-                        ReferenceEquals(items, VxtUiPreferences.TextColors) ||
-                        ReferenceEquals(items, VxtUiPreferences.SpacingModes);
-                    if (english && !original.ItemsApplied && !combo.IsEditable &&
-                        (preferenceOptions || (path != null && LocaleOptionPaths.Contains(path))) &&
-                        string.IsNullOrEmpty(combo.DisplayMemberPath))
-                    {
-                        original.ItemTemplate = combo.ItemTemplate;
-                        combo.SetCurrentValue(ItemsControl.ItemTemplateProperty, LocaleTextTemplate);
-                        original.ItemsApplied = true;
-                    }
-                    else if (!english && original.ItemsApplied)
-                    {
-                        combo.SetCurrentValue(ItemsControl.ItemTemplateProperty, original.ItemTemplate);
-                        original.ItemsApplied = false;
-                    }
-                }
+                    EnsureLocaleOptionTemplate(combo);
             }
         }
 

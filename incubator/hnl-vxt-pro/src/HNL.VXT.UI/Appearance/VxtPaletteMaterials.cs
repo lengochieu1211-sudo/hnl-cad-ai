@@ -64,7 +64,20 @@ namespace HNL.VXT.UI.Appearance
             view.Resources["GlassMaterialActive"] = material != null;
             view.Resources["GlassScrollTrack"] = Solid(dark ? "#202932" : "#D9E6EF");
             view.Resources["GlassScrollThumb"] = Solid(dark ? "#72889B" : "#819BAF");
-            if (material == null) return;
+            if (material == null)
+            {
+                var baseAccent=Parse(accent);
+                var backgrounds=dark?new[]{Parse("#1B1F23"),Parse("#252A30"),Parse("#1E2328")}:
+                    new[]{Parse("#F3F6F8"),Parse("#FFFFFF")};
+                var readable=baseAccent;
+                for(int i=0;i<=20;i++){
+                    readable=Blend(baseAccent,dark?Colors.White:Colors.Black,i/20.0);
+                    bool all=true;foreach(var background in backgrounds)if(Contrast(readable,background)<4.5){all=false;break;}
+                    if(all)break;
+                }
+                var accentBrush=new SolidColorBrush(readable);accentBrush.Freeze();view.Resources["AccentStrong"]=accentBrush;
+                return;
+            }
             view.Resources["AppBackground"] = Gradient(material.AppTop, material.AppBottom);
             view.Resources["CardBackground"] = Gradient(material.CardTop, material.CardBottom);
             view.Resources["InputBackground"] = Gradient(material.InputTop, material.InputBottom);

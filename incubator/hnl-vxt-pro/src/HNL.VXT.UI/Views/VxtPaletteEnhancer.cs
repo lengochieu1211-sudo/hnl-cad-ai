@@ -201,18 +201,26 @@ namespace HNL.VXT.UI.Views
             var head = new Grid();
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var labels = new StackPanel();
-            var title = new TextBlock { Text = "Cài đặt" };
+            // Two rows: title/close share the same baseline; subtitle cannot pull X
+            // down as it wraps at 120% font or narrow dock width.
+            head.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            head.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var title = new TextBlock { Text = "Cài đặt", VerticalAlignment = VerticalAlignment.Center };
             if (view.Resources["SectionTitle"] is Style section) title.Style = section;
-            labels.Children.Add(title);
-            var subtitle = new TextBlock { Text = "Dùng chung Trần chìm và Trần nổi", Margin = new Thickness(0, 4, 0, 0) };
+            head.Children.Add(title);
+            var subtitle = new TextBlock { Text = "Dùng chung Trần chìm và Trần nổi", Margin = new Thickness(0, 4, 0, 0), TextWrapping=TextWrapping.Wrap };
             if (view.Resources["HintText"] is Style hint) subtitle.Style = hint;
-            labels.Children.Add(subtitle);
-            head.Children.Add(labels);
-            var close = new Button { Width = 28, Height = 27, Padding = new Thickness(0), ToolTip = "Đóng cài đặt" };
+            Grid.SetRow(subtitle,1);Grid.SetColumnSpan(subtitle,2);head.Children.Add(subtitle);
+            var close = new Button { Name="SharedSettingsCloseButton", Width = 28, Height = 28, Padding = new Thickness(0), ToolTip = "Đóng cài đặt",
+                HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,
+                HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,UseLayoutRounding=true };
             close.Style = view.TryFindResource("CompactButton") as Style;
-            var cross = new HnlIcon { Kind = "Close", Width = 14, Height = 14 };
-            cross.SetResourceReference(HnlIcon.StrokeProperty, "PrimaryText");
+            var cross = new System.Windows.Shapes.Path { Data=Geometry.Parse("M0,0 L12,12 M12,0 L0,12"),
+                Width=14,Height=14,Stretch=Stretch.Uniform,StrokeThickness=1.6,
+                StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
+                HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,
+                SnapsToDevicePixels=true,IsHitTestVisible=false };
+            cross.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "PrimaryText");
             close.Content = cross;
             System.Windows.Automation.AutomationProperties.SetName(close, "Đóng cài đặt");
             close.Click += (sender, args) => view.CloseSharedSettings(true);
@@ -333,7 +341,7 @@ namespace HNL.VXT.UI.Views
             language.Bindings.Add(new Binding("."));
             language.Bindings.Add(new Binding(nameof(VxtLanguage.IsEnglish)) { Source = VxtLanguage.Instance });
             text.SetBinding(TextBlock.TextProperty, language);
-            text.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryText");
+            text.SetValue(FrameworkElement.StyleProperty, ComboValueTextStyle());
             text.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             row.AppendChild(text);
             return new DataTemplate { VisualTree = row };
@@ -403,6 +411,8 @@ namespace HNL.VXT.UI.Views
             view.Resources["HoverBackground"] = Brush(dark ? "#323941" : "#EEF4F8");
             view.Resources["HeaderBackground"] = Brush(dark ? "#0B1118" : "#0F172A");
             view.Resources["Success"] = Brush("#22C55E");
+            view.Resources["DisabledBackground"] = Brush(dark ? "#29323B" : "#DFE8F0");
+            view.Resources["DisabledText"] = Brush(dark ? "#AEB8C4" : "#40566C");
 
             var primary = dark ? "#F1F5F9" : "#172033";
             var secondary = dark ? "#AEB8C4" : state.Preferences.AppearanceKind == "Cổ điển" ? "#64748B" : "#43576B";
@@ -416,7 +426,7 @@ namespace HNL.VXT.UI.Views
                     // A dark font on a dark input is unreadable: keep theme contrast.
                     if (!dark) { primary = "#172033"; secondary = "#475569"; }
                     break;
-                case "Xanh HNL": primary = dark ? "#93C5FD" : "#1D4ED8"; secondary = state.Preferences.AppearanceKind == "Cổ điển" ? (dark ? "#60A5FA" : "#3B82F6") : (dark ? "#93C5FD" : "#24548A"); break;
+                case "Xanh HNL": primary = dark ? "#93C5FD" : "#1D4ED8"; secondary = state.Preferences.AppearanceKind == "Cổ điển" ? (dark ? "#60A5FA" : "#24548A") : (dark ? "#93C5FD" : "#24548A"); break;
             }
             if (!dark && state.Preferences.AppearanceKind != "Cổ điển" && state.Preferences.TextColor != "Xanh HNL")
                 secondary = "#43576B";
@@ -470,47 +480,41 @@ namespace HNL.VXT.UI.Views
 
         private static void FixComboBoxes(DependencyObject root, UiState state)
         {
-            var primary = GetBrush(root as FrameworkElement, "PrimaryText") ?? Brushes.White;
-            var input = GetBrush(root as FrameworkElement, "InputBackground") ?? Brushes.Black;
-            var border = GetBrush(root as FrameworkElement, "InputBorder") ?? Brushes.Gray;
-            var selected = GetBrush(root as FrameworkElement, "AccentSoft") ?? Brushes.DimGray;
             foreach (var combo in VxtPaletteTypography.Walk(root).OfType<ComboBox>())
             {
-                combo.Foreground = primary;
-                combo.Background = input;
-                combo.BorderBrush = border;
+                // The closed ComboBox caches SelectionBoxItemTemplate; a captured
+                // dark Brush survives even after replacing ItemTemplate. Use resources,
+                // not brush snapshots, in both selected value and popup item templates.
+                combo.SetResourceReference(Control.ForegroundProperty,combo.IsEnabled?"PrimaryText":"DisabledText");
+                combo.SetResourceReference(Control.BackgroundProperty,"InputBackground");
+                combo.SetResourceReference(Control.BorderBrushProperty,"InputBorder");
                 combo.ItemTemplate = (combo.Tag as string) == "Kiểu giao diện"
-                    ? CreateSkinItemTemplate() : CreateComboItemTemplate(primary);
-                combo.ItemContainerStyle = CreateComboItemStyle(primary, input, selected);
+                    ? CreateSkinItemTemplate() : CreateComboItemTemplate();
+                var itemStyle=combo.TryFindResource("HnlComboItemStyle") as Style;
+                if(itemStyle!=null)combo.ItemContainerStyle=itemStyle;
             }
         }
 
-        private static DataTemplate CreateComboItemTemplate(Brush foreground)
+        private static Style ComboValueTextStyle()
+        {
+            var style=new Style(typeof(TextBlock));
+            style.Setters.Add(new Setter(TextBlock.ForegroundProperty,new DynamicResourceExtension("PrimaryText")));
+            var disabled=new Trigger{Property=UIElement.IsEnabledProperty,Value=false};
+            disabled.Setters.Add(new Setter(TextBlock.ForegroundProperty,new DynamicResourceExtension("DisabledText")));
+            style.Triggers.Add(disabled);
+            return style;
+        }
+
+        private static DataTemplate CreateComboItemTemplate()
         {
 #pragma warning disable 0618
             var text = new FrameworkElementFactory(typeof(TextBlock));
             text.SetBinding(TextBlock.TextProperty, new Binding("."));
-            text.SetValue(TextBlock.ForegroundProperty, foreground);
+            text.SetValue(FrameworkElement.StyleProperty,ComboValueTextStyle());
             text.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+            text.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);
             return new DataTemplate { VisualTree = text };
 #pragma warning restore 0618
-        }
-
-        private static Style CreateComboItemStyle(Brush foreground, Brush background, Brush selectedBackground)
-        {
-            var style = new Style(typeof(ComboBoxItem));
-            style.Setters.Add(new Setter(Control.ForegroundProperty, foreground));
-            style.Setters.Add(new Setter(Control.BackgroundProperty, background));
-            style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(7, 3, 7, 3)));
-            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hover.Setters.Add(new Setter(Control.BackgroundProperty, selectedBackground));
-            hover.Setters.Add(new Setter(Control.ForegroundProperty, foreground));
-            style.Triggers.Add(hover);
-            var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
-            selected.Setters.Add(new Setter(Control.BackgroundProperty, selectedBackground));
-            selected.Setters.Add(new Setter(Control.ForegroundProperty, foreground));
-            style.Triggers.Add(selected);
-            return style;
         }
 
         private static void CaptureMetrics(VxtPaletteView view, UiState state)

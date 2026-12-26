@@ -196,12 +196,13 @@ namespace HNL.VXT.UI.Views
             var unit = new TextBlock
             {
                 Text = "Đơn vị: mm",
-                Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
+                
                 FontSize = 9.0,
                 Margin = new Thickness(0, 1, 0, 0),
                 ToolTip = "Đơn vị kích thước đang dùng trong HNL Tool - HCF"
             };
 
+            unit.SetResourceReference(TextBlock.ForegroundProperty,"SecondaryText");
             var insertAt = Math.Min(3, titleStack.Children.Count);
             titleStack.Children.Insert(insertAt, unit);
         }

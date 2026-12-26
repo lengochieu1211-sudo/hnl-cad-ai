@@ -24,11 +24,7 @@ namespace HNL.VXT.UI.Views
                 var expander=new Expander{Header=title,IsExpanded=expanded,Content=panel};
                 border.Child=expander;root.Children.Add(border);return panel;
             }
-            void Hint(Panel p,string text)
-            {
-                p.Children.Add(new TextBlock{Text=text,Style=(Style)Resources["HintText"],Margin=new Thickness(0,3,0,4)});
-            }
-            Grid Row(Panel p,string label)
+                        Grid Row(Panel p,string label)
             {
                 var g=new Grid{Margin=new Thickness(0,2,0,2)};
                 g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(0.38,GridUnitType.Star)});
@@ -36,9 +32,9 @@ namespace HNL.VXT.UI.Views
                 var t=new TextBlock{Text=label,Style=(Style)Resources["FieldLabel"],TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,5,0)};
                 g.Children.Add(t);p.Children.Add(g);return g;
             }
-            void Input(Panel p,string title,string property)
+            void Input(Panel p,string title,string property,string tip=null)
             {
-                var g=Row(p,title);var tb=new TextBox{MinWidth=0};
+                var g=Row(p,title);var tb=new TextBox{MinWidth=0,ToolTip=tip};
                 tb.SetBinding(TextBox.TextProperty,new Binding(property){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged});
                 Grid.SetColumn(tb,1);g.Children.Add(tb);
             }
@@ -55,10 +51,10 @@ namespace HNL.VXT.UI.Views
                 cb.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty,new Binding(selected){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged});
                 Grid.SetColumn(cb,1);g.Children.Add(cb);
             }
-            void Check(Panel p,string title,string property)
+            void Check(Panel p,string title,string property,string tip=null)
             {
                 var g=Row(p,title);
-                var cb=new CheckBox{Style=(Style)Resources["SecondaryToggleSwitch"],HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,ToolTip=title};
+                var cb=new CheckBox{Style=(Style)Resources["SecondaryToggleSwitch"],HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,ToolTip=tip??title};
                 cb.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new Binding(property){Mode=BindingMode.TwoWay});
                 Grid.SetColumn(cb,1);g.Children.Add(cb);
             }
@@ -66,8 +62,8 @@ namespace HNL.VXT.UI.Views
             {
                 var main=Card("1. Chế độ vẽ vách");
                 Combo(main,"Cách vẽ",nameof(vm.WallModes),nameof(vm.WallMode));
-                Hint(main,"TEST: tuyến vuông góc liên tục; mặt đứng chữ nhật. Khung đơn.");
-                Check(main,"Vẽ xương đứng",nameof(vm.DrawStuds));
+
+                Check(main,"Vẽ xương đứng",nameof(vm.DrawStuds),"TEST: tuyến vuông góc liên tục; mặt đứng chữ nhật. Khung đơn.");
                 Check(main,"Vẽ xương nằm",nameof(vm.DrawTracks));
                 Check(main,"Vẽ tấm",nameof(vm.DrawSheets));
                 var c=Card("2. Xương đứng C");
@@ -78,26 +74,22 @@ namespace HNL.VXT.UI.Views
                 var u=Card("3. Xương nằm U",false);
                 Input(u,"Bản U (mm)",nameof(vm.TrackWidth));Input(u,"Cánh U",nameof(vm.TrackFlange));Input(u,"Dày thép U",nameof(vm.TrackGauge));
                 var holes=Card("4. Lỗ mở",false);
-                Check(holes,"Gia cố C đôi hai bên",nameof(vm.DoubleJamb));
-                Hint(holes,"Mặt bằng: chọn hai điểm trên tim tuyến. Mặt đứng: chọn 2 góc cửa/ô mở. Enter kết thúc.");
+                Check(holes,"Gia cố C đôi hai bên",nameof(vm.DoubleJamb),"Mặt bằng: chọn hai điểm trên tim tuyến. Mặt đứng: chọn 2 góc cửa/ô mở. Enter kết thúc.");
             }
             var sheets=Card(ceiling?"Nâng cao • Vẽ tấm (TEST)":"5. Tấm thạch cao",!ceiling);
             var layout=new StackPanel();
             if(ceiling)
             {
-                Hint(sheets,"Vẽ từ biên kín và tim XP thật (LINE/Polyline thẳng hoặc Block XP mẫu HCF có AP_TC_TRUC). Không đổi xương.");
-                Check(sheets,"Vẽ tấm",nameof(vm.DrawSheets));
+                Check(sheets,"Vẽ tấm",nameof(vm.DrawSheets),"Vẽ từ biên kín và tim XP thật (LINE/Polyline thẳng hoặc Block XP mẫu HCF có AP_TC_TRUC). Không đổi xương.");
                 Combo(layout,"Hướng tấm",nameof(vm.Directions),nameof(vm.Direction));
                 Combo(layout,"Điểm bắt đầu",nameof(vm.SheetStarts),nameof(vm.SheetStart));
                 Input(layout,"Bước XP max",nameof(vm.MaxXpGap));
-                Input(layout,"Dày từng lớp",nameof(vm.CeilingLayers));
-                Hint(layout,"Dày từng lớp: 9;12,7.");
+                Input(layout,"Dày từng lớp",nameof(vm.CeilingLayers),"Dày từng lớp: 9;12,7.");
             }
             else
             {
-                Input(sheets,"Mặt A – các lớp",nameof(vm.FaceA));
-                Input(sheets,"Mặt B – các lớp",nameof(vm.FaceB));
-                Hint(sheets,"Dày từng lớp: 9;12,7. Nhập 0 để bỏ một mặt vách.");
+                Input(sheets,"Mặt A – các lớp",nameof(vm.FaceA),"Dày từng lớp: 9;12,7. Nhập 0 để bỏ một mặt vách.");
+                Input(sheets,"Mặt B – các lớp",nameof(vm.FaceB),"Dày từng lớp: 9;12,7. Nhập 0 để bỏ một mặt vách.");
                 Combo(layout,"Hướng tấm",nameof(vm.Directions),nameof(vm.Direction));
                 // Mặt bằng chỉ vẽ mép từng lớp; cắt tấm/thống kê stock thuộc mặt đứng.
                 layout.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsSheetLayoutRequired)){Converter=new BooleanToVisibilityConverter()});
@@ -106,10 +98,9 @@ namespace HNL.VXT.UI.Views
             Input(layout,"Mảnh tối thiểu",nameof(vm.MinimumPiece));Input(layout,"So le tối thiểu",nameof(vm.MinimumStagger));
             Input(layout,"Khe cắt",nameof(vm.Kerf));
             Check(layout,"Tận dụng tấm cắt dư",nameof(vm.ReuseOffcuts));
-            Check(layout,"Cho phép mép ngang không có thanh liên tục (theo cấu tạo duyệt)",nameof(vm.AllowCrossSeams));
-            Hint(layout,"Mặc định kiểm tra đỡ mối nối ngang. Không tự công nhận EI/chịu lực.");
+            Check(layout,"Mối nối ngang không có thanh đỡ",nameof(vm.AllowCrossSeams),"Chỉ dùng theo cấu tạo được duyệt. Mặc định kiểm tra thanh đỡ; không tự công nhận EI/chịu lực.");
             sheets.Children.Add(layout);
-            Check(sheets,"Đã đối chiếu cấu tạo hãng cho tấm và mối nối",nameof(vm.AssemblyVerified));
+            Check(sheets,"Đã đối chiếu cấu tạo hãng",nameof(vm.AssemblyVerified),"Đã đối chiếu cấu tạo hãng cho tấm và mối nối");
             Panel resource=ceiling?sheets:Card("6. Layer và DIM",false);
             if(!ceiling)
             {
@@ -130,7 +121,7 @@ namespace HNL.VXT.UI.Views
             var hide=new Button{Content="Ẩn",Style=(Style)Resources["CompactButton"],Command=vm.HideCommand,Margin=new Thickness(3,0,0,0)};
             Grid.SetColumn(hide,1);btns.Children.Add(preview);btns.Children.Add(hide);actions.Children.Add(btns);
             if(ceiling)actions.Children.Add(new Button{Content="Tạo tấm",Style=(Style)Resources["PrimaryButton"],Command=vm.CreateCommand,Margin=new Thickness(0,5,0,0)});
-            Hint(actions,"Tạo dùng đúng Preview; thay đổi thông số hoặc đối tượng nguồn phải xem trước lại.");
+            preview.ToolTip="Tạo dùng đúng Preview; thay đổi thông số hoặc đối tượng nguồn phải xem trước lại.";
             return root;
         }
     }

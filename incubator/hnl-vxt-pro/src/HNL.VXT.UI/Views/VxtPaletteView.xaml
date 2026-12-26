@@ -9,6 +9,7 @@
              FontSize="12"
              MinWidth="0" UseLayoutRounding="True" SnapsToDevicePixels="True">
     <UserControl.Resources>
+        <local:HcfRailHeightConverter x:Key="HcfRailHeight"/>
         <!-- Glass-only vertical scrollbar: native Track preserves paging, dragging and wheel scrolling. -->
         <ControlTemplate x:Key="GlassVerticalScrollTemplate" TargetType="{x:Type ScrollBar}">
             <Grid Background="{DynamicResource GlassScrollTrack}" SnapsToDevicePixels="True">
@@ -125,7 +126,7 @@
                                 <Setter TargetName="MainExpandSite" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.55"/>
+                                <Setter Property="Foreground" Value="{DynamicResource DisabledText}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -203,7 +204,7 @@
                                 <Setter TargetName="SubExpandSite" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.55"/>
+                                <Setter Property="Foreground" Value="{DynamicResource DisabledText}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -313,7 +314,8 @@
                                 <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource AccentSoft}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.6"/>
+                                <Setter Property="Foreground" Value="{DynamicResource DisabledText}"/>
+                                <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource DisabledBackground}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -396,8 +398,8 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="LayerChrome" Property="Opacity" Value="0.85"/>
-                                <Setter TargetName="PART_EditableTextBox" Property="Foreground" Value="{DynamicResource SecondaryText}"/>
+                                <Setter TargetName="LayerChrome" Property="Background" Value="{DynamicResource DisabledBackground}"/>
+                                <Setter TargetName="PART_EditableTextBox" Property="Foreground" Value="{DynamicResource DisabledText}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="LayerChrome" Property="BorderBrush" Value="{DynamicResource AccentStrong}"/>
@@ -444,7 +446,8 @@
                                 <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.78"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45"/>
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource DisabledBackground}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource DisabledText}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -494,6 +497,10 @@
                                 <Setter TargetName="StopChrome" Property="Background" Value="#D34B57"/>
                                 <Setter TargetName="StopChrome" Property="BorderBrush" Value="#F08490"/>
                             </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="StopChrome" Property="BorderBrush" Value="White"/>
+                                <Setter TargetName="StopChrome" Property="BorderThickness" Value="2"/>
+                            </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="StopChrome" Property="Background" Value="#96303A"/>
                             </Trigger>
@@ -541,7 +548,8 @@
                     <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.78"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45"/>
+                    <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource DisabledBackground}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource DisabledText}"/>
                 </Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -570,7 +578,8 @@
                     <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.78"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45"/>
+                    <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource DisabledBackground}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource DisabledText}"/>
                 </Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -683,16 +692,21 @@
                                     BorderThickness="1,0,0,0" Padding="2,5,2,5">
                                 <!-- Navigation and STOP share one rail, independent of the footer.
                                      The real tab items host is kept intact for selection binding. -->
-                                <Grid ClipToBounds="True">
+                                <ScrollViewer x:Name="RailOverflow" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" CanContentScroll="False" AutomationProperties.Name="Thanh công cụ HCF">
+                                <Grid ClipToBounds="True" MinHeight="{Binding ViewportHeight, ElementName=RailOverflow}">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="*" MinHeight="44"/>
                                     </Grid.RowDefinitions>
-                                    <StackPanel Orientation="Vertical" IsItemsHost="True" Grid.Row="0"
+                                    <ScrollViewer Grid.Row="0" x:Name="RailTabScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" CanContentScroll="False"
+                                                  MaxHeight="{Binding ActualHeight, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource HcfRailHeight}, ConverterParameter=Viewport}"
+                                                  ToolTip="Cuộn để xem các chế độ vẽ" AutomationProperties.Name="Cuộn các chế độ HCF">
+                                    <StackPanel Orientation="Vertical" IsItemsHost="True"
                                                 HorizontalAlignment="Center"
                                                 VerticalAlignment="Top"
                                                 KeyboardNavigation.TabNavigation="Local"/>
+                                    </ScrollViewer>
                                     <Button Grid.Row="1" x:Name="StopHcfButton"
                                             Style="{StaticResource HcfStopRailButton}"
                                             Margin="0,4,0,0"
@@ -725,6 +739,7 @@
                                                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/>
                                     </Button>
                                 </Grid>
+                                </ScrollViewer>
                             </Border>
                             <ContentPresenter Grid.Column="0"
                                               x:Name="PART_SelectedContentHost"
@@ -745,7 +760,7 @@
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Width" Value="34"/>
-            <Setter Property="Height" Value="116"/>
+            <Setter Property="Height" Value="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType={x:Type TabControl}}, Converter={StaticResource HcfRailHeight}, ConverterParameter=Tab}"/>
             <Setter Property="Padding" Value="2,4"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -788,6 +803,10 @@
                                 <Setter TargetName="ModeSegment" Property="Background"
                                         Value="{DynamicResource AccentSoft}"/>
                             </MultiTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ModeSegment" Property="BorderBrush" Value="{DynamicResource AccentStrong}"/>
+                                <Setter TargetName="ModeSegment" Property="BorderThickness" Value="2"/>
+                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="ModeSegment" Property="Opacity" Value="0.45"/>
                             </Trigger>

@@ -47,6 +47,15 @@ namespace HNL.VXT.UI.Infrastructure
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             { "Tắt HCF", "Stop HCF" },
+            { "Layer cũ", "Legacy layers" },
+            { "Mối nối ngang không có thanh đỡ", "Unbacked cross joints" },
+            { "Chỉ dùng theo cấu tạo được duyệt. Mặc định kiểm tra thanh đỡ; không tự công nhận EI/chịu lực.", "Approved assembly only. Backing is checked by default; no EI or strength certification." },
+            { "Đã đối chiếu cấu tạo hãng", "Manufacturer assembly checked" },
+            { "4. Lỗ mở", "4. Openings" },
+            { "Mặt bằng: chọn hai điểm trên tim tuyến. Mặt đứng: chọn 2 góc cửa/ô mở. Enter kết thúc.", "Plan: pick two points on the centreline. Elevation: pick two opening corners. Enter to finish." },
+            { "Vẽ từ biên kín và tim XP thật (LINE/Polyline thẳng hoặc Block XP mẫu HCF có AP_TC_TRUC). Không đổi xương.", "Draw from a closed boundary and actual furring centrelines (LINE/straight polyline or HCF furring block with AP_TC_TRUC). Framing stays unchanged." },
+            { "Dày từng lớp: 9;12,7.", "Layer thicknesses: 9;12,7." },
+            { "Đã đối chiếu cấu tạo hãng cho tấm và mối nối", "Manufacturer board and joint assembly checked" },
             { "Tắt HCF: dừng xem trước và đóng giao diện; AutoCAD vẫn mở", "Stop preview and close HCF; AutoCAD stays open" },
             { "Vách", "Partition" },
             { "Mặt bằng", "Plan" },
@@ -390,6 +399,24 @@ namespace HNL.VXT.UI.Infrastructure
         {
             if (string.IsNullOrWhiteSpace(text)) return text;
             return Catalog.TryGetValue(text.Trim(), out var en) ? en : text;
+        }
+
+        // DimStyle options combine exact DWG names with reserved HCF actions.
+        // Only translate reserved HCF prefix/current marker, preserving actual style suffix.
+        public static string OptionText(string text, bool english, bool dim = false)
+        {
+            if (!english) return text;
+            if (!dim) return English(text);
+            if (string.Equals(text, HNL.VXT.Core.Models.HcfDimStyleChoice.Current, StringComparison.Ordinal))
+                return "Current";
+            if (HNL.VXT.Core.Models.HcfDimStyleChoice.IsCreate(text))
+            {
+                var source = text.Substring(HNL.VXT.Core.Models.HcfDimStyleChoice.CreatePrefix.Length);
+                return "Create HNL_DIM from " +
+                    (string.Equals(source, HNL.VXT.Core.Models.HcfDimStyleChoice.Current, StringComparison.Ordinal)
+                        ? "current" : source);
+            }
+            return text;
         }
 
         public static string Display(string text) => Instance.IsEnglish ? English(text) : text;

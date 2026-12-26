@@ -418,7 +418,11 @@ $footerIndex = $xaml.IndexOf('<Grid Grid.Row="2" ClipToBounds="True">')
 if ($modeTabStyleStart -lt 0 -or $modeTabStyleEnd -le $modeTabStyleStart -or
     $modeRailStyleStart -lt 0 -or $modeRailStyleEnd -le $modeRailStyleStart -or
     $footerIndex -lt 0 -or
-    -not $modeTabStyle.Contains('<Setter Property="Height" Value="116"/>') -or
+    -not $modeTabStyle.Contains('ConverterParameter=Tab}') -or
+    -not $modeRailStyle.Contains('x:Name="RailTabScroll"') -or
+    -not $modeRailStyle.Contains('x:Name="RailOverflow"') -or
+    -not $modeRailStyle.Contains('ConverterParameter=Viewport}') -or
+    -not $modeRailStyle.Contains('MinHeight="44"') -or
     -not $modeTabStyle.Contains('Height="{TemplateBinding Height}"') -or
     -not $modeTabStyle.Contains('Margin="0"') -or
     $modeTabStyle.Contains('Margin="0,0,0,8"') -or

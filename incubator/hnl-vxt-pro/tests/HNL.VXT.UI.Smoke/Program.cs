@@ -49,6 +49,22 @@ namespace HNL.VXT.UI.Smoke
                 view.CompletePaletteLanguage();
                 Drain(view);
 
+                // Exercise the same numeric control used across the concealed and lay-in forms.
+                var numeric=Find<HNL.VXT.UI.Controls.HnlNumericBox>(view,n=>n.GetBindingExpression(HNL.VXT.UI.Controls.HnlNumericBox.ValueProperty)?.ParentBinding.Path?.Path=="FurringSpacing");
+                Require(numeric!=null,"actual furring numeric box");
+                var numericText=Find<TextBox>(numeric,t=>t.Name=="ValueTextBox");
+                Require(numericText!=null,"numeric editor");
+                var originalNumeric=numeric.Value;
+                numericText.Text="12,5";Drain(view);Require(Math.Abs(numeric.Value-12.5)<1e-9,"comma decimal");
+                numericText.Text="12.5";Drain(view);Require(Math.Abs(numeric.Value-12.5)<1e-9,"dot decimal");
+                numericText.Text="1220/3";numericText.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Drain(view);
+                Require(Math.Abs(numeric.Value-1220.0/3)<1e-9,"formula retains exact value");
+                numericText.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Drain(view);
+                Require(Math.Abs(numeric.Value-1220.0/3)<1e-9,"untouched rounded display cannot round source");
+                numericText.Text="1,234.5";numericText.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Drain(view);
+                Require(Math.Abs(numeric.Value-1220.0/3)<1e-9,"reject mixed grouping and restore value");
+                numeric.Value=originalNumeric;Drain(view);
+
                 // Keep the actual drawing settings non-default so accidental resets are detectable.
                 view.ViewModel.MainMinSpacing = 725;
                 view.ViewModel.SetBoundaryStatus("✓ Đã chọn 1 mảng trần", true);
@@ -73,6 +89,7 @@ namespace HNL.VXT.UI.Smoke
                 Drain(view);
                 Require(!VxtLanguage.Instance.IsEnglish, "Vietnamese selected");
                 Require(Find<TextBlock>(view, t => t.Text == "Cài đặt") != null, "Vietnamese settings caption");
+                HcfLocaleSmoke.Run(view, language);
 
                 var choices = new[] { "Cổ điển", "Liquid Glass", "Liquid Glass Premium", "Titanium Graphite", "Frosted Light" };
                 var seen = new HashSet<string>();
@@ -175,8 +192,65 @@ namespace HNL.VXT.UI.Smoke
                 concealedScroll?.ScrollToBottom();
                 Drain(view);
                 Save(view,outDir,"10-concealed-board-advanced.png",120);
+
+                // Real WPF rail: shrink/rescale the same live palette, do not use a mock layout.
+                view.ViewModel.SelectedCeilingTabIndex=0;
+                Drain(view);
+                gear=Find<Button>(view,b=>b.Name=="SharedSettingsButton");
+                var stop=Find<Button>(view,b=>b.Name=="StopHcfButton");
+                var rail=Find<ScrollViewer>(view,v=>v.Name=="RailOverflow");
+                var tabScroll=Find<ScrollViewer>(view,v=>v.Name=="RailTabScroll");
+                var tabs=Find<TabControl>(view,t=>t.Items.Count==3);
+                Require(gear!=null&&stop!=null&&rail!=null&&tabScroll!=null&&tabs!=null,"actual rail controls and three tabs");
+                Rect Bounds(FrameworkElement element,FrameworkElement ancestor)
+                {
+                    return element.TransformToAncestor(ancestor).TransformBounds(new Rect(0,0,element.ActualWidth,element.ActualHeight));
+                }
+                void CheckRail(bool normal)
+                {
+                    var a=Bounds(stop,rail);var b=Bounds(gear,rail);
+                    Require(a.Width>=33&&a.Height>=33&&b.Width>=33&&b.Height>=33,"fixed stop/settings tap targets");
+                    Require(a.Bottom<=b.Top+.1,"STOP and settings never overlap");
+                    if(normal)Require(tabScroll.ScrollableHeight<=1,"normal rail has no tab scrolling");
+                    foreach(TabItem tab in tabs.Items)Require(tab.ActualHeight>=99&&tab.ActualHeight<=117,"responsive tab target height");
+                }
+                void Reach(FrameworkElement item,ScrollViewer scroll)
+                {
+                    item.BringIntoView();Drain(view);
+                    var r=Bounds(item,scroll);
+                    Require(r.Top>=-1&&r.Bottom<=scroll.ViewportHeight+1,"rail item fully reachable");
+                }
+                for(int i=0;i<choices.Length;i++)
+                {
+                    window.Height=740;Drain(view);
+                    if(!view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}
+                    skin.SelectedItem=choices[i];Drain(view);
+                    var fontSize=Find<ComboBox>(view,box=>Equals(box.Tag,"Cỡ chữ"));
+                    Require(fontSize!=null&&fontSize.Items.Cast<object>().Any(v=>v?.ToString()=="120%"),"live text scale selector");
+                    fontSize.SelectedItem="100%";Drain(view);
+                    Save(view,outDir,$"rail-{i+1}-normal-100.png",96);
+                    fontSize.SelectedItem="120%";Drain(view);
+                    Require(fontSize.SelectedItem?.ToString()=="120%","120% live text scale selected");
+                    gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
+                    CheckRail(true);
+                    foreach(var height in new[]{320.0,245.0,155.0})
+                    {
+                        window.Height=height;Drain(view);CheckRail(false);
+                        foreach(TabItem tab in tabs.Items)Reach(tab,tabScroll);
+                        Reach(stop,rail);Reach(gear,rail);
+                        if(height>=245)
+                        {
+                            var a=Bounds(stop,rail);var b=Bounds(gear,rail);
+                            Require(a.Top>=-1&&b.Bottom<=rail.ViewportHeight+1,"both controls visible at usable short heights");
+                        }
+                        if(height==245)Save(view,outDir,$"rail-{i+1}-short.png",144);
+                    }
+                    window.Height=740;Drain(view);CheckRail(true);
+                }
+                Console.WriteLine("PASS actual WPF responsive rail: 5 skins, 740/320/245/155 DIP, 34-DIP action targets, independent scroll/reachability, restore.");
                 Console.WriteLine("PASS drafting UI: separate wall tab, formula, disabled fields, stale-preview guard and preview/create bridge (fake host).");
                 Console.WriteLine("PASS actual WPF shared settings: 5 skins, Vi/En, both tabs, no accidental geometry or preview calls, rendering at 96/120/144 DPI.");
+                LightContrastSmoke.Run(view,window,outDir);
                 return 0;
             }
             finally { window.Close(); app.Shutdown(); }
