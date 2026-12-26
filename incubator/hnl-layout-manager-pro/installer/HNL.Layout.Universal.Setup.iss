@@ -111,6 +111,8 @@ end;
 procedure InitializeWizard;
 begin
   InstallSucceeded := False;
+  WizardForm.ReadyMemo.WordWrap := True;
+  WizardForm.ReadyMemo.ScrollBars := ssVertical;
   WizardForm.WelcomeLabel2.Caption :=
     '{#SetupTargets}' + #13#10#13#10 +
     'Cài bản TEST cho AutoCAD tương thích đã có trên máy.' + #13#10 +
@@ -228,6 +230,7 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if CurPageID = CadPage.ID then WizardForm.NextButton.Enabled := True;
   if CurPageID = wpReady then WizardForm.NextButton.Enabled := PlanAllowed;
   if (CurPageID = wpFinished) and InstallSucceeded then
     WizardForm.FinishedLabel.Caption :=

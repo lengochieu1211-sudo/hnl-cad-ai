@@ -30,7 +30,7 @@ public static class HnlWizardSmoke {
  public static IntPtr Wizard() { IntPtr result=IntPtr.Zero; EnumWindows((h,l)=>{if(IsWindowVisible(h)&&Class(h)=="TWizardForm" && Text(h).Contains("HNL Layout Manager Pro")){result=h;return false;}return true;},IntPtr.Zero);return result;}
  public static IntPtr Button(IntPtr parent,string label) {return AnyButton(parent,label,false);}
  public static IntPtr AnyButton(IntPtr parent,string label,bool allowDisabled) { IntPtr result=IntPtr.Zero;EnumChildWindows(parent,(h,l)=>{if(IsWindowVisible(h)&&(allowDisabled||IsWindowEnabled(h))&&Text(h).Replace("&","").Trim().TrimEnd('>').Trim().Equals(label,StringComparison.OrdinalIgnoreCase)&&Class(h).Contains("Button")){result=h;return false;}return true;},IntPtr.Zero);return result; }
- public static void SetInput(IntPtr parent,string value) {IntPtr result=IntPtr.Zero;EnumChildWindows(parent,(h,l)=>{if(IsWindowVisible(h)&&IsWindowEnabled(h)&&(Class(h)=="TEdit"||Class(h)=="TNewEdit"||Class(h)=="TPasswordEdit")){result=h;return false;}return true;},IntPtr.Zero); if(result==IntPtr.Zero||!SetWindowText(result,value))throw new Exception("Manual AutoCAD input not found");}
+ public static void SetInput(IntPtr parent,string value) {IntPtr result=IntPtr.Zero;EnumChildWindows(parent,(h,l)=>{if(IsWindowVisible(h)&&IsWindowEnabled(h)&&Class(h).Contains("Edit")){result=h;return false;}return true;},IntPtr.Zero); if(result==IntPtr.Zero||!SetWindowText(result,value))throw new Exception("Manual AutoCAD input not found");}
  public static void Click(IntPtr h){if(h==IntPtr.Zero)throw new Exception("button missing");PostMessage(h,0xF5,IntPtr.Zero,IntPtr.Zero);}
  public static void Close(IntPtr h){PostMessage(h,0x10,IntPtr.Zero,IntPtr.Zero);}
 }
@@ -77,7 +77,14 @@ function Launch($file,$prefix,$manual="") {
   Capture $h ($prefix+'-welcome')
   [HnlWizardSmoke]::Click((Wait-Button $h 'Next'));Start-Sleep -Milliseconds 400
   [void](Wait-Button $h 'Next')
-  if($manual){[HnlWizardSmoke]::SetInput($h,$manual)}
+  if($manual){
+    [void][HnlWizardSmoke]::SetForegroundWindow($h)
+    try {[HnlWizardSmoke]::SetInput($h,$manual)}
+    catch {
+      # Input-file page has initial focus on the actual edit field; fallback only in isolated UI fixture.
+      [System.Windows.Forms.SendKeys]::SendWait($manual)
+    }
+  }
   Capture $h ($prefix+'-select')
   [HnlWizardSmoke]::Click((Wait-Button $h 'Next'))
   $install=[IntPtr]::Zero
@@ -109,6 +116,9 @@ function Close-Wizard($run) {
 }
 # Actual distributable wrapper is exercised up to Ready only. Never click Install.
 $run=Launch ((Resolve-Path $Setup).Path) 'actual'
+[HnlWizardSmoke]::Click((Wait-Button $run.Window 'Back')); Start-Sleep -Milliseconds 300
+[void](Wait-Button $run.Window 'Next')
+Capture $run.Window 'actual-back-to-browse'
 Close-Wizard $run
 'Exact package: actual Inno welcome/AutoCAD Browse/Ready, no eligible CAD blocks Install; embedded helper SHA verified. No install.' | Set-Content (Join-Path $Evidence 'SMOKE.txt')
 if($FixturePages){
@@ -158,6 +168,12 @@ time.Sleep(5*time.Second);if os.Getenv("HNL_WIZARD_FIXTURE_RESULT")=="error"{os.
     'Manual file input passed to harmless dummy read-only plan, then progress/success/error exercised. No AutoCAD/bundle writes.'|Add-Content (Join-Path $Evidence 'SMOKE.txt')
   }finally{
     Remove-Item Env:HNL_WIZARD_FIXTURE_RESULT -ErrorAction SilentlyContinue
-    Remove-Item $tmp -Recurse -Force
+    $left=[HnlWizardSmoke]::Wizard()
+    if($left -ne [IntPtr]::Zero){
+      [HnlWizardSmoke]::Close($left);Start-Sleep -Milliseconds 300
+      [System.Windows.Forms.SendKeys]::SendWait('%y');Start-Sleep -Milliseconds 500
+    }
+    # Temp fixture only. Do not mask the original test exception if Windows still holds the EXE.
+    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
   }
 }

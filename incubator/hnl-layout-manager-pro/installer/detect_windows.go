@@ -127,7 +127,7 @@ func discoverCAD(ts []Target,log io.Writer,manual,candidateFile string)([]cadMat
  for _,n:=range notes{fmt.Fprintln(log,n)}
  for _,m:=range matches{fmt.Fprintf(log,"Detected: AutoCAD %d (%s) | %s | %s\n",m.Target.Year,m.Framework,m.Dir,m.Source)}
  if len(matches)==0 {
-  reason:="Không tìm thấy AutoCAD hợp lệ. Quay lại bước chọn AutoCAD, nhập đường dẫn đầy đủ tới acad.exe hoặc thư mục AutoCAD."
+  reason:="Không tìm thấy AutoCAD hợp lệ.\nQuay lại bước Chọn AutoCAD, bấm Browse chọn acad.exe hoặc nhập thư mục AutoCAD."
   if len(notes)>0{reason+="\n"+notes[0]}
   return nil,fmt.Errorf("%s",reason)
  }

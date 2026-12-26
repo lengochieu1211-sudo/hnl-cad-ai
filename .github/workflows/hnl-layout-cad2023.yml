@@ -1,4 +1,4 @@
-name: HNL Layout Legacy TEST CAD 2023 first (HCF type metrics) · HCF native Setup wizard evidence TEST
+name: HNL Layout Legacy TEST CAD 2023 first (HCF type metrics) · AutoCAD discovery / Browse / safe update TEST
 on:
   workflow_dispatch:
   push:
