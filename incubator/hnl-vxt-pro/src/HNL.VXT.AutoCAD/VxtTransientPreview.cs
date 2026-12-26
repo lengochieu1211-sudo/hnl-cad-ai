@@ -1,3 +1,4 @@
+using HNL.VXT.UI.Infrastructure;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -177,7 +178,7 @@ namespace HNL.VXT.AutoCAD
                                 " thanh XC/XP. Chọn ít vùng; lệnh Tạo vẫn tính đủ.";
                             session.ViewModel?.SetPreviewError(notice);
                             if (!_largePreviewNoticeShown)
-                                doc.Editor.WriteMessage("\nHNL Tool - Trần chìm: " + notice);
+                                doc.Editor.WriteMessage(VxtLanguage.Pick("\nHNL Tool - Trần chìm: ", "\nHNL Tool - Concealed ceiling: ") + VxtLanguage.Status(notice));
                             _largePreviewNoticeShown = true;
                             return;
                         }
@@ -219,7 +220,7 @@ namespace HNL.VXT.AutoCAD
                             if (!_largePreviewNoticeShown)
                             {
                                 _largePreviewNoticeShown = true;
-                                doc.Editor.WriteMessage("\nHNL Tool - HCF Preview: " + previewNotice);
+                                doc.Editor.WriteMessage("\nHNL Tool - HCF Preview: " + VxtLanguage.Status(previewNotice));
                             }
                         }
 
@@ -267,7 +268,7 @@ namespace HNL.VXT.AutoCAD
                 {
                     ResetDimStyleStamp();
                     session.ViewModel?.SetPreviewError(ex.Message);
-                    doc.Editor.WriteMessage("\nHNL Tool - HCF Preview: " + ex.Message);
+                    doc.Editor.WriteMessage("\nHNL Tool - HCF Preview: " + VxtLanguage.Status(ex.Message));
                 }
             }
             finally
@@ -742,7 +743,7 @@ namespace HNL.VXT.AutoCAD
             {
                 Position = ToPoint3d(item.Position),
                 Height = Math.Max(60.0, Math.Min(180.0, diag * 0.015)),
-                TextString = item.Text,
+                TextString = VxtLanguage.Status(item.Text),
                 Rotation = item.RotationRadians,
                 Color = Color.FromColorIndex(ColorMethod.ByAci, GuideColorIndex(item.Kind))
             };

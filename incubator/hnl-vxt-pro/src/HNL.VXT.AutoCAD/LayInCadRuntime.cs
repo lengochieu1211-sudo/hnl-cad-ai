@@ -191,7 +191,7 @@ namespace HNL.VXT.AutoCAD
                         (!showDimensions ? "ẩn DIM/Ty/Block" : "ẩn Ty/Block") +
                         ". Tạo vẫn đầy đủ.";
                     session.ViewModel?.LayIn?.SetPreviewError(message);
-                    doc.Editor.WriteMessage("\nHNL Tool - Lay-in Preview: " + message);
+                    doc.Editor.WriteMessage("\nHNL Tool - Lay-in Preview: " + VxtLanguage.Status(message));
                 }
             }
             catch (Exception ex)
@@ -199,7 +199,7 @@ namespace HNL.VXT.AutoCAD
                 ResetDimStyleStamp();
                 ClearCore();
                 VxtSession.Current.ViewModel?.LayIn?.SetPreviewError(ex.Message);
-                doc.Editor.WriteMessage("\nHNL Tool - Lay-in Preview: " + ex.Message);
+                doc.Editor.WriteMessage("\nHNL Tool - Lay-in Preview: " + VxtLanguage.Status(ex.Message));
             }
             finally
             {
@@ -359,7 +359,7 @@ namespace HNL.VXT.AutoCAD
                         ex.Message + ". Không bấm Tạo lại; UNDO nếu cần.");
                     return;
                 }
-                doc.Editor.WriteMessage("\nHNL Tool - Lay-in Create ROLLBACK: " + ex.Message);
+                doc.Editor.WriteMessage("\nHNL Tool - Lay-in Create ROLLBACK: " + VxtLanguage.Status(ex.Message));
                 VxtSession.Current.ViewModel?.LayIn?.SetPreviewError(ex.Message);
             }
         }
@@ -733,7 +733,7 @@ namespace HNL.VXT.AutoCAD
                     catch (Exception ex)
                     {
                         failed++;
-                        ed.WriteMessage("\nHNL Tool - Lay-in QA FAIL: " + caseName + " | " + ex.Message);
+                        ed.WriteMessage("\nHNL Tool - Lay-in QA FAIL: " + caseName + " | " + VxtLanguage.Status(ex.Message));
                     }
                 }
             }
@@ -1009,7 +1009,7 @@ namespace HNL.VXT.AutoCAD
             catch (Exception ex)
             {
                 doc.Editor.WriteMessage(
-                    "\nHNL Tool - Trần nổi: Hatch nguồn không hợp lệ: " + ex.Message);
+                    "\nHNL Tool - Trần nổi: Hatch nguồn không hợp lệ: " + VxtLanguage.Status(ex.Message));
                 VxtSession.Current.ViewModel?.LayIn?.SetPreviewError(ex.Message);
             }
         }

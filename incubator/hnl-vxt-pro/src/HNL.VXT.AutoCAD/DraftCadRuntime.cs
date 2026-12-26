@@ -112,11 +112,11 @@ namespace HNL.VXT.AutoCAD
                     throw Invalid("Preview không sẵn sàng.");
                 session.DraftCache=new DraftPreviewCache{Plan=plan,Settings=s.Clone(),Sources=sources,Watch=new VxtPointPickSnapshot(doc.Database),ResolvedDimStyle=resolvedDimStyle};
                 var readyText=DraftCreateApproval.RequiresConfirmation(plan)
-                    ? VxtLanguage.Pick("Xem trước sẵn sàng • bấm Tạo và xác nhận cấu tạo.","Preview ready • click Create and confirm assembly.")
-                    : VxtLanguage.Pick("Xem trước sẵn sàng • bấm Tạo.","Preview ready • click Create.");
+                    ? "Xem trước sẵn sàng • bấm Tạo và xác nhận cấu tạo."
+                    : "Xem trước sẵn sàng • bấm Tạo.";
                 Report(session,s,readyText+"\n"+plan.Summary+"\n"+string.Join("\n",plan.Candidates.Select(c=>c.ToString()))+
                     "\n"+string.Join("\n",plan.Notes),true);
-                doc.Editor.WriteMessage("\nHNL Tool - "+plan.Summary+"\n"+string.Join("\n",plan.Notes));
+                doc.Editor.WriteMessage("\nHNL Tool - "+VxtLanguage.Status(plan.Summary)+"\n"+string.Join("\n",plan.Notes.Select(VxtLanguage.Status)));
             }
             catch(Cancelled)
             {
@@ -129,7 +129,7 @@ namespace HNL.VXT.AutoCAD
                 VxtTransientPreview.Instance.Clear();session.DraftCache=null;
                 if(session.DraftGate.IsCurrent(ticket))
                     Report(session,s,ex.Message,false);
-                doc.Editor.WriteMessage("\nHNL Tool - Draft TEST: "+ex.Message);
+                doc.Editor.WriteMessage("\nHNL Tool - Draft TEST: "+VxtLanguage.Status(ex.Message));
             }
             finally{session.DraftGate.Finish(ticket);}
         }
@@ -395,12 +395,12 @@ namespace HNL.VXT.AutoCAD
                 return PlainPolyline(p);
             }
             if(result.Status!=PromptStatus.None)throw new Cancelled();
-            var first=ed.GetPoint("\nChọn điểm đầu tuyến: ");if(first.Status!=PromptStatus.OK)throw new Cancelled();
+            var first=ed.GetPoint(VxtLanguage.Pick("\nChọn điểm đầu tuyến: ","\nPick the first centreline point: "));if(first.Status!=PromptStatus.OK)throw new Cancelled();
             var points=new List<Point2>{P2(first.Value.TransformBy(ed.CurrentUserCoordinateSystem))};
             var last=first.Value;
             while(true)
             {
-                var next=ed.GetPoint(new PromptPointOptions("\nChọn điểm tiếp hoặc Enter xong: "){AllowNone=true,UseBasePoint=true,BasePoint=last});
+                var next=ed.GetPoint(new PromptPointOptions(VxtLanguage.Pick("\nChọn điểm tiếp hoặc Enter xong: ","\nPick next point or Enter to finish: ")){AllowNone=true,UseBasePoint=true,BasePoint=last});
                 if(next.Status==PromptStatus.None)break;
                 if(next.Status!=PromptStatus.OK)throw new Cancelled();
                 if(points.Count>=64)throw Invalid("Tuyến tối đa 64 điểm. Enter kết thúc hoặc chia vùng.");
@@ -431,8 +431,8 @@ namespace HNL.VXT.AutoCAD
             if(selected.Status!=PromptStatus.None)throw new Cancelled();
             var ux=Vector3d.XAxis.TransformBy(ed.CurrentUserCoordinateSystem);var uy=Vector3d.YAxis.TransformBy(ed.CurrentUserCoordinateSystem);
             if(Math.Abs(ux.Y)>1e-8||Math.Abs(ux.Z)>1e-8||Math.Abs(uy.X)>1e-8||Math.Abs(uy.Z)>1e-8)throw Invalid("Chọn 2 góc mặt đứng trong UCS song song WCS.");
-            var a1=ed.GetPoint("\nGóc thứ nhất: ");if(a1.Status!=PromptStatus.OK)throw new Cancelled();
-            var a2=ed.GetCorner(new PromptCornerOptions("\nGóc đối diện: ",a1.Value));if(a2.Status!=PromptStatus.OK)throw new Cancelled();
+            var a1=ed.GetPoint(VxtLanguage.Pick("\nGóc thứ nhất: ","\nFirst corner: "));if(a1.Status!=PromptStatus.OK)throw new Cancelled();
+            var a2=ed.GetCorner(new PromptCornerOptions(VxtLanguage.Pick("\nGóc đối diện: ","\nOpposite corner: "),a1.Value));if(a2.Status!=PromptStatus.OK)throw new Cancelled();
             var p1=P2(a1.Value.TransformBy(ed.CurrentUserCoordinateSystem));var p2=P2(a2.Value.TransformBy(ed.CurrentUserCoordinateSystem));
             return(new Point2(Math.Min(p1.X,p2.X),Math.Min(p1.Y,p2.Y)),0,Math.Abs(p2.X-p1.X),Math.Abs(p2.Y-p1.Y));
         }
@@ -441,11 +441,11 @@ namespace HNL.VXT.AutoCAD
             var result=new List<OpenRect>();
             for(var i=0;i<=32;i++)
             {
-                var a=ed.GetPoint(new PromptPointOptions("\nGóc cửa/ô mở hoặc Enter kết thúc: "){AllowNone=true});
+                var a=ed.GetPoint(new PromptPointOptions(VxtLanguage.Pick("\nGóc cửa/ô mở hoặc Enter kết thúc: ","\nDoor/opening corner or Enter to finish: ")){AllowNone=true});
                 if(a.Status==PromptStatus.None)break;
                 if(a.Status!=PromptStatus.OK)throw new Cancelled();
                 if(i==32)throw Invalid("Tối đa 32 lỗ mở; Enter kết thúc hoặc chia vùng.");
-                var b=ed.GetCorner(new PromptCornerOptions("\nGóc đối diện lỗ mở: ",a.Value));if(b.Status!=PromptStatus.OK)throw new Cancelled();
+                var b=ed.GetCorner(new PromptCornerOptions(VxtLanguage.Pick("\nGóc đối diện lỗ mở: ","\nOpposite opening corner: "),a.Value));if(b.Status!=PromptStatus.OK)throw new Cancelled();
                 var p=local(P2(a.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
                 var q=local(P2(b.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
                 var bottom=Math.Min(p.Y,q.Y);
@@ -495,10 +495,10 @@ namespace HNL.VXT.AutoCAD
             }
             for(var i=0;i<32;i++)
             {
-                var a=ed.GetPoint(new PromptPointOptions("\nĐiểm tim mép lỗ mở trên tuyến hoặc Enter xong: "){AllowNone=true});
+                var a=ed.GetPoint(new PromptPointOptions(VxtLanguage.Pick("\nĐiểm tim mép lỗ mở trên tuyến hoặc Enter xong: ","\nOpening edge on centreline or Enter to finish: ")){AllowNone=true});
                 if(a.Status==PromptStatus.None)break;if(a.Status!=PromptStatus.OK)throw new Cancelled();
                 if(i==32)throw Invalid("Tối đa 32 lỗ mở; Enter kết thúc hoặc chia vùng.");
-                var b=ed.GetPoint("\nĐiểm tim mép đối diện: ");if(b.Status!=PromptStatus.OK)throw new Cancelled();
+                var b=ed.GetPoint(VxtLanguage.Pick("\nĐiểm tim mép đối diện: ","\nOpposite edge on centreline: "));if(b.Status!=PromptStatus.OK)throw new Cancelled();
                 var first=Locate(P2(a.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
                 var second=Locate(P2(b.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
                 if(first.segment!=second.segment)throw Invalid("Lỗ mở không được vượt qua góc.");

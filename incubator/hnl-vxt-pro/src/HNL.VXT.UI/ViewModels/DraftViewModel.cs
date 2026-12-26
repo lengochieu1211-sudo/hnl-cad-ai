@@ -23,9 +23,9 @@ namespace HNL.VXT.UI.ViewModels
         private bool ready;
         private bool busy;
         private string pendingFingerprint;
-        public string Status=>status;
-        public string StatusHeadline=>status.Split(new[]{'\n'},2)[0];
-        public string StatusDetails=>status.IndexOf('\n')>=0?status.Substring(status.IndexOf('\n')+1):"";
+        public string Status=>VxtLanguage.Status(status);
+        public string StatusHeadline=>Status.Split(new[]{'\n'},2)[0];
+        public string StatusDetails=>Status.IndexOf('\n')>=0?Status.Substring(Status.IndexOf('\n')+1):"";
         public string[] WallModes {get;}=new[] {"Mặt bằng","Mặt đứng"};
         public string[] Directions {get;}
         public bool IsWallElevation=>!IsCeiling&&WallMode=="Mặt đứng";
@@ -153,6 +153,11 @@ namespace HNL.VXT.UI.ViewModels
             CreateCommand=new RelayCommand(()=>Request(true),()=>Available&&ready&&!busy);
             HideCommand=new RelayCommand(()=>{pendingFingerprint=null;host?.ClearDraft();SetStatus("Đã ẩn xem trước.",false);},()=>Available);
         }
+        public void NotifyLanguageChanged()
+        {
+            foreach(var property in new[]{nameof(Status),nameof(StatusHeadline),nameof(StatusDetails)})
+                PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(property));
+        }
         public void SetStatus(string value,bool canCreate)
         {
             if(canCreate)
@@ -231,7 +236,7 @@ namespace HNL.VXT.UI.ViewModels
             {
                 var settings=Snapshot();
                 pendingFingerprint=settings.Fingerprint();
-                SetStatus(create?VxtLanguage.Pick("Đang kiểm tra trước khi tạo…","Checking before creation…"):VxtLanguage.Pick("Chọn nguồn trong AutoCAD; xem dòng lệnh (F2).","Select source in AutoCAD; see the command line (F2)."),false);
+                SetStatus(create?"Đang kiểm tra trước khi tạo…":"Chọn nguồn trong AutoCAD; xem dòng lệnh (F2).",false);
                 busy=true;(PreviewCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 (CreateCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 host?.RequestDraft(settings,create);

@@ -80,9 +80,11 @@ foreach($cmd in @('HNLCFDRAFTPREVIEW','HNLCFDRAFTCREATE')){
 }
 if(-not $xaml.Contains('x:Name="WallDraftHost"') -or -not $xaml.Contains('x:Name="ConcealedSheetHost"') -or
     $xaml.IndexOf('x:Name="ConcealedSheetHost"') -gt $layInStart -or
-    $xaml.IndexOf('x:Name="ConcealedSheetHost"') -lt $xaml.IndexOf('x:Name="LivePreviewCard"') -or
+    $xaml.IndexOf('x:Name="ConcealedSheetHost"') -gt $xaml.IndexOf('x:Name="LivePreviewCard"') -or
+    $xaml.IndexOf('x:Name="ConcealedSheetHost"') -lt $xaml.IndexOf('x:Name="ConcealedHangerCard"') -or
+    $xaml.IndexOf('x:Name="ConcealedSheetHost"') -gt $xaml.IndexOf('<!-- NÉ THIẾT BỊ MEP -->') -or
     $xaml.IndexOf('x:Name="WallDraftHost"') -lt $layInEnd){
-    throw 'HCF audit: draft sections must stay in their own tab; advanced boards after concealed settings.'
+    throw 'HCF audit: draft sections must stay in their own tab; Tấm trần directly after Ty treo, before MEP.'
 }
 # The primary concealed Create is deliberately wired by a Loaded class handler.
 # PaletteSet hide/show must NOT unsubscribe its state updates while retaining

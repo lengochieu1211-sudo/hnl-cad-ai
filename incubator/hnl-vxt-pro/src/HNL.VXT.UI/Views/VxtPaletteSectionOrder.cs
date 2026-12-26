@@ -10,7 +10,7 @@ namespace HNL.VXT.UI.Views
     /// Deterministic production order for the AutoCAD palette sections.
     /// Keep calculation/binding logic untouched; only reorders top-level cards.
     /// Desired order after the structural sections:
-    /// MEP avoidance -> Dim -> Layer/Display resources -> Diagnostics -> Preview.
+    /// Ceiling sheets -> MEP avoidance -> Dim -> Layer/Display resources -> Diagnostics -> Preview.
     /// </summary>
     public static class VxtPaletteSectionOrder
     {
@@ -40,12 +40,14 @@ namespace HNL.VXT.UI.Views
             UIElement diagnostics = null;
             UIElement preview = null;
             UIElement advancedDraft = null;
+            UIElement hanger = null;
 
             foreach (UIElement child in stack.Children)
             {
                 var element = child as FrameworkElement;
                 if (element == null) continue;
 
+                if(string.Equals(element.Name,"ConcealedHangerCard",StringComparison.Ordinal)){hanger=child;continue;}
                 if(string.Equals(element.Name, "ConcealedSheetHost", StringComparison.Ordinal))
                 { advancedDraft = child; continue; }
                 var border = element as Border;
@@ -77,13 +79,18 @@ namespace HNL.VXT.UI.Views
             if (diagnostics != null) stack.Children.Remove(diagnostics);
             stack.Children.Remove(preview);
 
+            // Keep the board section directly after Ty treo; never append it after Preview.
+            if(advancedDraft!=null&&hanger!=null)
+            {
+                stack.Children.Remove(advancedDraft);
+                stack.Children.Insert(stack.Children.IndexOf(hanger)+1,advancedDraft);
+            }
             // Append the final production tail in the user workflow order.
             stack.Children.Add(avoidance);
             stack.Children.Add(dim);
             stack.Children.Add(layerDim);
             if (diagnostics != null) stack.Children.Add(diagnostics);
             stack.Children.Add(preview);
-            if(advancedDraft!=null) { stack.Children.Remove(advancedDraft); stack.Children.Add(advancedDraft); }
         }
 
         private static StackPanel GetContentStack(VxtPaletteView view)

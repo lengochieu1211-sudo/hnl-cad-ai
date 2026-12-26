@@ -76,6 +76,8 @@ namespace HNL.VXT.UI.ViewModels
             OnPropertyChanged(nameof(ConstraintSummary));
             OnPropertyChanged(nameof(Subtitle));
             LayIn?.NotifyLanguageChanged();
+            WallDraft?.NotifyLanguageChanged();
+            CeilingDraft?.NotifyLanguageChanged();
         }
 
         public string VersionLabel => VxtBuildInfo.VersionLabel;

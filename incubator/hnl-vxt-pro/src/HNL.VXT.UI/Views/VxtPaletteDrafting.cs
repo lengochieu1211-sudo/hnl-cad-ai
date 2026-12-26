@@ -17,11 +17,18 @@ namespace HNL.VXT.UI.Views
         private FrameworkElement BuildDraftForm(DraftViewModel vm,bool ceiling)
         {
             var root=new StackPanel{DataContext=vm,IsEnabled=vm.Available};
-            StackPanel Card(string title,bool expanded=true)
+            StackPanel Card(string title,bool expanded=true,string number=null)
             {
                 var border=new Border{Style=(Style)Resources["SectionCard"]};
                 var panel=new StackPanel{Margin=new Thickness(0,4,0,0)};
-                var expander=new Expander{Header=title,IsExpanded=expanded,Content=panel};
+                object header=title;
+                if(number!=null)
+                {
+                    var pair=new StackPanel{Orientation=Orientation.Horizontal};
+                    pair.Children.Add(new TextBlock{Text=number,Style=(Style)Resources["SectionNumber"]});
+                    pair.Children.Add(new TextBlock{Text=title,Style=(Style)Resources["SectionTitle"]});header=pair;
+                }
+                var expander=new Expander{Header=header,IsExpanded=expanded,Content=panel};
                 border.Child=expander;root.Children.Add(border);return panel;
             }
                         Grid Row(Panel p,string label)
@@ -80,7 +87,7 @@ namespace HNL.VXT.UI.Views
                 var holes=Card("4. Lỗ mở",false);
                 Check(holes,"Gia cố C đôi hai bên",nameof(vm.DoubleJamb),"Mặt bằng: chọn hai điểm trên tim tuyến. Mặt đứng: chọn 2 góc cửa/ô mở. Enter kết thúc.");
             }
-            var sheets=Card(ceiling?"Nâng cao • Vẽ tấm (TEST)":"5. Tấm thạch cao",!ceiling);
+            var sheets=ceiling?Card("Tấm trần",false,"6."):Card("5. Tấm thạch cao",true);
             var layout=new StackPanel();
             if(ceiling)
             {

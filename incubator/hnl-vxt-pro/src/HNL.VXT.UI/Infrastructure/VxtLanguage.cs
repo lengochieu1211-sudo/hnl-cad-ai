@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
 
@@ -46,6 +47,70 @@ namespace HNL.VXT.UI.Infrastructure
         private static readonly Dictionary<string, string> Catalog =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
+            { "Nâng cao • Vẽ tấm", "Advanced • Board layout" },
+            { "✓ Đã cập nhật xem trước • số lượng/chiều dài lấy từ hình học cuối • chưa ghi đối tượng vào bản vẽ", "✓ Preview updated • counts and lengths from final geometry • no drawing objects written" },
+            { "Preview cũ chưa giải phóng an toàn; HNL Tool đã hoãn vẽ lại để bảo vệ AutoCAD.", "Previous preview could not be safely released; HNL Tool postponed redraw to protect AutoCAD." },
+            { "Không đủ tim XC/XP/Ty hợp lệ để DIM.", "Not enough valid main/furring/hanger axes for dimensions." },
+            { "Bản vẽ lớn: HNL Tool vẫn hiển thị XC/XP + Dim; tạm ẩn Ty và đường hướng Preview để bảo vệ AutoCAD.", "Large drawing: main/furring and dimensions remain visible; hangers and direction guides are temporarily hidden to protect AutoCAD." },
+            { "Bản vẽ rất lớn: HNL Tool tạm ẩn Ty/Dim/đường hướng Preview để bảo vệ AutoCAD. Dim vẫn được tính đầy đủ và sẽ tạo thật.", "Very large drawing: hangers, dimensions and direction guides are temporarily hidden to protect AutoCAD. Dimensions will still be calculated and created." },
+            { "Bản vẽ lớn: HNL Tool tạm ẩn Ty và đường hướng Preview để bảo vệ AutoCAD.", "Large drawing: hangers and direction guides are temporarily hidden to protect AutoCAD." },
+            { "Preview đang cập nhật; chưa thể vẽ tấm/vách.", "Preview is updating; board/partition drawing is not ready." },
+            { "Preview trước chưa giải phóng.", "Previous preview has not been released." },
+            { "Preview đã hủy hoặc đổi bản vẽ.", "Preview was canceled or the drawing changed." },
+            { "Xem trước đã bị thay thế/ẩn. Chọn và xem trước lại.", "Preview was replaced or hidden. Select and preview again." },
+            { "AutoCAD từ chối thêm đối tượng Preview transient.", "AutoCAD rejected a transient preview object." },
+            { "Không thể xóa Preview cũ an toàn.", "Could not safely clear the previous preview." },
+            { "Không thể giải phóng Preview cũ an toàn.", "Could not safely release the previous preview." },
+            { "Không có đối tượng hoặc quá giới hạn Preview TEST. Chia vùng.", "No objects or TEST preview limit exceeded. Split the region." },
+            { "Preview không sẵn sàng.", "Preview is not ready." },
+            { "Xem trước sẵn sàng • bấm Tạo và xác nhận cấu tạo.", "Preview ready • click Create and confirm assembly." },
+            { "Xem trước sẵn sàng • bấm Tạo.", "Preview ready • click Create." },
+            { "Chưa xem trước. TEST hình học 2D.", "No preview yet. 2D geometry TEST." },
+            { "Đã ẩn xem trước.", "Preview hidden." },
+            { "Thông số đã đổi. Chọn và xem trước lại.", "Settings changed. Select and preview again." },
+            { "Thông số đã đổi trong lúc xem trước. Chọn và xem trước lại.", "Settings changed during preview. Select and preview again." },
+            { "Đã hủy chọn; không tạo đối tượng.", "Selection canceled; no objects created." },
+            { "Xem trước khác đang hoạt động; chọn lại nguồn.", "Another preview is active; select the source again." },
+            { "Hatch nguồn chỉ dùng cho Trần nổi. Chọn Polyline trước khi vẽ Trần chìm.", "Source hatch applies only to lay-in ceilings. Select a polyline before drawing a concealed ceiling." },
+            { "Hatch nguồn chỉ dùng Trần nổi. Chọn Polyline trước khi xem trước Trần chìm.", "Source hatch applies only to lay-in ceilings. Select a polyline before previewing a concealed ceiling." },
+            { "Đang kiểm tra trước khi tạo…", "Checking before creation…" },
+            { "Chọn nguồn trong AutoCAD; xem dòng lệnh (F2).", "Select source in AutoCAD; see the command line (F2)." },
+            { "T chính --  •  T phụ dài --  •  T phụ ngắn --  •  Ty --", "Main T --  •  Long cross T --  •  Short cross T --  •  Hangers --" },
+            { "Phương án từng lớp tính riêng; tổng tấm nguyên có tái dùng phế cùng mặt/cùng chiều dày, không cộng trực tiếp các số từng lớp.", "Each layer is calculated separately; whole-board totals reuse offcuts on the same face and thickness, rather than summing layer totals." },
+            { "Số tấm là phương án cắt chữ nhật khả thi được thử; không cam kết tối ưu toàn cục. Các mảnh lõm dự toán theo hộp bao, không tự nhận phế hình lõm là tấm tái sử dụng.", "Board count is based on tested feasible rectangular cuts, not guaranteed global optimization. Concave pieces use bounding-box estimates; concave waste is not automatically counted as reusable." },
+            { "Góc vuông: mép vách đã nối miter, xương không đè nhau. Nút liên kết/gia cố đặc thù hãng cần hoàn thiện từ hồ sơ duyệt.", "Right-angle corner: wall edges are mitered and framing does not overlap. Manufacturer-specific connections and reinforcement require approved details." },
+            { "Mặt bằng chỉ ngắt tại lỗ mở do người dùng chọn; không suy diễn cao độ hoặc loại cửa.", "Plan breaks only at user-selected openings; no elevation or door type is inferred." },
+            { "C/U và jamb là hình học minh họa theo tiết diện nhập; xác nhận loại gia cố, tải trọng, chiều cao và mối nối theo hồ sơ được duyệt.", "C/U and jamb geometry illustrates the entered sections; verify reinforcement, loads, height and joints against approved details." },
+            { "Không tìm được phương án hợp lệ theo khung/mối nối.", "No valid arrangement found for framing and joints." },
+            { "Chưa chọn XP.", "Furring axes have not been selected." },
+            { "TEST chỉ vẽ bản vẽ đơn vị mm. Không tự quy đổi bản vẽ.", "TEST only draws in millimetre drawings. No automatic drawing conversion." },
+            { "XP không cùng phương hoặc thanh đỡ không trực giao. Chọn từng vùng cùng hướng; TEST không tự suy ra.", "Furring axes are not parallel or backing is not perpendicular. Select each aligned region separately; TEST does not infer direction." },
+            { "Preview hoặc thông số đã đổi. Chọn và xem trước lại trước khi Tạo.", "Preview or settings changed. Select and preview again before Create." },
+            { "Nguồn đã xóa/đổi; xem trước lại.", "Source deleted or changed; preview again." },
+            { "Hình học nguồn đã thay đổi; xem trước lại.", "Source geometry changed; preview again." },
+            { "Kiểu DIM hiện hành đã thay đổi; xem trước lại.", "Current dimension style changed; preview again." },
+            { "Không thể xóa Preview cũ, chưa tạo.", "Could not clear previous preview; nothing created." },
+            { "Đã tạo đúng Preview; kiểm tra lại màn hình.", "Created using the exact preview; check the drawing." },
+            { "Đã hủy; không tạo.", "Canceled; nothing created." },
+            { "Đã hủy.", "Canceled." },
+            { "Không tạo", "Not created" },
+            { "Không đủ tim xương đỡ phù hợp.", "No suitable support axes." },
+            { "Không có tim xương đỡ phù hợp.", "No suitable support axes." },
+            { "Không đủ đỡ mối nối ngang.", "Insufficient cross-joint backing." },
+            { "Không có tim xương khớp mép tấm.", "No support axis matches the board edge." },
+            { "Mảnh tấm quá nhỏ.", "Board piece is too small." },
+            { "Quá nhiều mảnh.", "Too many pieces." },
+            { "Quá nhiều dải tấm.", "Too many board strips." },
+            { "Quá nhiều xương.", "Too many framing members." },
+            { "Lỗ mở nằm ngoài biên.", "Opening lies outside the boundary." },
+            { "Lỗ mở lồng nhau.", "Nested openings." },
+            { "Biên và lỗ mở giao/chạm nhau.", "Boundary and opening intersect or touch." },
+            { "Vùng vượt giới hạn hình học TEST.", "Region exceeds TEST geometry limits." },
+            { "Biên không có diện tích.", "Boundary has no area." },
+            { "Chọn lại tuyến hoặc biên để xem trước.", "Select the centreline or boundary again to preview." },
+            { "Chọn lại biên và XP để xem trước.", "Select the boundary and furring again to preview." },
+            { "XC --  •  XP --  •  TY --  •  Dim --", "Main --  •  Furring --  •  Hangers --  •  Dimensions --" },
+            { "Tấm trần", "Ceiling sheets" },
             { "Tắt HCF", "Stop HCF" },
             { "Thanh công cụ HCF", "HCF toolbar" },
             { "Cuộn để xem các chế độ vẽ", "Scroll to see drawing modes" },
@@ -435,6 +500,12 @@ namespace HNL.VXT.UI.Infrastructure
         public static string Status(string text)
         {
             if (!Instance.IsEnglish || string.IsNullOrWhiteSpace(text)) return text;
+            if (text.IndexOf('\n') >= 0)
+                return string.Join("\n", text.Split('\n').Select(Status));
+            if (text.StartsWith("⚠ ", StringComparison.Ordinal))
+                return "⚠ " + Status(text.Substring(2));
+            var structured = PreviewEnglish(text);
+            if (structured != text) return structured;
             var exact = English(text);
             if (exact != text) return exact;
             var m = Regex.Match(text, @"^(✓ )?(?:Đã chọn|Đã nhận|Chọn điểm) (\d+) mảng(?: trần)?(.*)$");
@@ -452,6 +523,41 @@ namespace HNL.VXT.UI.Infrastructure
                 return text.Replace("Xương chính", "Main").Replace("Xương phụ", "Furring").Replace("Ty", "Hangers");
             if (Regex.IsMatch(text, @"^T chính \d+\s+•\s+T phụ dài \d+\s+•\s+T phụ ngắn \d+\s+•\s+Ty \d+"))
                 return text.Replace("T chính", "Main T").Replace("T phụ dài", "Long cross T").Replace("T phụ ngắn", "Short cross T").Replace("Ty", "Hangers").Replace("Hao hụt", "Waste");
+            return text;
+        }
+
+        // Only known HCF-generated complete patterns are translated. CAD symbol names and native errors pass unchanged.
+        private static string PreviewEnglish(string text)
+        {
+            if (Regex.IsMatch(text, "^XC (\\d+) \u0111o\u1ea1n \u2022 (\\S+) m   \\|   XP (\\d+) \u0111o\u1ea1n \u2022 (\\S+) m$")) return Regex.Replace(text, "^XC (\\d+) \u0111o\u1ea1n \u2022 (\\S+) m   \\|   XP (\\d+) \u0111o\u1ea1n \u2022 (\\S+) m$", "Main $1 segments • $2 m   |   Furring $3 segments • $4 m");
+            if (Regex.IsMatch(text, "^Ty (\\d+)  \u2022  Dim (\\d+)$")) return Regex.Replace(text, "^Ty (\\d+)  \u2022  Dim (\\d+)$", "Hangers $1  •  Dimensions $2");
+            if (Regex.IsMatch(text, "^Preview qu\u00e1 n\u1eb7ng: (\\d+) thanh XC/XP\\. Ch\u1ecdn \u00edt v\u00f9ng; l\u1ec7nh T\u1ea1o v\u1eabn t\u00ednh \u0111\u1ee7\\.$")) return Regex.Replace(text, "^Preview qu\u00e1 n\u1eb7ng: (\\d+) thanh XC/XP\\. Ch\u1ecdn \u00edt v\u00f9ng; l\u1ec7nh T\u1ea1o v\u1eabn t\u00ednh \u0111\u1ee7\\.$", "Preview too heavy: $1 main/furring members. Select fewer regions; Create still calculates all members.");
+            if (Regex.IsMatch(text, "^Preview (\\d+) thanh T v\u01b0\u1ee3t 3500\\. Ch\u1ecdn \u00edt v\u00f9ng; T\u1ea1o v\u1eabn \u0111\u1ea7y \u0111\u1ee7\\.$")) return Regex.Replace(text, "^Preview (\\d+) thanh T v\u01b0\u1ee3t 3500\\. Ch\u1ecdn \u00edt v\u00f9ng; T\u1ea1o v\u1eabn \u0111\u1ea7y \u0111\u1ee7\\.$", "Preview: $1 T members exceeds 3500. Select fewer regions; Create remains complete.");
+            if (Regex.IsMatch(text, "^Preview qu\u00e1 n\u1eb7ng: (\\d+) thanh T\\. Ch\u1ecdn \u00edt v\u00f9ng; T\u1ea1o v\u1eabn \u0111\u1ea7y \u0111\u1ee7\\.$")) return Regex.Replace(text, "^Preview qu\u00e1 n\u1eb7ng: (\\d+) thanh T\\. Ch\u1ecdn \u00edt v\u00f9ng; T\u1ea1o v\u1eabn \u0111\u1ea7y \u0111\u1ee7\\.$", "Preview too heavy: $1 T members. Select fewer regions; Create remains complete.");
+            if (Regex.IsMatch(text, "^Preview nh\u1eb9: \u0111\u1ee7 T, \u1ea9n DIM/Ty/Block\\. T\u1ea1o v\u1eabn \u0111\u1ea7y \u0111\u1ee7\\.$")) return Regex.Replace(text, "^Preview nh\u1eb9: \u0111\u1ee7 T, \u1ea9n DIM/Ty/Block\\. T\u1ea1o v\u1eabn \u0111\u1ea7y \u0111\u1ee7\\.$", "Reduced preview: all T members, dimensions/hangers/blocks hidden. Create remains complete.");
+            if (Regex.IsMatch(text, "^Preview nh\u1eb9: \u0111\u1ee7 T, \u1ea9n Ty/Block\\. T\u1ea1o v\u1eabn \u0111\u1ea7y \u0111\u1ee7\\.$")) return Regex.Replace(text, "^Preview nh\u1eb9: \u0111\u1ee7 T, \u1ea9n Ty/Block\\. T\u1ea1o v\u1eabn \u0111\u1ea7y \u0111\u1ee7\\.$", "Reduced preview: all T members, hangers/blocks hidden. Create remains complete.");
+            if (Regex.IsMatch(text, "^\u26d4 C\u00f3 (\\d+) l\u1ed7i b\u1ed1 tr\u00ed\\. T\u1ea1o chu\u1ea9n s\u1ebd b\u1ecb ch\u1eb7n; c\u00f3 th\u1ec3 d\u00f9ng T\u1ea1o c\u00f3 c\u1ea3nh b\u00e1o \u0111\u1ec3 t\u1ea1o \u0111\u00fang h\u00ecnh xem tr\u01b0\u1edbc v\u00e0 ch\u1ec9nh th\u1ee7 c\u00f4ng\\.$")) return Regex.Replace(text, "^\u26d4 C\u00f3 (\\d+) l\u1ed7i b\u1ed1 tr\u00ed\\. T\u1ea1o chu\u1ea9n s\u1ebd b\u1ecb ch\u1eb7n; c\u00f3 th\u1ec3 d\u00f9ng T\u1ea1o c\u00f3 c\u1ea3nh b\u00e1o \u0111\u1ec3 t\u1ea1o \u0111\u00fang h\u00ecnh xem tr\u01b0\u1edbc v\u00e0 ch\u1ec9nh th\u1ee7 c\u00f4ng\\.$", "⛔ $1 layout errors. Standard Create is blocked; Create with warnings can use the exact preview for manual correction.");
+            if (Regex.IsMatch(text, "^C\u00f3 (\\d+) c\u1ea3nh b\u00e1o b\u1ed1 tr\u00ed\\. M\u1edf Ki\u1ec3m tra b\u1ed1 tr\u00ed v\u00e0 b\u1ea5m Mxx \u0111\u1ec3 xem chi ti\u1ebft\\.$")) return Regex.Replace(text, "^C\u00f3 (\\d+) c\u1ea3nh b\u00e1o b\u1ed1 tr\u00ed\\. M\u1edf Ki\u1ec3m tra b\u1ed1 tr\u00ed v\u00e0 b\u1ea5m Mxx \u0111\u1ec3 xem chi ti\u1ebft\\.$", "$1 layout warnings. Open layout checks and click Mxx for details.");
+            if (Regex.IsMatch(text, "^M\u1eb7t b\u1eb1ng \u2022 C: (\\d+) \u2022 N\u00e9t U: (\\d+) \u2022 M\u00e9p t\u1ea5m: (\\d+) \u2022 L\u1ed7 m\u1edf: (\\d+)\\. Kh\u00f4ng b\u00f3c s\u1ed1 t\u1ea5m t\u1eeb m\u1eb7t b\u1eb1ng\\.$")) return Regex.Replace(text, "^M\u1eb7t b\u1eb1ng \u2022 C: (\\d+) \u2022 N\u00e9t U: (\\d+) \u2022 M\u00e9p t\u1ea5m: (\\d+) \u2022 L\u1ed7 m\u1edf: (\\d+)\\. Kh\u00f4ng b\u00f3c s\u1ed1 t\u1ea5m t\u1eeb m\u1eb7t b\u1eb1ng\\.$", "Plan • C: $1 • U lines: $2 • Board edges: $3 • Openings: $4. Board quantities are not taken from plan.");
+            if (Regex.IsMatch(text, "^M\u1eb7t \u0111\u1ee9ng \u2022 C/U \u0111\u00e3 v\u1ebd (\\d+/\\d+) \u2022 L\u1ed7 m\u1edf (\\d+) \u2022 M\u1ea3nh t\u1ea5m (\\d+) \u2022 T\u1ea5m nguy\u00ean (\\d+) \u2022 D\u01b0 (\\S+) m\u00b2 \u2022 Hao (\\S+) m\u00b2$")) return Regex.Replace(text, "^M\u1eb7t \u0111\u1ee9ng \u2022 C/U \u0111\u00e3 v\u1ebd (\\d+/\\d+) \u2022 L\u1ed7 m\u1edf (\\d+) \u2022 M\u1ea3nh t\u1ea5m (\\d+) \u2022 T\u1ea5m nguy\u00ean (\\d+) \u2022 D\u01b0 (\\S+) m\u00b2 \u2022 Hao (\\S+) m\u00b2$", "Elevation • C/U drawn $1 • Openings $2 • Board pieces $3 • Whole boards $4 • Reusable $5 m² • Waste $6 m²");
+            if (Regex.IsMatch(text, "^M\u1ea3nh t\u1ea5m (\\d+) \u2022 T\u1ea5m nguy\u00ean (\\d+) \u2022 D\u01b0 (\\S+) m\u00b2 \u2022 Hao (\\S+) m\u00b2$")) return Regex.Replace(text, "^M\u1ea3nh t\u1ea5m (\\d+) \u2022 T\u1ea5m nguy\u00ean (\\d+) \u2022 D\u01b0 (\\S+) m\u00b2 \u2022 Hao (\\S+) m\u00b2$", "Board pieces $1 • Whole boards $2 • Reusable $3 m² • Waste $4 m²");
+            if (Regex.IsMatch(text, "^\u0110o\u1ea1n (\\d+): th\u00eam (\\d+) C th\u01b0\u1eddng gi\u1eef b\u01b0\u1edbc t\u1ed1i \u0111a sau khi b\u1ed1 tr\u00ed jamb\\.$")) return Regex.Replace(text, "^\u0110o\u1ea1n (\\d+): th\u00eam (\\d+) C th\u01b0\u1eddng gi\u1eef b\u01b0\u1edbc t\u1ed1i \u0111a sau khi b\u1ed1 tr\u00ed jamb\\.$", "Segment $1: added $2 regular C studs to maintain maximum centres after jamb layout.");
+            if (Regex.IsMatch(text, "^Th\u00eam (\\d+) v\u1ecb tr\u00ed C th\u01b0\u1eddng trong ph\u01b0\u01a1ng \u00e1n khung \u0111\u1ec3 gi\u1eef b\u01b0\u1edbc t\u1ed1i \u0111a quanh l\u1ed7 m\u1edf; gi\u1eef nguy\u00ean jamb\\.$")) return Regex.Replace(text, "^Th\u00eam (\\d+) v\u1ecb tr\u00ed C th\u01b0\u1eddng trong ph\u01b0\u01a1ng \u00e1n khung \u0111\u1ec3 gi\u1eef b\u01b0\u1edbc t\u1ed1i \u0111a quanh l\u1ed7 m\u1edf; gi\u1eef nguy\u00ean jamb\\.$", "Added $1 regular C stud positions to maintain maximum centres around openings; jambs retained.");
+            if (Regex.IsMatch(text, "^\u2713 (\\d+) Hatch c\u00f3 s\u1eb5n \\(gi\u1eef nguy\u00ean Hatch\\)$")) return Regex.Replace(text, "^\u2713 (\\d+) Hatch c\u00f3 s\u1eb5n \\(gi\u1eef nguy\u00ean Hatch\\)$", "✓ $1 existing hatches (unchanged)");
+            if (Regex.IsMatch(text, "^\u26d4 (\\d+) l\u1ed7i \u2022 \u26a0 (\\d+) c\u1ea3nh b\u00e1o$")) return Regex.Replace(text, "^\u26d4 (\\d+) l\u1ed7i \u2022 \u26a0 (\\d+) c\u1ea3nh b\u00e1o$", "⛔ $1 errors • ⚠ $2 warnings");
+            if (Regex.IsMatch(text, "^(\\d+) c\u1ea3nh b\u00e1o$")) return Regex.Replace(text, "^(\\d+) c\u1ea3nh b\u00e1o$", "$1 warnings");
+            if (Regex.IsMatch(text, "^\u26d4 (\\d+) l\u1ed7i$")) return Regex.Replace(text, "^\u26d4 (\\d+) l\u1ed7i$", "⛔ $1 errors");
+            var c = Regex.Match(text, @"^(Trần|Mặt A|Mặt B) · Lớp (\d+) \(([^)]+) mm\) • (Song song XP|Vuông góc XP|Tấm đứng|Tấm ngang|Phối hợp): (.*)$");
+            if (c.Success)
+            {
+                var side = c.Groups[1].Value == "Trần" ? "Ceiling" : c.Groups[1].Value == "Mặt A" ? "Face A" : "Face B";
+                var dir = c.Groups[4].Value == "Phối hợp" ? "Combined" : English(c.Groups[4].Value);
+                var tail = Regex.Replace(c.Groups[5].Value, @"^(\d+) tấm nguyên, (\d+) mảnh, dư (\S+) m²( ✓)?$", "$1 whole boards, $2 pieces, reusable $3 m²$4");
+                return side + " · Layer " + c.Groups[2].Value + " (" + c.Groups[3].Value + " mm) • " + dir + ": " + English(tail);
+            }
+            // Transient guide labels are generated by Core, never a user symbol name.
+            if (text.StartsWith("HNL Pro Q", StringComparison.Ordinal) || text.StartsWith("HNL Pro Tổng Q", StringComparison.Ordinal))
+                return text.Replace("HNL Pro Tổng Q", "HNL Pro Total Q").Replace("Hướng chung", "Shared direction").Replace("Hướng", "Direction").Replace(" mảng", " regions").Replace(" hướng", " directions").Replace(" PA", " options").Replace(" | VT ", " | Material ").Replace(" | VC ", " | Collisions ");
             return text;
         }
 

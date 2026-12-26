@@ -1053,7 +1053,7 @@
                 </Border>
 
                 <!-- TY TREO -->
-                <Border Style="{StaticResource SectionCard}">
+                <Border x:Name="ConcealedHangerCard" Style="{StaticResource SectionCard}">
                     <Expander IsExpanded="True">
                         <Expander.Header>
                             <Grid>
@@ -1111,6 +1111,8 @@
                     </Expander>
                 </Border>
 
+                <ContentControl x:Name="ConcealedSheetHost"/>
+
                 <!-- NÉ THIẾT BỊ MEP -->
                 <Border Style="{StaticResource SectionCard}">
                     <Expander IsExpanded="{Binding UseAvoidance, Mode=OneWay}">
@@ -1118,7 +1120,7 @@
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="6." Style="{StaticResource SectionNumber}"/>
+                                    <TextBlock Text="7." Style="{StaticResource SectionNumber}"/>
                                     <TextBlock Text="Né MEP" Style="{StaticResource SectionTitle}"/>
                                 </StackPanel>
                                 <CheckBox Grid.Column="1"
@@ -1175,7 +1177,7 @@
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="7." Style="{StaticResource SectionNumber}"/>
+                                    <TextBlock Text="8." Style="{StaticResource SectionNumber}"/>
                                     <TextBlock Text="Kích thước" Style="{StaticResource SectionTitle}"/>
                                     <Border Style="{StaticResource DomainBadge}" Background="{Binding DimensionLegendBrush}" Margin="7,0,0,0">
                                         <TextBlock Text="DIM" Style="{StaticResource DomainBadgeText}" Foreground="{Binding DimensionLegendTextBrush}"/>
@@ -1236,7 +1238,7 @@
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="9." Style="{StaticResource SectionNumber}"/>
+                                <TextBlock Text="10." Style="{StaticResource SectionNumber}"/>
                                 <TextBlock Text="Xem trước" Style="{StaticResource SectionTitle}" Foreground="{DynamicResource AccentStrong}"/>
                             </StackPanel>
                             <Ellipse Grid.Column="1" Width="8" Height="8" Fill="{DynamicResource Success}" VerticalAlignment="Center"/>
@@ -1284,7 +1286,6 @@
                         </Grid>
                     </StackPanel>
                 </Border>
-                <ContentControl x:Name="ConcealedSheetHost"/>
             </StackPanel>
         </ScrollViewer>
             </TabItem>

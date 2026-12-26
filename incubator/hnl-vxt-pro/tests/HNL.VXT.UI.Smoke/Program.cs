@@ -302,6 +302,29 @@ namespace HNL.VXT.UI.Smoke
                     }
                 }
                 Console.WriteLine("PASS concise board toggle labels on both modes, 100/120%, single-line and no overlap.");
+                LayerDisplaySmoke.Run(view,window,outDir);
+                view.ViewModel.SelectedCeilingTabIndex=0;Drain(view);
+                var boardHost=Find<ContentControl>(view,h=>h.Name=="ConcealedSheetHost");
+                var hangerCard=Find<Border>(view,b=>b.Name=="ConcealedHangerCard");
+                var stack=boardHost.Parent as StackPanel;
+                Require(stack!=null&&stack.Children.IndexOf(boardHost)==stack.Children.IndexOf(hangerCard)+1,"Tấm trần directly after Ty treo in final runtime layout");
+                var boardHeader=Find<Expander>(boardHost,e=>true);
+                Require(Find<TextBlock>((DependencyObject)boardHeader.Header,t=>t.Text=="6.")!=null&&Find<TextBlock>((DependencyObject)boardHeader.Header,t=>t.Text=="Tấm trần")!=null,"section 6 uses numbered peer heading");
+                var numberLabels=stack.Children.OfType<FrameworkElement>().SelectMany(e=>{
+                    var exp=Find<Expander>(e,a=>true);var header=exp?.Header as DependencyObject;
+                    if(header!=null){var n=Find<TextBlock>(header,t=>t.Style==view.Resources["SectionNumber"] as Style);return n!=null?new[]{n.Text}:Array.Empty<string>();}
+                    var number=Find<TextBlock>(e,t=>t.Style==view.Resources["SectionNumber"] as Style);return number!=null?new[]{number.Text}:Array.Empty<string>();
+                }).ToArray();
+                Require(numberLabels.SequenceEqual(Enumerable.Range(1,10).Select(n=>n+".")),"unique sequential concealed headings 1–10: "+string.Join(",",numberLabels));
+                boardHeader.IsExpanded=false;boardHost.BringIntoView();Drain(view);Save(view,outDir,"ceiling-sheets-section-6.png",144);
+                PreviewLanguageSmoke.Run(view);
+                if(!view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}
+                language.SelectedItem="En";Drain(view);gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
+                Require(Find<TextBlock>((DependencyObject)boardHeader.Header,t=>t.Text=="Ceiling sheets")!=null,"English numbered board heading");
+                boardHeader.IsExpanded=true;view.ViewModel.CeilingDraft.DrawSheets=true;
+                view.ViewModel.CeilingDraft.SetStatus("Xem trước sẵn sàng • bấm Tạo và xác nhận cấu tạo.\nMảnh tấm 5 • Tấm nguyên 3 • Dư 1.25 m² • Hao 0.5 m²",false);
+                Drain(view);Find<TextBlock>(boardHost,t=>t.Text.StartsWith("Preview ready",StringComparison.Ordinal))?.BringIntoView();Drain(view);
+                Save(view,outDir,"ceiling-sheets-preview-en.png",144);
                 return 0;
             }
             finally { window.Close(); app.Shutdown(); }

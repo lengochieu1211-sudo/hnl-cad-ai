@@ -59,6 +59,10 @@ namespace HNL.VXT.UI.Views
                 if (combo.IsEditable)
                     ConvertResourceComboToHnlDropdown(combo);
 
+                // Explicitly select the common HCF ComboBox style; the card is created lazily.
+                // The shared FixCombo path owns its chrome and popup exactly like other selectors.
+                var common=view.TryFindResource(typeof(ComboBox)) as Style;
+                if(common!=null&&!ReferenceEquals(combo.Style,common))combo.Style=common;
                 var primary = FindBrush(combo, "PrimaryText", Brushes.White);
                 var secondary = FindBrush(combo, "SecondaryText", Brushes.Gray);
                 var input = FindBrush(combo, "InputBackground", Brushes.Black);
