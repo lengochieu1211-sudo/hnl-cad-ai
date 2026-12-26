@@ -54,6 +54,10 @@ namespace HNL.VXT.UI.Views
             void Check(Panel p,string title,string property,string tip=null)
             {
                 var g=Row(p,title);
+                // Switch rows reserve only the switch width, unlike input rows with 38/62 columns.
+                // This keeps the label readable at 120% and permits wrapping on narrow docks.
+                g.ColumnDefinitions[0].Width=new GridLength(1,GridUnitType.Star);
+                g.ColumnDefinitions[1].Width=GridLength.Auto;
                 var cb=new CheckBox{Style=(Style)Resources["SecondaryToggleSwitch"],HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,ToolTip=tip??title};
                 cb.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new Binding(property){Mode=BindingMode.TwoWay});
                 Grid.SetColumn(cb,1);g.Children.Add(cb);
@@ -97,10 +101,10 @@ namespace HNL.VXT.UI.Views
             Input(layout,"Rộng tấm",nameof(vm.SheetWidth));Input(layout,"Dài tấm",nameof(vm.SheetLength));
             Input(layout,"Mảnh tối thiểu",nameof(vm.MinimumPiece));Input(layout,"So le tối thiểu",nameof(vm.MinimumStagger));
             Input(layout,"Khe cắt",nameof(vm.Kerf));
-            Check(layout,"Tận dụng tấm cắt dư",nameof(vm.ReuseOffcuts));
-            Check(layout,"Mối nối ngang không có thanh đỡ",nameof(vm.AllowCrossSeams),"Chỉ dùng theo cấu tạo được duyệt. Mặc định kiểm tra thanh đỡ; không tự công nhận EI/chịu lực.");
+            Check(layout,"Tận dụng tấm dư",nameof(vm.ReuseOffcuts),"Tận dụng tấm cắt dư");
+            Check(layout,"Nối ngang không đỡ",nameof(vm.AllowCrossSeams),"Chỉ dùng theo cấu tạo được duyệt. Mặc định kiểm tra thanh đỡ; không tự công nhận EI/chịu lực.");
             sheets.Children.Add(layout);
-            Check(sheets,"Đã đối chiếu cấu tạo hãng",nameof(vm.AssemblyVerified),"Đã đối chiếu cấu tạo hãng cho tấm và mối nối");
+            Check(sheets,"Đã kiểm tra cấu tạo",nameof(vm.AssemblyVerified),"Đã đối chiếu cấu tạo hãng cho tấm và mối nối");
             Panel resource=ceiling?sheets:Card("6. Layer và DIM",false);
             if(!ceiling)
             {

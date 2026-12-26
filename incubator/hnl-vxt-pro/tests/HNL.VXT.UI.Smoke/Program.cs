@@ -264,6 +264,37 @@ namespace HNL.VXT.UI.Smoke
                 Console.WriteLine("PASS drafting UI: separate wall tab, formula, disabled fields, stale-preview guard and preview/create bridge (fake host).");
                 Console.WriteLine("PASS actual WPF shared settings: 5 skins, Vi/En, both tabs, no accidental geometry or preview calls, rendering at 96/120/144 DPI.");
                 LightContrastSmoke.Run(view,window,outDir);
+                // Actual board toggle rows: full-width label, reserved switch, normal size at both text scales.
+                var shortLabels=new[]{"Tận dụng tấm dư","Nối ngang không đỡ","Đã kiểm tra cấu tạo"};
+                foreach(var scale in new[]{"100%","120%"})
+                {
+                    if(!view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}
+                    var fontSize=Find<ComboBox>(view,box=>Equals(box.Tag,"Cỡ chữ"));
+                    Require(fontSize!=null,"live scale picker for board labels");fontSize.SelectedItem=scale;Drain(view);
+                    gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
+                    foreach(var mode in new[]{0,2})
+                    {
+                        view.ViewModel.SelectedCeilingTabIndex=mode;
+                        if(mode==0){sheetExpander.IsExpanded=true;view.ViewModel.CeilingDraft.DrawSheets=true;}
+                        else {view.ViewModel.WallDraft.WallMode="Mặt đứng";view.ViewModel.WallDraft.DrawSheets=true;}
+                        Drain(view);
+                        var panel=mode==0?sheetHost:Find<ContentControl>(view,c=>c.Name=="WallDraftHost");
+                        foreach(var phrase in shortLabels)
+                        {
+                            var label=Find<TextBlock>(panel,t=>t.Text==phrase);
+                            Require(label!=null,"short label exists: "+phrase);
+                            var row=label.Parent as Grid;var toggle=row?.Children.OfType<CheckBox>().SingleOrDefault();
+                            Require(toggle!=null,"short label keeps switch binding");
+                            label.BringIntoView();Drain(view);
+                            var expected=new FormattedText(phrase,System.Globalization.CultureInfo.CurrentCulture,FlowDirection.LeftToRight,
+                                new Typeface(label.FontFamily,label.FontStyle,label.FontWeight,label.FontStretch),label.FontSize,Brushes.Black,VisualTreeHelper.GetDpi(label).PixelsPerDip);
+                            Require(label.ActualWidth+1>=expected.WidthIncludingTrailingWhitespace,"single line at normal palette width: "+phrase+"/"+scale);
+                            Require(Bounds(label,row).Right<=Bounds(toggle,row).Left+1,"label/switch reserved columns");
+                        }
+                        Save(view,outDir,$"board-short-labels-{mode}-{scale.Replace("%","")}.png",144);
+                    }
+                }
+                Console.WriteLine("PASS concise board toggle labels on both modes, 100/120%, single-line and no overlap.");
                 return 0;
             }
             finally { window.Close(); app.Shutdown(); }
