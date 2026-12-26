@@ -53,10 +53,19 @@ namespace HNL.VXT.UI.Views
         private static readonly DataTemplate LocaleTextTemplate = CreateLocaleTextTemplate();
         private static readonly DataTemplate LocaleOptionTemplate = CreateLocaleTextTemplate(true);
         private static readonly DataTemplate LocaleDimOptionTemplate = CreateLocaleTextTemplate(true, true);
+        private static readonly DataTemplate LocaleLanguageOptionTemplate = CreateLocaleTextTemplate(true, language: true);
 
         internal static void EnsureLocaleOptionTemplate(ComboBox combo)
         {
             if (combo == null || combo.IsEditable || !string.IsNullOrEmpty(combo.DisplayMemberPath)) return;
+            // Language names are autonyms, not translated values. Keep the
+            // canonical Vi/En strings in ItemsSource, SelectedItem and storage.
+            if (Equals(combo.Tag,"Ngôn ngữ"))
+            {
+                if (!ReferenceEquals(combo.ItemTemplate,LocaleLanguageOptionTemplate))
+                    combo.SetCurrentValue(ItemsControl.ItemTemplateProperty,LocaleLanguageOptionTemplate);
+                return;
+            }
             var path = BindingOperations.GetBinding(combo, ItemsControl.ItemsSourceProperty)?.Path?.Path;
             var selected = BindingOperations.GetBinding(combo, ComboBox.SelectedItemProperty)?.Path?.Path;
             var items = combo.ItemsSource;
@@ -74,10 +83,10 @@ namespace HNL.VXT.UI.Views
                 combo.SetCurrentValue(ItemsControl.ItemTemplateProperty, next);
         }
 
-        private static DataTemplate CreateLocaleTextTemplate(bool option = false, bool dim = false)
+        private static DataTemplate CreateLocaleTextTemplate(bool option = false, bool dim = false, bool language = false)
         {
             var factory = new FrameworkElementFactory(typeof(TextBlock));
-            var binding = new MultiBinding { Converter = new LocaleDisplayConverter(), ConverterParameter = dim ? "dim" : null, Mode = BindingMode.OneWay };
+            var binding = new MultiBinding { Converter = new LocaleDisplayConverter(), ConverterParameter = language ? "language" : dim ? "dim" : null, Mode = BindingMode.OneWay };
             binding.Bindings.Add(new Binding());
             binding.Bindings.Add(new Binding(nameof(VxtLanguage.IsEnglish)) { Source = VxtLanguage.Instance, Mode = BindingMode.OneWay });
             factory.SetBinding(TextBlock.TextProperty, binding);
@@ -115,6 +124,8 @@ namespace HNL.VXT.UI.Views
             public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
             {
                 var text = values.Length > 0 ? values[0] as string : null;
+                if (Equals(parameter,"language"))
+                    return text == "Vi" ? "Tiếng Việt" : text == "En" ? "English" : text ?? "";
                 return VxtLanguage.OptionText(text ?? "", values.Length > 1 && values[1] is bool en && en, Equals(parameter, "dim"));
             }
             public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)

@@ -28,6 +28,9 @@ for f,branch in [('VxtPaletteViewModel.cs','false'),('LayInCeilingViewModel.cs',
 assert 'ConfirmAppearanceReset()) return;' in (ui/'Views/VxtPaletteEnhancer.cs').read_text(encoding='utf-8-sig')
 assert 'combo.SetCurrentValue(ItemsControl.ItemTemplateProperty, next)' in visual
 assert 'var next = dim ? LocaleDimOptionTemplate : LocaleOptionTemplate;' in visual
+assert 'LocaleLanguageOptionTemplate = CreateLocaleTextTemplate(true, language: true)' in visual
+assert 'return text == "Vi" ? "Tiếng Việt" : text == "En" ? "English" : text ?? "";' in visual
+assert 'Equals(combo.Tag,"Ngôn ngữ")' in visual
 assert 'EnsureLocaleOptionTemplate(combo);' in (ui/'Views/VxtPaletteView.Beta.cs').read_text(encoding='utf-8-sig')
 assert 'SelectedItem =' not in visual and 'ItemsSource =' not in visual
 assert 'combo.IsEditable' in visual and 'LocaleOptionPaths' in visual

@@ -71,7 +71,7 @@ namespace HNL.VXT.UI.Smoke
             var oldWallMode=wall.WallMode; var oldSheets=wall.DrawSheets;var oldDim=wall.DrawDimensions;
             var oldDimStyle=wall.DimStyle;var oldDirection=wall.Direction;
             const string longStyle="HNL_TEST_DIMSTYLE_LONG_NAME_2026_WITHOUT_SPACES_FOR_NARROW_PALETTE";
-            int openings=0;
+            int openings=0;int languageOpenings=0;
             try
             {
                 foreach(var width in new[]{360.0,470.0})
@@ -79,7 +79,26 @@ namespace HNL.VXT.UI.Smoke
                 foreach(var lang in new[]{"Vi","En"})
                 {
                     window.Width=width;window.Height=740;view.ViewModel.SelectedCeilingTabIndex=2;Drain(view);
-                    open();mode.SelectedItem=theme;font.SelectedItem="120%";language.SelectedItem=lang;Drain(view);close();
+                    open();mode.SelectedItem=theme;font.SelectedItem="120%";language.SelectedItem=lang;Drain(view);
+                    Assert(language.Items.Cast<string>().SequenceEqual(new[]{"Vi","En"}),"canonical language choices");
+                    Assert(Equals(language.SelectedItem,lang)&&VxtLanguage.Instance.IsEnglish==(lang=="En"),"language selection and locale agree");
+                    Assert(Text(language,"Vi")=="Tiếng Việt"&&Text(language,"En")=="English","full language autonyms");
+                    language.BringIntoView();Drain(view);language.ApplyTemplate();language.IsDropDownOpen=true;Drain(view);
+                    var languagePopup=language.Template.FindName("PART_Popup",language) as Popup;
+                    var languageChild=languagePopup?.Child as FrameworkElement;
+                    Assert(languagePopup!=null&&languagePopup.IsOpen&&languageChild!=null&&languageChild.ActualWidth>0,"language popup opened");
+                    Assert(languageChild.ActualWidth<=language.ActualWidth+2&&ReferenceEquals(languagePopup.PlacementTarget,language),"language popup bounded");
+                    Assert(languageChild.PointToScreen(new Point(languageChild.ActualWidth,0)).X<=
+                        language.PointToScreen(new Point(language.ActualWidth,0)).X+3,"language popup not extending right");
+                    var languageBitmap=new RenderTargetBitmap((int)Math.Ceiling(languageChild.ActualWidth),
+                        (int)Math.Ceiling(languageChild.ActualHeight),96,96,PixelFormats.Pbgra32);
+                    languageBitmap.Render(languageChild);var languageEncoder=new PngBitmapEncoder();
+                    languageEncoder.Frames.Add(BitmapFrame.Create(languageBitmap));
+                    var languageSuffix=theme=="Tối"?"dark":"light";
+                    using(var file=File.Create(Path.Combine(outDir,"language-autonyms-"+width+"-"+languageSuffix+"-"+lang+".png")))languageEncoder.Save(file);
+                    language.IsDropDownOpen=false;Drain(view);
+                    Assert(Equals(language.SelectedItem,lang),"opening language popup preserves selection");
+                    languageOpenings++;close();
                     wall.WallMode="Mặt đứng"; wall.DrawSheets=true;wall.DrawDimensions=true;
                     wall.DimStyle=longStyle;Drain(view);
                     var host=Nodes(view).OfType<ContentControl>().Single(c=>c.Name=="WallDraftHost");
@@ -116,6 +135,7 @@ namespace HNL.VXT.UI.Smoke
                         openings++;
                     }
                 }
+                Console.WriteLine("PASS language autonyms: "+languageOpenings+" actual selector popups, 360/470 DIP, light/dark Vi/En, canonical preference keys retained.");
                 Console.WriteLine("PASS wall responsive: "+openings+" actual selector popups, 360/470 DIP, dark/light, Vi/En, 120%, long CAD style preserved.");
             }
             finally
@@ -141,6 +161,7 @@ namespace HNL.VXT.UI.Smoke
             Assert(new[]{"WallModes","Directions","SheetStarts","DimStyleOptions"}.All(p=>options.Any(c=>Source(c)==p)), "wall and board choices included");
             var original = options.Select(c=>new { Combo=c, Item=c.SelectedItem, Index=c.SelectedIndex, Items=c.Items.Cast<object>().ToArray() }).ToArray();
             language.SelectedItem = "En"; Drain(view);
+            Assert(Text(language,"Vi")=="Tiếng Việt"&&Text(language,"En")=="English","English UI language autonyms");
             // Real WPF data templates, with canonical items left unchanged.
             foreach (var record in original)
                 foreach (string item in record.Items.OfType<string>())
@@ -154,6 +175,7 @@ namespace HNL.VXT.UI.Smoke
             visible.IsDropDownOpen=true; Drain(view);
             Assert(visible.IsDropDownOpen,"actual dropdown opens");
             language.SelectedItem="Vi"; Drain(view);
+            Assert(Text(language,"Vi")=="Tiếng Việt"&&Text(language,"En")=="English","Vietnamese UI language autonyms");
             foreach (var record in original)
             {
                 Assert(record.Index==record.Combo.SelectedIndex && Equals(record.Item,record.Combo.SelectedItem), "selected value retained");
