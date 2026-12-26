@@ -20,7 +20,7 @@ namespace HNL.VXT.UI.Views
         private FrameworkElement BuildDraftForm(DraftViewModel vm,bool ceiling)
         {
             var root=new StackPanel{DataContext=vm,IsEnabled=vm.Available};
-            StackPanel Card(string title,bool expanded=true,string number=null)
+            StackPanel Card(string title,bool expanded=true,string number=null,string toggleProperty=null,string toggleLabel=null)
             {
                 var border=new Border{Style=(Style)Resources["SectionCard"]};
                 var panel=new StackPanel{Margin=new Thickness(0,4,0,0)};
@@ -30,6 +30,25 @@ namespace HNL.VXT.UI.Views
                     var pair=new StackPanel{Orientation=Orientation.Horizontal};
                     pair.Children.Add(new TextBlock{Text=number,Style=(Style)Resources["SectionNumber"]});
                     pair.Children.Add(new TextBlock{Text=title,Style=(Style)Resources["SectionTitle"]});header=pair;
+                }
+                if(toggleProperty!=null)
+                {
+                    // Match concealed-ceiling header: title and independent primary
+                    // toggle, with the existing Expander chevron kept on the far right.
+                    var headerGrid=new Grid();
+                    headerGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+                    headerGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+                    var caption=new TextBlock{Text=title,Style=(Style)Resources["SectionTitle"],
+                        TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,
+                        Margin=new Thickness(0,0,7,0)};
+                    var toggle=new CheckBox{Style=(Style)Resources["ToggleSwitch"],
+                        HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,
+                        ToolTip=toggleLabel};
+                    System.Windows.Automation.AutomationProperties.SetName(toggle,toggleLabel);
+                    toggle.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,
+                        new Binding(toggleProperty){Mode=BindingMode.TwoWay});
+                    Grid.SetColumn(toggle,1);headerGrid.Children.Add(caption);headerGrid.Children.Add(toggle);
+                    header=headerGrid;
                 }
                 var expander=new Expander{Header=header,IsExpanded=expanded,Content=panel};
                 border.Child=expander;root.Children.Add(border);return panel;
@@ -77,20 +96,17 @@ namespace HNL.VXT.UI.Views
                 var main=Card("1. Chế độ vẽ vách");
                 Combo(main,"Cách vẽ",nameof(vm.WallModes),nameof(vm.WallMode));
 
-                Check(main,"Vẽ xương đứng",nameof(vm.DrawStuds),"TEST: tuyến vuông góc liên tục; mặt đứng chữ nhật. Khung đơn.");
-                Check(main,"Vẽ xương nằm",nameof(vm.DrawTracks));
-                Check(main,"Vẽ tấm",nameof(vm.DrawSheets));
-                var c=Card("2. Xương đứng C");
+                var c=Card("2. Xương đứng C",toggleProperty:nameof(vm.DrawStuds),toggleLabel:"Vẽ xương đứng");
                 Input(c,"Bản C (mm)",nameof(vm.StudWidth));Input(c,"Cánh C",nameof(vm.StudFlange));
                 Input(c,"Mép gập C",nameof(vm.StudLip));Input(c,"Dày thép C",nameof(vm.StudGauge));
                 Input(c,"Bước xương",nameof(vm.StudSpacing));Input(c,"Lệch đầu",nameof(vm.StartOffset));
                 Check(c,"Đảo hướng rải",nameof(vm.Reverse));Check(c,"Đảo tiết diện C",nameof(vm.FlipProfile));
-                var u=Card("3. Xương nằm U",false);
+                var u=Card("3. Xương nằm U",false,toggleProperty:nameof(vm.DrawTracks),toggleLabel:"Vẽ xương nằm");
                 Input(u,"Bản U (mm)",nameof(vm.TrackWidth));Input(u,"Cánh U",nameof(vm.TrackFlange));Input(u,"Dày thép U",nameof(vm.TrackGauge));
                 var holes=Card("4. Lỗ mở",false);
                 Check(holes,"Gia cố C đôi hai bên",nameof(vm.DoubleJamb),"Mặt bằng: chọn hai điểm trên tim tuyến. Mặt đứng: chọn 2 góc cửa/ô mở. Enter kết thúc.");
             }
-            var sheets=ceiling?Card("Tấm trần",false,"6."):Card("5. Tấm thạch cao",true);
+            var sheets=ceiling?Card("Tấm trần",false,"6."):Card("5. Tấm thạch cao",true,toggleProperty:nameof(vm.DrawSheets),toggleLabel:"Vẽ tấm");
             var layout=new StackPanel();
             if(ceiling)
             {
