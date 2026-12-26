@@ -138,13 +138,17 @@ namespace HNL.VXT.UI.Views
             var dimInputs=new StackPanel();dimInputs.SetBinding(VisibilityProperty,new Binding(nameof(vm.DrawDimensions)){Converter=new BooleanToVisibilityConverter()});
             if(!ceiling)
             {
-                var resource=Card("6. Layer và DIM",false);
+                var dim=Card("6. Kích thước",false,toggleProperty:nameof(vm.DrawDimensions),toggleLabel:"Vẽ DIM");
+                Combo(dimInputs,"Kiểu DIM",nameof(vm.DimStyleOptions),nameof(vm.SelectedDimStyle));
+                dim.Children.Add(dimInputs);
+
+                var resource=Card("7. Lớp bản vẽ",false);
                 Input(resource,"Layer C",nameof(vm.StudLayer));Input(resource,"Layer U",nameof(vm.TrackLayer));
                 Input(resource,"Layer gia cố",nameof(vm.OpeningLayer));Input(resource,"Layer tấm A",nameof(vm.SheetLayerA));Input(resource,"Layer tấm B",nameof(vm.SheetLayerB));
-                Check(resource,"Vẽ DIM",nameof(vm.DrawDimensions));
-                Input(dimInputs,"Layer DIM",nameof(vm.DimLayer));
-                Combo(dimInputs,"Kiểu DIM",nameof(vm.DimStyleOptions),nameof(vm.SelectedDimStyle));
-                resource.Children.Add(dimInputs);
+                var dimLayerInputs=new StackPanel();
+                dimLayerInputs.SetBinding(VisibilityProperty,new Binding(nameof(vm.DrawDimensions)){Converter=new BooleanToVisibilityConverter()});
+                Input(dimLayerInputs,"Layer DIM",nameof(vm.DimLayer));
+                resource.Children.Add(dimLayerInputs);
             }
             else
             {
@@ -157,7 +161,7 @@ namespace HNL.VXT.UI.Views
                 boardDimPanel.Children.Add(dimInputs);
                 ConcealedSheetDimHost.Content=boardDimPanel;
             }
-            var actions=ceiling?sheets:Card("7. Xem trước / vật tư");
+            var actions=ceiling?sheets:Card("8. Xem trước / vật tư");
             var headline=new TextBlock{Style=(Style)Resources["FieldLabel"],TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,4)};
             headline.SetBinding(TextBlock.TextProperty,new Binding(nameof(vm.StatusHeadline)));headline.SetBinding(VisibilityProperty,new Binding(nameof(vm.HasStatusHeadline)){Converter=new BooleanToVisibilityConverter()});actions.Children.Add(headline);
             var btns=new Grid{Margin=new Thickness(0,5,0,0)};
