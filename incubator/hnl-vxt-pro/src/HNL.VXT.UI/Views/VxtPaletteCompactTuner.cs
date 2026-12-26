@@ -385,7 +385,8 @@ namespace HNL.VXT.UI.Views
         private static void CompactScrollableContent(VxtPaletteView view)
         {
             foreach (var scroll in Descendants<ScrollViewer>(view))
-                scroll.Padding = new Thickness(8, 6, 8, 6);
+                if (scroll.Name != "RailOverflow" && scroll.Name != "RailTabScroll")
+                    scroll.Padding = new Thickness(8, 6, 8, 6);
 
             var sectionStyle = view.Resources["SectionCard"] as Style;
             foreach (var border in Descendants<Border>(view))

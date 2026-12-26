@@ -590,7 +590,9 @@ namespace HNL.VXT.UI.Views
 
         private static StackPanel FindContentStack(VxtPaletteView view)
         {
-            var scroll = FindFirst<ScrollViewer>(view);
+            var tabs=FindFirst<TabControl>(view);
+            var concealed=tabs!=null&&tabs.Items.Count>0?tabs.Items[0] as TabItem:null;
+            var scroll=concealed?.Content as ScrollViewer;
             return scroll?.Content as StackPanel;
         }
 
