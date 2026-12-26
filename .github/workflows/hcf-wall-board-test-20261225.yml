@@ -472,8 +472,9 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "f9969f9bf62f2bebc178a0f16c0e4a5d0934d186") { throw "Unexpected reviewed source" }
-          git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
+          git merge-base --is-ancestor "f9969f9bf62f2bebc178a0f16c0e4a5d0934d186" HEAD
+          if ($LASTEXITCODE -ne 0) { throw "Unexpected reviewed source ancestry" }
+          git diff --exit-code "f9969f9bf62f2bebc178a0f16c0e4a5d0934d186" HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
         with:
@@ -533,8 +534,9 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne "f9969f9bf62f2bebc178a0f16c0e4a5d0934d186") { throw "Unexpected reviewed source" }
-          git diff --exit-code HEAD^ HEAD -- incubator/hnl-vxt-pro
+          git merge-base --is-ancestor "f9969f9bf62f2bebc178a0f16c0e4a5d0934d186" HEAD
+          if ($LASTEXITCODE -ne 0) { throw "Unexpected reviewed source ancestry" }
+          git diff --exit-code "f9969f9bf62f2bebc178a0f16c0e4a5d0934d186" HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - name: Download all certified bridge artifacts
         uses: actions/download-artifact@v4
