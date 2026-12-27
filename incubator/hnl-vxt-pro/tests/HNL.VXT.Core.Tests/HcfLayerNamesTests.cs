@@ -46,7 +46,16 @@ namespace HNL.VXT.Core.Tests
             var wall=new DraftSettings();
             Assert.AreEqual("HNL_VACH_C",wall.Layer(DraftKind.Stud));
             Assert.AreEqual("HNL_VACH_U",wall.Layer(DraftKind.Track));
-            Assert.AreEqual("HNL_VACH_GIA_CO",wall.Layer(DraftKind.Opening));
+            // User confirmed opening reinforcement shares primary C/U layers.
+            var jamb=new DraftPath(new HNL.VXT.Core.Geometry.Point2[0],false,DraftKind.Opening,memberRole:DraftMemberRole.VerticalStud);
+            var header=new DraftPath(new HNL.VXT.Core.Geometry.Point2[0],false,DraftKind.Opening,memberRole:DraftMemberRole.HorizontalTrack);
+            Assert.AreEqual("HNL_VACH_C",wall.Layer(jamb.OutputKind));
+            Assert.AreEqual("HNL_VACH_U",wall.Layer(header.OutputKind));
+            var planJamb=new DraftPath(new HNL.VXT.Core.Geometry.Point2[0],false,DraftKind.Opening);
+            Assert.AreEqual("HNL_VACH_C",wall.Layer(planJamb.OutputKind));
+            wall.StudLayer="CUSTOM-C";wall.TrackLayer="CUSTOM-U";
+            Assert.AreEqual("CUSTOM-C",wall.Clone().Layer(jamb.OutputKind));
+            Assert.AreEqual("CUSTOM-U",wall.Clone().Layer(header.OutputKind));
             Assert.AreEqual("HNL_VACH_TAM_A_L01",wall.Layer(DraftKind.SheetA));
             Assert.AreEqual("HNL_VACH_TAM_B_L04",wall.Layer(DraftKind.SheetB,3));
             Assert.AreEqual("HNL_VACH_DIM",wall.Layer(DraftKind.Dimension));
