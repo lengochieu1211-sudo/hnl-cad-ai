@@ -214,6 +214,48 @@ namespace HNL.VXT.Core.Tests
         }
 
         [TestMethod]
+        public void AutoStudDirectionUsesOneCompleteValidatedCandidate()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,DrawDimensions=true,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=true};
+            var line=new[]{P(0,0),P(5000,0)};
+            var opening=new[]{new PlanOpening(0,1400,2400)};
+            var start=WallDraftPlanner.BuildPlan(line,s,opening);
+            s.Reverse=true;var end=WallDraftPlanner.BuildPlan(line,s,opening);
+            Assert.IsFalse(start.ResolvedStudReverse);Assert.IsTrue(end.ResolvedStudReverse);
+            s.AutoStudDirection=true;var fingerprint=s.Fingerprint();
+            var auto=WallDraftPlanner.BuildPlan(line,s,opening);
+            var chosen=auto.ResolvedStudReverse?end:start;
+            Assert.AreEqual(fingerprint,s.Fingerprint());
+            Assert.IsTrue(auto.StudCount<=Math.Min(start.StudCount,end.StudCount));
+            string Signature(DraftPlan p)=>string.Join("|",p.Paths.Select(v=>v.Kind+":"+string.Join(";",v.Points.Select(q=>q.X.ToString("R")+","+q.Y.ToString("R")))));
+            Assert.AreEqual(Signature(chosen),Signature(auto));
+            Assert.AreEqual(chosen.Dimensions.Count,auto.Dimensions.Count);
+            Assert.IsTrue(auto.Notes.Any(x=>x.Contains("Hướng rải C tự động")));
+            Assert.AreEqual(2,auto.Paths.Count(p=>p.Kind==DraftKind.Opening));
+            Assert.IsTrue(auto.Paths.Where(p=>p.OutputKind==DraftKind.Stud)
+                .SelectMany(p=>p.Points).All(p=>p.X<=1400+.1||p.X>=2400-.1));
+            Assert.ThrowsException<InvalidOperationException>(()=>WallDraftPlanner.BuildPlan(new[]{P(0,0),P(0,0)},s));
+        }
+
+        [TestMethod]
+        public void AutoStudDirectionComparesActualBoardStockAndKeepsManualChoice()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=true,DrawDimensions=false,
+                AllowCrossSeamsWithoutContinuousBacking=true,SheetDirection=SheetDirection.Mixed};
+            var a=WallDraftPlanner.BuildElevation(6100,2800,null,s);
+            s.Reverse=true;var b=WallDraftPlanner.BuildElevation(6100,2800,null,s);
+            Assert.IsTrue(b.ResolvedStudReverse);
+            s.AutoStudDirection=true;
+            var chosen=WallDraftPlanner.BuildElevation(6100,2800,null,s);
+            Assert.AreEqual(Math.Min(a.OriginalSheets,b.OriginalSheets),chosen.OriginalSheets);
+            Assert.AreEqual(2*6100*2800.0,chosen.CoveredArea,.01);
+            var expected=chosen.ResolvedStudReverse?b:a;
+            Assert.AreEqual(expected.StudCount,chosen.StudCount);
+            Assert.AreEqual(expected.SheetCount,chosen.SheetCount);
+            Assert.AreEqual(expected.ScrapArea,chosen.ScrapArea,.01);
+        }
+
+        [TestMethod]
         public void DefaultWallStudPitch610DoesNotChangeCeilingXp()
         {
             var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=false,DrawDimensions=false};
