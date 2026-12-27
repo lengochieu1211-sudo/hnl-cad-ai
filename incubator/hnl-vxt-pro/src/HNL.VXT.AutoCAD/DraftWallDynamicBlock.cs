@@ -33,6 +33,10 @@ namespace HNL.VXT.AutoCAD
         {
             var text=role==DraftMemberRole.SheetRectangle?
                 VxtLanguage.Pick("Chọn Block động mẫu tấm chữ nhật: ","Select a rectangular dynamic board sample block: "):
+                role==DraftMemberRole.VerticalStudRow2?
+                VxtLanguage.Pick("Chọn Block động mẫu C hàng 2: ","Select a dynamic C stud sample for row 2: "):
+                role==DraftMemberRole.HorizontalTrackRow2?
+                VxtLanguage.Pick("Chọn Block động mẫu U hàng 2: ","Select a dynamic U track sample for row 2: "):
                 role==DraftMemberRole.VerticalStud?
                 VxtLanguage.Pick("Chọn Block động mẫu xương đứng C: ","Select a dynamic C stud sample block: "):
                 VxtLanguage.Pick("Chọn Block động mẫu xương nằm U: ","Select a dynamic U track sample block: ");
