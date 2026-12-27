@@ -67,14 +67,15 @@ namespace HNL.VXT.UI.ViewModels
         public bool DrawStuds{get=>_draftDrawStuds;set=>Assign(ref _draftDrawStuds,value,nameof(DrawStuds));}
         private bool _draftDrawTracks=true;
         public bool DrawTracks{get=>_draftDrawTracks;set=>Assign(ref _draftDrawTracks,value,nameof(DrawTracks));}
-        private bool useDynamicStudBlock,useDynamicTrackBlock;
+        private bool useDynamicStudBlock,useDynamicTrackBlock,useDynamicSheetBlock;
         public bool UseDynamicStudBlock{get=>useDynamicStudBlock;set=>Assign(ref useDynamicStudBlock,value,nameof(UseDynamicStudBlock));}
         public bool UseDynamicTrackBlock{get=>useDynamicTrackBlock;set=>Assign(ref useDynamicTrackBlock,value,nameof(UseDynamicTrackBlock));}
+        public bool UseDynamicSheetBlock{get=>useDynamicSheetBlock;set=>Assign(ref useDynamicSheetBlock,value,nameof(UseDynamicSheetBlock));}
         private bool drawSheets;
         public bool DrawSheets{get=>drawSheets;set{Assign(ref drawSheets,value,nameof(DrawSheets));}}
         private bool _draftDrawDimensions=true;
         public bool DrawDimensions{get=>_draftDrawDimensions;set=>Assign(ref _draftDrawDimensions,value,nameof(DrawDimensions));}
-        private bool _draftDoubleJamb=true;
+        private bool _draftDoubleJamb;
         private bool selectWallOpenings;
         public bool SelectWallOpenings{get=>selectWallOpenings;set=>Assign(ref selectWallOpenings,value,nameof(SelectWallOpenings));}
         private string _draftOpeningSetback="0";
@@ -213,6 +214,7 @@ namespace HNL.VXT.UI.ViewModels
                 Mode=IsCeiling?DraftMode.ConcealedSheets:IsWallElevation?DraftMode.WallElevation:DraftMode.WallPlan,
                 DrawStuds=!IsCeiling&&DrawStuds,DrawTracks=!IsCeiling&&DrawTracks,DrawSheets=IsCeiling||DrawSheets,
                 UseDynamicStudBlock=IsWallElevation&&DrawStuds&&UseDynamicStudBlock,UseDynamicTrackBlock=IsWallElevation&&DrawTracks&&UseDynamicTrackBlock,
+                UseDynamicSheetBlock=IsWallElevation&&DrawSheets&&UseDynamicSheetBlock,
                 DrawDimensions=DrawDimensions,DimLayer=DrawDimensions?DimLayer:(IsCeiling?HcfLayerNames.TcSheetDim:HcfLayerNames.WallDim),DimStyle=DrawDimensions?DimStyle:""
             };
             if(!IsCeiling)
