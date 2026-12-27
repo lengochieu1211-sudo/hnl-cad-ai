@@ -318,6 +318,7 @@ namespace HNL.VXT.UI.ViewModels
             try
             {
                 var settings=Snapshot();
+                settings.Validate(); // Reject invalid settings before entering CAD source selection.
                 pendingFingerprint=settings.Fingerprint();
                 SetStatus(create?"Đang kiểm tra trước khi tạo…":"Chọn nguồn trong AutoCAD; xem dòng lệnh (F2).",false);
                 busy=true;(PreviewCommand as RelayCommand)?.RaiseCanExecuteChanged();
@@ -340,8 +341,12 @@ namespace HNL.VXT.UI.ViewModels
             if(property==nameof(FrameRowChoice)||property==nameof(WallMode)||property==nameof(RowAlignmentChoice)||property==nameof(Row2Same))
                 foreach(var name in new[]{nameof(IsDoubleWall),nameof(IsDoubleWallElevation),nameof(IsRow2Custom),nameof(IsRow2Independent)})
                     PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(name));
-            if(ready&&!busy)
+            if(ready||busy)
             {
+                // A changed parameter invalidates the pending operation too:
+                // in particular Create can be waiting in CAD for confirmation.
+                // Cancel its gate before it commits the formerly approved geometry.
+                pendingFingerprint=null;
                 try{host?.ClearDraft();}catch{}
                 SetStatus("Thông số đã đổi. Chọn và xem trước lại.",false);
             }
