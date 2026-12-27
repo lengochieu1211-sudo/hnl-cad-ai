@@ -104,7 +104,7 @@ namespace HNL.VXT.Core.Drafting
                         if(++plan.StudCount>MaximumStuds)throw Invalid("Quá nhiều xương.");
                     }
                     var positions=new List<(double x,bool jamb)>();
-                    foreach(var x in Grid(start,end,settings.StudSpacing,settings.StartOffset,settings.Reverse,settings.StudFlange))
+                    foreach(var x in ReferenceGrid(start,end,0,p.len,settings.StudSpacing,settings.StartOffset,settings.Reverse,settings.StudFlange))
                     {
                         var f=settings.StudFlange/2;
                         if(segOpen.Any(o=>x+f>o.Start-jambWidth+T&&x-f<o.End+jambWidth-T))continue;
@@ -118,7 +118,29 @@ namespace HNL.VXT.Core.Drafting
                         }
                     var extra=FillPitchGaps(positions,settings.StudSpacing,settings.StudFlange,
                         (a,b)=>segOpen.Any(o=>a<=o.Start+T&&b>=o.End-T));
-                    foreach(var at in positions.OrderBy(x=>x.x))AddProfile(at.x,at.jamb);
+                    var ordered=positions.OrderBy(x=>x.x).ToArray();
+                    foreach(var at in ordered)AddProfile(at.x,at.jamb);
+                    if(settings.DrawDimensions)
+                    {
+                        // Actual C-to-C placement, including jamb studs and short
+                        // residual bays. Never treat the doorway void as a pitch.
+                        // First dimension is from the selected segment start edge
+                        // to the first interior C; perimeter C is at its half-flange
+                        // offset and does not shift the board module. Reverse mirrors
+                        // the reference. Follow with actual C-to-C dimensions.
+                        var sequence=(settings.Reverse?ordered.Reverse():ordered).Select(x=>x.x).ToList();
+                        var edge=settings.Reverse?p.len:0;
+                        if(sequence.Count>1 && Math.Abs(sequence[0]-(settings.Reverse?end:start))<T)
+                            sequence.RemoveAt(0);
+                        sequence.Insert(0,edge);
+                        for(int k=1;k<sequence.Count;k++)
+                        {
+                            var a=sequence[k-1];var b=sequence[k];var span=Math.Abs(b-a);
+                            if(span<=T||segOpen.Any(o=>Math.Min(a,b)<=o.Start+T&&Math.Max(a,b)>=o.End-T))continue;
+                            var clearance=outer+150+(span<150?130+(k%2)*80:span<250?65:0);
+                            plan.Dimensions.Add(new DraftDim(p.a+p.u*a,p.a+p.u*b,p.a+p.u*a+p.n*clearance));
+                        }
+                    }
                     if(extra>0)plan.Notes.Add("Đoạn "+(i+1)+": thêm "+extra+" C thường giữ bước tối đa sau khi bố trí jamb.");
                 }
             }
@@ -140,8 +162,26 @@ namespace HNL.VXT.Core.Drafting
                     plan.Paths.Add(new DraftPath(new[]{p.a+p.u*a+p.n*offset,p.a+p.u*b+p.n*offset},false,DraftKind.OpeningSymbol));
                 }
             }
-            if(settings.DrawDimensions)
-                foreach(var p in paths) plan.Dimensions.Add(new DraftDim(p.a,p.a+p.u*p.len,p.a+p.n*(outer+150)));
+            // Return board at the two vertical jamb faces (plan). Finish
+            // line joins both board faces; backing edge is offset to the
+            // rough opening only when an explicit setback gives thickness.
+            // No additional sheet quantity is inferred from this plan view.
+            if(settings.DrawSheets)
+                foreach(var o in finishedOpenings)
+                {
+                    var p=paths[o.Segment];
+                    void Return(double x,double lo,double hi)
+                    {
+                        plan.Paths.Add(new DraftPath(new[]{p.a+p.u*x+p.n*lo,p.a+p.u*x+p.n*hi},false,DraftKind.SheetReturn));
+                    }
+                    foreach(var side in new[]{(finished:o.Start,rough:o.Start-settings.OpeningSetback),(finished:o.End,rough:o.End+settings.OpeningSetback)})
+                    {
+                        Return(side.finished,-half-settings.FaceB.Sum(),half+settings.FaceA.Sum());
+                        if(settings.OpeningSetback>T)Return(side.rough,-half,half);
+                    }
+                }
+            if(settings.DrawDimensions&&!settings.DrawStuds)
+                plan.Notes.Add("Không có C được vẽ để ghi kích thước tim xương.");
             if(paths.Count>1)plan.Notes.Add("Góc vuông: mép vách đã nối miter, xương không đè nhau. Nút liên kết/gia cố đặc thù hãng cần hoàn thiện từ hồ sơ duyệt.");
             plan.Notes.Add("Mặt bằng chỉ ngắt tại lỗ mở do người dùng chọn; không suy diễn cao độ hoặc loại cửa.");
             settings.ValidateOutputLayers(plan);
@@ -192,7 +232,7 @@ namespace HNL.VXT.Core.Drafting
                     // on the shortened stud directly above/below that opening.
                     bool jambAtLeft=d.Holes.Any(h=>Math.Abs(h.Max(v=>v.X)-a)<T)||frame.doors.Any(o=>Math.Abs(o.Right-a)<T);
                     bool jambAtRight=d.Holes.Any(h=>Math.Abs(h.Min(v=>v.X)-b)<T)||frame.doors.Any(o=>Math.Abs(o.Left-b)<T);
-                    foreach(var x in Grid(a+f/2,b-f/2,settings.StudSpacing,settings.StartOffset,settings.Reverse,f))
+                    foreach(var x in ReferenceGrid(a+f/2,b-f/2,d.Left,d.Right,settings.StudSpacing,settings.StartOffset,settings.Reverse,f))
                         positions.Add((x,(jambAtLeft&&Math.Abs(x-a-f/2)<T)||(jambAtRight&&Math.Abs(x-b+f/2)<T)));
                     if(settings.DoubleJamb)
                     {
@@ -207,8 +247,8 @@ namespace HNL.VXT.Core.Drafting
                         }
                         if(jambAtLeft)Add(a+1.5*f);
                         if(jambAtRight)Add(b-1.5*f);
-                        FillPitchGaps(positions,settings.StudSpacing,f);
                     }
+                    FillPitchGaps(positions,settings.StudSpacing,f);
                 }
                 foreach(var q in intervals)
                 {
@@ -329,7 +369,7 @@ namespace HNL.VXT.Core.Drafting
                     var o=Blocked(x);
                     return o.Right<=o.Left||x-f/2>=o.Left-T&&x+f/2<=o.Right+T;
                 }
-                foreach(var x in Grid(f/2,width-f/2,settings.StudSpacing,settings.StartOffset,settings.Reverse,f))
+                foreach(var x in ReferenceGrid(f/2,width-f/2,0,width,settings.StudSpacing,settings.StartOffset,settings.Reverse,f))
                     if(AllowedOrdinary(x))positions.Add((x,false));
                 foreach(var o in opens)
                     for(var j=0;j<(settings.DoubleJamb?2:1);j++)
@@ -529,21 +569,24 @@ namespace HNL.VXT.Core.Drafting
             return added;
         }
 
-        private static List<double> Grid(double a,double b,double step,double offset,bool reverse,double profile)
+        // Lay out ordinary studs from the reference wall edge, not from
+        // the center of the perimeter stud or each opening/slab edge.
+        // Extra perimeter/jamb members must not reset the module.
+        private static List<double> ReferenceGrid(double a,double b,double left,double right,double step,double offset,bool reverse,double profile)
         {
             if(b<=a+T)throw Invalid("Không đủ chiều dài cho xương.");
-            var values=new List<double>{a,b};var start=a+(offset>T?offset:step);
-            for(var x=start;x<b-T;x+=step)
+            var values=new List<double>{a,b};
+            var phase=reverse?right-(offset>T?offset:step):left+(offset>T?offset:step);
+            var first=phase+Math.Ceiling((a+profile-T-phase)/step)*step;
+            for(var x=first;x<=b-profile+T;x+=step)
             {
-                if(x-a>=profile-T&&b-x>=profile-T)values.Add(x);
+                values.Add(x);
                 if(values.Count>MaximumStuds)throw Invalid("Quá nhiều xương.");
             }
             values.Sort();
-            if(reverse)values=values.Select(v=>a+b-v).OrderBy(v=>v).ToList();
-            if(values.Zip(values.Skip(1),(x,y)=>y-x).Any(g=>g>step+T||g<profile-T))
-                throw Invalid("Không bố trí được xương biên theo bước/cánh đã nhập. Điều chỉnh lệch đầu.");
             return values;
         }
+
         private static IEnumerable<Point2> CSection(DraftSettings s)
         {
             // True closed thin-wall shape, not filled bounding box. Open side faces +local X.
