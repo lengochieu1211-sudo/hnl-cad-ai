@@ -196,6 +196,27 @@ namespace HNL.VXT.Core.Drafting
             if(settings.Mode!=DraftMode.WallElevation)throw Invalid("Sai chế độ mặt đứng.");
             var finished=PrepareElevationOpenings(boundary,holes,0);
             var frame=PrepareElevationOpenings(boundary,holes,settings.OpeningSetback);
+            // A true rectangular elevation with separate non-stacked rectangular
+            // openings can use the continuous full-height stud planner exactly
+            // as the two-corner entry point. Keep non-rectangular/stacked geometry
+            // on the general orthogonal domain planner below.
+            if(TryRect(boundary,out var outerRect)&&finished.selectedRects.Count>0&&
+                finished.selectedRects.Count==(holes?.Count??0))
+            {
+                var width=outerRect.Right-outerRect.Left;var height=outerRect.Top-outerRect.Bottom;
+                var local=finished.selectedRects.Select(o=>new OpenRect(o.Left-outerRect.Left,o.Bottom-outerRect.Bottom,o.Right-outerRect.Left,o.Top-outerRect.Bottom)).OrderBy(o=>o.Left).ToArray();
+                var rough=local.Select(o=>ExpandOpening(o,settings.OpeningSetback,0)).ToArray();
+                var jamb=settings.StudFlange*(settings.DoubleJamb?2:1);
+                var eligible=rough.All(o=>o.Left>=jamb+T&&o.Right<=width-jamb-T&&o.Top<=height-2*settings.TrackFlange-T&&
+                    (o.Bottom<=T||o.Bottom>=2*settings.TrackFlange+T))&&
+                    rough.Zip(rough.Skip(1),(a,b)=>b.Left-a.Right).All(gap=>gap>=2*jamb+T);
+                if(eligible)
+                {
+                    var regular=BuildElevation(width,height,local,settings);
+                    var origin=new Point2(outerRect.Left,outerRect.Bottom);regular.Transform(v=>v+origin);
+                    return regular;
+                }
+            }
             var d=new SheetDraftPlanner.Domain(frame.outer,frame.holes);
             if(d.Right-d.Left>100000||d.Top-d.Bottom>30000)throw Invalid("Kích thước mặt đứng không hợp lệ.");
             var plan=new DraftPlan{Mode=DraftMode.WallElevation,OpeningCount=d.Holes.Length+frame.doors.Count};
