@@ -1,4 +1,4 @@
-name: HCF Wall and Board TEST e4c5faf Universal 2019-2027 Matrix
+name: HCF Wall Default 610 TEST 48289db Universal 2019-2027 Matrix
 
 on:
   push:
@@ -29,9 +29,9 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          git merge-base --is-ancestor "e4c5fafd06c6f0986df61f64c9393006326da3bc" HEAD
+          git merge-base --is-ancestor "48289db536a260f8a5a9c5c13a64b97418d82ce2" HEAD
           if ($LASTEXITCODE -ne 0) { throw "Unexpected reviewed source ancestry" }
-          git diff --exit-code "e4c5fafd06c6f0986df61f64c9393006326da3bc" HEAD -- incubator/hnl-vxt-pro
+          git diff --exit-code "48289db536a260f8a5a9c5c13a64b97418d82ce2" HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
         with:
@@ -472,9 +472,9 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          git merge-base --is-ancestor "e4c5fafd06c6f0986df61f64c9393006326da3bc" HEAD
+          git merge-base --is-ancestor "48289db536a260f8a5a9c5c13a64b97418d82ce2" HEAD
           if ($LASTEXITCODE -ne 0) { throw "Unexpected reviewed source ancestry" }
-          git diff --exit-code "e4c5fafd06c6f0986df61f64c9393006326da3bc" HEAD -- incubator/hnl-vxt-pro
+          git diff --exit-code "48289db536a260f8a5a9c5c13a64b97418d82ce2" HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
         with:
@@ -534,9 +534,9 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          git merge-base --is-ancestor "e4c5fafd06c6f0986df61f64c9393006326da3bc" HEAD
+          git merge-base --is-ancestor "48289db536a260f8a5a9c5c13a64b97418d82ce2" HEAD
           if ($LASTEXITCODE -ne 0) { throw "Unexpected reviewed source ancestry" }
-          git diff --exit-code "e4c5fafd06c6f0986df61f64c9393006326da3bc" HEAD -- incubator/hnl-vxt-pro
+          git diff --exit-code "48289db536a260f8a5a9c5c13a64b97418d82ce2" HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - name: Download all certified bridge artifacts
         uses: actions/download-artifact@v4
