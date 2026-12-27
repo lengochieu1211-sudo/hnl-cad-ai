@@ -327,6 +327,46 @@ namespace HNL.VXT.Core.Tests
         }
 
         [TestMethod]
+        public void DualFrameElevationGapReservesDimensionClearance()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,FrameRows=2,ElevationViewGap=100,DrawDimensions=true};
+            Assert.ThrowsException<InvalidOperationException>(()=>WallDraftPlanner.BuildElevation(4800,3000,null,s));
+            s.DrawDimensions=false;
+            var compact=WallDraftPlanner.BuildElevation(4800,3000,null,s);
+            Assert.IsTrue(compact.Paths.Where(p=>p.FrameRow==2).SelectMany(p=>p.Points).All(v=>v.X>=4900-.001));
+            Assert.AreEqual(0,compact.Dimensions.Count);
+            s.DrawDimensions=true;s.ElevationViewGap=200;
+            var spaced=WallDraftPlanner.BuildElevation(4800,3000,null,s);
+            Assert.IsTrue(spaced.Dimensions.Where(d=>d.FrameRow==2).All(d=>d.Offset.X>=4850-.001));
+            Assert.IsTrue(spaced.Dimensions.Any(d=>d.FrameRow==2));
+            s.FrameRows=1;s.ElevationViewGap=100;
+            Assert.IsTrue(WallDraftPlanner.BuildElevation(4800,3000,null,s).Dimensions.Count>0);
+        }
+
+        [TestMethod]
+        public void DualFrameLayeredPlanLeavesCavityAndSupportsOneOutsideFace()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,FrameRows=2,FrameGap=20,
+                Row2Same=false,Row2StudWidth=64,Row2TrackWidth=64,RowAlignment=DoubleWallAlignment.Custom,
+                Row2StudSpacing=400,Row2Offset=200,DrawSheets=true,FaceA=new[]{15.9,15.9,15.9},FaceB=new[]{12.7}};
+            var p=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s);
+            CollectionAssert.AreEqual(new[]{95.9,111.8,127.7},p.Paths.Where(x=>x.Kind==DraftKind.SheetA)
+                .Select(x=>Math.Round(x.Points[0].Y,1)).OrderBy(x=>x).ToArray());
+            Assert.IsTrue(p.Paths.Where(x=>x.Kind==DraftKind.SheetB).All(x=>x.FrameRow==2&&x.Points.All(v=>Math.Abs(v.Y+92.7)<.001)));
+            s.FaceB=Array.Empty<double>();
+            p=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s);
+            Assert.AreEqual(3,p.Paths.Count(x=>x.Kind==DraftKind.SheetA));
+            Assert.IsFalse(p.Paths.Any(x=>x.Kind==DraftKind.SheetB));
+            Assert.IsTrue(p.Paths.Any(x=>x.FrameRow==2&&x.OutputKind==DraftKind.Stud));
+            s.DrawStuds=false;s.DrawTracks=false;
+            p=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s);
+            Assert.AreEqual(3,p.Paths.Count);
+            Assert.AreEqual(0,p.StudCount);
+            Assert.AreEqual(0,p.TrackCount);
+            Assert.AreEqual(0,p.Dimensions.Count);
+        }
+
+        [TestMethod]
         public void DefaultWallStudPitch610DoesNotChangeCeilingXp()
         {
             var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=false,DrawDimensions=false};
