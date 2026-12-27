@@ -22,7 +22,7 @@ namespace HNL.VXT.Core.Drafting
         public double TrackWidth { get; set; } = 76;
         public double TrackFlange { get; set; } = 35;
         public double TrackGauge { get; set; } = .55;
-        public double StudSpacing { get; set; } = 1220.0 / 3;
+        public double StudSpacing { get; set; } = 610;
         public double MaxXpGap { get; set; } = 1220.0 / 3;
         public double StartOffset { get; set; } = 0;
         public bool Reverse { get; set; }
