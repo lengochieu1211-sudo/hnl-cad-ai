@@ -26,7 +26,8 @@ namespace HNL.VXT.Core.Drafting
             }
         }
     }
-    public enum DraftMemberRole { None, VerticalStud, HorizontalTrack, SheetRectangle }
+    public enum DraftMemberRole { None, VerticalStud, HorizontalTrack, SheetRectangle, VerticalStudRow2, HorizontalTrackRow2 }
+    public enum DoubleWallAlignment { Aligned, Staggered, Custom }
 
     public sealed class DraftSettings
     {
@@ -38,6 +39,39 @@ namespace HNL.VXT.Core.Drafting
         public double TrackWidth { get; set; } = 76;
         public double TrackFlange { get; set; } = 35;
         public double TrackGauge { get; set; } = .55;
+        public int FrameRows { get; set; } = 1;
+        public double FrameGap { get; set; } = 20;
+        public DoubleWallAlignment RowAlignment { get; set; } = DoubleWallAlignment.Staggered;
+        public bool Row2Same { get; set; } = true;
+        public double Row2StudWidth { get; set; } = 76;
+        public double Row2StudFlange { get; set; } = 35;
+        public double Row2StudLip { get; set; } = 8;
+        public double Row2StudGauge { get; set; } = .55;
+        public double Row2TrackWidth { get; set; } = 76;
+        public double Row2TrackFlange { get; set; } = 35;
+        public double Row2TrackGauge { get; set; } = .55;
+        public double Row2StudSpacing { get; set; } = 610;
+        public double Row2Offset { get; set; } = 305;
+        public double ElevationViewGap { get; set; } = 500;
+        internal DraftSettings RowSettings(int row)
+        {
+            var a=Clone();a.FrameRows=1;a.AutoStudDirection=false;
+            // Never create a longitudinal board on the centre/cavity side.
+            if(row==1)a.FaceB=Array.Empty<double>();
+            else
+            {
+                a.FaceA=Array.Empty<double>();
+                if(!Row2Same)
+                {
+                    a.StudWidth=Row2StudWidth;a.StudFlange=Row2StudFlange;a.StudLip=Row2StudLip;a.StudGauge=Row2StudGauge;
+                    a.TrackWidth=Row2TrackWidth;a.TrackFlange=Row2TrackFlange;a.TrackGauge=Row2TrackGauge;a.StudSpacing=Row2StudSpacing;
+                }
+                if(RowAlignment==DoubleWallAlignment.Custom)a.StartOffset=Row2Offset;
+                else if(RowAlignment==DoubleWallAlignment.Staggered)a.StartOffset=(StartOffset+a.StudSpacing/2)%a.StudSpacing;
+            }
+            a.DrawSheets=DrawSheets&&(a.FaceA.Length+a.FaceB.Length>0);
+            return a;
+        }
         public double StudSpacing { get; set; } = 610;
         public double MaxXpGap { get; set; } = 1220.0 / 3;
         public double StartOffset { get; set; } = 0;
@@ -51,10 +85,17 @@ namespace HNL.VXT.Core.Drafting
         public bool UseDynamicSheetBlock { get; set; }
         public bool UsesDynamicBlock(DraftMemberRole role) => Mode==DraftMode.WallElevation &&
             (role==DraftMemberRole.VerticalStud && DrawStuds && UseDynamicStudBlock || role==DraftMemberRole.HorizontalTrack && DrawTracks && UseDynamicTrackBlock ||
-             role==DraftMemberRole.SheetRectangle && DrawSheets && UseDynamicSheetBlock);
+             role==DraftMemberRole.SheetRectangle && DrawSheets && UseDynamicSheetBlock ||
+             role==DraftMemberRole.VerticalStudRow2 && FrameRows==2 && !Row2Same && DrawStuds && UseDynamicStudBlock ||
+             role==DraftMemberRole.HorizontalTrackRow2 && FrameRows==2 && !Row2Same && DrawTracks && UseDynamicTrackBlock);
         public DraftMemberRole DynamicRole(DraftPath path)
         {
             if(path==null)return DraftMemberRole.None;
+            if(path.FrameRow==2&&FrameRows==2&&!Row2Same)
+            {
+                if(path.MemberRole==DraftMemberRole.VerticalStud&&UsesDynamicBlock(DraftMemberRole.VerticalStudRow2))return DraftMemberRole.VerticalStudRow2;
+                if(path.MemberRole==DraftMemberRole.HorizontalTrack&&UsesDynamicBlock(DraftMemberRole.HorizontalTrackRow2))return DraftMemberRole.HorizontalTrackRow2;
+            }
             if(UsesDynamicBlock(path.MemberRole))return path.MemberRole;
             return UsesDynamicBlock(DraftMemberRole.SheetRectangle)&&path.IsBoardRectangle
                 ?DraftMemberRole.SheetRectangle:DraftMemberRole.None;
@@ -92,46 +133,50 @@ namespace HNL.VXT.Core.Drafting
             clone.CeilingLayers = (double[])CeilingLayers.Clone();
             return clone;
         }
-        public string Layer(DraftKind kind, int layer = 0)
+        public string Layer(DraftKind kind, int layer = 0, int frameRow = 0)
         {
+            string FrameLayer(string name)=>FrameRows==2&&frameRow>0?name+"_H"+frameRow:name;
             switch (kind)
             {
-                case DraftKind.Stud: return StudLayer;
-                case DraftKind.Track: return TrackLayer;
-                case DraftKind.Opening: return StudLayer; // legacy callers without an explicit member role
+                case DraftKind.Stud: return FrameLayer(StudLayer);
+                case DraftKind.Track: return FrameLayer(TrackLayer);
+                case DraftKind.Opening: return FrameLayer(StudLayer); // legacy callers without an explicit member role
                 case DraftKind.OpeningSymbol: return HcfLayerNames.WallOpeningSymbol;
                 case DraftKind.SheetReturn: return HcfLayerNames.WallReturnSheet;
                 case DraftKind.SheetA: return HcfLayerNames.SheetLayer(SheetLayerA, layer);
                 case DraftKind.SheetB: return HcfLayerNames.SheetLayer(SheetLayerB, layer);
                 case DraftKind.SheetCeiling: return HcfLayerNames.SheetLayer(CeilingSheetLayer, layer);
-                default: return DimLayer;
+                default: return FrameLayer(DimLayer);
             }
         }
         public void ValidateOutputLayers(DraftPlan plan)
         {
             if(plan==null)throw new ArgumentNullException(nameof(plan));
-            var roles=new Dictionary<string,(DraftKind kind,int index)>(StringComparer.OrdinalIgnoreCase);
-            void Register(DraftKind kind,int index)
+            var roles=new Dictionary<string,(DraftKind kind,int index,int row)>(StringComparer.OrdinalIgnoreCase);
+            void Register(DraftKind kind,int index,int row)
             {
-                var layer=Layer(kind,index);
+                var layer=Layer(kind,index,row);
                 if(string.IsNullOrWhiteSpace(layer))throw new InvalidOperationException("Thiếu tên layer đầu ra.");
                 if(roles.TryGetValue(layer,out var prior))
                 {
-                    if(prior.kind!=kind||prior.index!=index)
+                    if(prior.kind!=kind||prior.index!=index||prior.row!=row)
                         throw new InvalidOperationException("Layer '"+layer+"' dùng chung cho hai nhóm/lớp đầu ra; đặt tên riêng để giữ đúng màu và quản lý từng lớp.");
                     return;
                 }
-                roles.Add(layer,(kind,index));
+                roles.Add(layer,(kind,index,row));
             }
-            foreach(var path in plan.Paths)Register(path.OutputKind,path.LayerIndex);
-            if(plan.Dimensions.Count>0)Register(DraftKind.Dimension,0);
+            foreach(var path in plan.Paths)Register(path.OutputKind,path.LayerIndex,path.FrameRow);
+            foreach(var dim in plan.Dimensions)Register(DraftKind.Dimension,0,dim.FrameRow);
         }
         public string Fingerprint()
         {
             // Canonical independent of UI formatting, comparison culture and array identity.
             string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
             return string.Join("|", new [] {
-                Mode.ToString(), N(StudWidth), N(StudFlange), N(StudLip), N(StudGauge),
+                Mode.ToString(), FrameRows.ToString(), FrameRows==2?string.Join(":",new[]{N(FrameGap),RowAlignment.ToString(),Row2Same.ToString(),
+                    Row2Same?"":string.Join(",",new[]{N(Row2StudWidth),N(Row2StudFlange),N(Row2StudLip),N(Row2StudGauge),N(Row2TrackWidth),N(Row2TrackFlange),N(Row2TrackGauge),N(Row2StudSpacing)}),
+                    RowAlignment==DoubleWallAlignment.Custom?N(Row2Offset):"",Mode==DraftMode.WallElevation?N(ElevationViewGap):""}):"",
+                N(StudWidth), N(StudFlange), N(StudLip), N(StudGauge),
                 N(TrackWidth), N(TrackFlange), N(TrackGauge), N(StudSpacing), N(MaxXpGap), N(StartOffset),
                 Reverse.ToString(), AutoStudDirection.ToString(), FlipProfile.ToString(), DrawStuds.ToString(), DrawTracks.ToString(),
                 DrawSheets.ToString(), DrawDimensions.ToString(), DoubleJamb.ToString(),SelectWallOpenings.ToString(),N(OpeningSetback),
@@ -202,6 +247,22 @@ namespace HNL.VXT.Core.Drafting
                 if(!Enum.IsDefined(typeof(SheetDirection),SheetDirection))throw new InvalidOperationException("Hướng tấm không hợp lệ.");
             }
             if(DrawDimensions)LayerName(DimLayer);
+            if(!ceiling)
+            {
+                if(FrameRows!=1&&FrameRows!=2)throw new InvalidOperationException("Chỉ hỗ trợ 1 hoặc 2 hàng khung.");
+                if(FrameRows==2)
+                {
+                    Range(FrameGap,0,1000,"Khe giữa hai hàng");
+                    if(!Enum.IsDefined(typeof(DoubleWallAlignment),RowAlignment))throw new InvalidOperationException("Bố trí hàng 2 không hợp lệ.");
+                    if(Mode==DraftMode.WallElevation)Range(ElevationViewGap,100,10000,"Khoảng cách mặt đứng hàng 2");
+                    if(!Row2Same&&RowAlignment!=DoubleWallAlignment.Custom&&Math.Abs(Row2StudSpacing-StudSpacing)>.001)
+                        throw new InvalidOperationException("Cùng tim/so le cần cùng bước C; chọn lệch đầu tùy chỉnh khi hai bước khác nhau.");
+                    var row2=RowSettings(2);
+                    // Validate the second physical section even if this face is hidden.
+                    if(!row2.DrawStuds&&!row2.DrawTracks&&!row2.DrawSheets)row2.DrawTracks=true;
+                    row2.Validate();
+                }
+            }
         }
     }
     public sealed class DraftPath
@@ -210,6 +271,7 @@ namespace HNL.VXT.Core.Drafting
         public bool Closed { get; }
         public DraftKind Kind { get; }
         public int LayerIndex { get; }
+        public int FrameRow { get; }
         public DraftMemberRole MemberRole { get; }
         public bool IsBoardRectangle
         {
@@ -229,15 +291,16 @@ namespace HNL.VXT.Core.Drafting
         // the actual C/U layer and color in Preview and Create. Plan opening
         // paths are C sections (MemberRole.None prevents native block use).
         public DraftKind OutputKind => Kind!=DraftKind.Opening?Kind:MemberRole==DraftMemberRole.HorizontalTrack?DraftKind.Track:DraftKind.Stud;
-        public DraftPath(IEnumerable<Point2> points, bool closed, DraftKind kind, int layerIndex = 0, DraftMemberRole memberRole = DraftMemberRole.None)
-        { Points.AddRange(points); Closed = closed; Kind = kind; LayerIndex = layerIndex; MemberRole = memberRole; }
+        public DraftPath(IEnumerable<Point2> points, bool closed, DraftKind kind, int layerIndex = 0, DraftMemberRole memberRole = DraftMemberRole.None, int frameRow=0)
+        { Points.AddRange(points); Closed = closed; Kind = kind; LayerIndex = layerIndex; MemberRole = memberRole; FrameRow=frameRow; }
     }
     public sealed class DraftDim
     {
         public Point2 A { get; }
         public Point2 B { get; }
         public Point2 Offset { get; }
-        public DraftDim(Point2 a, Point2 b, Point2 offset) { A = a; B = b; Offset = offset; }
+        public int FrameRow {get;}
+        public DraftDim(Point2 a, Point2 b, Point2 offset,int frameRow=0) { A = a; B = b; Offset = offset; FrameRow=frameRow; }
     }
     public sealed class DraftPlan
     {
@@ -282,7 +345,7 @@ namespace HNL.VXT.Core.Drafting
             foreach (var path in Paths)
                 for (var i=0; i<path.Points.Count; i++) path.Points[i] = map(path.Points[i]);
             for (var i=0;i<Dimensions.Count;i++)
-            { var d=Dimensions[i]; Dimensions[i]=new DraftDim(map(d.A),map(d.B),map(d.Offset)); }
+            { var d=Dimensions[i]; Dimensions[i]=new DraftDim(map(d.A),map(d.B),map(d.Offset),d.FrameRow); }
         }
     }
     public sealed class SheetPick
