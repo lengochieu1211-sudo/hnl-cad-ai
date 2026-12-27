@@ -38,7 +38,9 @@ namespace HNL.VXT.Core.Drafting
                 if(SegmentDistance(paths[i].a,centerline[i+1],paths[j].a,centerline[j+1])<=outer*2+T)
                     throw Invalid("Các đoạn không kề giao nhau/quá gần; chưa hỗ trợ nút giao phức tạp.");
             if(sourceOpenings!=null&&sourceOpenings.Count>32)throw Invalid("Quá nhiều lỗ mở trong TEST (tối đa 32).");
-            var openings=(sourceOpenings??Array.Empty<PlanOpening>()).OrderBy(o=>o.Segment).ThenBy(o=>o.Start).ToList();
+            var finishedOpenings=(sourceOpenings??Array.Empty<PlanOpening>()).OrderBy(o=>o.Segment).ThenBy(o=>o.Start).ToList();
+            if(finishedOpenings.Any(o=>o.End-o.Start<=T))throw Invalid("Lỗ mở phải có chiều rộng dương.");
+            var openings=finishedOpenings.Select(o=>new PlanOpening(o.Segment,o.Start-settings.OpeningSetback,o.End+settings.OpeningSetback)).ToList();
             var jambWidth=settings.StudFlange*(settings.DoubleJamb?2:1);
             for(var i=0;i<openings.Count;i++)
             {
@@ -71,7 +73,7 @@ namespace HNL.VXT.Core.Drafting
                 for(var seg=0;seg<paths.Count;seg++)
                 {
                     var p=paths[seg];
-                    foreach(var o in openings.Where(x=>x.Segment==seg))
+                    foreach(var o in (item.kind==DraftKind.Track?openings:finishedOpenings).Where(x=>x.Segment==seg))
                     {
                         chain.Add(p.a+p.u*o.Start+p.n*item.off);
                         if(chain.Count>=2)plan.Paths.Add(new DraftPath(chain,false,item.kind,item.layer));
@@ -134,9 +136,11 @@ namespace HNL.VXT.Core.Drafting
         {
             settings.Validate();
             if(settings.Mode!=DraftMode.WallElevation)throw Invalid("Sai chế độ mặt đứng.");
-            var d=new SheetDraftPlanner.Domain(boundary,holes);
+            var finished=PrepareElevationOpenings(boundary,holes,0);
+            var frame=PrepareElevationOpenings(boundary,holes,settings.OpeningSetback);
+            var d=new SheetDraftPlanner.Domain(frame.outer,frame.holes);
             if(d.Right-d.Left>100000||d.Top-d.Bottom>30000)throw Invalid("Kích thước mặt đứng không hợp lệ.");
-            var plan=new DraftPlan{Mode=DraftMode.WallElevation,OpeningCount=d.Holes.Length};
+            var plan=new DraftPlan{Mode=DraftMode.WallElevation,OpeningCount=d.Holes.Length+frame.doors.Count};
             var f=settings.StudFlange;var u=settings.TrackFlange;
             var support=new List<Segment2>();var backing=new List<Segment2>();
             // Every slab is bounded by actual vertical polygon edges. Each horizontal
@@ -168,8 +172,8 @@ namespace HNL.VXT.Core.Drafting
                 {
                     // A jamb is on the solid side of an internal opening, not
                     // on the shortened stud directly above/below that opening.
-                    bool jambAtLeft=d.Holes.Any(h=>Math.Abs(h.Max(v=>v.X)-a)<T);
-                    bool jambAtRight=d.Holes.Any(h=>Math.Abs(h.Min(v=>v.X)-b)<T);
+                    bool jambAtLeft=d.Holes.Any(h=>Math.Abs(h.Max(v=>v.X)-a)<T)||frame.doors.Any(o=>Math.Abs(o.Right-a)<T);
+                    bool jambAtRight=d.Holes.Any(h=>Math.Abs(h.Min(v=>v.X)-b)<T)||frame.doors.Any(o=>Math.Abs(o.Left-b)<T);
                     foreach(var x in Grid(a+f/2,b-f/2,settings.StudSpacing,settings.StartOffset,settings.Reverse,f))
                         positions.Add((x,(jambAtLeft&&Math.Abs(x-a-f/2)<T)||(jambAtRight&&Math.Abs(x-b+f/2)<T)));
                     if(settings.DoubleJamb)
@@ -228,14 +232,20 @@ namespace HNL.VXT.Core.Drafting
             {
                 plan.Dimensions.Add(new DraftDim(new Point2(d.Left,d.Bottom),new Point2(d.Right,d.Bottom),new Point2(d.Left,d.Bottom-150)));
                 plan.Dimensions.Add(new DraftDim(new Point2(d.Left,d.Bottom),new Point2(d.Left,d.Top),new Point2(d.Left-150,d.Bottom)));
+                if(settings.OpeningSetback>0||frame.doors.Count>0)
+                    foreach(var o in finished.selectedRects)
+                    {
+                        plan.Dimensions.Add(new DraftDim(new Point2(o.Left,o.Top),new Point2(o.Right,o.Top),new Point2(o.Left,o.Top+80)));
+                        plan.Dimensions.Add(new DraftDim(new Point2(o.Left,o.Bottom),new Point2(o.Left,o.Top),new Point2(o.Left+80,o.Bottom)));
+                    }
             }
             if(settings.DrawSheets)
             {
                 var seam=new List<SheetDraftPlanner.SeamToken>();
-                var xs=d.Holes.SelectMany(h=>h.Select(v=>v.X)).ToArray();
-                var ys=d.Holes.SelectMany(h=>h.Select(v=>v.Y)).ToArray();
-                SheetDraftPlanner.AppendLayers(plan,boundary,holes,support,backing,settings,settings.FaceA,DraftKind.SheetA,settings.SheetDirection,xs,seam,ys);
-                SheetDraftPlanner.AppendLayers(plan,boundary,holes,support,backing,settings,settings.FaceB,DraftKind.SheetB,settings.SheetDirection,xs,seam,ys);
+                var xs=finished.holes.SelectMany(h=>h.Vertices.Select(v=>v.X)).Concat(finished.doors.SelectMany(o=>new[]{o.Left,o.Right})).ToArray();
+                var ys=finished.holes.SelectMany(h=>h.Vertices.Select(v=>v.Y)).Concat(finished.doors.Select(o=>o.Top)).ToArray();
+                SheetDraftPlanner.AppendLayers(plan,finished.outer,finished.holes,support,backing,settings,settings.FaceA,DraftKind.SheetA,settings.SheetDirection,xs,seam,ys);
+                SheetDraftPlanner.AppendLayers(plan,finished.outer,finished.holes,support,backing,settings,settings.FaceB,DraftKind.SheetB,settings.SheetDirection,xs,seam,ys);
             }
             plan.Notes.Add("Mặt đứng theo biên kín vuông góc; kiểm tra cấu tạo gia cố và liên kết theo hồ sơ duyệt.");
             settings.ValidateOutputLayers(plan);
@@ -248,7 +258,8 @@ namespace HNL.VXT.Core.Drafting
             if(settings.Mode!=DraftMode.WallElevation)throw Invalid("Sai chế độ mặt đứng.");
             if(width<settings.StudFlange*2||height<settings.TrackFlange*2||width>100000||height>30000||
                 double.IsNaN(width)||double.IsNaN(height)) throw Invalid("Kích thước mặt đứng không hợp lệ.");
-            var opens=(input??Array.Empty<OpenRect>()).OrderBy(o=>o.Left).ToList();
+            var finishedOpens=(input??Array.Empty<OpenRect>()).OrderBy(o=>o.Left).ToList();
+            var opens=finishedOpens.Select(o=>ExpandOpening(o,settings.OpeningSetback,0)).ToList();
             if(opens.Count>32)throw Invalid("Quá nhiều lỗ mở.");
             var f=settings.StudFlange;var u=settings.TrackFlange;
             var jambWidth=f*(settings.DoubleJamb?2:1);
@@ -341,7 +352,7 @@ namespace HNL.VXT.Core.Drafting
             {
                 plan.Dimensions.Add(new DraftDim(new Point2(0,0),new Point2(width,0),new Point2(0,-150)));
                 plan.Dimensions.Add(new DraftDim(new Point2(0,0),new Point2(0,height),new Point2(-150,0)));
-                foreach(var o in opens)
+                foreach(var o in finishedOpens)
                 {
                     plan.Dimensions.Add(new DraftDim(new Point2(o.Left,o.Top),new Point2(o.Right,o.Top),new Point2(o.Left,o.Top+80)));
                     plan.Dimensions.Add(new DraftDim(new Point2(o.Left,o.Bottom),new Point2(o.Left,o.Top),new Point2(o.Left+80,o.Bottom)));
@@ -351,13 +362,13 @@ namespace HNL.VXT.Core.Drafting
             {
                 // Outer boundary integrates door notches; floating window rectangles are holes.
                 var perimeter=new List<Point2>{new Point2(0,0)};
-                foreach(var o in opens.Where(x=>x.Bottom<=T))
+                foreach(var o in finishedOpens.Where(x=>x.Bottom<=T))
                 {
                     perimeter.Add(new Point2(o.Left,0));perimeter.Add(new Point2(o.Left,o.Top));
                     perimeter.Add(new Point2(o.Right,o.Top));perimeter.Add(new Point2(o.Right,0));
                 }
                 perimeter.Add(new Point2(width,0));perimeter.Add(new Point2(width,height));perimeter.Add(new Point2(0,height));
-                var holes=opens.Where(x=>x.Bottom>T).Select(o=>new Boundary2(new[]{new Point2(o.Left,o.Bottom),new Point2(o.Right,o.Bottom),
+                var holes=finishedOpens.Where(x=>x.Bottom>T).Select(o=>new Boundary2(new[]{new Point2(o.Left,o.Bottom),new Point2(o.Right,o.Bottom),
                     new Point2(o.Right,o.Top),new Point2(o.Left,o.Top)})).ToList();
                 // Board seam can be fastened to actual vertical stud footprint, not a made-up grid.
                 // Extend only to the surrounding continuous U interface, not through openings.
@@ -380,8 +391,8 @@ namespace HNL.VXT.Core.Drafting
                         }
                     }
                 }
-                var avoid=opens.SelectMany(o=>new[]{o.Left,o.Right}).ToArray();
-                var avoidY=opens.SelectMany(o=>new[]{o.Bottom,o.Top}).Where(y=>y>T&&y<height-T).ToArray();
+                var avoid=finishedOpens.SelectMany(o=>new[]{o.Left,o.Right}).ToArray();
+                var avoidY=finishedOpens.SelectMany(o=>new[]{o.Bottom,o.Top}).Where(y=>y>T&&y<height-T).ToArray();
                 var seams=new List<SheetDraftPlanner.SeamToken>();
                 SheetDraftPlanner.AppendLayers(plan,new Boundary2(perimeter),holes,boardSupport,backing,settings,
                     settings.FaceA,DraftKind.SheetA,settings.SheetDirection,avoid,seams,avoidY);
@@ -391,6 +402,91 @@ namespace HNL.VXT.Core.Drafting
             plan.Notes.Add("C/U và jamb là hình học minh họa theo tiết diện nhập; xác nhận loại gia cố, tải trọng, chiều cao và mối nối theo hồ sơ được duyệt.");
             settings.ValidateOutputLayers(plan);
             return plan;
+        }
+
+        private static OpenRect ExpandOpening(OpenRect o,double setback,double floor)
+        {
+            if(new[]{o.Left,o.Right,o.Bottom,o.Top}.Any(v=>double.IsNaN(v)||double.IsInfinity(v))||
+               o.Right-o.Left<=T||o.Top-o.Bottom<=T||o.Bottom<floor-T)
+                throw Invalid("Lỗ mở không hợp lệ.");
+            bool door=Math.Abs(o.Bottom-floor)<=T;
+            var bottom=door?floor:o.Bottom-setback;
+            if(!door&&bottom<=floor+T)
+                throw Invalid("Lùi xương cửa sổ chạm sàn; giảm độ lùi hoặc kiểm tra loại lỗ mở.");
+            return new OpenRect(o.Left-setback,bottom,o.Right+setback,o.Top+setback);
+        }
+
+        private static Boundary2 Rectangle(OpenRect r)=>new Boundary2(new[]{
+            new Point2(r.Left,r.Bottom),new Point2(r.Right,r.Bottom),new Point2(r.Right,r.Top),new Point2(r.Left,r.Top)});
+
+        private static bool TryRect(Boundary2 loop,out OpenRect rect)
+        {
+            var b=loop.GetBounds();
+            rect=new OpenRect(b.Min.X,b.Min.Y,b.Max.X,b.Max.Y);
+            if(loop.Vertices.Count!=4||rect.Right-rect.Left<=T||rect.Top-rect.Bottom<=T)return false;
+            var corners=loop.Vertices.Select(v=>(Math.Abs(v.X-b.Min.X)<=T?0:Math.Abs(v.X-b.Max.X)<=T?1:-1,
+                Math.Abs(v.Y-b.Min.Y)<=T?0:Math.Abs(v.Y-b.Max.Y)<=T?1:-1)).ToArray();
+            return corners.All(c=>c.Item1>=0&&c.Item2>=0)&&corners.Distinct().Count()==4&&
+                Enumerable.Range(0,4).All(i=>corners[i].Item1==corners[(i+1)%4].Item1||corners[i].Item2==corners[(i+1)%4].Item2);
+        }
+
+        // Explicit selected floor-level rectangular doors are converted to
+        // notches in the true orthogonal wall boundary. No automatic guess
+        // or diagonal substitute for arbitrary boundary shapes.
+        private static Boundary2 NotchDoors(Boundary2 outer,IReadOnlyList<OpenRect> doors,double floor)
+        {
+            if(doors.Count==0)return outer;
+            var src=outer.Vertices;
+            var used=new HashSet<int>();
+            var result=new List<Point2>();
+            for(int i=0;i<src.Count;i++)
+            {
+                var a=src[i];var b=src[(i+1)%src.Count];result.Add(a);
+                if(Math.Abs(a.Y-floor)>T||Math.Abs(b.Y-floor)>T||Math.Abs(a.X-b.X)<=T)continue;
+                bool forward=b.X>a.X;
+                var eligible=Enumerable.Range(0,doors.Count).Where(j=>doors[j].Left>Math.Min(a.X,b.X)+T&&doors[j].Right<Math.Max(a.X,b.X)-T)
+                    .OrderBy(j=>forward?doors[j].Left:-doors[j].Right).ToList();
+                double last=forward?a.X:b.X;
+                // Test overlap independent of boundary orientation.
+                var ordered=eligible.Select(j=>doors[j]).OrderBy(r=>r.Left).ToArray();
+                for(int j=1;j<ordered.Length;j++)if(ordered[j].Left-ordered[j-1].Right<=T)throw Invalid("Lỗ mở sau lùi xương chồng nhau.");
+                foreach(var j in eligible)
+                {
+                    if(!used.Add(j))throw Invalid("Lỗ mở chạm nhiều đoạn sàn.");
+                    var r=doors[j];double x1=forward?r.Left:r.Right,x2=forward?r.Right:r.Left;
+                    result.Add(new Point2(x1,floor));result.Add(new Point2(x1,r.Top));
+                    result.Add(new Point2(x2,r.Top));result.Add(new Point2(x2,floor));
+                }
+            }
+            if(used.Count!=doors.Count)throw Invalid("Cửa đi phải nằm trên một đoạn sàn thẳng; giảm độ lùi hoặc chia vùng.");
+            return new Boundary2(result);
+        }
+
+        private static (Boundary2 outer,List<Boundary2> holes,List<OpenRect> doors,List<OpenRect> selectedRects) PrepareElevationOpenings(
+            Boundary2 outer,IReadOnlyList<Boundary2> selected,double setback)
+        {
+            var floor=outer.GetBounds().Min.Y;
+            var doors=new List<OpenRect>();var holes=new List<Boundary2>();var rects=new List<OpenRect>();
+            foreach(var loop in selected??Array.Empty<Boundary2>())
+            {
+                if(TryRect(loop,out var r))
+                {
+                    rects.Add(r);var rough=ExpandOpening(r,setback,floor);
+                    if(Math.Abs(r.Bottom-floor)<=T)doors.Add(rough);
+                    else holes.Add(Rectangle(rough));
+                }
+                else
+                {
+                    if(setback>T)throw Invalid("Lùi xương hiện hỗ trợ lỗ mở chữ nhật. Chọn lại biên hoặc nhập 0.");
+                    holes.Add(loop);
+                }
+            }
+            if(doors.Count+holes.Count>32)throw Invalid("Quá nhiều lỗ mở.");
+            var wall=NotchDoors(outer,doors,floor);
+            // Validate the actual notch and remaining window holes, including
+            // contacts/overlap after offset, before framing or boards.
+            _=new SheetDraftPlanner.Domain(wall,holes);
+            return (wall,holes,doors,rects);
         }
 
         private static int FillPitchGaps(List<(double x,bool jamb)> positions,double step,double profile,
