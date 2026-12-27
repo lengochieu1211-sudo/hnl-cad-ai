@@ -109,7 +109,7 @@ namespace HNL.VXT.UI.Views
                 Input(frame2,"Khe giữa hai hàng (mm)",nameof(vm.FrameGap));
                 Combo(frame2,"Bố trí C hàng 2",nameof(vm.RowAlignmentOptions),nameof(vm.RowAlignmentChoice));
                 var viewGap=new StackPanel();viewGap.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsDoubleWallElevation)){Converter=new BooleanToVisibilityConverter()});
-                Input(viewGap,"Khoảng cách hai mặt đứng",nameof(vm.ElevationViewGap));frame2.Children.Add(viewGap);
+                Input(viewGap,"Khoảng cách hai mặt đứng",nameof(vm.ElevationViewGap),"Tối thiểu 200 mm khi bật kích thước; 100 mm khi tắt.");frame2.Children.Add(viewGap);
                 main.Children.Add(frame2);
 
                 var c=Card("2. Xương đứng C",toggleProperty:nameof(vm.DrawStuds),toggleLabel:"Vẽ xương đứng");
@@ -133,7 +133,7 @@ namespace HNL.VXT.UI.Views
                 var independent=new StackPanel();independent.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsRow2Independent)){Converter=new BooleanToVisibilityConverter()});
                 Input(independent,"Bản C hàng 2",nameof(vm.Row2StudWidth));Input(independent,"Cánh C hàng 2",nameof(vm.Row2StudFlange));
                 Input(independent,"Mép gập C hàng 2",nameof(vm.Row2StudLip));Input(independent,"Dày C hàng 2",nameof(vm.Row2StudGauge));
-                Input(independent,"Bước C hàng 2",nameof(vm.Row2StudSpacing));Input(independent,"Bản U hàng 2",nameof(vm.Row2TrackWidth));
+                Input(independent,"Bước C hàng 2",nameof(vm.Row2StudSpacing),"Nếu bước C khác hàng 1, chọn Lệch đầu tùy chỉnh.");Input(independent,"Bản U hàng 2",nameof(vm.Row2TrackWidth));
                 Input(independent,"Cánh U hàng 2",nameof(vm.Row2TrackFlange));Input(independent,"Dày U hàng 2",nameof(vm.Row2TrackGauge));row2.Children.Add(independent);
                 var custom=new StackPanel();custom.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsRow2Custom)){Converter=new BooleanToVisibilityConverter()});
                 Input(custom,"Lệch đầu hàng 2",nameof(vm.Row2Offset));row2.Children.Add(custom);
