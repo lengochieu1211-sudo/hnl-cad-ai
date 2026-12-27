@@ -76,7 +76,7 @@ namespace HNL.VXT.Core.Tests
         public void OpeningJambSubstitutionKeepsActualMaximumStudPitch()
         {
             var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=false,DrawDimensions=false,
-                StudSpacing=1220.0/3};
+                StudSpacing=1220.0/3,DoubleJamb=true};
             var p=WallDraftPlanner.BuildElevation(6100,2800,new[]{new OpenRect(255,0,1155,2100)},s);
             var centers=p.Paths.Where(x=>(x.Kind==DraftKind.Stud||x.Kind==DraftKind.Opening)&&
                 x.Points.Min(v=>v.Y)<=2500&&x.Points.Max(v=>v.Y)>=2500)
@@ -90,6 +90,19 @@ namespace HNL.VXT.Core.Tests
             Assert.IsFalse(x.Any(v=>v>255&&v<1155));
             Assert.IsTrue(x.Zip(x.Skip(1),(a,b)=>(a,b)).All(g=>g.a<255&&g.b>1155||g.b-g.a<=s.StudSpacing+.1));
             Assert.IsTrue(plan.Notes.Any(n=>n.Contains("C thường")));
+            // Single jamb is now the default. It preserves the maximum pitch
+            // without adding a redundant residual stud for this exact opening.
+            s.DoubleJamb=false;s.Mode=DraftMode.WallElevation;
+            var single=WallDraftPlanner.BuildElevation(6100,2800,new[]{new OpenRect(255,0,1155,2100)},s);
+            var sx=single.Paths.Where(v=>v.OutputKind==DraftKind.Stud&&v.Points.Min(q=>q.Y)<=2500&&v.Points.Max(q=>q.Y)>=2500)
+                .Select(v=>(v.Points.Min(q=>q.X)+v.Points.Max(q=>q.X))/2).OrderBy(v=>v).ToArray();
+            Assert.IsTrue(sx.Zip(sx.Skip(1),(a,b)=>b-a).All(g=>g<=s.StudSpacing+.1));
+            Assert.AreEqual(2,single.Paths.Count(v=>v.Kind==DraftKind.Opening&&v.MemberRole==DraftMemberRole.VerticalStud));
+            s.Mode=DraftMode.WallPlan;
+            var one=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(6100,0)},s,new[]{new PlanOpening(0,255,1155)});
+            var ox=one.Paths.Where(v=>v.OutputKind==DraftKind.Stud).Select(v=>(v.Points.Min(q=>q.X)+v.Points.Max(q=>q.X))/2).OrderBy(v=>v).ToArray();
+            Assert.AreEqual(2,one.Paths.Count(v=>v.Kind==DraftKind.Opening));
+            Assert.IsTrue(ox.Zip(ox.Skip(1),(a,b)=>(a,b)).All(g=>g.a<255&&g.b>1155||g.b-g.a<=s.StudSpacing+.1));
         }
         [TestMethod]
         public void InvalidEnumsAndActiveStockAreRejected()
