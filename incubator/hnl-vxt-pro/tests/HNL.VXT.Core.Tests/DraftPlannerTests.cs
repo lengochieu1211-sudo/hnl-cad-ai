@@ -101,7 +101,7 @@ namespace HNL.VXT.Core.Tests
         [TestMethod]
         public void WallPlanDimensionsMeasureActualStudCentersAndSkipOpening()
         {
-            var s=new DraftSettings{Mode=DraftMode.WallPlan,SelectWallOpenings=true,OpeningSetback=15.9,DrawDimensions=true};
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,SelectWallOpenings=true,OpeningSetback=15.9,DrawDimensions=true,DoubleJamb=true};
             var plan=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s,new[]{new PlanOpening(0,1800,2800)});
             var studs=plan.Paths.Where(x=>x.OutputKind==DraftKind.Stud)
                 .Select(x=>(x.Points.Min(v=>v.X)+x.Points.Max(v=>v.X))/2).OrderBy(x=>x).ToArray();
@@ -153,7 +153,7 @@ namespace HNL.VXT.Core.Tests
             foreach(var x in new[]{1830.0,2440.0})
                 Assert.IsTrue(ordinary.Where(p=>Math.Abs((p.Points.Min(v=>v.X)+p.Points.Max(v=>v.X))/2-x)<.001)
                     .All(p=>p.Points.Min(v=>v.Y)>2100));
-            Assert.AreEqual(4,elev.Paths.Count(p=>p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.VerticalStud));
+            Assert.AreEqual(2,elev.Paths.Count(p=>p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.VerticalStud));
             Assert.AreEqual(1,elev.Paths.Count(p=>p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.HorizontalTrack));
             var door=new Boundary2(new[]{P(1500,0),P(2500,0),P(2500,2100),P(1500,2100)});
             var selected=WallDraftPlanner.BuildElevation(Rect(6000,3000),new[]{door},s);
@@ -161,6 +161,56 @@ namespace HNL.VXT.Core.Tests
             Assert.AreEqual(elev.TrackCount,selected.TrackCount);
             Assert.AreEqual(1,selected.Paths.Count(p=>p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.HorizontalTrack));
             Assert.IsTrue(selected.Paths.Where(p=>p.OutputKind==DraftKind.Stud).Any(p=>Math.Abs((p.Points.Min(v=>v.X)+p.Points.Max(v=>v.X))/2-1830)<.001&&p.Points.Min(v=>v.Y)>2100));
+        }
+
+        [TestMethod]
+        public void SingleDoorJambDefaultWebFacesOpeningAndRightEndIsContained()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=true,DrawDimensions=false};
+            Assert.IsFalse(s.DoubleJamb);
+            foreach(var flip in new[]{false,true})
+            {
+                s.FlipProfile=flip;
+                var u=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(0,2400),P(4800,2400),P(4800,0)},s,new[]{new PlanOpening(1,1800,2800)});
+                var jambs=u.Paths.Where(p=>p.Kind==DraftKind.Opening).ToArray();
+                Assert.AreEqual(2,jambs.Length);
+                bool HasWeb(DraftPath path,double x)=>Enumerable.Range(0,path.Points.Count).Any(i=>
+                    Math.Abs(path.Points[i].X-x)<.001&&Math.Abs(path.Points[(i+1)%path.Points.Count].X-x)<.001&&
+                    Math.Abs(path.Points[i].Y-path.Points[(i+1)%path.Points.Count].Y)>=s.StudWidth-.001);
+                Assert.IsTrue(jambs.Any(p=>HasWeb(p,1784.1)));
+                Assert.IsTrue(jambs.Any(p=>HasWeb(p,2815.9)));
+                var right=u.Paths.Where(p=>p.OutputKind==DraftKind.Stud&&p.Points.Min(v=>v.X)>4760).ToArray();
+                Assert.IsTrue(right.Length>1);
+                Assert.IsTrue(right.SelectMany(p=>p.Points).All(v=>v.X>=4762-.001&&v.X<=4838+.001&&v.Y>=-.001&&v.Y<=2400+.001));
+                Assert.AreEqual(0,right.SelectMany(p=>p.Points).Min(v=>v.Y),1e-6);
+                Assert.IsTrue(u.Paths.Where(p=>p.Kind==DraftKind.SheetA||p.Kind==DraftKind.SheetB).SelectMany(p=>p.Points).Any(v=>Math.Abs(v.Y)<.001&&v.X>4800));
+            }
+            s.DoubleJamb=true;
+            var doubled=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s,new[]{new PlanOpening(0,1800,2800)});
+            Assert.AreEqual(4,doubled.Paths.Count(p=>p.Kind==DraftKind.Opening));
+        }
+
+        [TestMethod]
+        public void DynamicBoardIsOptInOnlyForExactRectanglesAndDoesNotAlterLayerIdentity()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=true,DrawDimensions=false};
+            var a=new DraftPath(new[]{P(0,0),P(1220,0),P(1220,2440),P(0,2440)},true,DraftKind.SheetA,1);
+            var b=new DraftPath(a.Points,true,DraftKind.SheetB,2);
+            var cut=new DraftPath(new[]{P(0,0),P(1220,0),P(1220,1000),P(600,1000),P(600,2440),P(0,2440)},true,DraftKind.SheetA);
+            var diagonal=new DraftPath(new[]{P(0,0),P(1220,2440),P(1220,0),P(0,2440)},true,DraftKind.SheetA);
+            Assert.IsTrue(a.IsBoardRectangle&&b.IsBoardRectangle);
+            Assert.IsFalse(cut.IsBoardRectangle||diagonal.IsBoardRectangle);
+            Assert.AreEqual(DraftMemberRole.None,s.DynamicRole(a));
+            var before=s.Fingerprint();s.UseDynamicSheetBlock=true;
+            Assert.AreNotEqual(before,s.Fingerprint());
+            Assert.AreEqual(DraftMemberRole.SheetRectangle,s.DynamicRole(a));
+            Assert.AreEqual(DraftMemberRole.SheetRectangle,s.DynamicRole(b));
+            Assert.AreEqual("HNL_VACH_TAM_A_L02",s.Layer(a.OutputKind,a.LayerIndex));
+            Assert.AreEqual("HNL_VACH_TAM_B_L03",s.Layer(b.OutputKind,b.LayerIndex));
+            Assert.AreEqual(DraftMemberRole.None,s.DynamicRole(cut));
+            Assert.AreEqual(DraftMemberRole.None,s.DynamicRole(diagonal));
+            s.DrawSheets=false;Assert.AreEqual(DraftMemberRole.None,s.DynamicRole(a));
+            s.DrawSheets=true;s.Mode=DraftMode.WallPlan;Assert.AreEqual(DraftMemberRole.None,s.DynamicRole(a));
         }
 
         [TestMethod]
