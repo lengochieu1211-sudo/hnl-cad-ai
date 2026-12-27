@@ -108,7 +108,7 @@ namespace HNL.VXT.UI.Views
                 Input(c,"Bản C (mm)",nameof(vm.StudWidth));Input(c,"Cánh C",nameof(vm.StudFlange));
                 Input(c,"Mép gập C",nameof(vm.StudLip));Input(c,"Dày thép C",nameof(vm.StudGauge));
                 Input(c,"Bước xương",nameof(vm.StudSpacing));Input(c,"Lệch đầu",nameof(vm.StartOffset));
-                Check(c,"Đảo hướng rải",nameof(vm.Reverse));Check(c,"Đảo tiết diện C",nameof(vm.FlipProfile));
+                Combo(c,"Hướng rải C",nameof(vm.StudDirections),nameof(vm.StudDirection));Check(c,"Đảo tiết diện C",nameof(vm.FlipProfile));
                 var dynamicC=new StackPanel();dynamicC.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsWallElevation)){Converter=new BooleanToVisibilityConverter()});
                 Check(dynamicC,"Dùng Block động C",nameof(vm.UseDynamicStudBlock),"Chọn Block mẫu C khi xem trước.");
                 dynamicC.SetBinding(IsEnabledProperty,new Binding(nameof(vm.DrawStuds)));
