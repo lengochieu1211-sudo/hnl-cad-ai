@@ -22,6 +22,56 @@ namespace HNL.VXT.Core.Tests
             return list;
         }
         [TestMethod]
+        public void OpeningSetbackDoorThreeWindowFourAndSharedOutputLayers()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=false,DrawDimensions=true};
+            Assert.IsFalse(s.SelectWallOpenings);
+            Assert.AreEqual(0,s.OpeningSetback,1e-9);
+            var original=s.Fingerprint();
+            s.SelectWallOpenings=true;s.OpeningSetback=15.9;
+            Assert.AreNotEqual(original,s.Fingerprint());
+            var door=new OpenRect(1500,0,2500,2100);
+            var window=new OpenRect(3500,900,4500,2000);
+            var plan=WallDraftPlanner.BuildElevation(6000,3000,new[]{door,window},s);
+            var headers=plan.Paths.Where(x=>x.Kind==DraftKind.Opening&&x.MemberRole==DraftMemberRole.HorizontalTrack).ToArray();
+            Assert.AreEqual(3,headers.Length);
+            Assert.IsTrue(headers.Any(x=>Math.Abs(x.Points.Min(v=>v.X)-1484.1)<.001&&Math.Abs(x.Points.Min(v=>v.Y)-2115.9)<.001));
+            Assert.IsTrue(headers.Any(x=>Math.Abs(x.Points.Min(v=>v.X)-3484.1)<.001&&Math.Abs(x.Points.Min(v=>v.Y)-2015.9)<.001));
+            Assert.IsTrue(headers.Any(x=>Math.Abs(x.Points.Max(v=>v.Y)-884.1)<.001));
+            Assert.IsTrue(headers.All(x=>x.OutputKind==DraftKind.Track&&s.Layer(x.OutputKind)==s.TrackLayer));
+            Assert.IsTrue(plan.Paths.Where(x=>x.Kind==DraftKind.Opening&&x.MemberRole==DraftMemberRole.VerticalStud).All(x=>x.OutputKind==DraftKind.Stud&&s.Layer(x.OutputKind)==s.StudLayer));
+            Assert.IsTrue(plan.Dimensions.Any(x=>Math.Abs(x.A.X-1500)<.001&&Math.Abs(x.B.X-2500)<.001));
+            Assert.ThrowsException<InvalidOperationException>(()=>WallDraftPlanner.BuildElevation(6000,3000,new[]{new OpenRect(1500,10,2500,2100)},s));
+        }
+
+        [TestMethod]
+        public void SelectedPolylineDoorOnFloorMakesNotchAndWindowRemainsFourSided()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=false,DrawDimensions=false};
+            var door=new Boundary2(new[]{P(1500,0),P(2500,0),P(2500,2100),P(1500,2100)});
+            var window=new Boundary2(new[]{P(3500,900),P(4500,900),P(4500,2000),P(3500,2000)});
+            var plan=WallDraftPlanner.BuildElevation(Rect(6000,3000),new[]{door,window},s);
+            Assert.AreEqual(2,plan.OpeningCount);
+            var tracks=plan.Paths.Where(x=>x.OutputKind==DraftKind.Track).ToArray();
+            Assert.IsFalse(tracks.Any(x=>x.Points.Min(v=>v.Y)<.001&&x.Points.Min(v=>v.X)<2000&&x.Points.Max(v=>v.X)>2000));
+            Assert.IsTrue(tracks.Any(x=>Math.Abs(x.Points.Min(v=>v.Y)-2115.9)<.001&&x.Points.Min(v=>v.X)<2000&&x.Points.Max(v=>v.X)>2000));
+            Assert.IsTrue(tracks.Any(x=>Math.Abs(x.Points.Max(v=>v.Y)-884.1)<.001&&x.Points.Min(v=>v.X)<4000&&x.Points.Max(v=>v.X)>4000));
+        }
+
+        [TestMethod]
+        public void UPlanOpeningSetbackOnlyFrameAndFinishedBoardEdgesStayFixed()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=true,DrawDimensions=false};
+            var path=new[]{P(0,0),P(0,2400),P(4800,2400),P(4800,0)};
+            var plan=WallDraftPlanner.BuildPlan(path,s,new[]{new PlanOpening(1,1800,2800)});
+            Assert.AreEqual(1,plan.OpeningCount);
+            Assert.IsTrue(plan.Paths.Where(x=>x.Kind==DraftKind.Opening).All(x=>x.OutputKind==DraftKind.Stud));
+            Assert.IsTrue(plan.Paths.Where(x=>x.Kind==DraftKind.Track).SelectMany(x=>x.Points).Any(v=>Math.Abs(v.X-1784.1)<.001));
+            Assert.IsTrue(plan.Paths.Where(x=>x.Kind==DraftKind.SheetA||x.Kind==DraftKind.SheetB).SelectMany(x=>x.Points).Any(v=>Math.Abs(v.X-1800)<.001));
+            Assert.IsTrue(plan.Paths.Where(x=>x.Kind==DraftKind.SheetA||x.Kind==DraftKind.SheetB).SelectMany(x=>x.Points).Any(v=>Math.Abs(v.X-2800)<.001));
+        }
+
+        [TestMethod]
         public void DefaultWallStudPitch610DoesNotChangeCeilingXp()
         {
             var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=false,DrawDimensions=false};
