@@ -329,14 +329,14 @@ namespace HNL.VXT.AutoCAD
                         {
                             CheckContext();
                             var shape=shapes[i];shapes[i]=null; // ownership transferred
-                            try{Style(shape,settings.Layer(path.Kind,path.LayerIndex),DraftCadRuntime.ColorIndex(path.Kind));}
+                            try{Style(shape,settings.Layer(path.OutputKind,path.LayerIndex),DraftCadRuntime.ColorIndex(path.OutputKind));}
                             catch{DisposeDrawable(shape);throw;}
                             AddDrawable(shape);expected++;
                         }
                         continue;
                     }
                     var entity=DraftCadRuntime.PathEntity(path,db);expected++;
-                    try{Style(entity,settings.Layer(path.Kind,path.LayerIndex),DraftCadRuntime.ColorIndex(path.Kind));}
+                    try{Style(entity,settings.Layer(path.OutputKind,path.LayerIndex),DraftCadRuntime.ColorIndex(path.OutputKind));}
                     catch{DisposeDrawable(entity);throw;}
                     // AddDrawable takes ownership or disposes on failure.
                     AddDrawable(entity);
