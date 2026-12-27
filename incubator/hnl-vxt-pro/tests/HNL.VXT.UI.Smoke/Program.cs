@@ -183,7 +183,7 @@ namespace HNL.VXT.UI.Smoke
                 var cBlock=Find<CheckBox>(view,c=>(System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path)==nameof(wall.UseDynamicStudBlock));
                 var uBlock=Find<CheckBox>(view,c=>(System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path)==nameof(wall.UseDynamicTrackBlock));
                 Require(cBlock!=null&&uBlock!=null,"both independent actual wall Block toggles wired");
-                foreach(var property in new[]{nameof(wall.Reverse),nameof(wall.FlipProfile),nameof(wall.UseDynamicStudBlock),nameof(wall.UseDynamicTrackBlock)})
+                foreach(var property in new[]{nameof(wall.FlipProfile),nameof(wall.UseDynamicStudBlock),nameof(wall.UseDynamicTrackBlock)})
                 {
                     var toggle=Find<CheckBox>(view,c=>System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path==property);
                     var row=toggle?.Parent as Grid;
@@ -199,6 +199,24 @@ namespace HNL.VXT.UI.Smoke
                 Require(!wall.Snapshot().UseDynamicTrackBlock&&wall.UseDynamicTrackBlock,"plan disables but retains elevation sample preference");
                 wall.WallMode="Mặt đứng";uBlock.IsChecked=false;Drain(view);
                 Console.WriteLine("PASS actual wall independent dynamic C/U toggles and plan-mode scope.");
+                var studDirection=Find<ComboBox>(view,c=>System.Windows.Data.BindingOperations.GetBindingExpression(c,ComboBox.SelectedItemProperty)?.ParentBinding.Path.Path==nameof(wall.StudDirection));
+                Require(studDirection!=null&&Equals(studDirection.SelectedItem,"Tự động")&&wall.Snapshot().AutoStudDirection,"wall direction default auto");
+                studDirection.SelectedItem="Phải → trái";Drain(view);
+                Require(wall.Snapshot().Reverse&&!wall.Snapshot().AutoStudDirection,"manual right-to-left");
+                wall.WallMode="Mặt bằng";Drain(view);
+                Require(wall.StudDirection=="Từ cuối tuyến"&&wall.Snapshot().Reverse,"plan preserves reverse direction label");
+                studDirection.SelectedItem="Từ đầu tuyến";Drain(view);
+                Require(!wall.Snapshot().AutoStudDirection&&!wall.Snapshot().Reverse,"manual forward");
+                studDirection.SelectedItem="Tự động";wall.WallMode="Mặt đứng";Drain(view);
+                Require(wall.Snapshot().AutoStudDirection,"auto survives mode switch");
+                wall.StudSpacing="610";studDirection.BringIntoView();Drain(view);
+                Save(view,outDir,"wall-stud-direction-auto.png",144);
+                studDirection.ApplyTemplate();studDirection.IsDropDownOpen=true;Drain(view);
+                var directionPopup=studDirection.Template.FindName("PART_Popup",studDirection) as System.Windows.Controls.Primitives.Popup;
+                var directionChild=directionPopup?.Child as FrameworkElement;
+                Require(directionPopup!=null&&directionPopup.IsOpen&&directionChild!=null&&directionChild.ActualWidth>0,"actual wall stud direction popup opens");
+                Save(directionChild,outDir,"wall-stud-direction-dropdown.png",144);
+                studDirection.IsDropDownOpen=false;Drain(view);
                 wall.DrawSheets=true;Drain(view);
                 var boardBlock=Find<CheckBox>(view,c=>System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path==nameof(wall.UseDynamicSheetBlock));
                 Require(boardBlock!=null&&boardBlock.IsChecked==false&&!wall.Snapshot().UseDynamicSheetBlock,"board block checkbox default off");
@@ -206,6 +224,7 @@ namespace HNL.VXT.UI.Smoke
                 boardBlock.IsChecked=true;Drain(view);
                 Require(wall.Snapshot().UseDynamicSheetBlock&&!wall.Snapshot().UseDynamicStudBlock&&!wall.Snapshot().UseDynamicTrackBlock,"board block independently enabled");
                 Save(view,outDir,"wall-dynamic-board-toggle-on.png",144);
+                wall.StudSpacing="1210/3"; // restore arithmetic fixture only after default screenshots
                 wall.WallMode="Mặt bằng";Drain(view);
                 Require(!wall.Snapshot().UseDynamicSheetBlock&&wall.UseDynamicSheetBlock,"plan disables board blocks without forgetting preference");
                 wall.WallMode="Mặt đứng";boardBlock.IsChecked=false;wall.DrawSheets=false;Drain(view);
