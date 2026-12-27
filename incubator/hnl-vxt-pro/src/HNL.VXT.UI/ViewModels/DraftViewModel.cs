@@ -75,6 +75,10 @@ namespace HNL.VXT.UI.ViewModels
         private bool _draftDrawDimensions=true;
         public bool DrawDimensions{get=>_draftDrawDimensions;set=>Assign(ref _draftDrawDimensions,value,nameof(DrawDimensions));}
         private bool _draftDoubleJamb=true;
+        private bool selectWallOpenings;
+        public bool SelectWallOpenings{get=>selectWallOpenings;set=>Assign(ref selectWallOpenings,value,nameof(SelectWallOpenings));}
+        private string _draftOpeningSetback="0";
+        public string OpeningSetback{get=>_draftOpeningSetback;set=>Assign(ref _draftOpeningSetback,value,nameof(OpeningSetback));}
         public bool DoubleJamb{get=>_draftDoubleJamb;set=>Assign(ref _draftDoubleJamb,value,nameof(DoubleJamb));}
         private bool _draftAllowCrossSeams;
         public bool AllowCrossSeams{get=>_draftAllowCrossSeams;set=>Assign(ref _draftAllowCrossSeams,value,nameof(AllowCrossSeams));}
@@ -137,6 +141,7 @@ namespace HNL.VXT.UI.ViewModels
             Update(ref _draftStudSpacing,nameof(StudSpacing));
             Update(ref _draftMaxXpGap,nameof(MaxXpGap));
             Update(ref _draftStartOffset,nameof(StartOffset));
+            Update(ref _draftOpeningSetback,nameof(OpeningSetback));
             Update(ref _draftSheetWidth,nameof(SheetWidth));
             Update(ref _draftSheetLength,nameof(SheetLength));
             Update(ref _draftMinimumPiece,nameof(MinimumPiece));
@@ -218,8 +223,9 @@ namespace HNL.VXT.UI.ViewModels
                 if(DrawStuds||IsWallElevation&&DrawSheets)
                 {s.StudSpacing=Read(StudSpacing,"Bước xương");s.StartOffset=Read(StartOffset,"Lệch đầu");}
                 s.Reverse=Reverse;s.FlipProfile=FlipProfile;s.DoubleJamb=DoubleJamb;
+                s.SelectWallOpenings=SelectWallOpenings;
+                s.OpeningSetback=SelectWallOpenings?Read(OpeningSetback,"Lùi xương từ mép hoàn thiện"):0;
                 s.StudLayer=DrawStuds?StudLayer:s.StudLayer;s.TrackLayer=DrawTracks?TrackLayer:s.TrackLayer;
-                s.OpeningLayer=DrawStuds||DrawTracks?OpeningLayer:s.OpeningLayer;
                 if(!IsWallElevation||DrawSheets){s.FaceA=Layers(FaceA);s.FaceB=Layers(FaceB);}
                 if(DrawSheets){s.SheetLayerA=SheetLayerA;s.SheetLayerB=SheetLayerB;}
             }
