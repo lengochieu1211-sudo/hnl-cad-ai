@@ -98,8 +98,21 @@ namespace HNL.VXT.Core.Drafting
                     void AddProfile(double x,bool jamb)
                     {
                         var center=p.a+p.u*x;
-                        var u=settings.FlipProfile?p.u*(-1):p.u;
-                        var n=settings.FlipProfile?p.n*(-1):p.n;
+                        var flip=settings.FlipProfile;
+                        if(jamb)
+                            foreach(var o in segOpen)
+                            {
+                                var f=settings.StudFlange;
+                                // A C web is the -local X face. Keep the jamb web
+                                // toward the rough opening so return boards have a
+                                // steel fastening face; mirror the optional sister C.
+                                if(Math.Abs(x-(o.Start-.5*f))<T){flip=true;break;}
+                                if(Math.Abs(x-(o.End+.5*f))<T){flip=false;break;}
+                                if(settings.DoubleJamb&&Math.Abs(x-(o.Start-1.5*f))<T){flip=false;break;}
+                                if(settings.DoubleJamb&&Math.Abs(x-(o.End+1.5*f))<T){flip=true;break;}
+                            }
+                        var u=flip?p.u*(-1):p.u;
+                        var n=flip?p.n*(-1):p.n;
                         plan.Paths.Add(new DraftPath(CSection(settings).Select(v=>center+u*v.X+n*v.Y),true,jamb?DraftKind.Opening:DraftKind.Stud));
                         if(++plan.StudCount>MaximumStuds)throw Invalid("Quá nhiều xương.");
                     }
