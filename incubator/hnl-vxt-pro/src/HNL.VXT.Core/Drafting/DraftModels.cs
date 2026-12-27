@@ -36,6 +36,8 @@ namespace HNL.VXT.Core.Drafting
         public bool DrawSheets { get; set; }
         public bool DrawDimensions { get; set; } = true;
         public bool DoubleJamb { get; set; } = true;
+        public bool SelectWallOpenings { get; set; }
+        public double OpeningSetback { get; set; }
         public bool AllowCrossSeamsWithoutContinuousBacking { get; set; }
         public bool ReuseOffcuts { get; set; } = true;
         public double SheetWidth { get; set; } = 1220;
@@ -70,7 +72,7 @@ namespace HNL.VXT.Core.Drafting
             {
                 case DraftKind.Stud: return StudLayer;
                 case DraftKind.Track: return TrackLayer;
-                case DraftKind.Opening: return OpeningLayer;
+                case DraftKind.Opening: return StudLayer; // legacy callers without an explicit member role
                 case DraftKind.SheetA: return HcfLayerNames.SheetLayer(SheetLayerA, layer);
                 case DraftKind.SheetB: return HcfLayerNames.SheetLayer(SheetLayerB, layer);
                 case DraftKind.SheetCeiling: return HcfLayerNames.SheetLayer(CeilingSheetLayer, layer);
@@ -93,7 +95,7 @@ namespace HNL.VXT.Core.Drafting
                 }
                 roles.Add(layer,(kind,index));
             }
-            foreach(var path in plan.Paths)Register(path.Kind,path.LayerIndex);
+            foreach(var path in plan.Paths)Register(path.OutputKind,path.LayerIndex);
             if(plan.Dimensions.Count>0)Register(DraftKind.Dimension,0);
         }
         public string Fingerprint()
@@ -104,12 +106,12 @@ namespace HNL.VXT.Core.Drafting
                 Mode.ToString(), N(StudWidth), N(StudFlange), N(StudLip), N(StudGauge),
                 N(TrackWidth), N(TrackFlange), N(TrackGauge), N(StudSpacing), N(MaxXpGap), N(StartOffset),
                 Reverse.ToString(), FlipProfile.ToString(), DrawStuds.ToString(), DrawTracks.ToString(),
-                DrawSheets.ToString(), DrawDimensions.ToString(), DoubleJamb.ToString(),
+                DrawSheets.ToString(), DrawDimensions.ToString(), DoubleJamb.ToString(),SelectWallOpenings.ToString(),N(OpeningSetback),
                 UseDynamicStudBlock.ToString(), UseDynamicTrackBlock.ToString(),
                 AllowCrossSeamsWithoutContinuousBacking.ToString(), ReuseOffcuts.ToString(), N(SheetWidth), N(SheetLength),
                 N(MinimumPiece), N(MinimumStagger), N(Kerf), PreferredStart.ToString(), SheetDirection.ToString(),
                 string.Join(",", FaceA.Select(N)), string.Join(",", FaceB.Select(N)), string.Join(",", CeilingLayers.Select(N)),
-                StudLayer, TrackLayer, OpeningLayer, SheetLayerA, SheetLayerB, CeilingSheetLayer, DimLayer, DimStyle
+                StudLayer, TrackLayer, SheetLayerA, SheetLayerB, CeilingSheetLayer, DimLayer, DimStyle
             });
         }
         internal void Validate()
@@ -152,7 +154,7 @@ namespace HNL.VXT.Core.Drafting
                     throw new InvalidOperationException("Chọn ít nhất một lớp tấm vách.");
                 if(DrawStuds)LayerName(StudLayer);
                 if(DrawTracks)LayerName(TrackLayer);
-                if(DrawStuds||DrawTracks)LayerName(OpeningLayer);
+                Range(OpeningSetback,0,500,"Lùi xương từ mép hoàn thiện");
                 if(DrawSheets&&FaceA.Length>0)LayerName(SheetLayerA);
                 if(DrawSheets&&FaceB.Length>0)LayerName(SheetLayerB);
             }
@@ -181,6 +183,10 @@ namespace HNL.VXT.Core.Drafting
         public DraftKind Kind { get; }
         public int LayerIndex { get; }
         public DraftMemberRole MemberRole { get; }
+        // Opening reinforcement is still semantically identifiable, but shares
+        // the actual C/U layer and color in Preview and Create. Plan opening
+        // paths are C sections (MemberRole.None prevents native block use).
+        public DraftKind OutputKind => Kind!=DraftKind.Opening?Kind:MemberRole==DraftMemberRole.HorizontalTrack?DraftKind.Track:DraftKind.Stud;
         public DraftPath(IEnumerable<Point2> points, bool closed, DraftKind kind, int layerIndex = 0, DraftMemberRole memberRole = DraftMemberRole.None)
         { Points.AddRange(points); Closed = closed; Kind = kind; LayerIndex = layerIndex; MemberRole = memberRole; }
     }
