@@ -209,6 +209,7 @@ namespace HNL.VXT.UI.Smoke
                 openingSwitch.IsChecked=false;wall.WallMode="Mặt đứng";wall.OpeningSetback="0";Drain(view);
                 Require(!wall.Snapshot().SelectWallOpenings,"off clears opening selection request");
                 SaveWallUPlan(outDir);
+                SaveWallElevation(outDir);
                 Console.WriteLine("PASS wall opening toggle default off, shared plan/elevation setting, U geometry render.");
 
                 ClickDraftPreview(view,wall.PreviewCommand);
@@ -505,6 +506,42 @@ namespace HNL.VXT.UI.Smoke
             var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
             bmp.Render(visual);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
             using var stream=File.Create(Path.Combine(folder,"wall-U-engine-plan.png"));png.Save(stream);
+        }
+
+        private static void SaveWallElevation(string folder)
+        {
+            HNL.VXT.Core.Geometry.Point2 P(double x,double y)=>new HNL.VXT.Core.Geometry.Point2(x,y);
+            HNL.VXT.Core.Geometry.Boundary2 R(double a,double b,double c,double d)=>new HNL.VXT.Core.Geometry.Boundary2(new[]{P(a,b),P(c,b),P(c,d),P(a,d)});
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=false,DrawDimensions=false};
+            var plan=WallDraftPlanner.BuildElevation(R(0,0,4800,3000),new[]{R(1800,0,2800,2100)},s);
+            Require(plan.OpeningCount==1&&plan.StudCount>0&&plan.Paths.Count(p=>p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.HorizontalTrack)==1,"actual selected-polyline elevation with door");
+            const int width=1400,height=900;
+            var visual=new DrawingVisual();
+            using(var dc=visual.RenderOpen())
+            {
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(17,28,45)),null,new Rect(0,0,width,height));
+                Point Project(HNL.VXT.Core.Geometry.Point2 p)=>new Point(172+p.X*.22,765-p.Y*.22);
+                void Text(string content,double x,double y,double size,Brush brush)
+                {
+                    var ft=new FormattedText(content,System.Globalization.CultureInfo.GetCultureInfo("vi-VN"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),size,brush,1.0);
+                    dc.DrawText(ft,new Point(x,y));
+                }
+                Text("HCF — Mặt đứng vách có cửa",35,22,28,Brushes.White);
+                Text("Kết quả engine từ Polyline kín; khung C/U, tạm ẩn tấm để kiểm tra",35,60,17,Brushes.LightSteelBlue);
+                foreach(var path in plan.Paths)
+                {
+                    var aci=DraftColorPalette.DefaultAci(path.OutputKind);
+                    var color=aci==2?Brushes.Gold:aci==4?Brushes.Cyan:Brushes.DeepSkyBlue;
+                    var g=new StreamGeometry();
+                    using(var cx=g.Open()){cx.BeginFigure(Project(path.Points[0]),false,path.Closed);cx.PolyLineTo(path.Points.Skip(1).Select(Project).ToList(),true,false);}
+                    g.Freeze();dc.DrawGeometry(null,new Pen(color,1.5),g);
+                }
+                Text("Vách 4800 × 3000 mm • cửa 1000 × 2100 mm • lùi xương 15,9 mm",35,805,19,Brushes.White);
+                Text("Lưới C 610 liên tục từ mép • C đôi cạnh cửa • U ngang đầu cửa",35,845,17,Brushes.LightSteelBlue);
+            }
+            var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+            bmp.Render(visual);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
+            using var stream=File.Create(Path.Combine(folder,"wall-elevation-engine.png"));png.Save(stream);
         }
 
         private static void Save(FrameworkElement view, string folder, string name, double dpi)
