@@ -101,6 +101,28 @@ internal static class UiSmoke {
                 Check("PDF option preview reflects selected PC3/media and reverse order",pv.Text.Contains("High Quality Print")&&pv.Text.Contains("2 PDF")&&pv.Text.IndexOf("1. Mặt bằng vách",StringComparison.Ordinal)>=0);
                 Save(pdf,dest,"pdf_options_fixture");pdf.Close();
             }
+            // Actual PDF modal: known invalid settings must never enable the commit button.
+            var mixed=new List<Sheet>{new Sheet{Path=@"C:\Fixture\a.dwg",Name="A",Device="DWG To PDF.pc3",Media="A3",Style="monochrome.ctb"},new Sheet{Path=@"C:\Fixture\b.dwg",Name="B",Device="Other PDF.pc3",Media="A4",Style="monochrome.ctb"}};
+            using(var pdf=new PdfExportOptionsDialog(mixed,false,new[]{"DWG To PDF.pc3","Other PDF.pc3"},new[]{"monochrome.ctb","named.stb"},d=>new[]{"A3","A4"},new UiAppearance(UiTheme.Resolve("Cổ điển"),view.Font,true))){
+                pdf.Show(form);Flush(pdf);
+                var pv=(TextBox)pdf.Controls.Find("pdfPreview",true).Single();var confirm=Button(pdf,"pdfConfirm");
+                ((TextBox)pdf.Controls.Find("pdfFolder",true).Single()).Text=dest;Flush(pdf);
+                Check("PDF mixed PC3 blocks export with valid folder",!confirm.Enabled&&pv.Text.Contains("Chọn cùng máy in PDF"));
+                Combo(pdf,"pdfDevice").SelectedIndex=1;Flush(pdf);
+                Check("PDF explicit installed PC3 resolves mixed PC3",confirm.Enabled);
+                Combo(pdf,"pdfStyle").SelectedIndex=3;Flush(pdf);
+                Check("PDF opposite CTB/STB blocks export",!confirm.Enabled&&pv.Text.Contains("khác loại"));
+                Combo(pdf,"pdfStyle").SelectedIndex=0;Flush(pdf);
+                Check("PDF keep original CTB resolves mismatch",confirm.Enabled);pdf.Close();
+            }
+            mixed[1].Device="Printer.pc3";mixed[1].Media="MissingMedia";mixed[1].Style="missing.ctb";
+            using(var pdf=new PdfExportOptionsDialog(mixed,false,new[]{"DWG To PDF.pc3"},new[]{"monochrome.ctb"},d=>new[]{"A3","A4"},new UiAppearance(UiTheme.Resolve("Cổ điển"),view.Font,true))){
+                pdf.Show(form);Flush(pdf);var pv=(TextBox)pdf.Controls.Find("pdfPreview",true).Single();var confirm=Button(pdf,"pdfConfirm");
+                ((TextBox)pdf.Controls.Find("pdfFolder",true).Single()).Text=dest;Combo(pdf,"pdfDevice").SelectedIndex=1;Flush(pdf);
+                Check("PDF missing original paper and table blocked",!confirm.Enabled&&pv.Text.Contains("Chọn khổ giấy")&&pv.Text.Contains("Không tìm thấy CTB/STB"));
+                Combo(pdf,"pdfMedia").SelectedIndex=1;Combo(pdf,"pdfStyle").SelectedIndex=2;Flush(pdf);
+                Check("PDF valid paper/table overrides resolve preflight",confirm.Enabled);pdf.Close();
+            }
             // Use the exact same dialog constructors and shared style helpers as production.
             string[] skins={"Cổ điển","Liquid Glass","Liquid Glass Premium","Titanium Graphite","Frosted Light"};
             var classic=UiTheme.Resolve("Cổ điển");var liquid=UiTheme.Resolve("Liquid Glass");var frost=UiTheme.Resolve("Frosted Light");

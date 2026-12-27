@@ -278,9 +278,11 @@ namespace HnlLayout {
         private readonly Label message=new Label();
         private readonly Button ok=new Button();
         private readonly UiTheme palette;private readonly UiAppearance look;private bool updating;private string mediaWarning="";
+        private readonly HashSet<string> availableDevices,availableStyles;
         internal PdfOptions Result{get;private set;}internal string Destination{get;private set;}
         internal PdfExportOptionsDialog(List<Sheet> rows,bool split,string[] devices,string[] styles,Func<string,string[]> getMedia,UiAppearance appearance){
             sheets=rows.ToList();mediaSource=getMedia;look=appearance;palette=appearance.Theme;var theme=palette;
+            availableDevices=new HashSet<string>(devices,Core.Cmp);availableStyles=new HashSet<string>(styles,Core.Cmp);
             Name="pdfExportOptions";Text="Xuất PDF nhanh · xem trước thiết lập";ClientSize=new Size(680,630);MinimumSize=new Size(420,480);StartPosition=FormStartPosition.CenterParent;MaximizeBox=false;MinimizeBox=false;
             Font=look.Font;BackColor=theme.Surface;ForeColor=theme.Ink;AutoScaleMode=AutoScaleMode.Dpi;
             var panel=new UiCardTable{Dock=DockStyle.Fill,Padding=new Padding(look.Pad),ColumnCount=2,RowCount=12,AutoScroll=true,BackColor=theme.Surface};
@@ -309,7 +311,8 @@ namespace HnlLayout {
             foreach(var field in new[]{name,folder}){field.BackColor=theme.Input;field.ForeColor=theme.Ink;field.TextChanged+=(a,b)=>RefreshPreview();}
             foreach(var cb in new[]{mode,media,style,orientation,order})cb.SelectedIndexChanged+=(a,b)=>RefreshPreview();
             device.SelectedIndexChanged+=(a,b)=>{RefreshMedia();RefreshPreview();};stop.CheckedChanged+=(a,b)=>RefreshPreview();
-            ok.Click+=(a,b)=>{try{var result=Options();var ordered=result.Order(sheets);foreach(var row in ordered)result.Stem(row,0);
+            ok.Click+=(a,b)=>{try{var result=Options();var ordered=result.Order(sheets);for(int i=0;i<ordered.Count;i++)result.Stem(ordered[i],i);
+                var issues=KnownPlotIssues(result,ordered);if(issues.Count>0)throw new InvalidOperationException(issues[0]);
                 if(!Directory.Exists(folder.Text))throw new InvalidOperationException("Chọn thư mục xuất PDF.");
                 if(result.Overrides&&MessageBox.Show(this,"Chỉ áp dụng thiết lập lần xuất này thông qua Page Setup tạm. Có thể tốn thêm thời gian tạo bản sao. Bản vẽ và PC3 gốc không bị sửa. Kiểm tra PDF thực tế sau khi xuất.","Xác nhận tùy chỉnh PDF",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 Result=result;Destination=folder.Text;DialogResult=DialogResult.OK;Close();
@@ -330,9 +333,35 @@ namespace HnlLayout {
             updating=true;mediaWarning="";try{
                 string chosen=Chosen(device);if(chosen.Length==0&&sheets.Select(x=>x.Device).Distinct(Core.Cmp).Count()==1)chosen=sheets[0].Device;
                 media.Items.Clear();media.Items.Add(Keep);
-                if(chosen.Length>0)try{media.Items.AddRange(mediaSource(chosen));}catch(System.Exception ex){mediaWarning="Không đọc được khổ giấy PC3: "+ex.Message;}
+                if(!string.IsNullOrEmpty(chosen)&&availableDevices.Contains(chosen))try{media.Items.AddRange(mediaSource(chosen));}catch(System.Exception ex){mediaWarning="Không đọc được khổ giấy PC3: "+ex.Message;}
                 media.SelectedIndex=0;media.Enabled=media.Items.Count>1;
             }finally{updating=false;}
+        }
+        // Preview gates only defects established by the installed catalog and current snapshot.
+        // Native Publish still revalidates DWG identity, PlotStyleMode, PC3, media and output.
+        private List<string> KnownPlotIssues(PdfOptions options,List<Sheet> rows){
+            var issues=new List<string>();
+            if(rows.Count==0){issues.Add("Không có Layout.");return issues;}
+            if(options.Device.Length==0&&rows.Select(x=>x.Device).Distinct(Core.Cmp).Count()>1)
+                issues.Add("Chọn cùng máy in PDF trước khi xuất.");
+            if(mediaWarning.Length>0)issues.Add(mediaWarning);
+            foreach(var row in rows){
+                string d=options.Device.Length==0?row.Device:options.Device;
+                string m=options.Media.Length==0?row.Media:options.Media;
+                string s=options.Style.Length==0?row.Style:options.Style;
+                string label=row.Name+": ";
+                if(string.IsNullOrWhiteSpace(d)||!availableDevices.Contains(d))issues.Add(label+"Không có máy in PDF PC3 phù hợp.");
+                else if(string.IsNullOrWhiteSpace(m)||Core.Cmp.Equals(m,"None")||
+                        (mediaWarning.Length==0&&media.Items.Count>1&&!media.Items.Cast<string>().Skip(1).Contains(m,Core.Cmp)))
+                    issues.Add(label+"Chọn khổ giấy có trên PC3.");
+                if(!string.IsNullOrWhiteSpace(s)&&!Core.Cmp.Equals(s,"None")&&!availableStyles.Contains(s))
+                    issues.Add(label+"Không tìm thấy CTB/STB.");
+                if(options.Style.Length>0&&row.Style!=null&&
+                    ((row.Style.EndsWith(".ctb",StringComparison.OrdinalIgnoreCase)&&options.Style.EndsWith(".stb",StringComparison.OrdinalIgnoreCase))||
+                     (row.Style.EndsWith(".stb",StringComparison.OrdinalIgnoreCase)&&options.Style.EndsWith(".ctb",StringComparison.OrdinalIgnoreCase))))
+                    issues.Add(label+"CTB/STB khác loại với Page Setup gốc.");
+            }
+            return issues.Distinct(Core.Cmp).ToList();
         }
         private void RefreshPreview(){
             if(updating)return;
@@ -340,12 +369,11 @@ namespace HnlLayout {
                 var options=Options();var rows=options.Order(sheets);if(rows.Count==0)throw new InvalidOperationException("Không có Layout.");
                 var lines=new List<string>{rows.Count+" Layout · "+rows.Select(x=>x.Path).Distinct(Core.Cmp).Count()+" DWG · "+(options.Separate?rows.Count:1)+" PDF",options.Overrides?"Tùy chỉnh chỉ lần xuất này; PC3 gốc không đổi.":"Giữ nguyên Page Setup từng Layout.","Chất lượng theo PC3 đã cài; màu theo bảng nét hoặc màu đối tượng.","Xem trước danh sách, chưa phải hình in thực tế.",""};
                 for(int i=0;i<rows.Count;i++){var r=rows[i];lines.Add((i+1)+". "+r.Name+" | "+Path.GetFileName(r.Path)+" | "+(options.Device.Length==0?r.Device:options.Device)+" | "+(options.Media.Length==0?r.Media:options.Media)+" | "+(options.ObjectColors?"Màu đối tượng":options.Style.Length==0?r.Style:options.Style)+" | "+(options.Rotation.Length==0?r.Rotation:options.Rotation)+" | "+options.Stem(r,i)+".pdf");lines.Add("");}
-                if(options.Device.Length==0&&rows.Select(x=>x.Device).Distinct(Core.Cmp).Count()>1)lines.Add("CẢNH BÁO: Chọn cùng máy in PDF trước khi xuất.");
-                if(options.Style.Length>0&&rows.Any(r=>r.Style.EndsWith(".ctb",StringComparison.OrdinalIgnoreCase)&&options.Style.EndsWith(".stb",StringComparison.OrdinalIgnoreCase)||r.Style.EndsWith(".stb",StringComparison.OrdinalIgnoreCase)&&options.Style.EndsWith(".ctb",StringComparison.OrdinalIgnoreCase)))lines.Add("CẢNH BÁO: Có CTB/STB khác loại; kiểm tra trước khi in.");
-                if(mediaWarning.Length>0)lines.Add(mediaWarning);
+                var issues=KnownPlotIssues(options,rows);
+                foreach(var issue in issues)lines.Add("CẦN SỬA: "+issue);
                 if(options.Overrides)lines.Add("DSD trong job dùng để chẩn đoán, Page Setup tạm được dọn sau xuất. Không dùng DSD đó để in lại.");
-                preview.Lines=lines.ToArray();message.Text=Directory.Exists(folder.Text)?"Kiểm tra thông số rồi xuất.":"Chọn thư mục xuất; không ghi đè file.";
-                ok.Enabled=Directory.Exists(folder.Text)&&mediaWarning.Length==0;
+                preview.Lines=lines.ToArray();message.Text=issues.Count>0?"Còn "+issues.Count+" lỗi thiết lập; xem danh sách.":Directory.Exists(folder.Text)?"Kiểm tra thông số rồi xuất.":"Chọn thư mục xuất; không ghi đè file.";
+                ok.Enabled=Directory.Exists(folder.Text)&&issues.Count==0;
             }catch(System.Exception ex){preview.Text="";message.Text=ex.Message;ok.Enabled=false;}
         }
     }

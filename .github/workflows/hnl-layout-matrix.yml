@@ -1,4 +1,4 @@
-name: HNL Layout TEST matrix (HCF native tab stripe parity) · Administrator startup autoload TEST
+name: HNL Layout TEST matrix (HCF native tab stripe parity) · Administrator startup + PDF preflight TEST
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.
