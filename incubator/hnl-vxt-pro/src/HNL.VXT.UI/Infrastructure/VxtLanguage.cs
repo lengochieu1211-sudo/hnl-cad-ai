@@ -172,6 +172,19 @@ namespace HNL.VXT.UI.Infrastructure
             { "So le", "Staggered" },
             { "Lệch đầu tùy chỉnh", "Custom start offset" },
             { "Khoảng cách hai mặt đứng", "Elevation view gap" },
+            { "Tối thiểu 200 mm khi bật kích thước; 100 mm khi tắt.", "Minimum 200 mm with dimensions on; 100 mm with dimensions off." },
+            { "Nếu bước C khác hàng 1, chọn Lệch đầu tùy chỉnh.", "If C spacing differs from row 1, choose Custom start offset." },
+            { "Khoảng cách hai mặt đứng tối thiểu 200 mm khi bật kích thước.", "Elevation view gap must be at least 200 mm with dimensions enabled." },
+            { "Cùng tim/so le cần cùng bước C; chọn lệch đầu tùy chỉnh khi hai bước khác nhau.", "Aligned/staggered rows require identical C spacing; select Custom start offset for different spacings." },
+            { "Hai hàng khung C/U độc lập; không có tấm giữa. Tấm hồi theo cấu tạo duyệt.", "Two independent C/U rows; no board in the cavity. Jamb returns follow approved details." },
+            { "Hai mặt đứng đặt cạnh nhau; mỗi hàng có tấm mặt ngoài tương ứng, không có tấm giữa.", "Two elevations side by side; each row has only its corresponding outside board, with no board in the cavity." },
+            { "Mặt đứng theo biên kín vuông góc; kiểm tra cấu tạo gia cố và liên kết theo hồ sơ duyệt.", "Elevation follows the closed orthogonal boundary; verify reinforcement and connections against approved details." },
+            { "Không có C được vẽ để ghi kích thước tim xương.", "No C studs drawn for centre-to-centre dimensions." },
+            { "Hai hàng khung giao nhau/quá gần ở các đoạn không kề.", "Two frame rows intersect or are too close along nonadjacent segments." },
+            { "Lỗ mở không thuộc tuyến vách hai hàng.", "Opening is not on the two-row wall path." },
+            { "Đoạn vách hai hàng quá ngắn tại góc.", "Two-row wall segment is too short at a corner." },
+            { "Chỉ hỗ trợ 1 hoặc 2 hàng khung.", "Only one or two frame rows are supported." },
+            { "Bố trí hàng 2 không hợp lệ.", "Invalid row 2 alignment." },
             { "3a. Hàng khung thứ hai", "3a. Second frame row" },
             { "Dùng thông số hàng 1", "Use row 1 settings" },
             { "Bản C hàng 2", "Row 2 C web" },
@@ -557,6 +570,13 @@ namespace HNL.VXT.UI.Infrastructure
                 return string.Join("\n", text.Split('\n').Select(Status));
             if (text.StartsWith("⚠ ", StringComparison.Ordinal))
                 return "⚠ " + Status(text.Substring(2));
+            const string madePrefix="Đã tạo • ", madeSuffix=" • UNDO trong AutoCAD.";
+            if(text.StartsWith(madePrefix,StringComparison.Ordinal)&&text.EndsWith(madeSuffix,StringComparison.Ordinal))
+            {
+                var body=text.Substring(madePrefix.Length,text.Length-madePrefix.Length-madeSuffix.Length);
+                var translated=PreviewEnglish(body);
+                if(translated!=body) return "Created • "+translated+" • UNDO in AutoCAD.";
+            }
             var structured = PreviewEnglish(text);
             if (structured != text) return structured;
             var exact = English(text);
