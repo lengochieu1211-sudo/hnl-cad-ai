@@ -256,6 +256,77 @@ namespace HNL.VXT.Core.Tests
         }
 
         [TestMethod]
+        public void DualFramePlanHasOnlyTwoExternalBoardFacesAndIndependentRows()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,FrameRows=2,FrameGap=20,RowAlignment=DoubleWallAlignment.Staggered,
+                DrawSheets=true,DrawDimensions=true,SelectWallOpenings=true,OpeningSetback=15.9};
+            var openings=new[]{new PlanOpening(0,1800,2800)};
+            var plan=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s,openings);
+            Assert.AreEqual(1,plan.OpeningCount);
+            var fa=plan.Paths.Where(p=>p.Kind==DraftKind.SheetA).ToArray();
+            var fb=plan.Paths.Where(p=>p.Kind==DraftKind.SheetB).ToArray();
+            Assert.AreEqual(2,fa.Length);Assert.AreEqual(2,fb.Length);
+            Assert.IsTrue(fa.All(p=>p.FrameRow==1&&p.Points.All(v=>Math.Abs(v.Y-98.7)<.001)));
+            Assert.IsTrue(fb.All(p=>p.FrameRow==2&&p.Points.All(v=>Math.Abs(v.Y+98.7)<.001)));
+            // Among longitudinal board runs there is no centre skin.
+            Assert.IsFalse(plan.Paths.Where(p=>p.Kind==DraftKind.SheetA||p.Kind==DraftKind.SheetB)
+                .SelectMany(p=>p.Points).Any(v=>Math.Abs(v.Y)<86-.001));
+            foreach(var row in new[]{1,2})
+            {
+                var cs=plan.Paths.Where(p=>p.FrameRow==row&&p.OutputKind==DraftKind.Stud).ToArray();
+                Assert.AreEqual(2,cs.Count(p=>p.Kind==DraftKind.Opening));
+                Assert.IsTrue(cs.SelectMany(p=>p.Points).All(v=>row==1?v.Y>=10-.001&&v.Y<=86+.001:v.Y<=-10+.001&&v.Y>=-86-.001));
+                Assert.IsFalse(cs.SelectMany(p=>p.Points).Any(v=>v.X>1784.1+.001&&v.X<2815.9-.001));
+                var centers=cs.Select(p=>(p.Points.Min(v=>v.X)+p.Points.Max(v=>v.X))/2).ToArray();
+                Assert.IsTrue(centers.Any(x=>Math.Abs(x-(row==1?610:305))<.001));
+            }
+            Assert.AreEqual("HNL_VACH_C_H1",s.Layer(DraftKind.Stud,0,1));
+            Assert.AreEqual("HNL_VACH_C_H2",s.Layer(DraftKind.Stud,0,2));
+            Assert.AreEqual("HNL_VACH_TAM_A_L01",s.Layer(DraftKind.SheetA,0,1));
+            Assert.AreEqual("HNL_VACH_TAM_B_L01",s.Layer(DraftKind.SheetB,0,2));
+            Assert.IsTrue(plan.Dimensions.Any(d=>d.FrameRow==1&&d.Offset.Y>86));
+            Assert.IsTrue(plan.Dimensions.Any(d=>d.FrameRow==2&&d.Offset.Y< -86));
+            Assert.AreEqual(20,plan.Paths.Count(p=>p.Kind==DraftKind.OpeningSymbol));
+            Assert.AreEqual(0,plan.SheetCount);
+            s.Row2Same=false;s.Row2StudWidth=s.Row2TrackWidth=64;s.RowAlignment=DoubleWallAlignment.Aligned;
+            var asymmetric=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s,openings);
+            Assert.IsTrue(asymmetric.Paths.Where(p=>p.Kind==DraftKind.SheetA||p.Kind==DraftKind.SheetB)
+                .SelectMany(p=>p.Points).All(v=>Math.Abs(Math.Abs(v.Y)-92.7)<.001));
+            s.Row2StudSpacing=400;
+            Assert.ThrowsException<InvalidOperationException>(()=>WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s,openings));
+            s.RowAlignment=DoubleWallAlignment.Custom;s.Row2Offset=200;
+            Assert.IsTrue(WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s,openings).StudCount>0);
+        }
+
+        [TestMethod]
+        public void DualFrameUAndElevationDoorKeepSingleJambsAndOnePhysicalOpening()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,FrameRows=2,FrameGap=20,RowAlignment=DoubleWallAlignment.Aligned,
+                DrawSheets=true,DrawDimensions=false,SelectWallOpenings=true,OpeningSetback=15.9};
+            var u=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(0,2400),P(4800,2400),P(4800,0)},s,new[]{new PlanOpening(1,1800,2800)});
+            Assert.AreEqual(1,u.OpeningCount);
+            Assert.IsTrue(u.Paths.Where(p=>p.Kind==DraftKind.SheetA).All(p=>p.FrameRow==1));
+            Assert.IsTrue(u.Paths.Where(p=>p.Kind==DraftKind.SheetB).All(p=>p.FrameRow==2));
+            Assert.IsTrue(u.Paths.Where(p=>p.Kind==DraftKind.OpeningSymbol).SelectMany(p=>p.Points)
+                .All(v=>Math.Abs(Math.Abs(v.Y-2400)-98.7)<.001));
+            s.Mode=DraftMode.WallElevation;s.DrawSheets=false;s.ElevationViewGap=500;
+            var door=new Boundary2(new[]{P(1800,0),P(2800,0),P(2800,2100),P(1800,2100)});
+            var elev=WallDraftPlanner.BuildElevation(Rect(4800,3000),new[]{door},s);
+            Assert.AreEqual(1,elev.OpeningCount);
+            foreach(var id in new[]{1,2})
+            {
+                Assert.AreEqual(2,elev.Paths.Count(p=>p.FrameRow==id&&p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.VerticalStud));
+                Assert.AreEqual(1,elev.Paths.Count(p=>p.FrameRow==id&&p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.HorizontalTrack));
+            }
+            Assert.IsTrue(elev.Paths.Where(p=>p.FrameRow==2).SelectMany(v=>v.Points).All(p=>p.X>=5300-.001));
+            s.DrawSheets=true;s.AllowCrossSeamsWithoutContinuousBacking=true;s.SheetDirection=SheetDirection.Mixed;
+            var sheets=WallDraftPlanner.BuildElevation(6100,2440,null,s);
+            Assert.AreEqual(2*6100*2440.0,sheets.CoveredArea,.01);
+            Assert.IsTrue(sheets.Paths.Where(p=>p.Kind==DraftKind.SheetA).All(p=>p.FrameRow==1));
+            Assert.IsTrue(sheets.Paths.Where(p=>p.Kind==DraftKind.SheetB).All(p=>p.FrameRow==2));
+        }
+
+        [TestMethod]
         public void DefaultWallStudPitch610DoesNotChangeCeilingXp()
         {
             var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=false,DrawDimensions=false};
