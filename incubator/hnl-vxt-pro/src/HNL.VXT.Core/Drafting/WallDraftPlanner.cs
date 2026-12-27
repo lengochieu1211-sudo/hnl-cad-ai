@@ -15,11 +15,11 @@ namespace HNL.VXT.Core.Drafting
     {
         private const double T=0.1;
         private const int MaximumStuds=2000;
-        public static DraftPlan BuildPlan(IReadOnlyList<Point2> centerline,DraftSettings settings, IReadOnlyList<PlanOpening> sourceOpenings=null)
+        public static DraftPlan BuildPlan(IReadOnlyList<Point2> centerline,DraftSettings settings, IReadOnlyList<PlanOpening> sourceOpenings=null,IReadOnlyList<(double left,double right)> gridReferences=null)
         {
             settings.Validate();
             if(settings.Mode!=DraftMode.WallPlan)throw Invalid("Sai chế độ mặt bằng.");
-            if(settings.AutoStudDirection&&settings.DrawStuds)return ChooseDirection(settings,s=>BuildPlan(centerline,s,sourceOpenings));
+            if(settings.AutoStudDirection&&settings.DrawStuds)return ChooseDirection(settings,s=>BuildPlan(centerline,s,sourceOpenings,gridReferences));
             if(centerline==null||centerline.Count<2||centerline.Count>64)throw Invalid("Tuyến cần 2–64 điểm.");
             if(centerline.First().DistanceTo(centerline.Last())<T)throw Invalid("Tuyến kín/nhánh T/X chưa hỗ trợ trong TEST.");
             var paths=new List<(Point2 a,Point2 u,Point2 n,double len)>();
@@ -33,6 +33,7 @@ namespace HNL.VXT.Core.Drafting
                     throw Invalid("TEST chỉ hỗ trợ tuyến thẳng hoặc gấp khúc vuông góc; bỏ đỉnh thừa cùng phương.");
                 paths.Add((a,u,n,len));
             }
+            if(settings.FrameRows==2)return BuildDoublePlan(centerline,settings,sourceOpenings,paths);
             double half=Math.Max(settings.StudWidth,settings.TrackWidth)/2;
             var outer=half+Math.Max(settings.FaceA.Sum(),settings.FaceB.Sum());
             for(var i=0;i<paths.Count;i++)for(var j=i+2;j<paths.Count;j++)
@@ -118,7 +119,7 @@ namespace HNL.VXT.Core.Drafting
                         if(++plan.StudCount>MaximumStuds)throw Invalid("Quá nhiều xương.");
                     }
                     var positions=new List<(double x,bool jamb)>();
-                    foreach(var x in ReferenceGrid(start,end,0,p.len,settings.StudSpacing,settings.StartOffset,settings.Reverse,settings.StudFlange))
+                    foreach(var x in ReferenceGrid(start,end,gridReferences==null?0:gridReferences[i].left,gridReferences==null?p.len:gridReferences[i].right,settings.StudSpacing,settings.StartOffset,settings.Reverse,settings.StudFlange))
                     {
                         var f=settings.StudFlange/2;
                         if(segOpen.Any(o=>x+f>o.Start-jambWidth+T&&x-f<o.End+jambWidth-T))continue;
@@ -203,6 +204,123 @@ namespace HNL.VXT.Core.Drafting
             return plan;
         }
 
+        // Each physical row is solved by the same guarded single-row planner
+        // with its cavity-facing board array empty. Two longitudinal board faces
+        // only; no hidden centre skin or shared U between rows.
+        private static DraftPlan BuildDoublePlan(IReadOnlyList<Point2> centerline,DraftSettings settings,IReadOnlyList<PlanOpening> sourceOpenings,
+            List<(Point2 a,Point2 u,Point2 n,double len)> paths)
+        {
+            var a=settings.RowSettings(1);var b=settings.RowSettings(2);
+            double wa=Math.Max(a.StudWidth,a.TrackWidth),wb=Math.Max(b.StudWidth,b.TrackWidth);
+            var half=(wa+settings.FrameGap+wb)/2;
+            var shiftA=half-wa/2;var shiftB=-half+wb/2;
+            var outer=half+Math.Max(settings.FaceA.Sum(),settings.FaceB.Sum());
+            // The complete twin assembly, not just each isolated row, must fit
+            // around non-adjacent legs of an orthogonal path.
+            for(int i=0;i<paths.Count;i++)for(int j=i+2;j<paths.Count;j++)
+                if(SegmentDistance(paths[i].a,centerline[i+1],paths[j].a,centerline[j+1])<=outer*2+T)
+                    throw Invalid("Hai hàng khung giao nhau/quá gần ở các đoạn không kề.");
+            var openings=(sourceOpenings??Array.Empty<PlanOpening>()).ToArray();
+            if(openings.Any(o=>o.Segment<0||o.Segment>=paths.Count||o.Start<0||o.End>paths[o.Segment].len||o.End-o.Start<=T))
+                throw Invalid("Lỗ mở không thuộc tuyến vách hai hàng.");
+            var result=new DraftPlan{Mode=DraftMode.WallPlan,ResolvedStudReverse=settings.Reverse,OpeningCount=openings.Length};
+            void AddRow(DraftSettings row,int id,double shift)
+            {
+                var offsetPath=new List<Point2>{centerline[0]+paths[0].n*shift};
+                for(int i=1;i<centerline.Count-1;i++)offsetPath.Add(centerline[i]+(paths[i-1].n+paths[i].n)*shift);
+                offsetPath.Add(centerline.Last()+paths.Last().n*shift);
+                var starts=paths.Select((p,i)=>Dot(offsetPath[i]-p.a,p.u)).ToArray();
+                var ends=paths.Select((p,i)=>Dot(offsetPath[i+1]-p.a,p.u)).ToArray();
+                for(int i=0;i<paths.Count;i++)
+                    if(ends[i]-starts[i]<=T)throw Invalid("Đoạn vách hai hàng quá ngắn tại góc.");
+                var reference=paths.Select((p,i)=>(left:-starts[i],right:p.len-starts[i])).ToArray();
+                var moved=openings.Select(o=>new PlanOpening(o.Segment,o.Start-starts[o.Segment],o.End-starts[o.Segment])).ToArray();
+                bool hidden=!row.DrawStuds&&!row.DrawTracks&&!row.DrawSheets;
+                if(hidden)row.DrawTracks=true; // still validate physical row clearance; do not emit hidden row.
+                var single=BuildPlan(offsetPath,row,moved,reference);
+                if(!hidden)MergeRow(result,single,id,planMode:true);
+            }
+            AddRow(a,1,shiftA);AddRow(b,2,shiftB);
+            foreach(var o in openings)
+            {
+                var p=paths[o.Segment];var length=o.End-o.Start;
+                var count=(int)Math.Max(2,Math.Min(64,Math.Ceiling(length/100.0)));
+                var dash=length/(count+.6*(count-1));var pitch=1.6*dash;
+                // Only two exterior finished opening edges, not the internal
+                // gap, are represented by dashed annotation.
+                var faceA=half+settings.FaceA.Sum();var faceB=-half-settings.FaceB.Sum();
+                void FaceLine(double x1,double x2,double off,DraftKind kind)
+                    =>result.Paths.Add(new DraftPath(new[]{p.a+p.u*x1+p.n*off,p.a+p.u*x2+p.n*off},false,kind));
+                foreach(var off in new[]{faceA,faceB})
+                    for(int k=0;k<count;k++)
+                    {
+                        var x=o.Start+k*pitch;FaceLine(x,k==count-1?o.End:x+dash,off,DraftKind.OpeningSymbol);
+                    }
+                // The finished jamb return is transverse only. Its backing
+                // is at the two individual rows, never a continuous central skin.
+                if(settings.DrawSheets)
+                    foreach(var side in new[]{(finish:o.Start,rough:o.Start-settings.OpeningSetback),(finish:o.End,rough:o.End+settings.OpeningSetback)})
+                    {
+                        var finish=side.finish;
+                        // Exterior sheet ends; return face is a drawing outline
+                        // and not additional stock nor a prescribed row connection.
+                        result.Paths.Add(new DraftPath(new[]{p.a+p.u*finish+p.n*faceB,p.a+p.u*finish+p.n*faceA},false,DraftKind.SheetReturn));
+                        if(settings.OpeningSetback>T)
+                            foreach(var row in new[]{(shiftA,wa),(shiftB,wb)})
+                                result.Paths.Add(new DraftPath(new[]{p.a+p.u*side.rough+p.n*(row.Item1-row.Item2/2),p.a+p.u*side.rough+p.n*(row.Item1+row.Item2/2)},false,DraftKind.SheetReturn));
+                    }
+            }
+            result.Notes.Add("Hai hàng khung C/U độc lập; không có tấm giữa. Tấm hồi theo cấu tạo duyệt.");
+            settings.ValidateOutputLayers(result);
+            return result;
+        }
+
+        private static DraftPlan BuildDoubleElevation(DraftSettings settings,double width,Func<DraftSettings,DraftPlan> build)
+        {
+            if(width<=T||double.IsNaN(width)||double.IsInfinity(width))throw Invalid("Chiều rộng mặt đứng không hợp lệ.");
+            var a=settings.RowSettings(1);var b=settings.RowSettings(2);
+            var result=new DraftPlan{Mode=DraftMode.WallElevation,ResolvedStudReverse=settings.Reverse};
+            DraftPlan Add(DraftSettings row,int id)
+            {
+                bool hidden=!row.DrawStuds&&!row.DrawTracks&&!row.DrawSheets;
+                if(hidden)row.DrawTracks=true;
+                var single=build(row);
+                if(id==2)single.Transform(v=>v+new Point2(width+settings.ElevationViewGap,0));
+                if(!hidden)MergeRow(result,single,id,planMode:false);
+                return single;
+            }
+            var first=Add(a,1);var second=Add(b,2);
+            if(first.OpeningCount!=second.OpeningCount)throw Invalid("Lỗ mở hai hàng không đồng nhất.");
+            result.OpeningCount=first.OpeningCount;
+            result.Notes.Add("Hai mặt đứng đặt cạnh nhau; mỗi hàng có tấm mặt ngoài tương ứng, không có tấm giữa.");
+            settings.ValidateOutputLayers(result);
+            return result;
+        }
+        private static void MergeRow(DraftPlan target,DraftPlan row,int id,bool planMode)
+        {
+            foreach(var p in row.Paths)
+            {
+                if(planMode&&(p.Kind==DraftKind.OpeningSymbol||p.Kind==DraftKind.SheetReturn))continue;
+                target.Paths.Add(new DraftPath(p.Points,p.Closed,p.Kind,p.LayerIndex,p.MemberRole,id));
+            }
+            foreach(var d in row.Dimensions)
+            {
+                var offset=d.Offset;
+                if(planMode&&id==2)
+                {
+                    var v=d.B-d.A;var denom=Dot(v,v);
+                    if(denom>T*T){var projection=d.A+v*(Dot(d.Offset-d.A,v)/denom);offset=projection*2-d.Offset;}
+                }
+                target.Dimensions.Add(new DraftDim(d.A,d.B,offset,id));
+            }
+            target.StudCount+=row.StudCount;target.TrackCount+=row.TrackCount;target.SheetCount+=row.SheetCount;
+            target.OriginalSheets+=row.OriginalSheets;target.PurchasedArea+=row.PurchasedArea;target.CoveredArea+=row.CoveredArea;
+            target.ReusableRemainder+=row.ReusableRemainder;target.HasUnverifiedCrossSeams|=row.HasUnverifiedCrossSeams;
+            target.ShortStudBays+=row.ShortStudBays;target.StudGapPenalty+=row.StudGapPenalty;
+            target.Candidates.AddRange(row.Candidates);
+            foreach(var note in row.Notes)if(!target.Notes.Contains(note))target.Notes.Add(note);
+        }
+
         /// <summary>Closed orthogonal elevation, including steps, notches and closed internal openings.
         /// Uses the same validated domain as board layout, without replacing the boundary by its bounds.</summary>
         public static DraftPlan BuildElevation(Boundary2 boundary,IReadOnlyList<Boundary2> holes,DraftSettings settings)
@@ -210,6 +328,11 @@ namespace HNL.VXT.Core.Drafting
             settings.Validate();
             if(settings.Mode!=DraftMode.WallElevation)throw Invalid("Sai chế độ mặt đứng.");
             if(settings.AutoStudDirection&&(settings.DrawStuds||settings.DrawSheets))return ChooseDirection(settings,s=>BuildElevation(boundary,holes,s));
+            if(settings.FrameRows==2)
+            {
+                var box=boundary.GetBounds();
+                return BuildDoubleElevation(settings,box.Max.X-box.Min.X,s=>BuildElevation(boundary,holes,s));
+            }
             var finished=PrepareElevationOpenings(boundary,holes,0);
             var frame=PrepareElevationOpenings(boundary,holes,settings.OpeningSetback);
             // A true rectangular elevation with separate non-stacked rectangular
@@ -353,6 +476,7 @@ namespace HNL.VXT.Core.Drafting
             settings.Validate();
             if(settings.Mode!=DraftMode.WallElevation)throw Invalid("Sai chế độ mặt đứng.");
             if(settings.AutoStudDirection&&(settings.DrawStuds||settings.DrawSheets))return ChooseDirection(settings,s=>BuildElevation(width,height,input,s));
+            if(settings.FrameRows==2)return BuildDoubleElevation(settings,width,s=>BuildElevation(width,height,input,s));
             if(width<settings.StudFlange*2||height<settings.TrackFlange*2||width>100000||height>30000||
                 double.IsNaN(width)||double.IsNaN(height)) throw Invalid("Kích thước mặt đứng không hợp lệ.");
             var finishedOpens=(input??Array.Empty<OpenRect>()).OrderBy(o=>o.Left).ToList();
