@@ -358,12 +358,7 @@ namespace HNL.VXT.AutoCAD
             }
             catch { /* presentation cannot change transaction outcome */ }
         }
-        internal static short ColorIndex(DraftKind kind)
-        {
-            switch(kind)
-            { case DraftKind.Stud:return 2;case DraftKind.Track:return 4;case DraftKind.Opening:return 2;
-                case DraftKind.Dimension:return 151;case DraftKind.SheetB:return 6;default:return 5; }
-        }
+        internal static short ColorIndex(DraftKind kind) => DraftColorPalette.DefaultAci(kind);
         internal static void ApplyDraftStyle(Entity e,ObjectId layer,ObjectId linetype,short previewColor)
         {
             // Do not inherit a changing CELTYPE/CELTSCALE from the active CAD
