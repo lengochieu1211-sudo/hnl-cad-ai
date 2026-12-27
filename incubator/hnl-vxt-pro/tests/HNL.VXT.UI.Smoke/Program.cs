@@ -163,6 +163,8 @@ namespace HNL.VXT.UI.Smoke
                 Require(view.ViewModel.WallDraft.Available && view.ViewModel.CeilingDraft.Available, "optional drafting bridge enabled");
                 Require(Find<Button>(view,b=>b.Command==view.ViewModel.WallDraft.CreateCommand)!=null,"wall footer wired");
                 var wall=view.ViewModel.WallDraft;
+                Require(wall.StudSpacing=="610"&&Math.Abs(wall.Snapshot().StudSpacing-610)<1e-9,"fresh wall default C pitch 610 mm");
+                Require(view.ViewModel.CeilingDraft.MaxXpGap=="1220/3","ceiling XP default remains unchanged");
                 wall.StudSpacing="1210/3";
                 wall.WallMode="Mặt đứng";
                 wall.SheetWidth="invalid unused expression";
@@ -181,6 +183,12 @@ namespace HNL.VXT.UI.Smoke
                 var cBlock=Find<CheckBox>(view,c=>(System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path)==nameof(wall.UseDynamicStudBlock));
                 var uBlock=Find<CheckBox>(view,c=>(System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path)==nameof(wall.UseDynamicTrackBlock));
                 Require(cBlock!=null&&uBlock!=null,"both independent actual wall Block toggles wired");
+                foreach(var property in new[]{nameof(wall.Reverse),nameof(wall.FlipProfile),nameof(wall.UseDynamicStudBlock),nameof(wall.UseDynamicTrackBlock)})
+                {
+                    var toggle=Find<CheckBox>(view,c=>System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path==property);
+                    var row=toggle?.Parent as Grid;
+                    Require(row!=null&&row.MinHeight==18&&row.Margin.Top==3&&row.Margin.Bottom==3,"compact wall secondary switch gap: "+property);
+                }
                 cBlock.IsChecked=true;Drain(view);
                 Require(wall.Snapshot().UseDynamicStudBlock&&!wall.Snapshot().UseDynamicTrackBlock,"C only toggle");
                 uBlock.IsChecked=true;Drain(view);
@@ -213,6 +221,10 @@ namespace HNL.VXT.UI.Smoke
                 wall.SetStatus("Late callback after Hide",true);
                 Require(!wall.CreateCommand.CanExecute(null),"Hide rejects late pending Preview result");
                 Drain(view);
+                wall.StudSpacing="610";Drain(view);
+                ClickDraftPreview(view,wall.PreviewCommand);
+                Require(host.LastDraft!=null&&Math.Abs(host.LastDraft.StudSpacing-610)<1e-9,"610 mm applied to actual elevation preview");
+                wall.SetStatus("Chọn lại biên để xem trước.",false);Drain(view);
                 Save(view,outDir,"08-wall-elevation.png",120);
                 view.ViewModel.WallDraft.WallMode="Mặt bằng";
                 Drain(view);
