@@ -6,6 +6,8 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using HNL.VXT.Core.Drafting;
+using HNL.VXT.Core.Layout;
+using System.Text;
 using HNL.VXT.UI.Infrastructure;
 
 namespace HNL.VXT.AutoCAD
@@ -29,7 +31,9 @@ namespace HNL.VXT.AutoCAD
         private const double T=1e-6;
         internal static DraftWallBlockSample Select(Editor ed,Transaction tr,ObjectId space,DraftMemberRole role,ObjectId prior)
         {
-            var text=role==DraftMemberRole.VerticalStud?
+            var text=role==DraftMemberRole.SheetRectangle?
+                VxtLanguage.Pick("Chọn Block động mẫu tấm chữ nhật: ","Select a rectangular dynamic board sample block: "):
+                role==DraftMemberRole.VerticalStud?
                 VxtLanguage.Pick("Chọn Block động mẫu xương đứng C: ","Select a dynamic C stud sample block: "):
                 VxtLanguage.Pick("Chọn Block động mẫu xương nằm U: ","Select a dynamic U track sample block: ");
             bool canReuse=!prior.IsNull&&prior.IsValid&&!prior.IsErased;
@@ -76,11 +80,12 @@ namespace HNL.VXT.AutoCAD
         internal static BlockReference Append(DraftPath path,DraftWallBlockSample sample,BlockTableRecord ms,Transaction tr,
             Database db,ObjectId layer,ObjectId byLayerType)
         {
-            if(!path.Closed||path.Points.Count!=4||path.MemberRole==DraftMemberRole.None)
-                throw Error("Thiếu hình bao thanh vách hợp lệ.","Missing a valid wall member footprint.");
+            var board=path.IsBoardRectangle;
+            if(!path.Closed||path.Points.Count!=4||(!board&&path.MemberRole==DraftMemberRole.None))
+                throw Error("Thiếu hình bao vách/tấm hợp lệ.","Missing a valid wall or board footprint.");
             var box=Bounds(path);
             var vertical=path.MemberRole==DraftMemberRole.VerticalStud;
-            var start=vertical?new Point3d((box.x0+box.x1)/2,box.y0,0):new Point3d(box.x0,(box.y0+box.y1)/2,0);
+            var start=board?new Point3d(box.x0,box.y0,0):vertical?new Point3d((box.x0+box.x1)/2,box.y0,0):new Point3d(box.x0,(box.y0+box.y1)/2,0);
             var end=vertical?new Point3d(start.X,box.y1,0):new Point3d(box.x1,start.Y,0);
             var axis=(end-start).GetNormal();
             var normal=new Vector3d(-axis.Y,axis.X,0);
@@ -102,6 +107,12 @@ namespace HNL.VXT.AutoCAD
                 var applied=ReadValues(block);
                 if(sample.Values.Any(kv=>!applied.TryGetValue(kv.Key,out var value)||!Equals(kv.Value,value)))
                     throw Error("Không giữ được thuộc tính mẫu.","Cannot preserve the sample dynamic properties.");
+                if(board)
+                {
+                    FitBoard(block,box,sample);
+                    CheckContained(block,box);
+                    return block;
+                }
                 // No ordinary X scale, no silent downgrade to polylines.
                 if(!VxtDynamicBlockAdapter.TryApplyWallDynamicLength(block,start.DistanceTo(end),out var lengthProperty)||
                     !VxtDynamicBlockAdapter.TryAlignEvaluatedMember(block,start,end,out _))
@@ -119,6 +130,79 @@ namespace HNL.VXT.AutoCAD
                 return block;
             }
             catch {if(block.ObjectId.IsNull)block.Dispose();throw;}
+        }
+        private static string Key(string value)
+        {
+            var sb=new StringBuilder();
+            foreach(var ch in (value??"").Normalize(NormalizationForm.FormD).ToLowerInvariant())
+                if(char.IsLetterOrDigit(ch)&&CharUnicodeInfo.GetUnicodeCategory(ch)!=UnicodeCategory.NonSpacingMark)sb.Append(ch);
+            return sb.ToString();
+        }
+        private static string Description(DynamicBlockReferenceProperty p){try{return p.Description;}catch{return "";}}
+        private static void FitBoard(BlockReference block,(double x0,double y0,double x1,double y1) box,DraftWallBlockSample sample)
+        {
+            var old=block.GeometricExtents;
+            var oldW=old.MaxPoint.X-old.MinPoint.X;var oldH=old.MaxPoint.Y-old.MinPoint.Y;
+            var width=box.x1-box.x0;var height=box.y1-box.y0;
+            if(oldW<=T||oldH<=T||Math.Abs(old.MinPoint.Z)>T||Math.Abs(old.MaxPoint.Z)>T)
+                throw Error("Block mẫu tấm phải là hình chữ nhật phẳng.","Board sample must be a planar rectangle.");
+            var candidates=block.DynamicBlockReferencePropertyCollection.Cast<DynamicBlockReferenceProperty>()
+                .Where(p=>!p.ReadOnly&&p.Value is double&&!DynamicBlockPropertyPolicy.IsRisky(p.PropertyName,Description(p))).ToArray();
+            DynamicBlockReferenceProperty Choose(bool x,double original,double other)
+            {
+                var aliases=x?new[]{"width","w","rong","chieurong","ngang","distancex","distx","x"}:
+                    new[]{"height","h","cao","chieucao","doc","length","dai","chieudai","distancey","disty","y"};
+                var matching=candidates.Where(p=>Math.Abs((double)p.Value-original)<=T).ToArray();
+                var exact=matching.Where(p=>aliases.Contains(Key(p.PropertyName))).ToArray();
+                if(exact.Length==1)return exact[0];
+                if(exact.Length==0&&Math.Abs(original-other)>T&&matching.Length==1)return matching[0];
+                throw Error("Không nhận diện duy nhất thuộc tính rộng/dài của Block tấm. Chọn mẫu có Width/Height rõ ràng.","Board width/height properties are ambiguous. Select a sample with explicit Width/Height.");
+            }
+            var writeX=Math.Abs(oldW-width)>T;var writeY=Math.Abs(oldH-height)>T;
+            var px=writeX?Choose(true,oldW,oldH):null;var py=writeY?Choose(false,oldH,oldW):null;
+            if(px!=null&&py!=null&&px.PropertyName==py.PropertyName)
+                throw Error("Hai kích thước tấm không độc lập.","Board width and height are not independent.");
+            var changed=new HashSet<string>(StringComparer.Ordinal);
+            if(px!=null){px.Value=width;changed.Add(px.PropertyName);}
+            if(py!=null){py.Value=height;changed.Add(py.PropertyName);}
+            try{block.RecordGraphicsModified(true);}catch{}
+            var current=ReadValues(block);
+            if(sample.Values.Any(kv=>!changed.Contains(kv.Key)&&(!current.TryGetValue(kv.Key,out var v)||!Equals(kv.Value,v))))
+                throw Error("Kéo tấm làm đổi thuộc tính Block khác.","Board resizing changed unrelated dynamic properties.");
+            var extent=block.GeometricExtents;
+            if(Math.Abs(extent.MaxPoint.X-extent.MinPoint.X-width)>T||Math.Abs(extent.MaxPoint.Y-extent.MinPoint.Y-height)>T)
+                throw Error("Block tấm không đạt đúng rộng/dài đã chia.","Board block does not match the planned width/height.");
+            block.Position=block.Position+new Vector3d(box.x0-extent.MinPoint.X,box.y0-extent.MinPoint.Y,0);
+            extent=block.GeometricExtents;
+            if(Math.Abs(extent.MinPoint.X-box.x0)>T||Math.Abs(extent.MinPoint.Y-box.y0)>T||
+                Math.Abs(extent.MaxPoint.X-box.x1)>T||Math.Abs(extent.MaxPoint.Y-box.y1)>T)
+                throw Error("Không căn được Block tấm đúng biên.","Cannot align board block to its exact footprint.");
+        }
+        // Verify four fully covered straight edges, not merely a matching
+        // bounding box. Internal 2D details may remain in the sample.
+        private static void RequireBoardOutline(List<Entity> curves,(double x0,double y0,double x1,double y1) box)
+        {
+            var edges=new List<(Point3d a,Point3d b)>();
+            foreach(var e in curves)
+            {
+                if(e is Line line)edges.Add((line.StartPoint,line.EndPoint));
+                else if(e is Polyline poly)
+                    for(int i=0;i<poly.NumberOfVertices-(poly.Closed?0:1);i++)
+                        if(Math.Abs(poly.GetBulgeAt(i))<=T)
+                            edges.Add((poly.GetPoint3dAt(i),poly.GetPoint3dAt((i+1)%poly.NumberOfVertices)));
+            }
+            bool Side(bool horizontal,double fixedValue,double start,double end)
+            {
+                var ranges=edges.Where(e=>Math.Abs((horizontal?e.a.Y:e.a.X)-fixedValue)<=T&&Math.Abs((horizontal?e.b.Y:e.b.X)-fixedValue)<=T)
+                    .Select(e=>(lo:Math.Min(horizontal?e.a.X:e.a.Y,horizontal?e.b.X:e.b.Y),
+                                hi:Math.Max(horizontal?e.a.X:e.a.Y,horizontal?e.b.X:e.b.Y))).OrderBy(e=>e.lo);
+                var cursor=start;
+                foreach(var r in ranges){if(r.hi<=cursor+T)continue;if(r.lo>cursor+T)return false;cursor=Math.Max(cursor,r.hi);if(cursor>=end-T)return true;}
+                return cursor>=end-T;
+            }
+            if(!Side(true,box.y0,box.x0,box.x1)||!Side(true,box.y1,box.x0,box.x1)||
+                !Side(false,box.x0,box.y0,box.y1)||!Side(false,box.x1,box.y0,box.y1))
+                throw Error("Block tấm không có đủ bốn cạnh bao chữ nhật đúng hình.","Board block lacks the four exact rectangular perimeter edges.");
         }
         private static (double x0,double y0,double x1,double y1) Bounds(DraftPath p)
             =>(p.Points.Min(q=>q.X),p.Points.Min(q=>q.Y),p.Points.Max(q=>q.X),p.Points.Max(q=>q.Y));
@@ -152,6 +236,7 @@ namespace HNL.VXT.AutoCAD
                     CheckContained(e,Bounds(path));
                     parts.Add(Shape(e));curves.Add(e);
                 }
+                if(path.IsBoardRectangle)RequireBoardOutline(curves,Bounds(path));
                 signature=string.Join(";",parts.OrderBy(x=>x,StringComparer.Ordinal));
                 return curves;
             }
