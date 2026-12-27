@@ -146,6 +146,8 @@ namespace HNL.VXT.UI.Infrastructure
             { "Cách vẽ", "Drawing mode" },
             { "Dùng Block động C", "Use dynamic C block" },
             { "Dùng Block động U", "Use dynamic U block" },
+            { "Dùng Block động tấm", "Use dynamic board block" },
+            { "Chọn Block mẫu tấm khi xem trước; tấm cắt không chữ nhật giữ Polyline.", "Select the board sample during preview; non-rectangular cuts remain polylines." },
             { "Chọn Block mẫu C khi xem trước.", "Select the C sample block during preview." },
             { "Chọn Block mẫu U khi xem trước.", "Select the U sample block during preview." },
             { "Mặt bằng: chọn hai điểm tim tuyến. Mặt đứng: chọn Polyline kín lỗ mở. Enter kết thúc.", "Plan: pick two centreline points. Elevation: select closed opening polylines. Enter to finish." },
