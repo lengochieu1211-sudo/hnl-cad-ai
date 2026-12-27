@@ -457,17 +457,17 @@ namespace HNL.VXT.UI.Smoke
 
         private static void SaveWallUPlan(string folder)
         {
-            var s=new DraftSettings{Mode=DraftMode.WallPlan,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=true,DrawDimensions=false};
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=true,DrawDimensions=true};
             var vertices=new[]{new HNL.VXT.Core.Geometry.Point2(0,0),new HNL.VXT.Core.Geometry.Point2(0,2400),
                 new HNL.VXT.Core.Geometry.Point2(4800,2400),new HNL.VXT.Core.Geometry.Point2(4800,0)};
             var plan=WallDraftPlanner.BuildPlan(vertices,s,new[]{new PlanOpening(1,1800,2800)});
-            Require(plan.OpeningCount==1&&plan.StudCount>0,"actual U plan engine result");
-            const int width=1000,height=670;
+            Require(plan.OpeningCount==1&&plan.StudCount>0&&plan.Dimensions.Count>3,"actual U plan engine result with stud center dimensions");
+            const int width=1400,height=900;
             var visual=new DrawingVisual();
             using(var dc=visual.RenderOpen())
             {
                 dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(17,28,45)),null,new Rect(0,0,width,height));
-                Point Project(HNL.VXT.Core.Geometry.Point2 point)=>new Point(115+point.X*.16,510-point.Y*.16);
+                Point Project(HNL.VXT.Core.Geometry.Point2 point)=>new Point(172+point.X*.22,718-point.Y*.22);
                 void Text(string content,double x,double y,double size,Brush brush)
                 {
                     var text=new FormattedText(content,System.Globalization.CultureInfo.GetCultureInfo("vi-VN"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),size,brush,1.0);
@@ -483,8 +483,24 @@ namespace HNL.VXT.UI.Smoke
                     using(var cx=g.Open()){cx.BeginFigure(Project(path.Points[0]),false,path.Closed);cx.PolyLineTo(path.Points.Skip(1).Select(Project).ToList(),true,false);}
                     g.Freeze();dc.DrawGeometry(null,new Pen(color,1.5),g);
                 }
-                Text("Lỗ mở 1000 mm • lùi xương 15,9 mm mỗi bên • bước C 610 mm",35,575,19,Brushes.White);
-                Text("C vàng   U xanh lam   Tấm A/B xanh dương   Lỗ mở nét đứt trắng",35,610,17,Brushes.LightSteelBlue);
+                // Render actual DraftDim geometry, not manually assigned labels.
+                var dimBrush=Brushes.LightSteelBlue;var dimPen=new Pen(dimBrush,1);
+                foreach(var dim in plan.Dimensions)
+                {
+                    var a=Project(dim.A);var b=Project(dim.B);var v=b-a;v.Normalize();
+                    var n=new Vector(-v.Y,v.X);var side=Vector.Multiply(Project(dim.Offset)-a,n);
+                    var f=a+n*side;var g=b+n*side;var ext=n*Math.Sign(side)*4;
+                    dc.DrawLine(dimPen,a,f+ext);dc.DrawLine(dimPen,b,g+ext);dc.DrawLine(dimPen,f,g);
+                    var tick=(v+n)*3.5;dc.DrawLine(dimPen,f-tick,f+tick);dc.DrawLine(dimPen,g-tick,g+tick);
+                    var label=(f+(g-f)*.5)+n*Math.Sign(side)*12;
+                    var value=dim.A.DistanceTo(dim.B).ToString("0.#",System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
+                    var ft=new FormattedText(value,System.Globalization.CultureInfo.GetCultureInfo("vi-VN"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),13,dimBrush,1);
+                    var angle=Math.Atan2(v.Y,v.X)*180/Math.PI;if(angle>90)angle-=180;if(angle<-90)angle+=180;
+                    dc.PushTransform(new RotateTransform(angle,label.X,label.Y));
+                    dc.DrawText(ft,new Point(label.X-ft.Width/2,label.Y-ft.Height/2));dc.Pop();
+                }
+                Text("Lỗ mở 1000 mm • lùi xương 15,9 mm mỗi bên • bước C 610 mm",35,790,19,Brushes.White);
+                Text("C vàng   U xanh lam   Tấm A/B xanh dương   Lỗ mở nét đứt trắng   DIM tim C–C",35,830,17,Brushes.LightSteelBlue);
             }
             var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
             bmp.Render(visual);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
