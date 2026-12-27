@@ -59,6 +59,12 @@ namespace HNL.VXT.Core.Tests
             Assert.AreEqual("HNL_VACH_TAM_A_L01",wall.Layer(DraftKind.SheetA));
             Assert.AreEqual("HNL_VACH_TAM_B_L04",wall.Layer(DraftKind.SheetB,3));
             Assert.AreEqual("HNL_VACH_DIM",wall.Layer(DraftKind.Dimension));
+            Assert.AreEqual("HNL_VACH_LO_MO",wall.Layer(DraftKind.OpeningSymbol));
+            Assert.AreNotEqual(wall.Layer(DraftKind.SheetA),wall.Layer(DraftKind.SheetB));
+            Assert.AreEqual((short)5,DraftColorPalette.DefaultAci(DraftKind.SheetA));
+            Assert.AreEqual(DraftColorPalette.DefaultAci(DraftKind.SheetA),DraftColorPalette.DefaultAci(DraftKind.SheetB));
+            Assert.AreEqual((short)7,DraftColorPalette.DefaultAci(DraftKind.OpeningSymbol));
+            Assert.AreEqual((short)5,DraftColorPalette.DefaultAci(DraftKind.SheetCeiling));
             var tc=new DraftSettings{Mode=DraftMode.ConcealedSheets};
             Assert.AreEqual("HNL_TC_TAM_L01",tc.Layer(DraftKind.SheetCeiling));
             Assert.AreEqual("HNL_TC_TAM_DIM",tc.Layer(DraftKind.Dimension));
