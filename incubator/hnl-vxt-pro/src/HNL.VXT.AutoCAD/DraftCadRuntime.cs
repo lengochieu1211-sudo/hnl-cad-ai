@@ -126,7 +126,7 @@ namespace HNL.VXT.AutoCAD
                     // Evaluate chosen C/U blocks independently. Any trial references
                     // exist only in a nested transaction that is explicitly aborted.
                     var selectedSamples=new Dictionary<DraftMemberRole,DraftWallBlockSample>();
-                    foreach(var role in new[]{DraftMemberRole.VerticalStud,DraftMemberRole.HorizontalTrack,DraftMemberRole.SheetRectangle})
+                    foreach(var role in new[]{DraftMemberRole.VerticalStud,DraftMemberRole.HorizontalTrack,DraftMemberRole.VerticalStudRow2,DraftMemberRole.HorizontalTrackRow2,DraftMemberRole.SheetRectangle})
                     {
                         if(!s.UsesDynamicBlock(role)||!plan.Paths.Any(p=>s.DynamicRole(p)==role))continue;
                         session.WallBlockSamples.TryGetValue(role,out var prior);
@@ -148,7 +148,7 @@ namespace HNL.VXT.AutoCAD
                             {
                                 if(!selectedSamples.TryGetValue(s.DynamicRole(path),out var sample))continue;
                                 RequireCurrent(session,ticket);
-                                var layerName=s.Layer(path.OutputKind,path.LayerIndex);
+                                var layerName=s.Layer(path.OutputKind,path.LayerIndex,path.FrameRow);
                                 var layer=layers.Has(layerName)?layers[layerName]:ObjectId.Null;
                                 var br=DraftWallDynamicBlock.Append(path,sample,model,trial,doc.Database,layer,ltypes["ByLayer"]);
                                 var curves=DraftWallDynamicBlock.Describe(br,path,trial,out var signature);
@@ -258,16 +258,16 @@ namespace HNL.VXT.AutoCAD
                     var layerIds=new Dictionary<string,ObjectId>(StringComparer.OrdinalIgnoreCase);
                     var ltypes=(LinetypeTable)tr.GetObject(db.LinetypeTableId,OpenMode.ForRead);
                     var byLayerType=ltypes["ByLayer"];
-                    ObjectId Layer(DraftKind kind,int index)
+                    ObjectId Layer(DraftKind kind,int index,int row)
                     {
-                        var name=request.Layer(kind,index);
+                        var name=request.Layer(kind,index,row);
                         if(!layerIds.TryGetValue(name,out var id))
                             layerIds[name]=id=VxtCadResources.EnsureLayInLayer(db,tr,name,ColorIndex(kind),"Continuous","-3");
                         return id;
                     }
                     foreach(var path in paths)
                     {
-                        var layer=Layer(path.OutputKind,path.LayerIndex);
+                        var layer=Layer(path.OutputKind,path.LayerIndex,path.FrameRow);
                         if(request.DynamicRole(path)!=DraftMemberRole.None)
                         {
                             if(cache.WallBlocks==null||!cache.WallBlocks.TryGetValue(path,out var member))
@@ -281,7 +281,7 @@ namespace HNL.VXT.AutoCAD
                     }
                     foreach(var dim in dims)
                     {
-                        var layer=Layer(DraftKind.Dimension,0);
+                        var layer=Layer(DraftKind.Dimension,0,dim.FrameRow);
                         AppendOnLayer(DimensionEntity(dim,db,dimStyle),layer,ms,tr,byLayerType);
                     }
                     RequireCurrent(session,ticket);
@@ -403,8 +403,8 @@ namespace HNL.VXT.AutoCAD
             s.ValidateOutputLayers(plan);
             var dimStyle=plan.Dimensions.Count>0?DimStyle(db,tr,s.DimStyle):ObjectId.Null;
             var layers=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);
-            var names=plan.Paths.Select(p=>s.Layer(p.OutputKind,p.LayerIndex))
-                .Concat(plan.Dimensions.Count>0?new[]{s.DimLayer}:Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase);
+            var names=plan.Paths.Select(p=>s.Layer(p.OutputKind,p.LayerIndex,p.FrameRow))
+                .Concat(plan.Dimensions.Select(d=>s.Layer(DraftKind.Dimension,0,d.FrameRow))).Distinct(StringComparer.OrdinalIgnoreCase);
             foreach(var name in names)
             {
                 if(!layers.Has(name))continue;
