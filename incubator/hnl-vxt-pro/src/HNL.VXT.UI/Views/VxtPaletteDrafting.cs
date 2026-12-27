@@ -138,6 +138,11 @@ namespace HNL.VXT.UI.Views
             {
                 Input(sheets,"Mặt A – các lớp",nameof(vm.FaceA),"Dày từng lớp: 9;12,7. Nhập 0 để bỏ một mặt vách.");
                 Input(sheets,"Mặt B – các lớp",nameof(vm.FaceB),"Dày từng lớp: 9;12,7. Nhập 0 để bỏ một mặt vách.");
+                var dynamicBoard=new StackPanel();
+                dynamicBoard.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsWallElevation)){Converter=new BooleanToVisibilityConverter()});
+                dynamicBoard.SetBinding(IsEnabledProperty,new Binding(nameof(vm.DrawSheets)));
+                Check(dynamicBoard,"Dùng Block động tấm",nameof(vm.UseDynamicSheetBlock),"Chọn Block mẫu tấm khi xem trước; tấm cắt không chữ nhật giữ Polyline.");
+                sheets.Children.Add(dynamicBoard);
                 Combo(layout,"Hướng tấm",nameof(vm.Directions),nameof(vm.Direction));
                 // Mặt bằng chỉ vẽ mép từng lớp; cắt tấm/thống kê stock thuộc mặt đứng.
                 layout.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsSheetLayoutRequired)){Converter=new BooleanToVisibilityConverter()});
@@ -147,7 +152,7 @@ namespace HNL.VXT.UI.Views
             Input(layout,"Khe cắt",nameof(vm.Kerf));
             if(!ceiling)
             {
-                Check(layout,"Tận dụng tấm dư",nameof(vm.ReuseOffcuts),"Tận dụng tấm cắt dư");
+                 Check(layout,"Tận dụng tấm dư",nameof(vm.ReuseOffcuts),"Tận dụng tấm cắt dư");
                 Check(layout,"Nối ngang không đỡ",nameof(vm.AllowCrossSeams),"Chỉ dùng theo cấu tạo được duyệt. Mặc định kiểm tra thanh đỡ; không tự công nhận EI/chịu lực.");
             }
             sheets.Children.Add(layout);
