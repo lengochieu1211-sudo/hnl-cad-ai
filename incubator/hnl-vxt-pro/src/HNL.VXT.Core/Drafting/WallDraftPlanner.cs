@@ -122,6 +122,24 @@ namespace HNL.VXT.Core.Drafting
                     if(extra>0)plan.Notes.Add("Đoạn "+(i+1)+": thêm "+extra+" C thường giữ bước tối đa sau khi bố trí jamb.");
                 }
             }
+            // Explicit short dash segments depict only the finished opening, never
+            // framing, boards or quantities. Separate output layer; independent of
+            // global CAD LTSCALE and available linetype definitions, Preview = Create.
+            foreach(var o in finishedOpenings)
+            {
+                var p=paths[o.Segment];var length=o.End-o.Start;
+                var count=(int)Math.Max(2,Math.Min(64,Math.Ceiling(length/100.0)));
+                var dash=length/(count+.6*(count-1));var pitch=1.6*dash;
+                // Two finished face edges, rather than the selected centerline
+                // which may still be visible in the source drawing.
+                foreach(var offset in new[]{half+settings.FaceA.Sum(),-half-settings.FaceB.Sum()})
+                for(int k=0;k<count;k++)
+                {
+                    var a=o.Start+k*pitch;
+                    var b=k==count-1?o.End:a+dash;
+                    plan.Paths.Add(new DraftPath(new[]{p.a+p.u*a+p.n*offset,p.a+p.u*b+p.n*offset},false,DraftKind.OpeningSymbol));
+                }
+            }
             if(settings.DrawDimensions)
                 foreach(var p in paths) plan.Dimensions.Add(new DraftDim(p.a,p.a+p.u*p.len,p.a+p.n*(outer+150)));
             if(paths.Count>1)plan.Notes.Add("Góc vuông: mép vách đã nối miter, xương không đè nhau. Nút liên kết/gia cố đặc thù hãng cần hoàn thiện từ hồ sơ duyệt.");
