@@ -395,9 +395,16 @@ namespace HNL.VXT.Core.Tests
             var p=WallDraftPlanner.BuildElevation(6100,2800,openings,s);
             Assert.AreEqual(6100*2800.0-900*2100.0-1220*1200.0,p.CoveredArea,.01);
             s.FaceB=new[]{12.7};
-            // At this pitch/100mm setback the candidate search cannot meet both faces.
-            // It must refuse rather than invent support or reduce the approved setback.
-            Assert.ThrowsException<InvalidOperationException>(()=>WallDraftPlanner.BuildElevation(6100,2800,openings,s));
+            // Edge-anchored 406.666... grid now supports the formerly
+            // impossible second face through the same validated seam solver.
+            // No extra framing or quantity is invented to obtain that result.
+            var both=WallDraftPlanner.BuildElevation(6100,2800,openings,s);
+            Assert.AreEqual(2*(6100*2800.0-900*2100.0-1220*1200.0),both.CoveredArea,.01);
+            Assert.IsTrue(both.Paths.Any(x=>x.Kind==DraftKind.SheetA)&&both.Paths.Any(x=>x.Kind==DraftKind.SheetB));
+            Assert.AreEqual(p.StudCount,both.StudCount);Assert.AreEqual(p.TrackCount,both.TrackCount);
+            var oneFrame=p.Paths.Where(x=>x.OutputKind==DraftKind.Stud||x.OutputKind==DraftKind.Track).Select(x=>string.Join(";",x.Points.Select(v=>v.X.ToString("R")+","+v.Y.ToString("R")))).ToArray();
+            var twoFrame=both.Paths.Where(x=>x.OutputKind==DraftKind.Stud||x.OutputKind==DraftKind.Track).Select(x=>string.Join(";",x.Points.Select(v=>v.X.ToString("R")+","+v.Y.ToString("R")))).ToArray();
+            CollectionAssert.AreEqual(oneFrame,twoFrame);
         }
         [TestMethod]
         public void WallMock406BothFacesExplicitMixedOrientationRetainsFrame()
