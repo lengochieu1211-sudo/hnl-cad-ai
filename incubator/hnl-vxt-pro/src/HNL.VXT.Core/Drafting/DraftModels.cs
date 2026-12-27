@@ -42,6 +42,7 @@ namespace HNL.VXT.Core.Drafting
         public double MaxXpGap { get; set; } = 1220.0 / 3;
         public double StartOffset { get; set; } = 0;
         public bool Reverse { get; set; }
+        public bool AutoStudDirection { get; set; }
         public bool FlipProfile { get; set; }
         public bool DrawStuds { get; set; } = true;
         public bool DrawTracks { get; set; } = true;
@@ -132,7 +133,7 @@ namespace HNL.VXT.Core.Drafting
             return string.Join("|", new [] {
                 Mode.ToString(), N(StudWidth), N(StudFlange), N(StudLip), N(StudGauge),
                 N(TrackWidth), N(TrackFlange), N(TrackGauge), N(StudSpacing), N(MaxXpGap), N(StartOffset),
-                Reverse.ToString(), FlipProfile.ToString(), DrawStuds.ToString(), DrawTracks.ToString(),
+                Reverse.ToString(), AutoStudDirection.ToString(), FlipProfile.ToString(), DrawStuds.ToString(), DrawTracks.ToString(),
                 DrawSheets.ToString(), DrawDimensions.ToString(), DoubleJamb.ToString(),SelectWallOpenings.ToString(),N(OpeningSetback),
                 UseDynamicStudBlock.ToString(), UseDynamicTrackBlock.ToString(), UseDynamicSheetBlock.ToString(),
                 AllowCrossSeamsWithoutContinuousBacking.ToString(), ReuseOffcuts.ToString(), N(SheetWidth), N(SheetLength),
@@ -246,6 +247,9 @@ namespace HNL.VXT.Core.Drafting
         public List<string> Notes { get; } = new List<string>();
         public List<SheetPick> Candidates { get; } = new List<SheetPick>();
         public int StudCount { get; internal set; }
+        public bool ResolvedStudReverse { get; internal set; }
+        internal int ShortStudBays { get; set; }
+        internal double StudGapPenalty { get; set; }
         public int TrackCount { get; internal set; }
         public int OpeningCount { get; internal set; }
         public int SheetCount { get; internal set; }
