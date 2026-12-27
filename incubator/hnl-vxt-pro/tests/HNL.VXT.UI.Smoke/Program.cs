@@ -224,6 +224,21 @@ namespace HNL.VXT.UI.Smoke
                 boardBlock.IsChecked=true;Drain(view);
                 Require(wall.Snapshot().UseDynamicSheetBlock&&!wall.Snapshot().UseDynamicStudBlock&&!wall.Snapshot().UseDynamicTrackBlock,"board block independently enabled");
                 Save(view,outDir,"wall-dynamic-board-toggle-on.png",144);
+                Require(wall.Snapshot().FrameRows==1,"one frame row remains default");
+                var frameRows=Find<ComboBox>(view,c=>System.Windows.Data.BindingOperations.GetBindingExpression(c,ComboBox.SelectedItemProperty)?.ParentBinding.Path.Path==nameof(wall.FrameRowChoice));
+                Require(frameRows!=null,"frame rows dropdown wired");
+                frameRows.SelectedItem="2 hàng";Drain(view);
+                Require(wall.Snapshot().FrameRows==2&&wall.Snapshot().Row2Same&&wall.Snapshot().RowAlignment==DoubleWallAlignment.Staggered,"two rows shared and staggered");
+                frameRows.BringIntoView();Drain(view);Save(view,outDir,"wall-two-frame-settings.png",144);
+                var rowCard=Find<Expander>(view,e=>Equals(e.Header,"3a. Hàng khung thứ hai"));
+                Require(rowCard!=null,"second frame section wired");
+                rowCard.IsExpanded=true;rowCard.BringIntoView();Drain(view);
+                Save(view,outDir,"wall-two-frame-row2.png",144);
+                wall.Row2Same=false;wall.Row2StudWidth="64";wall.Row2TrackWidth="64";wall.RowAlignmentChoice="Lệch đầu tùy chỉnh";wall.Row2Offset="200";Drain(view);
+                var two=wall.Snapshot();Require(two.FrameRows==2&&!two.Row2Same&&two.Row2StudWidth==64&&two.Row2TrackWidth==64&&two.RowAlignment==DoubleWallAlignment.Custom&&two.Row2Offset==200,"independent second row payload");
+                Save(view,outDir,"wall-two-frame-independent.png",144);
+                frameRows.SelectedItem="1 hàng";Drain(view);Require(wall.Snapshot().FrameRows==1,"single row again");
+                wall.Row2Same=true;wall.RowAlignmentChoice="So le";wall.Row2Offset="305";
                 wall.StudSpacing="1210/3"; // restore arithmetic fixture only after default screenshots
                 wall.WallMode="Mặt bằng";Drain(view);
                 Require(!wall.Snapshot().UseDynamicSheetBlock&&wall.UseDynamicSheetBlock,"plan disables board blocks without forgetting preference");
@@ -240,6 +255,8 @@ namespace HNL.VXT.UI.Smoke
                 Require(!wall.Snapshot().SelectWallOpenings,"off clears opening selection request");
                 SaveWallUPlan(outDir);
                 SaveWallElevation(outDir);
+                SaveWallUPlan(outDir,true);
+                SaveWallElevation(outDir,true);
                 Console.WriteLine("PASS wall opening toggle default off, shared plan/elevation setting, U geometry render.");
 
                 ClickDraftPreview(view,wall.PreviewCommand);
@@ -486,9 +503,9 @@ namespace HNL.VXT.UI.Smoke
             view.UpdateLayout();
         }
 
-        private static void SaveWallUPlan(string folder)
+        private static void SaveWallUPlan(string folder,bool dual=false)
         {
-            var s=new DraftSettings{Mode=DraftMode.WallPlan,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=true,DrawDimensions=true};
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,FrameRows=dual?2:1,FrameGap=20,RowAlignment=DoubleWallAlignment.Staggered,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=true,DrawDimensions=true};
             var vertices=new[]{new HNL.VXT.Core.Geometry.Point2(0,0),new HNL.VXT.Core.Geometry.Point2(0,2400),
                 new HNL.VXT.Core.Geometry.Point2(4800,2400),new HNL.VXT.Core.Geometry.Point2(4800,0)};
             var plan=WallDraftPlanner.BuildPlan(vertices,s,new[]{new PlanOpening(1,1800,2800)});
@@ -504,7 +521,7 @@ namespace HNL.VXT.UI.Smoke
                     var text=new FormattedText(content,System.Globalization.CultureInfo.GetCultureInfo("vi-VN"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),size,brush,1.0);
                     dc.DrawText(text,new Point(x,y));
                 }
-                Text("HCF — Mặt bằng vách chữ U",35,22,28,Brushes.White);
+                Text(dual?"HCF — Mặt bằng vách chữ U hai hàng khung":"HCF — Mặt bằng vách chữ U",35,22,28,Brushes.White);
                 Text("Kết quả hình học engine TEST; không phải ảnh AutoCAD",35,60,17,Brushes.LightSteelBlue);
                 foreach(var path in plan.Paths)
                 {
@@ -530,34 +547,35 @@ namespace HNL.VXT.UI.Smoke
                     dc.PushTransform(new RotateTransform(angle,label.X,label.Y));
                     dc.DrawText(ft,new Point(label.X-ft.Width/2,label.Y-ft.Height/2));dc.Pop();
                 }
-                Text("Lỗ mở 1000 mm • lùi xương 15,9 mm mỗi bên • bước C 610 mm",35,790,19,Brushes.White);
+                Text(dual?"2 hàng C76/U76 • khe 20 mm • C 610 so le • không có tấm giữa":"Lỗ mở 1000 mm • lùi xương 15,9 mm mỗi bên • bước C 610 mm",35,790,19,Brushes.White);
                 Text("C vàng   U xanh lam   Tấm A/B xanh dương   Lỗ mở nét đứt trắng   DIM tim C–C",35,830,17,Brushes.LightSteelBlue);
             }
             var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
             bmp.Render(visual);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
-            using var stream=File.Create(Path.Combine(folder,"wall-U-engine-plan.png"));png.Save(stream);
+            using var stream=File.Create(Path.Combine(folder,dual?"wall-double-U-engine-plan.png":"wall-U-engine-plan.png"));png.Save(stream);
         }
 
-        private static void SaveWallElevation(string folder)
+        private static void SaveWallElevation(string folder,bool dual=false)
         {
             HNL.VXT.Core.Geometry.Point2 P(double x,double y)=>new HNL.VXT.Core.Geometry.Point2(x,y);
             HNL.VXT.Core.Geometry.Boundary2 R(double a,double b,double c,double d)=>new HNL.VXT.Core.Geometry.Boundary2(new[]{P(a,b),P(c,b),P(c,d),P(a,d)});
-            var s=new DraftSettings{Mode=DraftMode.WallElevation,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=false,DrawDimensions=false};
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,FrameRows=dual?2:1,RowAlignment=DoubleWallAlignment.Staggered,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=false,DrawDimensions=false};
             var plan=WallDraftPlanner.BuildElevation(R(0,0,4800,3000),new[]{R(1800,0,2800,2100)},s);
-            Require(plan.OpeningCount==1&&plan.StudCount>0&&plan.Paths.Count(p=>p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.HorizontalTrack)==1,"actual selected-polyline elevation with door");
-            const int width=1400,height=900;
+            Require(plan.OpeningCount==1&&plan.StudCount>0&&plan.Paths.Count(p=>p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.HorizontalTrack)==(dual?2:1),"actual selected-polyline elevation with door");
+            int width=dual?1800:1400,height=900;
             var visual=new DrawingVisual();
             using(var dc=visual.RenderOpen())
             {
                 dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(17,28,45)),null,new Rect(0,0,width,height));
-                Point Project(HNL.VXT.Core.Geometry.Point2 p)=>new Point(172+p.X*.22,765-p.Y*.22);
+                Point Project(HNL.VXT.Core.Geometry.Point2 p)=>dual?new Point(100+p.X*.155,765-p.Y*.155):new Point(172+p.X*.22,765-p.Y*.22);
                 void Text(string content,double x,double y,double size,Brush brush)
                 {
                     var ft=new FormattedText(content,System.Globalization.CultureInfo.GetCultureInfo("vi-VN"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),size,brush,1.0);
                     dc.DrawText(ft,new Point(x,y));
                 }
-                Text("HCF — Mặt đứng vách có cửa",35,22,28,Brushes.White);
+                Text(dual?"HCF — Mặt đứng hai hàng khung có cửa":"HCF — Mặt đứng vách có cửa",35,22,28,Brushes.White);
                 Text("Kết quả engine từ Polyline kín; khung C/U, tạm ẩn tấm để kiểm tra",35,60,17,Brushes.LightSteelBlue);
+                if(dual){Text("Hàng 1 — C610",100,242,22,Brushes.White);Text("Hàng 2 — so le 305",922,242,22,Brushes.White);}
                 foreach(var path in plan.Paths)
                 {
                     var aci=DraftColorPalette.DefaultAci(path.OutputKind);
@@ -567,11 +585,11 @@ namespace HNL.VXT.UI.Smoke
                     g.Freeze();dc.DrawGeometry(null,new Pen(color,1.5),g);
                 }
                 Text("Vách 4800 × 3000 mm • cửa 1000 × 2100 mm • lùi xương 15,9 mm",35,805,19,Brushes.White);
-                Text("Lưới C 610 liên tục từ mép • 1 C mỗi cạnh cửa • U ngang đầu cửa",35,845,17,Brushes.LightSteelBlue);
+                Text(dual?"Mỗi hàng 1 C sát mỗi cạnh cửa • U đầu cửa riêng • không có tấm giữa":"Lưới C 610 liên tục từ mép • 1 C mỗi cạnh cửa • U ngang đầu cửa",35,845,17,Brushes.LightSteelBlue);
             }
             var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
             bmp.Render(visual);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
-            using var stream=File.Create(Path.Combine(folder,"wall-elevation-engine.png"));png.Save(stream);
+            using var stream=File.Create(Path.Combine(folder,dual?"wall-double-elevation-engine.png":"wall-elevation-engine.png"));png.Save(stream);
         }
 
         private static void Save(FrameworkElement view, string folder, string name, double dpi)
