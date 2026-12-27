@@ -155,6 +155,12 @@ namespace HNL.VXT.Core.Tests
                     .All(p=>p.Points.Min(v=>v.Y)>2100));
             Assert.AreEqual(4,elev.Paths.Count(p=>p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.VerticalStud));
             Assert.AreEqual(1,elev.Paths.Count(p=>p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.HorizontalTrack));
+            var door=new Boundary2(new[]{P(1500,0),P(2500,0),P(2500,2100),P(1500,2100)});
+            var selected=WallDraftPlanner.BuildElevation(Rect(6000,3000),new[]{door},s);
+            Assert.AreEqual(elev.StudCount,selected.StudCount);
+            Assert.AreEqual(elev.TrackCount,selected.TrackCount);
+            Assert.AreEqual(1,selected.Paths.Count(p=>p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.HorizontalTrack));
+            Assert.IsTrue(selected.Paths.Where(p=>p.OutputKind==DraftKind.Stud).Any(p=>Math.Abs((p.Points.Min(v=>v.X)+p.Points.Max(v=>v.X))/2-1830)<.001&&p.Points.Min(v=>v.Y)>2100));
         }
 
         [TestMethod]
