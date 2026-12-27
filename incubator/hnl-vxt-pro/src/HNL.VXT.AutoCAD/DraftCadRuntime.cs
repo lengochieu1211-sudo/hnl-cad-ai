@@ -126,14 +126,16 @@ namespace HNL.VXT.AutoCAD
                     // Evaluate chosen C/U blocks independently. Any trial references
                     // exist only in a nested transaction that is explicitly aborted.
                     var selectedSamples=new Dictionary<DraftMemberRole,DraftWallBlockSample>();
-                    foreach(var role in new[]{DraftMemberRole.VerticalStud,DraftMemberRole.HorizontalTrack})
+                    foreach(var role in new[]{DraftMemberRole.VerticalStud,DraftMemberRole.HorizontalTrack,DraftMemberRole.SheetRectangle})
                     {
-                        if(!s.UsesDynamicBlock(role)||!plan.Paths.Any(p=>p.MemberRole==role))continue;
+                        if(!s.UsesDynamicBlock(role)||!plan.Paths.Any(p=>s.DynamicRole(p)==role))continue;
                         session.WallBlockSamples.TryGetValue(role,out var prior);
                         var sample=DraftWallDynamicBlock.Select(doc.Editor,tr,space,role,prior);
                         if(sample==null)throw new Cancelled();
                         selectedSamples.Add(role,sample);
                     }
+                    if(s.UsesDynamicBlock(DraftMemberRole.SheetRectangle)&&plan.Paths.Any(p=>(p.Kind==DraftKind.SheetA||p.Kind==DraftKind.SheetB)&&!p.IsBoardRectangle))
+                        plan.Notes.Add(VxtLanguage.Pick("Tấm cắt không chữ nhật giữ Polyline; Block động chỉ áp dụng tấm chữ nhật.","Non-rectangular boards remain polylines; dynamic blocks apply to rectangles only."));
                     if(selectedSamples.Count>0)
                     {
                         using(var trial=doc.Database.TransactionManager.StartTransaction())
@@ -144,7 +146,7 @@ namespace HNL.VXT.AutoCAD
                             int count=0;
                             foreach(var path in plan.Paths)
                             {
-                                if(!selectedSamples.TryGetValue(path.MemberRole,out var sample))continue;
+                                if(!selectedSamples.TryGetValue(s.DynamicRole(path),out var sample))continue;
                                 RequireCurrent(session,ticket);
                                 var layerName=s.Layer(path.OutputKind,path.LayerIndex);
                                 var layer=layers.Has(layerName)?layers[layerName]:ObjectId.Null;
@@ -167,7 +169,7 @@ namespace HNL.VXT.AutoCAD
                 session.DraftCache=new DraftPreviewCache{Plan=plan,Settings=s.Clone(),Sources=sources,Watch=new VxtPointPickSnapshot(doc.Database),ResolvedDimStyle=resolvedDimStyle,WallBlocks=dynamicMembers};
                 foreach(var item in dynamicMembers.Values.Select(m=>m.Sample).Distinct())
                 {
-                    var role=dynamicMembers.First(m=>m.Value.Sample==item).Key.MemberRole;
+                    var role=s.DynamicRole(dynamicMembers.First(m=>m.Value.Sample==item).Key);
                     session.WallBlockSamples[role]=item.SampleId;
                 }
                 var readyText=s.Mode==DraftMode.ConcealedSheets
@@ -266,7 +268,7 @@ namespace HNL.VXT.AutoCAD
                     foreach(var path in paths)
                     {
                         var layer=Layer(path.OutputKind,path.LayerIndex);
-                        if(request.UsesDynamicBlock(path.MemberRole))
+                        if(request.DynamicRole(path)!=DraftMemberRole.None)
                         {
                             if(cache.WallBlocks==null||!cache.WallBlocks.TryGetValue(path,out var member))
                                 throw Invalid("Thiếu Block động đã xác minh; xem trước lại.");
