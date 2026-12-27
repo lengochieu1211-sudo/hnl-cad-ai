@@ -22,6 +22,20 @@ namespace HNL.VXT.Core.Tests
             return list;
         }
         [TestMethod]
+        public void DefaultWallStudPitch610DoesNotChangeCeilingXp()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=false,DrawDimensions=false};
+            Assert.AreEqual(610,s.StudSpacing,1e-9);
+            Assert.AreEqual(1220.0/3,s.MaxXpGap,1e-9);
+            var plan=WallDraftPlanner.BuildElevation(6100,2800,null,s);
+            var centers=plan.Paths.Where(p=>p.Kind==DraftKind.Stud)
+                .Select(p=>(p.Points.Min(v=>v.X)+p.Points.Max(v=>v.X))/2).OrderBy(x=>x).ToArray();
+            var gaps=centers.Skip(1).Select((x,i)=>x-centers[i]).ToArray();
+            Assert.IsTrue(gaps.Length>2&&gaps.All(x=>x<=610+.001)&&gaps.Any(x=>Math.Abs(x-610)<.001));
+            s.StudSpacing=1220.0/3;
+            Assert.IsTrue(WallDraftPlanner.BuildElevation(6100,2800,null,s).StudCount>plan.StudCount);
+        }
+        [TestMethod]
         public void WallDynamicBlockRoleAndIndependentFingerprint()
         {
             var s=new DraftSettings{Mode=DraftMode.WallElevation,StudSpacing=400,DrawSheets=false,DrawDimensions=false};
