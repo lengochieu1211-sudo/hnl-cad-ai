@@ -19,6 +19,7 @@ namespace HNL.VXT.Core.Drafting
         {
             settings.Validate();
             if(settings.Mode!=DraftMode.WallPlan)throw Invalid("Sai chế độ mặt bằng.");
+            if(settings.AutoStudDirection&&settings.DrawStuds)return ChooseDirection(settings,s=>BuildPlan(centerline,s,sourceOpenings));
             if(centerline==null||centerline.Count<2||centerline.Count>64)throw Invalid("Tuyến cần 2–64 điểm.");
             if(centerline.First().DistanceTo(centerline.Last())<T)throw Invalid("Tuyến kín/nhánh T/X chưa hỗ trợ trong TEST.");
             var paths=new List<(Point2 a,Point2 u,Point2 n,double len)>();
@@ -50,7 +51,7 @@ namespace HNL.VXT.Core.Drafting
                    o.End-o.Start<=T||(i>0&&o.Segment==openings[i-1].Segment&&o.Start-openings[i-1].End<2*jambWidth+T))
                     throw Invalid("Lỗ mở mặt bằng ngoài tuyến, quá gần nút góc hoặc chồng lấn.");
             }
-            var plan=new DraftPlan{Mode=DraftMode.WallPlan,OpeningCount=openings.Count};
+            var plan=new DraftPlan{Mode=DraftMode.WallPlan,OpeningCount=openings.Count,ResolvedStudReverse=settings.Reverse};
             var offsets=new List<(double off,DraftKind kind,int layer)>();
             if(settings.DrawTracks)offsets.AddRange(new[]{(-settings.TrackWidth/2,DraftKind.Track,0),(settings.TrackWidth/2,DraftKind.Track,0)});
             if(settings.DrawSheets)
@@ -132,6 +133,7 @@ namespace HNL.VXT.Core.Drafting
                     var extra=FillPitchGaps(positions,settings.StudSpacing,settings.StudFlange,
                         (a,b)=>segOpen.Any(o=>a<=o.Start+T&&b>=o.End-T));
                     var ordered=positions.OrderBy(x=>x.x).ToArray();
+                    ScoreBays(plan,ordered.Select(x=>x.x),settings.StudSpacing,(a,b)=>segOpen.Any(o=>a<=o.Start+T&&b>=o.End-T));
                     foreach(var at in ordered)AddProfile(at.x,at.jamb);
                     if(settings.DrawDimensions)
                     {
@@ -207,6 +209,7 @@ namespace HNL.VXT.Core.Drafting
         {
             settings.Validate();
             if(settings.Mode!=DraftMode.WallElevation)throw Invalid("Sai chế độ mặt đứng.");
+            if(settings.AutoStudDirection&&(settings.DrawStuds||settings.DrawSheets))return ChooseDirection(settings,s=>BuildElevation(boundary,holes,s));
             var finished=PrepareElevationOpenings(boundary,holes,0);
             var frame=PrepareElevationOpenings(boundary,holes,settings.OpeningSetback);
             // A true rectangular elevation with separate non-stacked rectangular
@@ -232,7 +235,7 @@ namespace HNL.VXT.Core.Drafting
             }
             var d=new SheetDraftPlanner.Domain(frame.outer,frame.holes);
             if(d.Right-d.Left>100000||d.Top-d.Bottom>30000)throw Invalid("Kích thước mặt đứng không hợp lệ.");
-            var plan=new DraftPlan{Mode=DraftMode.WallElevation,OpeningCount=d.Holes.Length+frame.doors.Count};
+            var plan=new DraftPlan{Mode=DraftMode.WallElevation,OpeningCount=d.Holes.Length+frame.doors.Count,ResolvedStudReverse=settings.Reverse};
             var f=settings.StudFlange;var u=settings.TrackFlange;
             var support=new List<Segment2>();var backing=new List<Segment2>();
             // Every slab is bounded by actual vertical polygon edges. Each horizontal
@@ -283,6 +286,7 @@ namespace HNL.VXT.Core.Drafting
                         if(jambAtRight)Add(b-1.5*f);
                     }
                     FillPitchGaps(positions,settings.StudSpacing,f);
+                    ScoreBays(plan,positions.Select(x=>x.x),settings.StudSpacing);
                 }
                 foreach(var q in intervals)
                 {
@@ -348,6 +352,7 @@ namespace HNL.VXT.Core.Drafting
         {
             settings.Validate();
             if(settings.Mode!=DraftMode.WallElevation)throw Invalid("Sai chế độ mặt đứng.");
+            if(settings.AutoStudDirection&&(settings.DrawStuds||settings.DrawSheets))return ChooseDirection(settings,s=>BuildElevation(width,height,input,s));
             if(width<settings.StudFlange*2||height<settings.TrackFlange*2||width>100000||height>30000||
                 double.IsNaN(width)||double.IsNaN(height)) throw Invalid("Kích thước mặt đứng không hợp lệ.");
             var finishedOpens=(input??Array.Empty<OpenRect>()).OrderBy(o=>o.Left).ToList();
@@ -366,7 +371,7 @@ namespace HNL.VXT.Core.Drafting
                     throw Invalid("Lỗ mở/khung gia cố ngoài biên hoặc chồng lấn. TEST không nhận lỗ xếp đứng.");
             }
 
-            var plan=new DraftPlan{Mode=DraftMode.WallElevation,OpeningCount=opens.Count};
+            var plan=new DraftPlan{Mode=DraftMode.WallElevation,OpeningCount=opens.Count,ResolvedStudReverse=settings.Reverse};
             var support=new List<Segment2>();
             var backing=new List<Segment2>();
             void Rect(double a,double b,double c,double d,DraftKind kind,DraftMemberRole role)
@@ -414,6 +419,7 @@ namespace HNL.VXT.Core.Drafting
                 // Above each opening there is still wall, so all projected gaps
                 // must be supported. Inside an opening ordinary C are short pieces.
                 var extra=FillPitchGaps(positions,settings.StudSpacing,f);
+                ScoreBays(plan,positions.Select(x=>x.x),settings.StudSpacing);
                 foreach(var at in positions.OrderBy(x=>x.x))
                 {
                     if(at.jamb){Stud(at.x,u,height-u,true);continue;}
@@ -579,6 +585,48 @@ namespace HNL.VXT.Core.Drafting
             // contacts/overlap after offset, before framing or boards.
             _=new SheetDraftPlanner.Domain(wall,holes);
             return (wall,holes,doors,rects);
+        }
+
+        // Evaluate two independently valid plans. Preview/Create retain the chosen
+        // complete plan; never merge grids or weaken eligibility checks.
+        private static DraftPlan ChooseDirection(DraftSettings request,Func<DraftSettings,DraftPlan> build)
+        {
+            DraftPlan forward=null,reverse=null;string firstError=null,lastError=null;
+            var a=request.Clone();a.AutoStudDirection=false;a.Reverse=false;
+            var b=request.Clone();b.AutoStudDirection=false;b.Reverse=true;
+            try{forward=build(a);}catch(InvalidOperationException e){firstError=e.Message;}
+            try{reverse=build(b);}catch(InvalidOperationException e){lastError=e.Message;}
+            if(forward==null&&reverse==null)
+                throw Invalid("Cả hai hướng rải C không hợp lệ: "+firstError+" | "+lastError);
+            var selected=forward??reverse;
+            if(forward!=null&&reverse!=null&&Better(reverse,forward,request))selected=reverse;
+            selected.Notes.Add(selected.ResolvedStudReverse
+                ?"Hướng rải C tự động: từ cuối tuyến."
+                :"Hướng rải C tự động: từ đầu tuyến.");
+            return selected;
+        }
+        private static bool Better(DraftPlan a,DraftPlan b,DraftSettings s)
+        {
+            if(s.Mode==DraftMode.WallElevation&&s.DrawSheets)
+            {
+                if(a.OriginalSheets!=b.OriginalSheets)return a.OriginalSheets<b.OriginalSheets;
+                if(Math.Abs(a.ScrapArea-b.ScrapArea)>1)return a.ScrapArea<b.ScrapArea;
+            }
+            if(a.StudCount!=b.StudCount)return a.StudCount<b.StudCount;
+            if(a.ShortStudBays!=b.ShortStudBays)return a.ShortStudBays<b.ShortStudBays;
+            return a.StudGapPenalty<b.StudGapPenalty-1e-6;
+        }
+        private static void ScoreBays(DraftPlan plan,IEnumerable<double> stations,double step,Func<double,double,bool> skip=null)
+        {
+            var ordered=stations.OrderBy(x=>x).ToArray();
+            for(int i=1;i<ordered.Length;i++)
+            {
+                var a=ordered[i-1];var b=ordered[i];var gap=b-a;
+                if(skip!=null&&skip(a,b))continue;
+                if(gap<step*.5)plan.ShortStudBays++;
+                var loss=Math.Max(0,1-gap/step);
+                plan.StudGapPenalty+=loss*loss;
+            }
         }
 
         private static int FillPitchGaps(List<(double x,bool jamb)> positions,double step,double profile,
