@@ -329,14 +329,14 @@ namespace HNL.VXT.AutoCAD
                         {
                             CheckContext();
                             var shape=shapes[i];shapes[i]=null; // ownership transferred
-                            try{Style(shape,settings.Layer(path.OutputKind,path.LayerIndex),DraftCadRuntime.ColorIndex(path.OutputKind));}
+                            try{Style(shape,settings.Layer(path.OutputKind,path.LayerIndex,path.FrameRow),DraftCadRuntime.ColorIndex(path.OutputKind));}
                             catch{DisposeDrawable(shape);throw;}
                             AddDrawable(shape);expected++;
                         }
                         continue;
                     }
                     var entity=DraftCadRuntime.PathEntity(path,db);expected++;
-                    try{Style(entity,settings.Layer(path.OutputKind,path.LayerIndex),DraftCadRuntime.ColorIndex(path.OutputKind));}
+                    try{Style(entity,settings.Layer(path.OutputKind,path.LayerIndex,path.FrameRow),DraftCadRuntime.ColorIndex(path.OutputKind));}
                     catch{DisposeDrawable(entity);throw;}
                     // AddDrawable takes ownership or disposes on failure.
                     AddDrawable(entity);
@@ -345,7 +345,7 @@ namespace HNL.VXT.AutoCAD
                 {
                     CheckContext();
                     var dim=DraftCadRuntime.DimensionEntity(item,db,resolvedDimStyle);
-                    try{Style(dim,settings.DimLayer,151);dim.GenerateLayout();}
+                    try{Style(dim,settings.Layer(DraftKind.Dimension,0,item.FrameRow),151);dim.GenerateLayout();}
                     catch{DisposeDrawable(dim);throw;}
                     AddDrawable(dim);
                 }
