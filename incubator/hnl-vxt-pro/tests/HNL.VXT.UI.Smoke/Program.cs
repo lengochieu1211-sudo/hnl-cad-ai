@@ -199,6 +199,17 @@ namespace HNL.VXT.UI.Smoke
                 Require(!wall.Snapshot().UseDynamicTrackBlock&&wall.UseDynamicTrackBlock,"plan disables but retains elevation sample preference");
                 wall.WallMode="Mặt đứng";uBlock.IsChecked=false;Drain(view);
                 Console.WriteLine("PASS actual wall independent dynamic C/U toggles and plan-mode scope.");
+                var openingSwitch=Find<CheckBox>(view,c=>System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path==nameof(wall.SelectWallOpenings));
+                Require(openingSwitch!=null&&openingSwitch.IsChecked==false&&!wall.Snapshot().SelectWallOpenings,"wall opening section header default OFF");
+                wall.OpeningSetback="invalid inactive";Require(wall.Snapshot().OpeningSetback==0,"disabled opening setback bypasses unused input");
+                openingSwitch.IsChecked=true;wall.OpeningSetback="15.9";Drain(view);
+                Require(wall.Snapshot().SelectWallOpenings&&Math.Abs(wall.Snapshot().OpeningSetback-15.9)<1e-8,"opening switch and setback payload");
+                wall.WallMode="Mặt bằng";Drain(view);
+                Require(wall.Snapshot().SelectWallOpenings&&Math.Abs(wall.Snapshot().OpeningSetback-15.9)<1e-8,"plan opening uses same settings");
+                openingSwitch.IsChecked=false;wall.WallMode="Mặt đứng";wall.OpeningSetback="0";Drain(view);
+                Require(!wall.Snapshot().SelectWallOpenings,"off clears opening selection request");
+                SaveWallUPlan(outDir);
+                Console.WriteLine("PASS wall opening toggle default off, shared plan/elevation setting, U geometry render.");
 
                 ClickDraftPreview(view,wall.PreviewCommand);
                 Require(host.LastDraft!=null && host.LastDraft.Mode==DraftMode.WallElevation && Math.Abs(host.LastDraft.StudSpacing-1210.0/3)<1e-7,"wall command uses exact formula");
@@ -442,6 +453,41 @@ namespace HNL.VXT.UI.Smoke
             view.UpdateLayout();
             Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
             view.UpdateLayout();
+        }
+
+        private static void SaveWallUPlan(string folder)
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=true,DrawDimensions=false};
+            var vertices=new[]{new HNL.VXT.Core.Geometry.Point2(0,0),new HNL.VXT.Core.Geometry.Point2(0,2400),
+                new HNL.VXT.Core.Geometry.Point2(4800,2400),new HNL.VXT.Core.Geometry.Point2(4800,0)};
+            var plan=WallDraftPlanner.BuildPlan(vertices,s,new[]{new PlanOpening(1,1800,2800)});
+            Require(plan.OpeningCount==1&&plan.StudCount>0,"actual U plan engine result");
+            const int width=1000,height=670;
+            var visual=new DrawingVisual();
+            using(var dc=visual.RenderOpen())
+            {
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(17,28,45)),null,new Rect(0,0,width,height));
+                Point Project(HNL.VXT.Core.Geometry.Point2 point)=>new Point(115+point.X*.16,510-point.Y*.16);
+                void Text(string content,double x,double y,double size,Brush brush)
+                {
+                    var text=new FormattedText(content,System.Globalization.CultureInfo.GetCultureInfo("vi-VN"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),size,brush,1.0);
+                    dc.DrawText(text,new Point(x,y));
+                }
+                Text("HCF — Mặt bằng vách chữ U",35,22,28,Brushes.White);
+                Text("Kết quả hình học engine TEST; không phải ảnh AutoCAD",35,60,17,Brushes.LightSteelBlue);
+                foreach(var path in plan.Paths)
+                {
+                    var color=path.OutputKind==DraftKind.Stud?Brushes.Gold:path.OutputKind==DraftKind.Track?Brushes.Cyan:path.OutputKind==DraftKind.SheetA?Brushes.DeepSkyBlue:Brushes.HotPink;
+                    var g=new StreamGeometry();
+                    using(var cx=g.Open()){cx.BeginFigure(Project(path.Points[0]),false,path.Closed);cx.PolyLineTo(path.Points.Skip(1).Select(Project).ToList(),true,false);}
+                    g.Freeze();dc.DrawGeometry(null,new Pen(color,1.5),g);
+                }
+                Text("Lỗ mở 1000 mm • lùi xương 15,9 mm mỗi bên • bước C 610 mm",35,575,19,Brushes.White);
+                Text("C vàng   U xanh lam   Tấm mặt A xanh dương   Tấm mặt B hồng",35,610,17,Brushes.LightSteelBlue);
+            }
+            var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+            bmp.Render(visual);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
+            using var stream=File.Create(Path.Combine(folder,"wall-U-engine-plan.png"));png.Save(stream);
         }
 
         private static void Save(FrameworkElement view, string folder, string name, double dpi)
