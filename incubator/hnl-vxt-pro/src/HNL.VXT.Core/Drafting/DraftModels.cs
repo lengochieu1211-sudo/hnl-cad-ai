@@ -187,7 +187,7 @@ namespace HNL.VXT.Core.Drafting
                 StudLayer, TrackLayer, SheetLayerA, SheetLayerB, CeilingSheetLayer, DimLayer, DimStyle
             });
         }
-        internal void Validate()
+        public void Validate()
         {
             void Range(double x, double min, double max, string label)
             {
@@ -254,7 +254,14 @@ namespace HNL.VXT.Core.Drafting
                 {
                     Range(FrameGap,0,1000,"Khe giữa hai hàng");
                     if(!Enum.IsDefined(typeof(DoubleWallAlignment),RowAlignment))throw new InvalidOperationException("Bố trí hàng 2 không hợp lệ.");
-                    if(Mode==DraftMode.WallElevation)Range(ElevationViewGap,100,10000,"Khoảng cách mặt đứng hàng 2");
+                    if(Mode==DraftMode.WallElevation)
+                    {
+                        Range(ElevationViewGap,100,10000,"Khoảng cách mặt đứng hàng 2");
+                        // The second elevation's overall height DIM is 150 mm
+                        // left of its origin. Reserve clearance from row 1.
+                        if(DrawDimensions&&ElevationViewGap<200)
+                            throw new InvalidOperationException("Khoảng cách hai mặt đứng tối thiểu 200 mm khi bật kích thước.");
+                    }
                     if(!Row2Same&&RowAlignment!=DoubleWallAlignment.Custom&&Math.Abs(Row2StudSpacing-StudSpacing)>.001)
                         throw new InvalidOperationException("Cùng tim/so le cần cùng bước C; chọn lệch đầu tùy chỉnh khi hai bước khác nhau.");
                     var row2=RowSettings(2);
