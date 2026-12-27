@@ -274,6 +274,16 @@ namespace HNL.VXT.UI.Smoke
                 Require(wall.CreateCommand.CanExecute(null),"fresh preview re-enables Create");
                 wall.CreateCommand.Execute(null);
                 Require(host.DraftCreate,"wall create request");
+                var clearsBeforeEdit=host.DraftClearCount;
+                wall.StudSpacing="610";
+                Require(host.DraftClearCount>clearsBeforeEdit&&!wall.CreateCommand.CanExecute(null),"edit while Create pending cancels the host draft gate");
+                wall.SetStatus("Late create callback",true);
+                Require(!wall.CreateCommand.CanExecute(null),"late callback after edit cannot rearm Create");
+                wall.FrameRowChoice="2 hàng";wall.ElevationViewGap="100";wall.DrawDimensions=true;
+                var previousDraft=host.LastDraft;
+                wall.PreviewCommand.Execute(null);
+                Require(ReferenceEquals(host.LastDraft,previousDraft)&&wall.Status.Contains("200"),"invalid elevation gap stops before CAD source selection");
+                wall.ElevationViewGap="500";wall.FrameRowChoice="1 hàng";wall.StudSpacing="1210/3";
                 wall.SetStatus("Tạo xong",false);
                 wall.PreviewCommand.Execute(null);
                 wall.HideCommand.Execute(null);
