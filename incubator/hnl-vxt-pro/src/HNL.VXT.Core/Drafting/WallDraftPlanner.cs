@@ -128,7 +128,7 @@ namespace HNL.VXT.Core.Drafting
                         // to the first interior C; perimeter C is at its half-flange
                         // offset and does not shift the board module. Reverse mirrors
                         // the reference. Follow with actual C-to-C dimensions.
-                        var sequence=(settings.Reverse?ordered.Reverse():ordered).Select(x=>x.x).ToList();
+                        var sequence=(settings.Reverse?Enumerable.Reverse(ordered):ordered.AsEnumerable()).Select(x=>x.x).ToList();
                         var edge=settings.Reverse?p.len:0;
                         if(sequence.Count>1 && Math.Abs(sequence[0]-(settings.Reverse?end:start))<T)
                             sequence.RemoveAt(0);
