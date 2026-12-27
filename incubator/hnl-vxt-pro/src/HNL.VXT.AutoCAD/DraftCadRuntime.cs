@@ -65,7 +65,7 @@ namespace HNL.VXT.AutoCAD
                     if(s.Mode==DraftMode.WallPlan)
                     {
                         var path=SelectPath(doc.Editor,tr,space,sources);
-                        plan=WallDraftPlanner.BuildPlan(path,s,SelectPlanOpenings(doc.Editor,path));
+                        plan=WallDraftPlanner.BuildPlan(path,s,s.SelectWallOpenings?SelectPlanOpenings(doc.Editor,path):new List<PlanOpening>());
                     }
                     else if(s.Mode==DraftMode.WallElevation)
                     {
@@ -75,7 +75,7 @@ namespace HNL.VXT.AutoCAD
                             var p=(Polyline)Load(selection.ObjectId,tr,space,sources);
                             if(!p.Closed)throw Invalid("Polyline biên mặt đứng phải kín.");
                             var outer=PlainPolyline(p);
-                            var holes=ReadOptionalLoops(doc.Editor,tr,space,sources);
+                            var holes=s.SelectWallOpenings?ReadOptionalLoops(doc.Editor,tr,space,sources):new List<List<Point2>>();
                             // Work in local XY, avoid precision loss at large WCS coordinates.
                             var origin=outer[0];
                             Point2 Local(Point2 v)=>v-origin;
@@ -86,7 +86,7 @@ namespace HNL.VXT.AutoCAD
                         {
                             var rect=SelectElevationCorners(doc.Editor);
                             var origin=rect.origin;
-                            var opens=SelectOpenings(doc.Editor,v=>v-origin);
+                            var opens=s.SelectWallOpenings?SelectOpenings(doc.Editor,v=>v-origin):new List<OpenRect>();
                             plan=WallDraftPlanner.BuildElevation(rect.width,rect.height,opens,s);
                             plan.Transform(v=>v+origin);
                         }
@@ -146,7 +146,7 @@ namespace HNL.VXT.AutoCAD
                             {
                                 if(!selectedSamples.TryGetValue(path.MemberRole,out var sample))continue;
                                 RequireCurrent(session,ticket);
-                                var layerName=s.Layer(path.Kind,path.LayerIndex);
+                                var layerName=s.Layer(path.OutputKind,path.LayerIndex);
                                 var layer=layers.Has(layerName)?layers[layerName]:ObjectId.Null;
                                 var br=DraftWallDynamicBlock.Append(path,sample,model,trial,doc.Database,layer,ltypes["ByLayer"]);
                                 var curves=DraftWallDynamicBlock.Describe(br,path,trial,out var signature);
@@ -265,7 +265,7 @@ namespace HNL.VXT.AutoCAD
                     }
                     foreach(var path in paths)
                     {
-                        var layer=Layer(path.Kind,path.LayerIndex);
+                        var layer=Layer(path.OutputKind,path.LayerIndex);
                         if(request.UsesDynamicBlock(path.MemberRole))
                         {
                             if(cache.WallBlocks==null||!cache.WallBlocks.TryGetValue(path,out var member))
@@ -361,7 +361,7 @@ namespace HNL.VXT.AutoCAD
         internal static short ColorIndex(DraftKind kind)
         {
             switch(kind)
-            { case DraftKind.Stud:return 2;case DraftKind.Track:return 4;case DraftKind.Opening:return 30;
+            { case DraftKind.Stud:return 2;case DraftKind.Track:return 4;case DraftKind.Opening:return 2;
                 case DraftKind.Dimension:return 151;case DraftKind.SheetB:return 6;default:return 5; }
         }
         internal static void ApplyDraftStyle(Entity e,ObjectId layer,ObjectId linetype,short previewColor)
@@ -406,7 +406,7 @@ namespace HNL.VXT.AutoCAD
             s.ValidateOutputLayers(plan);
             var dimStyle=plan.Dimensions.Count>0?DimStyle(db,tr,s.DimStyle):ObjectId.Null;
             var layers=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);
-            var names=plan.Paths.Select(p=>s.Layer(p.Kind,p.LayerIndex))
+            var names=plan.Paths.Select(p=>s.Layer(p.OutputKind,p.LayerIndex))
                 .Concat(plan.Dimensions.Count>0?new[]{s.DimLayer}:Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase);
             foreach(var name in names)
             {
