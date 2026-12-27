@@ -9,7 +9,23 @@ namespace HNL.VXT.Core.Drafting
 {
     public enum DraftMode { WallPlan, WallElevation, ConcealedSheets }
     public enum SheetDirection { Parallel, Perpendicular, Mixed }
-    public enum DraftKind { Stud, Track, Opening, SheetA, SheetB, SheetCeiling, Dimension }
+    public enum DraftKind { Stud, Track, Opening, SheetA, SheetB, SheetCeiling, Dimension, OpeningSymbol }
+    // Defaults for newly created layers; existing CAD resources keep their ByLayer style.
+    public static class DraftColorPalette
+    {
+        public static short DefaultAci(DraftKind kind)
+        {
+            switch(kind)
+            {
+                case DraftKind.Stud:case DraftKind.Opening:return 2;
+                case DraftKind.Track:return 4;
+                case DraftKind.Dimension:return 151;
+                case DraftKind.OpeningSymbol:return 7;
+                case DraftKind.SheetA:case DraftKind.SheetB:case DraftKind.SheetCeiling:return 5;
+                default:return 5;
+            }
+        }
+    }
     public enum DraftMemberRole { None, VerticalStud, HorizontalTrack }
 
     public sealed class DraftSettings
@@ -73,6 +89,7 @@ namespace HNL.VXT.Core.Drafting
                 case DraftKind.Stud: return StudLayer;
                 case DraftKind.Track: return TrackLayer;
                 case DraftKind.Opening: return StudLayer; // legacy callers without an explicit member role
+                case DraftKind.OpeningSymbol: return HcfLayerNames.WallOpeningSymbol;
                 case DraftKind.SheetA: return HcfLayerNames.SheetLayer(SheetLayerA, layer);
                 case DraftKind.SheetB: return HcfLayerNames.SheetLayer(SheetLayerB, layer);
                 case DraftKind.SheetCeiling: return HcfLayerNames.SheetLayer(CeilingSheetLayer, layer);
