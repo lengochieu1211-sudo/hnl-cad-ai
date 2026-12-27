@@ -39,6 +39,40 @@ namespace HNL.VXT.UI.ViewModels
         public string[] SheetStarts{get;}=new[]{"Tự động chọn","Từ biên đầu","Từ biên cuối"};
         private string sheetStart="Tự động chọn";
         public string SheetStart{get=>sheetStart;set{if(!SheetStarts.Contains(value))return;Assign(ref sheetStart,value,nameof(SheetStart));}}
+        public string[] FrameRowOptions {get;}=new[]{"1 hàng","2 hàng"};
+        private string frameRowChoice="1 hàng";
+        public string FrameRowChoice{get=>frameRowChoice;set{if(FrameRowOptions.Contains(value))Assign(ref frameRowChoice,value,nameof(FrameRowChoice));}}
+        public bool IsDoubleWall=>!IsCeiling&&FrameRowChoice=="2 hàng";
+        public bool IsDoubleWallElevation=>IsDoubleWall&&IsWallElevation;
+        public string[] RowAlignmentOptions {get;}=new[]{"Cùng tim","So le","Lệch đầu tùy chỉnh"};
+        private string rowAlignmentChoice="So le";
+        public string RowAlignmentChoice{get=>rowAlignmentChoice;set{if(RowAlignmentOptions.Contains(value))Assign(ref rowAlignmentChoice,value,nameof(RowAlignmentChoice));}}
+        public bool IsRow2Custom=>IsDoubleWall&&RowAlignmentChoice=="Lệch đầu tùy chỉnh";
+        private bool row2Same=true;
+        public bool Row2Same{get=>row2Same;set=>Assign(ref row2Same,value,nameof(Row2Same));}
+        public bool IsRow2Independent=>IsDoubleWall&&!Row2Same;
+        private string _dualFrameGap="20";
+        public string FrameGap{get=>_dualFrameGap;set=>Assign(ref _dualFrameGap,value,nameof(FrameGap));}
+        private string _dualRow2StudWidth="76";
+        public string Row2StudWidth{get=>_dualRow2StudWidth;set=>Assign(ref _dualRow2StudWidth,value,nameof(Row2StudWidth));}
+        private string _dualRow2StudFlange="35";
+        public string Row2StudFlange{get=>_dualRow2StudFlange;set=>Assign(ref _dualRow2StudFlange,value,nameof(Row2StudFlange));}
+        private string _dualRow2StudLip="8";
+        public string Row2StudLip{get=>_dualRow2StudLip;set=>Assign(ref _dualRow2StudLip,value,nameof(Row2StudLip));}
+        private string _dualRow2StudGauge="0,55";
+        public string Row2StudGauge{get=>_dualRow2StudGauge;set=>Assign(ref _dualRow2StudGauge,value,nameof(Row2StudGauge));}
+        private string _dualRow2TrackWidth="76";
+        public string Row2TrackWidth{get=>_dualRow2TrackWidth;set=>Assign(ref _dualRow2TrackWidth,value,nameof(Row2TrackWidth));}
+        private string _dualRow2TrackFlange="35";
+        public string Row2TrackFlange{get=>_dualRow2TrackFlange;set=>Assign(ref _dualRow2TrackFlange,value,nameof(Row2TrackFlange));}
+        private string _dualRow2TrackGauge="0,55";
+        public string Row2TrackGauge{get=>_dualRow2TrackGauge;set=>Assign(ref _dualRow2TrackGauge,value,nameof(Row2TrackGauge));}
+        private string _dualRow2StudSpacing="610";
+        public string Row2StudSpacing{get=>_dualRow2StudSpacing;set=>Assign(ref _dualRow2StudSpacing,value,nameof(Row2StudSpacing));}
+        private string _dualRow2Offset="305";
+        public string Row2Offset{get=>_dualRow2Offset;set=>Assign(ref _dualRow2Offset,value,nameof(Row2Offset));}
+        private string _dualElevationViewGap="500";
+        public string ElevationViewGap{get=>_dualElevationViewGap;set=>Assign(ref _dualElevationViewGap,value,nameof(ElevationViewGap));}
         private string _draftStudWidth="76";
         public string StudWidth{get=>_draftStudWidth;set=>Assign(ref _draftStudWidth,value,nameof(StudWidth));}
         private string _draftStudFlange="35";
@@ -138,6 +172,17 @@ namespace HNL.VXT.UI.ViewModels
                 if(next==field)return;
                 field=next;PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(property));
             }
+            Update(ref _dualFrameGap,nameof(FrameGap));
+            Update(ref _dualRow2StudWidth,nameof(Row2StudWidth));
+            Update(ref _dualRow2StudFlange,nameof(Row2StudFlange));
+            Update(ref _dualRow2StudLip,nameof(Row2StudLip));
+            Update(ref _dualRow2StudGauge,nameof(Row2StudGauge));
+            Update(ref _dualRow2TrackWidth,nameof(Row2TrackWidth));
+            Update(ref _dualRow2TrackFlange,nameof(Row2TrackFlange));
+            Update(ref _dualRow2TrackGauge,nameof(Row2TrackGauge));
+            Update(ref _dualRow2StudSpacing,nameof(Row2StudSpacing));
+            Update(ref _dualRow2Offset,nameof(Row2Offset));
+            Update(ref _dualElevationViewGap,nameof(ElevationViewGap));
             Update(ref _draftStudWidth,nameof(StudWidth));
             Update(ref _draftStudFlange,nameof(StudFlange));
             Update(ref _draftStudLip,nameof(StudLip));
@@ -231,6 +276,21 @@ namespace HNL.VXT.UI.ViewModels
                 if(DrawStuds||IsWallElevation&&DrawSheets)
                 {s.StudSpacing=Read(StudSpacing,"Bước xương");s.StartOffset=Read(StartOffset,"Lệch đầu");}
                 s.AutoStudDirection=studDirectionIndex==0;s.Reverse=Reverse;s.FlipProfile=FlipProfile;s.DoubleJamb=DoubleJamb;
+                if(IsDoubleWall)
+                {
+                    s.FrameRows=2;s.FrameGap=Read(FrameGap,"Khe giữa hai hàng");
+                    s.RowAlignment=RowAlignmentChoice=="Cùng tim"?DoubleWallAlignment.Aligned:RowAlignmentChoice=="So le"?DoubleWallAlignment.Staggered:DoubleWallAlignment.Custom;
+                    s.Row2Same=Row2Same;
+                    if(IsRow2Independent)
+                    {
+                        s.Row2StudWidth=Read(Row2StudWidth,"Bản C hàng 2");s.Row2StudFlange=Read(Row2StudFlange,"Cánh C hàng 2");
+                        s.Row2StudLip=Read(Row2StudLip,"Mép gập C hàng 2");s.Row2StudGauge=Read(Row2StudGauge,"Dày C hàng 2");
+                        s.Row2TrackWidth=Read(Row2TrackWidth,"Bản U hàng 2");s.Row2TrackFlange=Read(Row2TrackFlange,"Cánh U hàng 2");s.Row2TrackGauge=Read(Row2TrackGauge,"Dày U hàng 2");
+                        if(DrawStuds||IsWallElevation&&DrawSheets)s.Row2StudSpacing=Read(Row2StudSpacing,"Bước C hàng 2");
+                    }
+                    if(IsRow2Custom&&(DrawStuds||IsWallElevation&&DrawSheets))s.Row2Offset=Read(Row2Offset,"Lệch đầu hàng 2");
+                    if(IsWallElevation)s.ElevationViewGap=Read(ElevationViewGap,"Khoảng cách hai mặt đứng");
+                }
                 s.SelectWallOpenings=SelectWallOpenings;
                 s.OpeningSetback=SelectWallOpenings?Read(OpeningSetback,"Lùi xương từ mép hoàn thiện"):0;
                 s.StudLayer=DrawStuds?StudLayer:s.StudLayer;s.TrackLayer=DrawTracks?TrackLayer:s.TrackLayer;
@@ -277,6 +337,9 @@ namespace HNL.VXT.UI.ViewModels
                 PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(IsSheetLayoutRequired)));
                 if(property==nameof(WallMode)){PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(StudDirections)));PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(StudDirection)));}
             }
+            if(property==nameof(FrameRowChoice)||property==nameof(WallMode)||property==nameof(RowAlignmentChoice)||property==nameof(Row2Same))
+                foreach(var name in new[]{nameof(IsDoubleWall),nameof(IsDoubleWallElevation),nameof(IsRow2Custom),nameof(IsRow2Independent)})
+                    PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(name));
             if(ready&&!busy)
             {
                 try{host?.ClearDraft();}catch{}
