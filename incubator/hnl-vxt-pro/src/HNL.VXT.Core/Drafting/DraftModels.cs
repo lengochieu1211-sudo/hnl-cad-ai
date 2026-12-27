@@ -9,7 +9,7 @@ namespace HNL.VXT.Core.Drafting
 {
     public enum DraftMode { WallPlan, WallElevation, ConcealedSheets }
     public enum SheetDirection { Parallel, Perpendicular, Mixed }
-    public enum DraftKind { Stud, Track, Opening, SheetA, SheetB, SheetCeiling, Dimension, OpeningSymbol }
+    public enum DraftKind { Stud, Track, Opening, SheetA, SheetB, SheetCeiling, Dimension, OpeningSymbol, SheetReturn }
     // Defaults for newly created layers; existing CAD resources keep their ByLayer style.
     public static class DraftColorPalette
     {
@@ -21,7 +21,7 @@ namespace HNL.VXT.Core.Drafting
                 case DraftKind.Track:return 4;
                 case DraftKind.Dimension:return 151;
                 case DraftKind.OpeningSymbol:return 7;
-                case DraftKind.SheetA:case DraftKind.SheetB:case DraftKind.SheetCeiling:return 5;
+                case DraftKind.SheetA:case DraftKind.SheetB:case DraftKind.SheetCeiling:case DraftKind.SheetReturn:return 5;
                 default:return 5;
             }
         }
@@ -90,6 +90,7 @@ namespace HNL.VXT.Core.Drafting
                 case DraftKind.Track: return TrackLayer;
                 case DraftKind.Opening: return StudLayer; // legacy callers without an explicit member role
                 case DraftKind.OpeningSymbol: return HcfLayerNames.WallOpeningSymbol;
+                case DraftKind.SheetReturn: return HcfLayerNames.WallReturnSheet;
                 case DraftKind.SheetA: return HcfLayerNames.SheetLayer(SheetLayerA, layer);
                 case DraftKind.SheetB: return HcfLayerNames.SheetLayer(SheetLayerB, layer);
                 case DraftKind.SheetCeiling: return HcfLayerNames.SheetLayer(CeilingSheetLayer, layer);
@@ -240,7 +241,7 @@ namespace HNL.VXT.Core.Drafting
                     return string.Format(CultureInfo.InvariantCulture,
                         "Mặt bằng • C: {0} • Nét U: {1} • Mép tấm: {2} • Lỗ mở: {3}. Không bóc số tấm từ mặt bằng.",
                         StudCount,Paths.Count(p=>p.Kind==DraftKind.Track),
-                        Paths.Count(p=>p.Kind==DraftKind.SheetA||p.Kind==DraftKind.SheetB),OpeningCount);
+                        Paths.Count(p=>p.Kind==DraftKind.SheetA||p.Kind==DraftKind.SheetB||p.Kind==DraftKind.SheetReturn),OpeningCount);
                 var stock=string.Format(CultureInfo.InvariantCulture,
                     "Mảnh tấm {0} • Tấm nguyên {1} • Dư {2:0.###} m² • Hao {3:0.###} m²",
                     SheetCount,OriginalSheets,ReusableRemainder/1e6,ScrapArea/1e6);
