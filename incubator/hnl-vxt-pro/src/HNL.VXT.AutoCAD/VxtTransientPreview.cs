@@ -345,7 +345,7 @@ namespace HNL.VXT.AutoCAD
                 {
                     CheckContext();
                     var dim=DraftCadRuntime.DimensionEntity(item,db,resolvedDimStyle);
-                    try{Style(dim,settings.Layer(DraftKind.Dimension,0,item.FrameRow),151);dim.GenerateLayout();}
+                    try{Style(dim,settings.Layer(HNL.VXT.Core.Drafting.DraftKind.Dimension,0,item.FrameRow),151);dim.GenerateLayout();}
                     catch{DisposeDrawable(dim);throw;}
                     AddDrawable(dim);
                 }
