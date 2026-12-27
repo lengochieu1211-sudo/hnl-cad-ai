@@ -83,6 +83,14 @@ namespace HNL.VXT.UI.Views
             void Check(Panel p,string title,string property,string tip=null)
             {
                 var g=Row(p,title);
+                // Only wall secondary toggles: six DIP between neighbouring
+                // rows and a compact centred label, without changing input rows.
+                if(!ceiling)
+                {
+                    g.Margin=new Thickness(0,3,0,3);
+                    g.MinHeight=18;
+                    if(g.Children[0] is TextBlock label)label.VerticalAlignment=VerticalAlignment.Center;
+                }
                 // Switch rows reserve only the switch width, unlike input rows with 38/62 columns.
                 // This keeps the label readable at 120% and permits wrapping on narrow docks.
                 g.ColumnDefinitions[0].Width=new GridLength(1,GridUnitType.Star);
