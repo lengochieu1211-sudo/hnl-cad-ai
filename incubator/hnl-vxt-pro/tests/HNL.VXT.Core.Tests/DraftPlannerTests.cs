@@ -22,6 +22,46 @@ namespace HNL.VXT.Core.Tests
             return list;
         }
         [TestMethod]
+        public void WallElevationPolylineClipsLNotchAndWindow()
+        {
+            var boundary=new Boundary2(new[]{P(0,0),P(4800,0),P(4800,1800),P(3600,1800),P(3600,3000),P(0,3000)});
+            var window=new Boundary2(new[]{P(1200,900),P(2400,900),P(2400,2100),P(1200,2100)});
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,StudSpacing=400,DrawSheets=false,DrawDimensions=false};
+            var plan=WallDraftPlanner.BuildElevation(boundary,new[]{window},s);
+            Assert.IsTrue(plan.StudCount>0 && plan.TrackCount>0);
+            foreach(var path in plan.Paths)
+            {
+                var loX=path.Points.Min(v=>v.X);var hiX=path.Points.Max(v=>v.X);
+                var loY=path.Points.Min(v=>v.Y);var hiY=path.Points.Max(v=>v.Y);
+                Assert.IsTrue(hiX<=3600+.1||hiY<=1800+.1,"Never enters notch");
+                Assert.IsTrue(hiX<=1200+.1||loX>=2400-.1||hiY<=900+.1||loY>=2100-.1,"Never crosses window");
+            }
+            // A true window header and sill remain despite splitting the studs.
+            Assert.IsTrue(plan.Paths.Any(p=>p.Kind==DraftKind.Track&&p.Points.Min(v=>v.Y)==2100));
+            Assert.IsTrue(plan.Paths.Any(p=>p.Kind==DraftKind.Track&&p.Points.Max(v=>v.Y)==900));
+        }
+        [TestMethod]
+        public void WallElevationPolylineDoorNotchDoesNotDrawBottomTrackAcrossDoor()
+        {
+            var boundary=new Boundary2(new[]{P(0,0),P(1200,0),P(1200,2100),P(2400,2100),P(2400,0),P(4800,0),P(4800,3000),P(0,3000)});
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,StudSpacing=400,DrawSheets=false,DrawDimensions=false};
+            var plan=WallDraftPlanner.BuildElevation(boundary,null,s);
+            Assert.IsFalse(plan.Paths.Any(p=>p.Points.Min(v=>v.X)<2400-.1&&p.Points.Max(v=>v.X)>1200+.1&&p.Points.Min(v=>v.Y)<2100-.1));
+            s.DrawStuds=false;
+            var tracks=WallDraftPlanner.BuildElevation(boundary,null,s);
+            Assert.AreEqual(0,tracks.StudCount);
+            Assert.IsTrue(tracks.Paths.All(p=>p.Kind==DraftKind.Track));
+        }
+        [TestMethod]
+        public void WallElevationRejectsSlopedOrInvalidHoleUntilExactClippingAvailable()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=false};
+            Assert.ThrowsException<InvalidOperationException>(()=>WallDraftPlanner.BuildElevation(
+                new Boundary2(new[]{P(0,0),P(4800,0),P(4000,3000),P(0,3000)}),null,s));
+            Assert.ThrowsException<InvalidOperationException>(()=>WallDraftPlanner.BuildElevation(Rect(4800,3000),
+                new[]{new Boundary2(new[]{P(4600,900),P(5000,900),P(5000,2100),P(4600,2100)})},s));
+        }
+        [TestMethod]
         public void RectangleFourOriginalSheetsAndExactArea()
         {
             var p=SheetDraftPlanner.BuildCeiling(Rect(4800,2400),null,XP(4800,2400),null,Ceil());

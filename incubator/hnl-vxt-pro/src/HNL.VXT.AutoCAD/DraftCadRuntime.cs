@@ -66,12 +66,28 @@ namespace HNL.VXT.AutoCAD
                     }
                     else if(s.Mode==DraftMode.WallElevation)
                     {
-                        var rect=SelectElevation(doc.Editor,tr,space,sources);
-                        var origin=rect.origin;var angle=rect.angle;
-                        Point2 Local(Point2 p)=>Transform2.Rotate(p-origin,-angle);
-                        var opens=SelectOpenings(doc.Editor,Local);
-                        plan=WallDraftPlanner.BuildElevation(rect.width,rect.height,opens,s);
-                        plan.Transform(p=>origin+Transform2.Rotate(p,angle));
+                        var selection=EntityOption(doc.Editor,VxtLanguage.Pick("Chọn Polyline kín biên mặt đứng hoặc Enter để chọn 2 góc: ","Select closed elevation boundary polyline or Enter to pick two corners: "),true);
+                        if(selection.Status==PromptStatus.OK)
+                        {
+                            var p=(Polyline)Load(selection.ObjectId,tr,space,sources);
+                            if(!p.Closed)throw Invalid("Polyline biên mặt đứng phải kín.");
+                            var outer=PlainPolyline(p);
+                            var holes=ReadOptionalLoops(doc.Editor,tr,space,sources);
+                            // Work in local XY, avoid precision loss at large WCS coordinates.
+                            var origin=outer[0];
+                            Point2 Local(Point2 v)=>v-origin;
+                            plan=WallDraftPlanner.BuildElevation(new Boundary2(outer.Select(Local)),holes.Select(h=>new Boundary2(h.Select(Local))).ToArray(),s);
+                            plan.Transform(v=>v+origin);
+                        }
+                        else if(selection.Status==PromptStatus.None)
+                        {
+                            var rect=SelectElevationCorners(doc.Editor);
+                            var origin=rect.origin;
+                            var opens=SelectOpenings(doc.Editor,v=>v-origin);
+                            plan=WallDraftPlanner.BuildElevation(rect.width,rect.height,opens,s);
+                            plan.Transform(v=>v+origin);
+                        }
+                        else throw new Cancelled();
                     }
                     else
                     {
@@ -413,26 +429,8 @@ namespace HNL.VXT.AutoCAD
             if(points.Count<2)throw new Cancelled();
             return points;
         }
-        private static (Point2 origin,double angle,double width,double height) SelectElevation(Editor ed,Transaction tr,ObjectId space,List<DraftSource> sources)
+        private static (Point2 origin,double angle,double width,double height) SelectElevationCorners(Editor ed)
         {
-            var selected=EntityOption(ed,VxtLanguage.Pick("Chọn hình chữ nhật mặt đứng hoặc Enter để chọn 2 góc (WCS): ","Select wall elevation rectangle or Enter to pick 2 WCS corners: "),true);
-            if(selected.Status==PromptStatus.OK)
-            {
-                var p=(Polyline)Load(selected.ObjectId,tr,space,sources);
-                var v=PlainPolyline(p);
-                if(!p.Closed||v.Count!=4)throw Invalid("TEST mặt đứng cần chữ nhật kín 4 đỉnh.");
-                var a=v[1]-v[0];var b=v[2]-v[1];
-                if(a.DistanceTo(new Point2())<T||b.DistanceTo(new Point2())<T)throw Invalid("Biên nhỏ.");
-                for(var i=0;i<v.Count;i++){var d=v[(i+1)%v.Count]-v[i];if(Math.Abs(d.X)>T&&Math.Abs(d.Y)>T || d.DistanceTo(new Point2())<=T)throw Invalid("Biên mặt đứng không phải chữ nhật.");}
-                // Only axis-aligned WCS XY elevations are supported; neither a
-                // rotated polyline nor two picked corners imply an arbitrary rotation.
-                var xs=v.Select(x=>x.X).OrderBy(x=>x).ToArray();var ys=v.Select(x=>x.Y).OrderBy(x=>x).ToArray();
-                if(Math.Abs(xs[0]-xs[1])>T||Math.Abs(xs[2]-xs[3])>T||
-                    Math.Abs(ys[0]-ys[1])>T||Math.Abs(ys[2]-ys[3])>T)
-                    throw Invalid("Mặt đứng TEST phải song song WCS XY.");
-                return(new Point2(xs[0],ys[0]),0,xs[3]-xs[0],ys[3]-ys[0]);
-            }
-            if(selected.Status!=PromptStatus.None)throw new Cancelled();
             var ux=Vector3d.XAxis.TransformBy(ed.CurrentUserCoordinateSystem);var uy=Vector3d.YAxis.TransformBy(ed.CurrentUserCoordinateSystem);
             if(Math.Abs(ux.Y)>1e-8||Math.Abs(ux.Z)>1e-8||Math.Abs(uy.X)>1e-8||Math.Abs(uy.Z)>1e-8)throw Invalid("Chọn 2 góc mặt đứng trong UCS song song WCS.");
             var a1=ed.GetPoint(VxtLanguage.Pick("\nGóc thứ nhất: ","\nFirst corner: "));if(a1.Status!=PromptStatus.OK)throw new Cancelled();

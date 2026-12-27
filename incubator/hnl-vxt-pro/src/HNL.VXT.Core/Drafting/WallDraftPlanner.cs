@@ -128,6 +128,120 @@ namespace HNL.VXT.Core.Drafting
             return plan;
         }
 
+        /// <summary>Closed orthogonal elevation, including steps, notches and closed internal openings.
+        /// Uses the same validated domain as board layout, without replacing the boundary by its bounds.</summary>
+        public static DraftPlan BuildElevation(Boundary2 boundary,IReadOnlyList<Boundary2> holes,DraftSettings settings)
+        {
+            settings.Validate();
+            if(settings.Mode!=DraftMode.WallElevation)throw Invalid("Sai chế độ mặt đứng.");
+            var d=new SheetDraftPlanner.Domain(boundary,holes);
+            if(d.Right-d.Left>100000||d.Top-d.Bottom>30000)throw Invalid("Kích thước mặt đứng không hợp lệ.");
+            var plan=new DraftPlan{Mode=DraftMode.WallElevation,OpeningCount=d.Holes.Length};
+            var f=settings.StudFlange;var u=settings.TrackFlange;
+            var support=new List<Segment2>();var backing=new List<Segment2>();
+            // Every slab is bounded by actual vertical polygon edges. Each horizontal
+            // span of wall is derived from internal cells, including any opening.
+            var tracks=new List<(double a,double b,double y)>();
+            void Rect(double a,double b,double c,double e,DraftKind kind)
+            {
+                if(c-a<=T||e-b<=T)throw Invalid("Mảng mặt đứng quá hẹp cho tiết diện đã chọn.");
+                plan.Paths.Add(new DraftPath(new[]{new Point2(a,b),new Point2(c,b),new Point2(c,e),new Point2(a,e)},true,kind));
+            }
+            for(int i=1;i<d.X.Length;i++)
+            {
+                var a=d.X[i-1];var b=d.X[i];var mid=(a+b)/2;
+                var intervals=new List<(double bottom,double top)>();
+                for(int j=1;j<d.Y.Length;j++)
+                {
+                    var lo=d.Y[j-1];var hi=d.Y[j];
+                    if(!d.Contains(mid,(lo+hi)/2))continue;
+                    if(intervals.Count>0&&Math.Abs(intervals.Last().top-lo)<T)
+                        intervals[intervals.Count-1]=(intervals.Last().bottom,hi);
+                    else intervals.Add((lo,hi));
+                }
+                if(intervals.Count==0)continue;
+                bool studSupport=settings.DrawStuds||settings.DrawSheets;
+                if((studSupport&&b-a<2*f+T)||intervals.Any(q=>q.top-q.bottom<=2*u+T))
+                    throw Invalid("Mảng mặt đứng quá hẹp cho tiết diện đã chọn. Kiểm tra biên hoặc chia vùng.");
+                var positions=new List<(double x,bool jamb)>();
+                if(studSupport)
+                {
+                    // A jamb is on the solid side of an internal opening, not
+                    // on the shortened stud directly above/below that opening.
+                    bool jambAtLeft=d.Holes.Any(h=>Math.Abs(h.Max(v=>v.X)-a)<T);
+                    bool jambAtRight=d.Holes.Any(h=>Math.Abs(h.Min(v=>v.X)-b)<T);
+                    foreach(var x in Grid(a+f/2,b-f/2,settings.StudSpacing,settings.StartOffset,settings.Reverse,f))
+                        positions.Add((x,(jambAtLeft&&Math.Abs(x-a-f/2)<T)||(jambAtRight&&Math.Abs(x-b+f/2)<T)));
+                    if(settings.DoubleJamb)
+                    {
+                        if((jambAtLeft||jambAtRight)&&b-a<3*f+T)
+                            throw Invalid("Không đủ chỗ bố trí C đôi cạnh lỗ mở.");
+                        if(jambAtLeft&&jambAtRight&&b-a<4*f+T)
+                            throw Invalid("Không đủ chỗ bố trí C đôi giữa hai lỗ mở.");
+                        void Add(double x)
+                        {
+                            positions.RemoveAll(p=>Math.Abs(p.x-x)<f-T&&!p.jamb&&p.x>a+f/2+T&&p.x<b-f/2-T);
+                            positions.Add((x,true));
+                        }
+                        if(jambAtLeft)Add(a+1.5*f);
+                        if(jambAtRight)Add(b-1.5*f);
+                        FillPitchGaps(positions,settings.StudSpacing,f);
+                    }
+                }
+                foreach(var q in intervals)
+                {
+                    tracks.Add((a,b,q.bottom));
+                    tracks.Add((a,b,q.top-u));
+                    if(settings.DrawStuds||settings.DrawSheets)
+                        foreach(var at in positions.OrderBy(p=>p.x))
+                        {
+                            // Actual member stops at flange of adjacent horizontal
+                            // track. Seam support extends only to the adjoining edge.
+                            support.Add(new Segment2(new Point2(at.x,q.bottom),new Point2(at.x,q.top)));
+                            if(settings.DrawStuds)
+                            {
+                                Rect(at.x-f/2,q.bottom+u,at.x+f/2,q.top-u,at.jamb?DraftKind.Opening:DraftKind.Stud);
+                                if(++plan.StudCount>MaximumStuds)throw Invalid("Quá nhiều xương.");
+                            }
+                        }
+                }
+            }
+            // Join adjacent horizontal tracks with the same elevation, but never bridge
+            // an opening or step: a non-contiguous run starts another member.
+            foreach(var group in tracks.GroupBy(t=>t.y))
+            {
+                double? a=null;double b=0;
+                void Emit()
+                {
+                    if(!a.HasValue)return;
+                    backing.Add(new Segment2(new Point2(a.Value,group.Key+u/2),new Point2(b,group.Key+u/2)));
+                    if(settings.DrawTracks){Rect(a.Value,group.Key,b,group.Key+u,DraftKind.Track);plan.TrackCount++;}
+                }
+                foreach(var t in group.OrderBy(t=>t.a))
+                {
+                    if(a.HasValue&&Math.Abs(t.a-b)<=T)b=t.b;
+                    else{Emit();a=t.a;b=t.b;}
+                }
+                Emit();
+            }
+            if(settings.DrawDimensions)
+            {
+                plan.Dimensions.Add(new DraftDim(new Point2(d.Left,d.Bottom),new Point2(d.Right,d.Bottom),new Point2(d.Left,d.Bottom-150)));
+                plan.Dimensions.Add(new DraftDim(new Point2(d.Left,d.Bottom),new Point2(d.Left,d.Top),new Point2(d.Left-150,d.Bottom)));
+            }
+            if(settings.DrawSheets)
+            {
+                var seam=new List<SheetDraftPlanner.SeamToken>();
+                var xs=d.Holes.SelectMany(h=>h.Select(v=>v.X)).ToArray();
+                var ys=d.Holes.SelectMany(h=>h.Select(v=>v.Y)).ToArray();
+                SheetDraftPlanner.AppendLayers(plan,boundary,holes,support,backing,settings,settings.FaceA,DraftKind.SheetA,settings.SheetDirection,xs,seam,ys);
+                SheetDraftPlanner.AppendLayers(plan,boundary,holes,support,backing,settings,settings.FaceB,DraftKind.SheetB,settings.SheetDirection,xs,seam,ys);
+            }
+            plan.Notes.Add("Mặt đứng theo biên kín vuông góc; kiểm tra cấu tạo gia cố và liên kết theo hồ sơ duyệt.");
+            settings.ValidateOutputLayers(plan);
+            return plan;
+        }
+
         public static DraftPlan BuildElevation(double width,double height,IReadOnlyList<OpenRect> input,DraftSettings settings)
         {
             settings.Validate();

@@ -28,7 +28,7 @@ namespace HNL.VXT.Core.Drafting
                 remaining-=units;
             }
         }
-        private sealed class Domain
+        internal sealed class Domain
         {
             public readonly Point2[] Outer;
             public readonly Point2[][] Holes;
