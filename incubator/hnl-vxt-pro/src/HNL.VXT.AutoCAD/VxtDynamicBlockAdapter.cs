@@ -70,6 +70,11 @@ namespace HNL.VXT.AutoCAD
             return "unchanged";
         }
 
+        // Draft wall members require a genuine dynamic distance property; unlike the
+        // legacy member helper, there is no reference-X-scale fallback.
+        internal static bool TryApplyWallDynamicLength(BlockReference br,double length,out string property)
+            => TrySetDynamicLength(br,length,null,out property);
+
         public static bool IsArraySensitive(BlockReference br)
         {
             if (br == null) return false;

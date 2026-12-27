@@ -10,6 +10,7 @@ namespace HNL.VXT.Core.Drafting
     public enum DraftMode { WallPlan, WallElevation, ConcealedSheets }
     public enum SheetDirection { Parallel, Perpendicular, Mixed }
     public enum DraftKind { Stud, Track, Opening, SheetA, SheetB, SheetCeiling, Dimension }
+    public enum DraftMemberRole { None, VerticalStud, HorizontalTrack }
 
     public sealed class DraftSettings
     {
@@ -28,6 +29,10 @@ namespace HNL.VXT.Core.Drafting
         public bool FlipProfile { get; set; }
         public bool DrawStuds { get; set; } = true;
         public bool DrawTracks { get; set; } = true;
+        public bool UseDynamicStudBlock { get; set; }
+        public bool UseDynamicTrackBlock { get; set; }
+        public bool UsesDynamicBlock(DraftMemberRole role) => Mode==DraftMode.WallElevation &&
+            (role==DraftMemberRole.VerticalStud && DrawStuds && UseDynamicStudBlock || role==DraftMemberRole.HorizontalTrack && DrawTracks && UseDynamicTrackBlock);
         public bool DrawSheets { get; set; }
         public bool DrawDimensions { get; set; } = true;
         public bool DoubleJamb { get; set; } = true;
@@ -100,6 +105,7 @@ namespace HNL.VXT.Core.Drafting
                 N(TrackWidth), N(TrackFlange), N(TrackGauge), N(StudSpacing), N(MaxXpGap), N(StartOffset),
                 Reverse.ToString(), FlipProfile.ToString(), DrawStuds.ToString(), DrawTracks.ToString(),
                 DrawSheets.ToString(), DrawDimensions.ToString(), DoubleJamb.ToString(),
+                UseDynamicStudBlock.ToString(), UseDynamicTrackBlock.ToString(),
                 AllowCrossSeamsWithoutContinuousBacking.ToString(), ReuseOffcuts.ToString(), N(SheetWidth), N(SheetLength),
                 N(MinimumPiece), N(MinimumStagger), N(Kerf), PreferredStart.ToString(), SheetDirection.ToString(),
                 string.Join(",", FaceA.Select(N)), string.Join(",", FaceB.Select(N)), string.Join(",", CeilingLayers.Select(N)),
@@ -174,8 +180,9 @@ namespace HNL.VXT.Core.Drafting
         public bool Closed { get; }
         public DraftKind Kind { get; }
         public int LayerIndex { get; }
-        public DraftPath(IEnumerable<Point2> points, bool closed, DraftKind kind, int layerIndex = 0)
-        { Points.AddRange(points); Closed = closed; Kind = kind; LayerIndex = layerIndex; }
+        public DraftMemberRole MemberRole { get; }
+        public DraftPath(IEnumerable<Point2> points, bool closed, DraftKind kind, int layerIndex = 0, DraftMemberRole memberRole = DraftMemberRole.None)
+        { Points.AddRange(points); Closed = closed; Kind = kind; LayerIndex = layerIndex; MemberRole = memberRole; }
     }
     public sealed class DraftDim
     {

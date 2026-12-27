@@ -142,10 +142,10 @@ namespace HNL.VXT.Core.Drafting
             // Every slab is bounded by actual vertical polygon edges. Each horizontal
             // span of wall is derived from internal cells, including any opening.
             var tracks=new List<(double a,double b,double y)>();
-            void Rect(double a,double b,double c,double e,DraftKind kind)
+            void Rect(double a,double b,double c,double e,DraftKind kind,DraftMemberRole role)
             {
                 if(c-a<=T||e-b<=T)throw Invalid("Mảng mặt đứng quá hẹp cho tiết diện đã chọn.");
-                plan.Paths.Add(new DraftPath(new[]{new Point2(a,b),new Point2(c,b),new Point2(c,e),new Point2(a,e)},true,kind));
+                plan.Paths.Add(new DraftPath(new[]{new Point2(a,b),new Point2(c,b),new Point2(c,e),new Point2(a,e)},true,kind,memberRole:role));
             }
             for(int i=1;i<d.X.Length;i++)
             {
@@ -200,7 +200,7 @@ namespace HNL.VXT.Core.Drafting
                             support.Add(new Segment2(new Point2(at.x,q.bottom),new Point2(at.x,q.top)));
                             if(settings.DrawStuds)
                             {
-                                Rect(at.x-f/2,q.bottom+u,at.x+f/2,q.top-u,at.jamb?DraftKind.Opening:DraftKind.Stud);
+                                Rect(at.x-f/2,q.bottom+u,at.x+f/2,q.top-u,at.jamb?DraftKind.Opening:DraftKind.Stud,DraftMemberRole.VerticalStud);
                                 if(++plan.StudCount>MaximumStuds)throw Invalid("Quá nhiều xương.");
                             }
                         }
@@ -215,7 +215,7 @@ namespace HNL.VXT.Core.Drafting
                 {
                     if(!a.HasValue)return;
                     backing.Add(new Segment2(new Point2(a.Value,group.Key+u/2),new Point2(b,group.Key+u/2)));
-                    if(settings.DrawTracks){Rect(a.Value,group.Key,b,group.Key+u,DraftKind.Track);plan.TrackCount++;}
+                    if(settings.DrawTracks){Rect(a.Value,group.Key,b,group.Key+u,DraftKind.Track,DraftMemberRole.HorizontalTrack);plan.TrackCount++;}
                 }
                 foreach(var t in group.OrderBy(t=>t.a))
                 {
@@ -266,10 +266,10 @@ namespace HNL.VXT.Core.Drafting
             var plan=new DraftPlan{Mode=DraftMode.WallElevation,OpeningCount=opens.Count};
             var support=new List<Segment2>();
             var backing=new List<Segment2>();
-            void Rect(double a,double b,double c,double d,DraftKind kind)
+            void Rect(double a,double b,double c,double d,DraftKind kind,DraftMemberRole role)
             {
                 if(c-a<=T||d-b<=T)throw Invalid("Mảnh khung bằng 0.");
-                plan.Paths.Add(new DraftPath(new[]{new Point2(a,b),new Point2(c,b),new Point2(c,d),new Point2(a,d)},true,kind));
+                plan.Paths.Add(new DraftPath(new[]{new Point2(a,b),new Point2(c,b),new Point2(c,d),new Point2(a,d)},true,kind,memberRole:role));
             }
             void Stud(double x,double bottom,double top,bool jamb)
             {
@@ -278,7 +278,7 @@ namespace HNL.VXT.Core.Drafting
                 if(settings.DrawStuds)
                 {
                     // Elevation displays actual flange footprint width; no fictitious area for the channel web.
-                    Rect(x-f/2,bottom,x+f/2,top,jamb?DraftKind.Opening:DraftKind.Stud);
+                    Rect(x-f/2,bottom,x+f/2,top,jamb?DraftKind.Opening:DraftKind.Stud,DraftMemberRole.VerticalStud);
                     if(++plan.StudCount>MaximumStuds)throw Invalid("Quá nhiều xương.");
                 }
             }
@@ -286,7 +286,7 @@ namespace HNL.VXT.Core.Drafting
             {
                 if(b-a<=T)return;
                 backing.Add(new Segment2(new Point2(a,y+u/2),new Point2(b,y+u/2)));
-                if(settings.DrawTracks){ Rect(a,y,b,y+u,opening?DraftKind.Opening:DraftKind.Track); plan.TrackCount++; }
+                if(settings.DrawTracks){ Rect(a,y,b,y+u,opening?DraftKind.Opening:DraftKind.Track,DraftMemberRole.HorizontalTrack); plan.TrackCount++; }
             }
             // The wall elevation support envelope reaches the approved perimeter.
             // Resolve ordinary studs and jamb centers before emitting any footprints;

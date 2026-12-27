@@ -28,6 +28,7 @@ namespace HNL.VXT.AutoCAD
         internal List<DraftSource> Sources;
         internal VxtPointPickSnapshot Watch;
         internal ObjectId ResolvedDimStyle;
+        internal Dictionary<DraftPath,DraftWallBlockMember> WallBlocks;
     }
 
     /// <summary>Explicit modal draft session. Never opens source objects for write. Preview and
@@ -45,6 +46,8 @@ namespace HNL.VXT.AutoCAD
             var session=VxtSession.Current;
             if(!session.DraftGate.TryTake(false,out var s,out var ticket))return;
             session.DraftCache=null;
+            var dynamicPreview=new Dictionary<DraftPath,List<Entity>>();
+            var dynamicMembers=new Dictionary<DraftPath,DraftWallBlockMember>();
             try
             {
                 VxtTransientPreview.Instance.Clear();
@@ -120,13 +123,53 @@ namespace HNL.VXT.AutoCAD
                         throw Invalid("Không có đối tượng hoặc quá giới hạn Preview TEST. Chia vùng.");
                     RequireCurrent(session,ticket);
                     resolvedDimStyle=ValidateResources(doc.Database,tr,s,plan);
-                    // No commit in the selection/preview read transaction.
-                    VxtTransientPreview.Instance.ShowDraft(plan,s,doc,tr,resolvedDimStyle);
+                    // Evaluate chosen C/U blocks independently. Any trial references
+                    // exist only in a nested transaction that is explicitly aborted.
+                    var selectedSamples=new Dictionary<DraftMemberRole,DraftWallBlockSample>();
+                    foreach(var role in new[]{DraftMemberRole.VerticalStud,DraftMemberRole.HorizontalTrack})
+                    {
+                        if(!s.UsesDynamicBlock(role)||!plan.Paths.Any(p=>p.MemberRole==role))continue;
+                        session.WallBlockSamples.TryGetValue(role,out var prior);
+                        var sample=DraftWallDynamicBlock.Select(doc.Editor,tr,space,role,prior);
+                        if(sample==null)throw new Cancelled();
+                        selectedSamples.Add(role,sample);
+                    }
+                    if(selectedSamples.Count>0)
+                    {
+                        using(var trial=doc.Database.TransactionManager.StartTransaction())
+                        {
+                            var model=(BlockTableRecord)trial.GetObject(space,OpenMode.ForWrite);
+                            var ltypes=(LinetypeTable)trial.GetObject(doc.Database.LinetypeTableId,OpenMode.ForRead);
+                            var layers=(LayerTable)trial.GetObject(doc.Database.LayerTableId,OpenMode.ForRead);
+                            int count=0;
+                            foreach(var path in plan.Paths)
+                            {
+                                if(!selectedSamples.TryGetValue(path.MemberRole,out var sample))continue;
+                                RequireCurrent(session,ticket);
+                                var layerName=s.Layer(path.Kind,path.LayerIndex);
+                                var layer=layers.Has(layerName)?layers[layerName]:ObjectId.Null;
+                                var br=DraftWallDynamicBlock.Append(path,sample,model,trial,doc.Database,layer,ltypes["ByLayer"]);
+                                var curves=DraftWallDynamicBlock.Describe(br,path,trial,out var signature);
+                                dynamicPreview.Add(path,curves);
+                                dynamicMembers.Add(path,new DraftWallBlockMember{Sample=sample,Signature=signature});
+                                count+=curves.Count;
+                                if(count>6000||dynamicMembers.Count>1000)throw Invalid("Block động quá nhiều; chia vùng để xem trước.");
+                            }
+                            trial.Abort();
+                        }
+                    }
+                    // No commit in selection/preview; all transient curves detached.
+                    VxtTransientPreview.Instance.ShowDraft(plan,s,doc,tr,resolvedDimStyle,dynamicPreview);
                 }
                 RequireCurrent(session,ticket);
                 if(!VxtTransientPreview.Instance.DraftPlanActive)
                     throw Invalid("Preview không sẵn sàng.");
-                session.DraftCache=new DraftPreviewCache{Plan=plan,Settings=s.Clone(),Sources=sources,Watch=new VxtPointPickSnapshot(doc.Database),ResolvedDimStyle=resolvedDimStyle};
+                session.DraftCache=new DraftPreviewCache{Plan=plan,Settings=s.Clone(),Sources=sources,Watch=new VxtPointPickSnapshot(doc.Database),ResolvedDimStyle=resolvedDimStyle,WallBlocks=dynamicMembers};
+                foreach(var item in dynamicMembers.Values.Select(m=>m.Sample).Distinct())
+                {
+                    var role=dynamicMembers.First(m=>m.Value.Sample==item).Key.MemberRole;
+                    session.WallBlockSamples[role]=item.SampleId;
+                }
                 var readyText=s.Mode==DraftMode.ConcealedSheets
                     ? (plan.HasUnverifiedCrossSeams?"Xem trước sẵn sàng • mối nối ngang chưa xác minh.":"Xem trước bản chia tấm 2D • bấm Tạo.")
                     : DraftCreateApproval.RequiresConfirmation(plan)
@@ -149,7 +192,11 @@ namespace HNL.VXT.AutoCAD
                     Report(session,s,ex.Message,false);
                 doc.Editor.WriteMessage("\nHNL Tool - Draft TEST: "+VxtLanguage.Status(ex.Message));
             }
-            finally{session.DraftGate.Finish(ticket);}
+            finally
+            {
+                try{foreach(var curves in dynamicPreview.Values)foreach(var e in curves)if(e!=null)try{e.Dispose();}catch{}}
+                finally{session.DraftGate.Finish(ticket);}
+            }
         }
 
         internal static void Create()
@@ -179,6 +226,9 @@ namespace HNL.VXT.AutoCAD
                         if(e==null||e.OwnerId!=space||Fingerprint(e,tr,src.ExpectedXpBlockName)!=src.Fingerprint)
                             throw Invalid("Hình học nguồn đã thay đổi; xem trước lại.");
                     }
+                    if(cache.WallBlocks!=null)
+                        foreach(var sample in cache.WallBlocks.Values.Select(m=>m.Sample).Distinct())
+                            DraftWallDynamicBlock.RequireUnchanged(sample,tr,space);
                     var dimStyle=ValidateResources(db,tr,request,cache.Plan);
                     if(dimStyle!=cache.ResolvedDimStyle)
                         throw Invalid("Kiểu DIM hiện hành đã thay đổi; xem trước lại.");
@@ -216,7 +266,16 @@ namespace HNL.VXT.AutoCAD
                     foreach(var path in paths)
                     {
                         var layer=Layer(path.Kind,path.LayerIndex);
-                        AppendOnLayer(PathEntity(path,db),layer,ms,tr,byLayerType);
+                        if(request.UsesDynamicBlock(path.MemberRole))
+                        {
+                            if(cache.WallBlocks==null||!cache.WallBlocks.TryGetValue(path,out var member))
+                                throw Invalid("Thiếu Block động đã xác minh; xem trước lại.");
+                            var block=DraftWallDynamicBlock.Append(path,member.Sample,ms,tr,db,layer,byLayerType);
+                            var curves=DraftWallDynamicBlock.Describe(block,path,tr,out var actual);
+                            foreach(var e in curves)e.Dispose();
+                            if(actual!=member.Signature)throw Invalid("Hình học Block động khác Preview; hoàn tác toàn bộ.");
+                        }
+                        else AppendOnLayer(PathEntity(path,db),layer,ms,tr,byLayerType);
                     }
                     foreach(var dim in dims)
                     {

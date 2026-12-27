@@ -178,6 +178,20 @@ namespace HNL.VXT.UI.Smoke
                 wall.DrawDimensions=true;wall.DimStyle="";
                 Drain(view);
                 Require(Find<ComboBox>(view,c=>Equals(c.SelectedItem,"Mặt đứng"))!=null,"wall dropdown selected elevation");
+                var cBlock=Find<CheckBox>(view,c=>(System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path)==nameof(wall.UseDynamicStudBlock));
+                var uBlock=Find<CheckBox>(view,c=>(System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path)==nameof(wall.UseDynamicTrackBlock));
+                Require(cBlock!=null&&uBlock!=null,"both independent actual wall Block toggles wired");
+                cBlock.IsChecked=true;Drain(view);
+                Require(wall.Snapshot().UseDynamicStudBlock&&!wall.Snapshot().UseDynamicTrackBlock,"C only toggle");
+                uBlock.IsChecked=true;Drain(view);
+                Require(wall.Snapshot().UseDynamicStudBlock&&wall.Snapshot().UseDynamicTrackBlock,"both dynamic toggles");
+                cBlock.IsChecked=false;Drain(view);
+                Require(!wall.Snapshot().UseDynamicStudBlock&&wall.Snapshot().UseDynamicTrackBlock,"U only toggle");
+                wall.WallMode="Mặt bằng";Drain(view);
+                Require(!wall.Snapshot().UseDynamicTrackBlock&&wall.UseDynamicTrackBlock,"plan disables but retains elevation sample preference");
+                wall.WallMode="Mặt đứng";uBlock.IsChecked=false;Drain(view);
+                Console.WriteLine("PASS actual wall independent dynamic C/U toggles and plan-mode scope.");
+
                 ClickDraftPreview(view,wall.PreviewCommand);
                 Require(host.LastDraft!=null && host.LastDraft.Mode==DraftMode.WallElevation && Math.Abs(host.LastDraft.StudSpacing-1210.0/3)<1e-7,"wall command uses exact formula");
                 wall.SetStatus("TEST preview",true);

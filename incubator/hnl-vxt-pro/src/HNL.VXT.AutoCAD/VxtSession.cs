@@ -53,6 +53,7 @@ namespace HNL.VXT.AutoCAD
 
         internal HNL.VXT.Core.Drafting.DraftRequestGate<HNL.VXT.Core.Drafting.DraftSettings> DraftGate { get; } =
             new HNL.VXT.Core.Drafting.DraftRequestGate<HNL.VXT.Core.Drafting.DraftSettings>();
+        internal Dictionary<HNL.VXT.Core.Drafting.DraftMemberRole,ObjectId> WallBlockSamples { get; } = new Dictionary<HNL.VXT.Core.Drafting.DraftMemberRole,ObjectId>();
         private DraftPreviewCache _draftCache;
         internal DraftPreviewCache DraftCache
         {
@@ -66,7 +67,7 @@ namespace HNL.VXT.AutoCAD
 
         private void ClearDrawingState()
         {
-            DraftGate.Cancel(); DraftCache=null;
+            DraftGate.Cancel(); DraftCache=null; WallBlockSamples.Clear();
             ViewModel?.WallDraft?.SetStatus("Đổi bản vẽ; chọn lại nguồn.", false);
             ViewModel?.CeilingDraft?.SetStatus("Đổi bản vẽ; chọn lại nguồn.", false);
             LastDirectionGuidePoints.Clear();

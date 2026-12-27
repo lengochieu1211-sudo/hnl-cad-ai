@@ -101,10 +101,18 @@ namespace HNL.VXT.UI.Views
                 Input(c,"Mép gập C",nameof(vm.StudLip));Input(c,"Dày thép C",nameof(vm.StudGauge));
                 Input(c,"Bước xương",nameof(vm.StudSpacing));Input(c,"Lệch đầu",nameof(vm.StartOffset));
                 Check(c,"Đảo hướng rải",nameof(vm.Reverse));Check(c,"Đảo tiết diện C",nameof(vm.FlipProfile));
+                var dynamicC=new StackPanel();dynamicC.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsWallElevation)){Converter=new BooleanToVisibilityConverter()});
+                Check(dynamicC,"Dùng Block động C",nameof(vm.UseDynamicStudBlock),"Chọn Block mẫu C khi xem trước.");
+                dynamicC.SetBinding(IsEnabledProperty,new Binding(nameof(vm.DrawStuds)));
+                c.Children.Add(dynamicC);
                 var u=Card("3. Xương nằm U",false,toggleProperty:nameof(vm.DrawTracks),toggleLabel:"Vẽ xương nằm");
                 Input(u,"Bản U (mm)",nameof(vm.TrackWidth));Input(u,"Cánh U",nameof(vm.TrackFlange));Input(u,"Dày thép U",nameof(vm.TrackGauge));
+                var dynamicU=new StackPanel();dynamicU.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsWallElevation)){Converter=new BooleanToVisibilityConverter()});
+                Check(dynamicU,"Dùng Block động U",nameof(vm.UseDynamicTrackBlock),"Chọn Block mẫu U khi xem trước.");
+                dynamicU.SetBinding(IsEnabledProperty,new Binding(nameof(vm.DrawTracks)));
+                u.Children.Add(dynamicU);
                 var holes=Card("4. Lỗ mở",false);
-                Check(holes,"Gia cố C đôi hai bên",nameof(vm.DoubleJamb),"Mặt bằng: chọn hai điểm trên tim tuyến. Mặt đứng: chọn 2 góc cửa/ô mở. Enter kết thúc.");
+                Check(holes,"Gia cố C đôi hai bên",nameof(vm.DoubleJamb),"Mặt bằng: chọn hai điểm tim tuyến. Mặt đứng: chọn Polyline kín lỗ mở. Enter kết thúc.");
             }
             var sheets=ceiling?Card("Tấm trần",false,"6."):Card("5. Tấm thạch cao",true,toggleProperty:nameof(vm.DrawSheets),toggleLabel:"Vẽ tấm");
             var layout=new StackPanel();

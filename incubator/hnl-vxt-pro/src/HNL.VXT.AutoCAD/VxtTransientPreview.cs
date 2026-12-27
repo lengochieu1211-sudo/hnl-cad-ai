@@ -293,7 +293,8 @@ namespace HNL.VXT.AutoCAD
 
         internal void ShowDraft(HNL.VXT.Core.Drafting.DraftPlan plan,
             HNL.VXT.Core.Drafting.DraftSettings settings,
-            Autodesk.AutoCAD.ApplicationServices.Document document,Transaction tr,ObjectId resolvedDimStyle)
+            Autodesk.AutoCAD.ApplicationServices.Document document,Transaction tr,ObjectId resolvedDimStyle,
+            Dictionary<HNL.VXT.Core.Drafting.DraftPath,List<Entity>> dynamicPreview=null)
         {
             if(_isMutating)throw new InvalidOperationException("Preview đang cập nhật; chưa thể vẽ tấm/vách.");
             if(document==null||!ReferenceEquals(document,Application.DocumentManager.MdiActiveDocument))
@@ -318,10 +319,23 @@ namespace HNL.VXT.AutoCAD
                     var layer=table.Has(name)?table[name]:ObjectId.Null;
                     DraftCadRuntime.ApplyDraftStyle(entity,layer,layer.IsNull?continuous:byLayer,color);
                 }
+                var expected=plan.Dimensions.Count;
                 foreach(var path in plan.Paths)
                 {
                     CheckContext();
-                    var entity=DraftCadRuntime.PathEntity(path,db);
+                    if(dynamicPreview!=null&&dynamicPreview.TryGetValue(path,out var shapes))
+                    {
+                        for(int i=0;i<shapes.Count;i++)
+                        {
+                            CheckContext();
+                            var shape=shapes[i];shapes[i]=null; // ownership transferred
+                            try{Style(shape,settings.Layer(path.Kind,path.LayerIndex),DraftCadRuntime.ColorIndex(path.Kind));}
+                            catch{DisposeDrawable(shape);throw;}
+                            AddDrawable(shape);expected++;
+                        }
+                        continue;
+                    }
+                    var entity=DraftCadRuntime.PathEntity(path,db);expected++;
                     try{Style(entity,settings.Layer(path.Kind,path.LayerIndex),DraftCadRuntime.ColorIndex(path.Kind));}
                     catch{DisposeDrawable(entity);throw;}
                     // AddDrawable takes ownership or disposes on failure.
@@ -336,7 +350,7 @@ namespace HNL.VXT.AutoCAD
                     AddDrawable(dim);
                 }
                 CheckContext();
-                DraftPlanActive=_drawables.Count==plan.Paths.Count+plan.Dimensions.Count;
+                DraftPlanActive=_drawables.Count==expected;
             }
             finally
             {

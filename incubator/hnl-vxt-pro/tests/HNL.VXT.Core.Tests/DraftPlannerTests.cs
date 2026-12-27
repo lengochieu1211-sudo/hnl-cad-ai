@@ -22,6 +22,28 @@ namespace HNL.VXT.Core.Tests
             return list;
         }
         [TestMethod]
+        public void WallDynamicBlockRoleAndIndependentFingerprint()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,StudSpacing=400,DrawSheets=false,DrawDimensions=false};
+            var original=s.Fingerprint();
+            s.UseDynamicStudBlock=true;
+            Assert.AreNotEqual(original,s.Fingerprint());
+            Assert.IsTrue(s.UsesDynamicBlock(DraftMemberRole.VerticalStud));
+            Assert.IsFalse(s.UsesDynamicBlock(DraftMemberRole.HorizontalTrack));
+            var plan=WallDraftPlanner.BuildElevation(4800,3000,new[]{new OpenRect(1200,0,2400,2100)},s);
+            Assert.IsTrue(plan.Paths.Where(p=>p.Kind==DraftKind.Opening).Any(p=>p.MemberRole==DraftMemberRole.VerticalStud));
+            Assert.IsTrue(plan.Paths.Where(p=>p.Kind==DraftKind.Opening).Any(p=>p.MemberRole==DraftMemberRole.HorizontalTrack));
+            Assert.IsTrue(plan.Paths.All(p=>p.MemberRole!=DraftMemberRole.None));
+            s.UseDynamicStudBlock=false;s.UseDynamicTrackBlock=true;
+            Assert.IsFalse(s.UsesDynamicBlock(DraftMemberRole.VerticalStud));
+            Assert.IsTrue(s.UsesDynamicBlock(DraftMemberRole.HorizontalTrack));
+            s.DrawTracks=false;
+            Assert.IsFalse(s.UsesDynamicBlock(DraftMemberRole.HorizontalTrack));
+            s.DrawTracks=true;s.Mode=DraftMode.WallPlan;
+            Assert.IsFalse(s.UsesDynamicBlock(DraftMemberRole.HorizontalTrack));
+            Assert.IsTrue(WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s).Paths.All(p=>p.MemberRole==DraftMemberRole.None));
+        }
+        [TestMethod]
         public void WallElevationPolylineClipsLNotchAndWindow()
         {
             var boundary=new Boundary2(new[]{P(0,0),P(4800,0),P(4800,1800),P(3600,1800),P(3600,3000),P(0,3000)});
