@@ -103,6 +103,14 @@ namespace HNL.VXT.UI.Views
             {
                 var main=Card("1. Chế độ vẽ vách");
                 Combo(main,"Cách vẽ",nameof(vm.WallModes),nameof(vm.WallMode));
+                Combo(main,"Số hàng khung",nameof(vm.FrameRowOptions),nameof(vm.FrameRowChoice));
+                var frame2=new StackPanel();
+                frame2.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsDoubleWall)){Converter=new BooleanToVisibilityConverter()});
+                Input(frame2,"Khe giữa hai hàng (mm)",nameof(vm.FrameGap));
+                Combo(frame2,"Bố trí C hàng 2",nameof(vm.RowAlignmentOptions),nameof(vm.RowAlignmentChoice));
+                var viewGap=new StackPanel();viewGap.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsDoubleWallElevation)){Converter=new BooleanToVisibilityConverter()});
+                Input(viewGap,"Khoảng cách hai mặt đứng",nameof(vm.ElevationViewGap));frame2.Children.Add(viewGap);
+                main.Children.Add(frame2);
 
                 var c=Card("2. Xương đứng C",toggleProperty:nameof(vm.DrawStuds),toggleLabel:"Vẽ xương đứng");
                 Input(c,"Bản C (mm)",nameof(vm.StudWidth));Input(c,"Cánh C",nameof(vm.StudFlange));
@@ -119,6 +127,16 @@ namespace HNL.VXT.UI.Views
                 Check(dynamicU,"Dùng Block động U",nameof(vm.UseDynamicTrackBlock),"Chọn Block mẫu U khi xem trước.");
                 dynamicU.SetBinding(IsEnabledProperty,new Binding(nameof(vm.DrawTracks)));
                 u.Children.Add(dynamicU);
+                var row2=Card("3a. Hàng khung thứ hai",false);
+                ((Border)root.Children[root.Children.Count-1]).SetBinding(VisibilityProperty,new Binding(nameof(vm.IsDoubleWall)){Converter=new BooleanToVisibilityConverter()});
+                Check(row2,"Dùng thông số hàng 1",nameof(vm.Row2Same));
+                var independent=new StackPanel();independent.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsRow2Independent)){Converter=new BooleanToVisibilityConverter()});
+                Input(independent,"Bản C hàng 2",nameof(vm.Row2StudWidth));Input(independent,"Cánh C hàng 2",nameof(vm.Row2StudFlange));
+                Input(independent,"Mép gập C hàng 2",nameof(vm.Row2StudLip));Input(independent,"Dày C hàng 2",nameof(vm.Row2StudGauge));
+                Input(independent,"Bước C hàng 2",nameof(vm.Row2StudSpacing));Input(independent,"Bản U hàng 2",nameof(vm.Row2TrackWidth));
+                Input(independent,"Cánh U hàng 2",nameof(vm.Row2TrackFlange));Input(independent,"Dày U hàng 2",nameof(vm.Row2TrackGauge));row2.Children.Add(independent);
+                var custom=new StackPanel();custom.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsRow2Custom)){Converter=new BooleanToVisibilityConverter()});
+                Input(custom,"Lệch đầu hàng 2",nameof(vm.Row2Offset));row2.Children.Add(custom);
                 var holes=Card("4. Lỗ mở",false,toggleProperty:nameof(vm.SelectWallOpenings),toggleLabel:"Chọn lỗ mở");
                 holes.SetBinding(IsEnabledProperty,new Binding(nameof(vm.SelectWallOpenings)));
                 Input(holes,"Lùi xương (mm)",nameof(vm.OpeningSetback),"Từ mép hoàn thiện: cửa đi 3 cạnh, cửa sổ 4 cạnh. Nhập 0 nếu không lùi.");
