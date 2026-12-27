@@ -119,7 +119,9 @@ namespace HNL.VXT.UI.Views
                 Check(dynamicU,"Dùng Block động U",nameof(vm.UseDynamicTrackBlock),"Chọn Block mẫu U khi xem trước.");
                 dynamicU.SetBinding(IsEnabledProperty,new Binding(nameof(vm.DrawTracks)));
                 u.Children.Add(dynamicU);
-                var holes=Card("4. Lỗ mở",false);
+                var holes=Card("4. Lỗ mở",false,toggleProperty:nameof(vm.SelectWallOpenings),toggleLabel:"Chọn lỗ mở");
+                holes.SetBinding(IsEnabledProperty,new Binding(nameof(vm.SelectWallOpenings)));
+                Input(holes,"Lùi xương (mm)",nameof(vm.OpeningSetback),"Từ mép hoàn thiện: cửa đi 3 cạnh, cửa sổ 4 cạnh. Nhập 0 nếu không lùi.");
                 Check(holes,"Gia cố C đôi hai bên",nameof(vm.DoubleJamb),"Mặt bằng: chọn hai điểm tim tuyến. Mặt đứng: chọn Polyline kín lỗ mở. Enter kết thúc.");
             }
             var sheets=ceiling?Card("Tấm trần",false,"6."):Card("5. Tấm thạch cao",true,toggleProperty:nameof(vm.DrawSheets),toggleLabel:"Vẽ tấm");
@@ -160,7 +162,7 @@ namespace HNL.VXT.UI.Views
 
                 var resource=Card("7. Lớp và hiển thị",false);
                 Input(resource,"Layer C",nameof(vm.StudLayer));Input(resource,"Layer U",nameof(vm.TrackLayer));
-                Input(resource,"Layer gia cố",nameof(vm.OpeningLayer));Input(resource,"Layer tấm A",nameof(vm.SheetLayerA));Input(resource,"Layer tấm B",nameof(vm.SheetLayerB));
+                Input(resource,"Layer tấm A",nameof(vm.SheetLayerA));Input(resource,"Layer tấm B",nameof(vm.SheetLayerB));
                 var dimLayerInputs=new StackPanel();
                 dimLayerInputs.SetBinding(VisibilityProperty,new Binding(nameof(vm.DrawDimensions)){Converter=new BooleanToVisibilityConverter()});
                 Input(dimLayerInputs,"Layer DIM",nameof(vm.DimLayer));
