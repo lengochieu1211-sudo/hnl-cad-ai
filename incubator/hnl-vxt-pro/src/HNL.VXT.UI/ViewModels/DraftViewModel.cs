@@ -59,8 +59,14 @@ namespace HNL.VXT.UI.ViewModels
         public string MaxXpGap{get=>_draftMaxXpGap;set=>Assign(ref _draftMaxXpGap,value,nameof(MaxXpGap));}
         private string _draftStartOffset="0";
         public string StartOffset{get=>_draftStartOffset;set=>Assign(ref _draftStartOffset,value,nameof(StartOffset));}
-        private bool _draftReverse;
-        public bool Reverse{get=>_draftReverse;set=>Assign(ref _draftReverse,value,nameof(Reverse));}
+        private int studDirectionIndex;
+        public string[] StudDirections=>IsWallElevation?new[]{"Tự động","Trái → phải","Phải → trái"}:new[]{"Tự động","Từ đầu tuyến","Từ cuối tuyến"};
+        public string StudDirection
+        {
+            get=>StudDirections[studDirectionIndex];
+            set{var i=Array.IndexOf(StudDirections,value);if(i>=0)Assign(ref studDirectionIndex,i,nameof(StudDirection));}
+        }
+        public bool Reverse=>studDirectionIndex==2;
         private bool _draftFlipProfile;
         public bool FlipProfile{get=>_draftFlipProfile;set=>Assign(ref _draftFlipProfile,value,nameof(FlipProfile));}
         private bool _draftDrawStuds=true;
@@ -224,7 +230,7 @@ namespace HNL.VXT.UI.ViewModels
                 s.TrackWidth=Read(TrackWidth,"U rộng");s.TrackFlange=Read(TrackFlange,"U cánh");s.TrackGauge=Read(TrackGauge,"U dày");
                 if(DrawStuds||IsWallElevation&&DrawSheets)
                 {s.StudSpacing=Read(StudSpacing,"Bước xương");s.StartOffset=Read(StartOffset,"Lệch đầu");}
-                s.Reverse=Reverse;s.FlipProfile=FlipProfile;s.DoubleJamb=DoubleJamb;
+                s.AutoStudDirection=studDirectionIndex==0;s.Reverse=Reverse;s.FlipProfile=FlipProfile;s.DoubleJamb=DoubleJamb;
                 s.SelectWallOpenings=SelectWallOpenings;
                 s.OpeningSetback=SelectWallOpenings?Read(OpeningSetback,"Lùi xương từ mép hoàn thiện"):0;
                 s.StudLayer=DrawStuds?StudLayer:s.StudLayer;s.TrackLayer=DrawTracks?TrackLayer:s.TrackLayer;
@@ -269,6 +275,7 @@ namespace HNL.VXT.UI.ViewModels
             {
                 PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(IsWallElevation)));
                 PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(IsSheetLayoutRequired)));
+                if(property==nameof(WallMode)){PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(StudDirections)));PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(StudDirection)));}
             }
             if(ready&&!busy)
             {
