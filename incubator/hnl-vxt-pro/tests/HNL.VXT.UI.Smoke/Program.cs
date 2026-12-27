@@ -477,13 +477,14 @@ namespace HNL.VXT.UI.Smoke
                 Text("Kết quả hình học engine TEST; không phải ảnh AutoCAD",35,60,17,Brushes.LightSteelBlue);
                 foreach(var path in plan.Paths)
                 {
-                    var color=path.OutputKind==DraftKind.Stud?Brushes.Gold:path.OutputKind==DraftKind.Track?Brushes.Cyan:path.OutputKind==DraftKind.SheetA?Brushes.DeepSkyBlue:Brushes.HotPink;
+                    var aci=DraftColorPalette.DefaultAci(path.OutputKind);
+                    var color=aci==2?Brushes.Gold:aci==4?Brushes.Cyan:aci==7?Brushes.White:Brushes.DeepSkyBlue;
                     var g=new StreamGeometry();
                     using(var cx=g.Open()){cx.BeginFigure(Project(path.Points[0]),false,path.Closed);cx.PolyLineTo(path.Points.Skip(1).Select(Project).ToList(),true,false);}
                     g.Freeze();dc.DrawGeometry(null,new Pen(color,1.5),g);
                 }
                 Text("Lỗ mở 1000 mm • lùi xương 15,9 mm mỗi bên • bước C 610 mm",35,575,19,Brushes.White);
-                Text("C vàng   U xanh lam   Tấm mặt A xanh dương   Tấm mặt B hồng",35,610,17,Brushes.LightSteelBlue);
+                Text("C vàng   U xanh lam   Tấm A/B xanh dương   Lỗ mở nét đứt trắng",35,610,17,Brushes.LightSteelBlue);
             }
             var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
             bmp.Render(visual);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
