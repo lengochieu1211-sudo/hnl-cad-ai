@@ -72,6 +72,33 @@ namespace HNL.VXT.Core.Tests
         }
 
         [TestMethod]
+        public void WallPlanOpeningSymbolsAreDashedAcrossFinishedWidthAndNotFrame()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,SelectWallOpenings=true,OpeningSetback=15.9,DrawSheets=true,DrawDimensions=false};
+            var path=new[]{P(0,0),P(0,2400),P(4800,2400),P(4800,0)};
+            var plan=WallDraftPlanner.BuildPlan(path,s,new[]{new PlanOpening(1,1800,2800)});
+            var marks=plan.Paths.Where(x=>x.Kind==DraftKind.OpeningSymbol).ToArray();
+            Assert.AreEqual(20,marks.Length);
+            Assert.IsTrue(marks.All(x=>!x.Closed&&x.Points.Count==2&&x.MemberRole==DraftMemberRole.None&&x.OutputKind==DraftKind.OpeningSymbol));
+            foreach(var group in marks.GroupBy(x=>x.Points[0].Y))
+            {
+                var face=group.ToArray();
+                Assert.AreEqual(10,face.Length);
+                Assert.AreEqual(50.7,Math.Abs(group.Key-2400),1e-6);
+                Assert.AreEqual(1800,face[0].Points[0].X,1e-6);
+                Assert.AreEqual(2800,face.Last().Points[1].X,1e-6);
+                Assert.IsTrue(face.Zip(face.Skip(1),(a,b)=>b.Points[0].X-a.Points[1].X).All(gap=>gap>0));
+            }
+            Assert.AreEqual(0,plan.SheetCount);
+            Assert.IsFalse(WallDraftPlanner.BuildPlan(path,s).Paths.Any(x=>x.Kind==DraftKind.OpeningSymbol));
+            var vertical=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(0,4000)},s,new[]{new PlanOpening(0,1400,2400)});
+            var v=vertical.Paths.Where(x=>x.Kind==DraftKind.OpeningSymbol).ToArray();
+            Assert.AreEqual(1400,v[0].Points[0].Y,1e-6);
+            Assert.AreEqual(2400,v.Last().Points[1].Y,1e-6);
+            Assert.IsTrue(v.All(x=>x.Points.All(p=>Math.Abs(Math.Abs(p.X)-50.7)<1e-6)));
+        }
+
+        [TestMethod]
         public void DefaultWallStudPitch610DoesNotChangeCeilingXp()
         {
             var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=false,DrawDimensions=false};
