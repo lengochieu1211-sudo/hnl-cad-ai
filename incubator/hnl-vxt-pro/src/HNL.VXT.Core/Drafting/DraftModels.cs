@@ -26,7 +26,7 @@ namespace HNL.VXT.Core.Drafting
             }
         }
     }
-    public enum DraftMemberRole { None, VerticalStud, HorizontalTrack }
+    public enum DraftMemberRole { None, VerticalStud, HorizontalTrack, SheetRectangle }
 
     public sealed class DraftSettings
     {
@@ -47,11 +47,20 @@ namespace HNL.VXT.Core.Drafting
         public bool DrawTracks { get; set; } = true;
         public bool UseDynamicStudBlock { get; set; }
         public bool UseDynamicTrackBlock { get; set; }
+        public bool UseDynamicSheetBlock { get; set; }
         public bool UsesDynamicBlock(DraftMemberRole role) => Mode==DraftMode.WallElevation &&
-            (role==DraftMemberRole.VerticalStud && DrawStuds && UseDynamicStudBlock || role==DraftMemberRole.HorizontalTrack && DrawTracks && UseDynamicTrackBlock);
+            (role==DraftMemberRole.VerticalStud && DrawStuds && UseDynamicStudBlock || role==DraftMemberRole.HorizontalTrack && DrawTracks && UseDynamicTrackBlock ||
+             role==DraftMemberRole.SheetRectangle && DrawSheets && UseDynamicSheetBlock);
+        public DraftMemberRole DynamicRole(DraftPath path)
+        {
+            if(path==null)return DraftMemberRole.None;
+            if(UsesDynamicBlock(path.MemberRole))return path.MemberRole;
+            return UsesDynamicBlock(DraftMemberRole.SheetRectangle)&&path.IsBoardRectangle
+                ?DraftMemberRole.SheetRectangle:DraftMemberRole.None;
+        }
         public bool DrawSheets { get; set; }
         public bool DrawDimensions { get; set; } = true;
-        public bool DoubleJamb { get; set; } = true;
+        public bool DoubleJamb { get; set; }
         public bool SelectWallOpenings { get; set; }
         public double OpeningSetback { get; set; }
         public bool AllowCrossSeamsWithoutContinuousBacking { get; set; }
@@ -125,7 +134,7 @@ namespace HNL.VXT.Core.Drafting
                 N(TrackWidth), N(TrackFlange), N(TrackGauge), N(StudSpacing), N(MaxXpGap), N(StartOffset),
                 Reverse.ToString(), FlipProfile.ToString(), DrawStuds.ToString(), DrawTracks.ToString(),
                 DrawSheets.ToString(), DrawDimensions.ToString(), DoubleJamb.ToString(),SelectWallOpenings.ToString(),N(OpeningSetback),
-                UseDynamicStudBlock.ToString(), UseDynamicTrackBlock.ToString(),
+                UseDynamicStudBlock.ToString(), UseDynamicTrackBlock.ToString(), UseDynamicSheetBlock.ToString(),
                 AllowCrossSeamsWithoutContinuousBacking.ToString(), ReuseOffcuts.ToString(), N(SheetWidth), N(SheetLength),
                 N(MinimumPiece), N(MinimumStagger), N(Kerf), PreferredStart.ToString(), SheetDirection.ToString(),
                 string.Join(",", FaceA.Select(N)), string.Join(",", FaceB.Select(N)), string.Join(",", CeilingLayers.Select(N)),
@@ -201,6 +210,20 @@ namespace HNL.VXT.Core.Drafting
         public DraftKind Kind { get; }
         public int LayerIndex { get; }
         public DraftMemberRole MemberRole { get; }
+        public bool IsBoardRectangle
+        {
+            get
+            {
+                if((Kind!=DraftKind.SheetA&&Kind!=DraftKind.SheetB)||!Closed||Points.Count!=4)return false;
+                const double eps=1e-6;
+                var x0=Points.Min(p=>p.X);var x1=Points.Max(p=>p.X);var y0=Points.Min(p=>p.Y);var y1=Points.Max(p=>p.Y);
+                if(x1-x0<=eps||y1-y0<=eps)return false;
+                var corners=Points.Select(p=>(Math.Abs(p.X-x0)<=eps?0:Math.Abs(p.X-x1)<=eps?1:-1,
+                    Math.Abs(p.Y-y0)<=eps?0:Math.Abs(p.Y-y1)<=eps?1:-1)).ToArray();
+                return corners.All(c=>c.Item1>=0&&c.Item2>=0)&&corners.Distinct().Count()==4&&
+                    Enumerable.Range(0,4).All(i=>(corners[i].Item1==corners[(i+1)%4].Item1)!=(corners[i].Item2==corners[(i+1)%4].Item2));
+            }
+        }
         // Opening reinforcement is still semantically identifiable, but shares
         // the actual C/U layer and color in Preview and Create. Plan opening
         // paths are C sections (MemberRole.None prevents native block use).
