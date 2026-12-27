@@ -99,6 +99,65 @@ namespace HNL.VXT.Core.Tests
         }
 
         [TestMethod]
+        public void WallPlanDimensionsMeasureActualStudCentersAndSkipOpening()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,SelectWallOpenings=true,OpeningSetback=15.9,DrawDimensions=true};
+            var plan=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s,new[]{new PlanOpening(0,1800,2800)});
+            var studs=plan.Paths.Where(x=>x.OutputKind==DraftKind.Stud)
+                .Select(x=>(x.Points.Min(v=>v.X)+x.Points.Max(v=>v.X))/2).OrderBy(x=>x).ToArray();
+            CollectionAssert.Contains(studs.Select(x=>Math.Round(x,3)).ToArray(),610.0);
+            CollectionAssert.Contains(studs.Select(x=>Math.Round(x,3)).ToArray(),1220.0);
+            CollectionAssert.Contains(studs.Select(x=>Math.Round(x,3)).ToArray(),3050.0);
+            var stations=new[]{0.0}.Concat(studs.Skip(1)).ToArray();
+            var expected=stations.Zip(stations.Skip(1),(a,b)=>(a,b)).Where(x=>!(x.a<1800&&x.b>2800)).ToArray();
+            Assert.AreEqual(expected.Length,plan.Dimensions.Count);
+            for(int i=0;i<expected.Length;i++)
+            {
+                var dim=plan.Dimensions[i];
+                Assert.AreEqual(expected[i].a,dim.A.X,1e-6);
+                Assert.AreEqual(expected[i].b,dim.B.X,1e-6);
+                Assert.AreEqual(0,dim.A.Y,1e-6);Assert.AreEqual(0,dim.B.Y,1e-6);
+                Assert.IsTrue(dim.B.X-dim.A.X<=610+.001);
+            }
+            Assert.AreEqual(0,plan.Dimensions[0].A.X,1e-6);
+            Assert.AreEqual(610,plan.Dimensions[0].B.X,1e-6);
+            Assert.IsTrue(plan.Dimensions.Any(x=>Math.Abs(x.B.X-x.A.X-610)<.001));
+            Assert.IsTrue(plan.Dimensions.Any(x=>Math.Abs(x.B.X-x.A.X-35)<.001));
+            var v=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(0,4000)},s);
+            Assert.IsTrue(v.Dimensions.Count>1&&v.Dimensions.All(x=>Math.Abs(x.A.X)<1e-6&&Math.Abs(x.B.X)<1e-6));
+            s.DrawDimensions=false;
+            Assert.AreEqual(0,WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s).Dimensions.Count);
+            s.DrawDimensions=true;s.DrawStuds=false;
+            Assert.AreEqual(0,WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s).Dimensions.Count);
+        }
+
+        [TestMethod]
+        public void ContinuousWallGridAcrossDoorAndReturnBoardThickness()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallPlan,SelectWallOpenings=true,OpeningSetback=15.9,DrawDimensions=false,DrawSheets=true};
+            var plan=WallDraftPlanner.BuildPlan(new[]{P(0,0),P(4800,0)},s,new[]{new PlanOpening(0,1800,2800)});
+            var returns=plan.Paths.Where(x=>x.Kind==DraftKind.SheetReturn).ToArray();
+            Assert.AreEqual(4,returns.Length);
+            foreach(var x in new[]{1784.1,1800.0,2800.0,2815.9})
+                Assert.IsTrue(returns.Any(path=>path.Points.All(p=>Math.Abs(p.X-x)<.001)));
+            Assert.IsTrue(returns.Where(path=>Math.Abs(path.Points[0].X-1800)<.001||Math.Abs(path.Points[0].X-2800)<.001)
+                .All(path=>Math.Abs(path.Points[0].DistanceTo(path.Points[1])-101.4)<.001));
+            Assert.AreEqual(0,plan.SheetCount);
+            Assert.AreEqual("HNL_VACH_TAM_HOI",s.Layer(DraftKind.SheetReturn));
+            Assert.AreEqual(DraftColorPalette.DefaultAci(DraftKind.SheetA),DraftColorPalette.DefaultAci(DraftKind.SheetReturn));
+            s.Mode=DraftMode.WallElevation;s.DrawSheets=false;
+            var elev=WallDraftPlanner.BuildElevation(6000,3000,new[]{new OpenRect(1500,0,2500,2100)},s);
+            var ordinary=elev.Paths.Where(x=>x.Kind==DraftKind.Stud).ToArray();
+            foreach(var x in new[]{610.0,1220.0,1830.0,2440.0,3050.0})
+                Assert.IsTrue(ordinary.Any(p=>Math.Abs((p.Points.Min(v=>v.X)+p.Points.Max(v=>v.X))/2-x)<.001));
+            foreach(var x in new[]{1830.0,2440.0})
+                Assert.IsTrue(ordinary.Where(p=>Math.Abs((p.Points.Min(v=>v.X)+p.Points.Max(v=>v.X))/2-x)<.001)
+                    .All(p=>p.Points.Min(v=>v.Y)>2100));
+            Assert.AreEqual(4,elev.Paths.Count(p=>p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.VerticalStud));
+            Assert.AreEqual(1,elev.Paths.Count(p=>p.Kind==DraftKind.Opening&&p.MemberRole==DraftMemberRole.HorizontalTrack));
+        }
+
+        [TestMethod]
         public void DefaultWallStudPitch610DoesNotChangeCeilingXp()
         {
             var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawSheets=false,DrawDimensions=false};
