@@ -53,7 +53,7 @@ namespace HNL.VXT.UI.ViewModels
         public string TrackFlange{get=>_draftTrackFlange;set=>Assign(ref _draftTrackFlange,value,nameof(TrackFlange));}
         private string _draftTrackGauge="0,55";
         public string TrackGauge{get=>_draftTrackGauge;set=>Assign(ref _draftTrackGauge,value,nameof(TrackGauge));}
-        private string _draftStudSpacing="1220/3";
+        private string _draftStudSpacing="610";
         public string StudSpacing{get=>_draftStudSpacing;set=>Assign(ref _draftStudSpacing,value,nameof(StudSpacing));}
         private string _draftMaxXpGap="1220/3";
         public string MaxXpGap{get=>_draftMaxXpGap;set=>Assign(ref _draftMaxXpGap,value,nameof(MaxXpGap));}
