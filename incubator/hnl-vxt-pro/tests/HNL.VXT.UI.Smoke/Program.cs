@@ -199,6 +199,17 @@ namespace HNL.VXT.UI.Smoke
                 Require(!wall.Snapshot().UseDynamicTrackBlock&&wall.UseDynamicTrackBlock,"plan disables but retains elevation sample preference");
                 wall.WallMode="Mặt đứng";uBlock.IsChecked=false;Drain(view);
                 Console.WriteLine("PASS actual wall independent dynamic C/U toggles and plan-mode scope.");
+                wall.DrawSheets=true;Drain(view);
+                var boardBlock=Find<CheckBox>(view,c=>System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path==nameof(wall.UseDynamicSheetBlock));
+                Require(boardBlock!=null&&boardBlock.IsChecked==false&&!wall.Snapshot().UseDynamicSheetBlock,"board block checkbox default off");
+                boardBlock.BringIntoView();Drain(view);Save(view,outDir,"wall-dynamic-board-toggle-off.png",144);
+                boardBlock.IsChecked=true;Drain(view);
+                Require(wall.Snapshot().UseDynamicSheetBlock&&!wall.Snapshot().UseDynamicStudBlock&&!wall.Snapshot().UseDynamicTrackBlock,"board block independently enabled");
+                Save(view,outDir,"wall-dynamic-board-toggle-on.png",144);
+                wall.WallMode="Mặt bằng";Drain(view);
+                Require(!wall.Snapshot().UseDynamicSheetBlock&&wall.UseDynamicSheetBlock,"plan disables board blocks without forgetting preference");
+                wall.WallMode="Mặt đứng";boardBlock.IsChecked=false;wall.DrawSheets=false;Drain(view);
+                Require(!wall.Snapshot().DoubleJamb,"normal door single C per side default");
                 var openingSwitch=Find<CheckBox>(view,c=>System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path==nameof(wall.SelectWallOpenings));
                 Require(openingSwitch!=null&&openingSwitch.IsChecked==false&&!wall.Snapshot().SelectWallOpenings,"wall opening section header default OFF");
                 wall.OpeningSetback="invalid inactive";Require(wall.Snapshot().OpeningSetback==0,"disabled opening setback bypasses unused input");
@@ -482,7 +493,7 @@ namespace HNL.VXT.UI.Smoke
                     var color=aci==2?Brushes.Gold:aci==4?Brushes.Cyan:aci==7?Brushes.White:Brushes.DeepSkyBlue;
                     var g=new StreamGeometry();
                     using(var cx=g.Open()){cx.BeginFigure(Project(path.Points[0]),false,path.Closed);cx.PolyLineTo(path.Points.Skip(1).Select(Project).ToList(),true,false);}
-                    g.Freeze();dc.DrawGeometry(null,new Pen(color,1.5),g);
+                    g.Freeze();dc.DrawGeometry(null,new Pen(color,1.2){LineJoin=PenLineJoin.Bevel,StartLineCap=PenLineCap.Flat,EndLineCap=PenLineCap.Flat},g);
                 }
                 // Render actual DraftDim geometry, not manually assigned labels.
                 var dimBrush=Brushes.LightSteelBlue;var dimPen=new Pen(dimBrush,1);
@@ -537,7 +548,7 @@ namespace HNL.VXT.UI.Smoke
                     g.Freeze();dc.DrawGeometry(null,new Pen(color,1.5),g);
                 }
                 Text("Vách 4800 × 3000 mm • cửa 1000 × 2100 mm • lùi xương 15,9 mm",35,805,19,Brushes.White);
-                Text("Lưới C 610 liên tục từ mép • C đôi cạnh cửa • U ngang đầu cửa",35,845,17,Brushes.LightSteelBlue);
+                Text("Lưới C 610 liên tục từ mép • 1 C mỗi cạnh cửa • U ngang đầu cửa",35,845,17,Brushes.LightSteelBlue);
             }
             var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
             bmp.Render(visual);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
