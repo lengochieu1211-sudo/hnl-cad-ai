@@ -20,6 +20,7 @@ namespace HNL.VXT.Core.Models
         public const string WallTrack = "HNL_VACH_U";
         public const string WallOpening = "HNL_VACH_GIA_CO";
         public const string WallOpeningSymbol = "HNL_VACH_LO_MO";
+        public const string WallReturnSheet = "HNL_VACH_TAM_HOI";
         public const string WallSheetA = "HNL_VACH_TAM_A";
         public const string WallSheetB = "HNL_VACH_TAM_B";
         public const string WallDim = "HNL_VACH_DIM";
