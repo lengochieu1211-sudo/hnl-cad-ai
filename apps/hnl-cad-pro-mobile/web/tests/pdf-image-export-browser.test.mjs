@@ -24,10 +24,18 @@ try{
  let d=await pending;assert.equal(d.suggestedFilename(),'export-test_trang_001.png');const png=await fs.readFile(await d.path());assert.equal(png.readUInt32BE(16),Math.round(842*300/72));assert.equal(png.readUInt32BE(20),Math.round(595*300/72));const i=png.indexOf('pHYs');assert(i>0);assert.equal(png.readUInt32BE(i+4),11811);
  await dialog.getByRole('button',{name:'Đóng',exact:true}).click();
  await page.getByRole('button',{name:'Nhiều trang',exact:true}).click();await page.getByRole('button',{name:'Xuất PDF ra hình ảnh',exact:true}).click();
- await dialog.getByText('Phạm vi trang',{exact:true}).click();await dialog.getByRole('textbox',{name:'Phạm vi trang'}).fill('1-2');await dialog.getByRole('combobox',{name:'Định dạng ảnh'}).selectOption('jpeg');await dialog.getByRole('combobox',{name:'DPI'}).selectOption('150');
+ await dialog.getByText('Phạm vi trang',{exact:true}).click();await dialog.getByRole('textbox',{name:'Phạm vi trang'}).fill('1-4');
+ await dialog.getByRole('button',{name:'Xuất ảnh',exact:true}).click();await dialog.getByRole('alert').waitFor();assert.match(await dialog.getByRole('alert').innerText(),/1–3/);
+ await dialog.getByRole('textbox',{name:'Phạm vi trang'}).fill('1-2');await dialog.getByRole('combobox',{name:'Định dạng ảnh'}).selectOption('jpeg');await dialog.getByRole('combobox',{name:'DPI'}).selectOption('150');
  pending=page.waitForEvent('download',{timeout:45000});await dialog.getByRole('button',{name:'Xuất ảnh',exact:true}).click();
  d=await pending;assert.equal(d.suggestedFilename(),'export-test_anh.zip');const zip=await JSZip.loadAsync(await fs.readFile(await d.path()));assert.deepEqual(Object.keys(zip.files),['export-test_trang_001.jpg','export-test_trang_002.jpg']);
  for(const k of Object.keys(zip.files)){const b=Buffer.from(await zip.file(k).async('uint8array'));assert.equal(b[13],1);assert.equal(b.readUInt16BE(14),150);}
+ await dialog.getByRole('button',{name:'Đóng',exact:true}).click();
+ await page.getByRole('button',{name:'Xuất PDF ra hình ảnh',exact:true}).click();
+ await dialog.getByText('Tất cả (3 trang)',{exact:true}).click();await dialog.getByRole('combobox',{name:'DPI'}).selectOption('72');await dialog.getByRole('checkbox',{name:'Kèm đánh dấu trên PDF'}).uncheck();
+ pending=page.waitForEvent('download',{timeout:45000});await dialog.getByRole('button',{name:'Xuất ảnh',exact:true}).click();d=await pending;
+ const all=await JSZip.loadAsync(await fs.readFile(await d.path()));assert.deepEqual(Object.keys(all.files),['export-test_trang_001.png','export-test_trang_002.png','export-test_trang_003.png']);
+ for(const [i,k] of Object.keys(all.files).entries()){const b=Buffer.from(await all.file(k).async('uint8array'));assert.equal(b.readUInt32BE(16),i<2?842:595);assert.equal(b.readUInt32BE(20),i<2?595:842);}
  await dialog.getByRole('button',{name:'Đóng',exact:true}).click();assert.deepEqual(errors,[]);
- console.log('PDF image export browser PASS: PNG 300 dpi actual size/density, JPEG range ZIP 150 dpi, continuous mode');
+ console.log('PDF image export browser PASS: PNG 300 dpi actual size/density, JPEG range ZIP 150 dpi, all PNG 72 dpi authored rotation, invalid range, continuous mode');
 }finally{await browser.close();}

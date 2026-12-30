@@ -59,3 +59,24 @@ export function inspectImage(name:string, bytes:Uint8Array):ImageInfo {
   if(width*height>IMAGE_MAX_PIXELS||Math.max(width,height)>32768)throw new Error('Ảnh quá lớn để hiển thị an toàn trên thiết bị. Hãy giảm độ phân giải ảnh.');
   return {mime,width,height};
 }
+
+
+/** Bound a native provider's streaming response even if it omits or lies about Content-Length. */
+export async function readBoundedImageResponse(response:Response,limit=IMAGE_MAX_BYTES):Promise<Uint8Array>{
+ const tooLarge=()=>new Error('Ảnh vượt giới hạn 40 MB.');
+ const declared=response.headers.get('content-length');
+ if(declared!==null&&Number(declared)>limit){void response.body?.cancel().catch(()=>{});throw tooLarge();}
+ const reader=response.body?.getReader();
+ if(!reader)throw new Error('Không thể đọc luồng ảnh.');
+ let total=0;const chunks:Uint8Array[]=[];
+ try{
+  for(;;){
+   const {done,value}=await reader.read();if(done)break;
+   total+=value.byteLength;if(total>limit){void reader.cancel().catch(()=>{});throw tooLarge();}
+   chunks.push(value);
+  }
+  const out=new Uint8Array(total);let offset=0;
+  for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.byteLength;}
+  return out;
+ }finally{reader.releaseLock();}
+}

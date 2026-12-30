@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {inspectImage,isRasterImage,imageMime,IMAGE_MAX_BYTES} from '../src/docs/imageFile.ts';
+import {inspectImage,isRasterImage,imageMime,IMAGE_MAX_BYTES,readBoundedImageResponse} from '../src/docs/imageFile.ts';
 const png=new Uint8Array(24);png.set([137,80,78,71,13,10,26,10],0);png.set([73,72,68,82],12);
 const p=new DataView(png.buffer);p.setUint32(16,1280);p.setUint32(20,720);
 assert.deepEqual(inspectImage('sample.PNG',png),{mime:'image/png',width:1280,height:720});
@@ -14,3 +14,14 @@ assert.throws(()=>inspectImage('x.png',new Uint8Array(IMAGE_MAX_BYTES+1)),/40 MB
 assert.equal(isRasterImage('x.svg'),false);assert.equal(imageMime('x.__proto__'),undefined);
 assert.throws(()=>inspectImage('x.webp',new Uint8Array(3)));
 console.log('Image header/format/size guard PASS (PNG, JPEG, GIF, BMP, WebP, malformed, oversized)');
+
+let cancelled=false;
+const knownTooLarge=new Response(new ReadableStream({cancel(){cancelled=true;}}),{headers:{'Content-Length':'9'}});
+await assert.rejects(readBoundedImageResponse(knownTooLarge,8),/40 MB/);assert.equal(cancelled,true);
+cancelled=false;
+let sent=0;
+const dishonest=new Response(new ReadableStream({pull(controller){sent++;controller.enqueue(new Uint8Array(5));},cancel(){cancelled=true;}}),{headers:{'Content-Length':'5'}});
+await assert.rejects(readBoundedImageResponse(dishonest,8),/40 MB/);assert.equal(cancelled,true);assert(sent<=3);
+const bounded=new Response(new ReadableStream({start(controller){controller.enqueue(Uint8Array.of(1,2));controller.enqueue(Uint8Array.of(3,4));controller.close();}}));
+assert.deepEqual(await readBoundedImageResponse(bounded,4),Uint8Array.of(1,2,3,4));
+console.log('Native image response byte cap PASS (declared, dishonest, exact boundary)');

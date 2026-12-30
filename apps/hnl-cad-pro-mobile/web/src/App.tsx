@@ -66,7 +66,7 @@ type ActiveScreen =
   | { kind: '3d'; sessionId: number; resumeId?: string; model: Loaded3DModel }
   | { kind: 'pdf'; sessionId: number; resumeId?: string; fileName: string; bytes: Uint8Array }
   | { kind: 'office'; sessionId: number; resumeId?: string; fileName: string; bytes: Uint8Array }
-  | { kind: 'image'; sessionId: number; resumeId?: string; fileName: string; bytes: Uint8Array; info: ImageInfo }
+  | { kind: 'image'; sessionId: number; resumeId?: string; fileName: string; bytes: Uint8Array; info: ImageInfo; saveToRecent:boolean }
   | { kind: 'archive'; sessionId: number; resumeId?: string; fileName: string; bytes: Uint8Array };
 
 interface LoadingProgress {
@@ -156,8 +156,8 @@ export const App: React.FC = () => {
         if (isRasterImage(name)) {
           const info = inspectImage(name, bytes);
           updateProgress(100, 'Đang mở hình ảnh...');
-          setScreen({kind:'image',sessionId:ticket.generation,resumeId,fileName:name,bytes,info});
-          saveRecentAsync('image');
+          clearActiveSession();
+          setScreen({kind:'image',sessionId:ticket.generation,resumeId,fileName:name,bytes,info,saveToRecent});
           return;
         }
         if (isOtherImage(name)) throw new Error('Định dạng ảnh này chưa được hỗ trợ. Vui lòng chuyển sang PNG hoặc JPG.');
@@ -235,7 +235,7 @@ export const App: React.FC = () => {
     const pending = registerNativeFileReceiver<OpenTicket>(
       ({ name, bytes }, ticket) => openBytes(ticket, name, bytes, true),
       (name) => { incomingIntentReceived = true; return beginPendingOpen(name); },
-      (name, ticket) => failPendingOpen(ticket, `Không thể nạp tệp "${name}".`),
+      (name, ticket, message) => failPendingOpen(ticket, message||`Không thể nạp tệp "${name}".`),
     );
     incomingIntentReceived ||= pending;
 
@@ -394,7 +394,12 @@ export const App: React.FC = () => {
       )}
 
       {screen.kind === 'image' && (
-        <Suspense fallback={workspaceFallback}><ImageWorkspace key={screen.sessionId} resumeId={screen.resumeId} fileName={screen.fileName} bytes={screen.bytes} info={screen.info} onBack={handleBackToHome}/></Suspense>
+        <Suspense fallback={workspaceFallback}><ImageWorkspace key={screen.sessionId} resumeId={screen.resumeId} fileName={screen.fileName} bytes={screen.bytes} info={screen.info} onBack={handleBackToHome} onDecoded={()=>{
+          if(screenRef.current!==screen||openGate.busy||!screen.resumeId)return;
+          saveActiveSession({id:screen.resumeId,name:screen.fileName,kind:'image'});
+          if(screen.saveToRecent)recordRecentFile(screen.fileName,screen.bytes,'image',screen.resumeId)
+            .then(()=>setRecentFiles(getRecentFilesList())).catch(()=>{});
+        }}/></Suspense>
       )}
 
       {screen.kind === 'archive' && (

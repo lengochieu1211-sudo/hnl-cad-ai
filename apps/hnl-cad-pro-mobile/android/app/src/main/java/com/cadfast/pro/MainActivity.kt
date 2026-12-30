@@ -589,7 +589,7 @@ class MainActivity : AppCompatActivity() {
                     val fileType = when (mimeType) {
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        "image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp" -> mimeType
+                        "image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "application/zip" -> mimeType
                         else -> "*/*"
                     }
                     val request = Intent(Intent.ACTION_CREATE_DOCUMENT)

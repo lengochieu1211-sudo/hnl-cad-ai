@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import {chromium} from 'playwright';
 import JSZip from 'jszip';
 const origin=process.env.HNL_CAD_TEST_URL||'http://127.0.0.1:4173';
@@ -31,7 +32,7 @@ try{
  await page.waitForFunction(z=>parseInt(document.querySelector('[data-image-zoom]').textContent)>z,pinch0);
  await page.getByRole('button',{name:'Xoay phải',exact:true}).click();assert((await page.locator('[data-view-image]').getAttribute('style')).includes('rotate(90deg)'));
  await page.getByRole('button',{name:'100%',exact:true}).click();assert.equal(await page.locator('[data-image-zoom]').innerText(),'100%');
- const download=page.waitForEvent('download');await page.getByRole('button',{name:'Lưu ảnh gốc',exact:true}).click();const d=await download;assert.equal(d.suggestedFilename(),'anh-mau.PNG');
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'Lưu ảnh gốc',exact:true}).click();const d=await download;assert.equal(d.suggestedFilename(),'anh-mau.PNG');assert.deepEqual(await fs.readFile(await d.path()),png);
  await page.getByRole('button',{name:'Toàn màn hình',exact:true}).click();await page.getByRole('button',{name:'Thoát toàn màn hình',exact:true}).click();
  await page.getByRole('button',{name:'Quay lại',exact:true}).waitFor();
  await page.getByRole('button',{name:'Toàn màn hình',exact:true}).click();
@@ -39,6 +40,7 @@ try{
  await page.getByRole('button',{name:'Quay lại',exact:true}).waitFor();
  await page.setViewportSize({width:320,height:640});
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=320));
+ await page.getByRole('button',{name:'Vừa khung',exact:true}).click();
  await page.screenshot({path:evidence+'/cad-image-viewer-320.png'});
  await page.setViewportSize({width:393,height:852});
  await page.getByRole('button',{name:'Quay lại',exact:true}).click();
@@ -46,11 +48,17 @@ try{
  await page.getByRole('button',{name:'Quay lại',exact:true}).click();
  await open('photo.jpg','image/jpeg',Buffer.from(buffers[1],'base64'));await page.getByRole('button',{name:'Quay lại',exact:true}).click();
  await open('photo.webp','image/webp',Buffer.from(buffers[2],'base64'));await page.getByRole('button',{name:'Quay lại',exact:true}).click();
+ await open('photo.gif','image/gif',Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','base64'));await page.getByRole('button',{name:'Quay lại',exact:true}).click();
+ const bmp=Buffer.alloc(70);bmp.write('BM');bmp.writeUInt32LE(70,2);bmp.writeUInt32LE(54,10);bmp.writeUInt32LE(40,14);bmp.writeInt32LE(2,18);bmp.writeInt32LE(2,22);bmp.writeUInt16LE(1,26);bmp.writeUInt16LE(24,28);bmp.writeUInt32LE(16,34);bmp.fill(255,54);
+ await open('photo.bmp','image/bmp',bmp);await page.getByRole('button',{name:'Quay lại',exact:true}).click();
+ const corrupt=Buffer.alloc(24);png.copy(corrupt,0,0,24);
+ await page.locator('input[type=file]').setInputFiles({name:'decode-bad.png',mimeType:'image/png',buffer:corrupt});await page.getByText('Không thể giải mã ảnh này.',{exact:false}).waitFor();await page.getByRole('button',{name:'Quay lại',exact:true}).click();
+ assert.equal(await page.getByText('decode-bad.png',{exact:true}).count(),0);
  const z=new JSZip();z.file('anh-trong-zip.png',png);
  await page.locator('input[type=file]').setInputFiles({name:'images.zip',mimeType:'application/zip',buffer:await z.generateAsync({type:'nodebuffer'})});
  await page.getByText('anh-trong-zip.png',{exact:true}).click({timeout:30000});await page.locator('[data-image-workspace]').waitFor();await page.getByRole('button',{name:'Quay lại',exact:true}).click();
  await page.locator('input[type=file]').setInputFiles({name:'bad.png',mimeType:'image/png',buffer:Buffer.from('fake')});
  await page.getByText('Ảnh không hợp lệ hoặc không khớp định dạng tệp.',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
- console.log('Image browser regression PASS: PNG, JPEG, WebP, zoom, rotate, fit, original download, fullscreen, recent, archive, invalid, no remote requests.');
+ console.log('Image browser regression PASS: PNG, JPEG, WebP, GIF, BMP, exact original bytes, no corrupt recent, zoom, rotate, fit, original download, fullscreen, recent, archive, invalid, no remote requests.');
 }finally{await browser.close();}

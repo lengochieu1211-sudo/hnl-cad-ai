@@ -1,3 +1,4 @@
+import {isRasterImage,IMAGE_MAX_BYTES,readBoundedImageResponse} from '../docs/imageFile.ts';
 export interface IncomingFile {
   name: string;
   bytes: Uint8Array;
@@ -99,7 +100,7 @@ export function registerAndroidBackHandler(handler: () => boolean): () => void {
 export function registerNativeFileReceiver<T>(
   cb: (file: IncomingFile, ticket: T) => void,
   onStart: (name: string) => T,
-  onError: (name: string, ticket: T) => void,
+  onError: (name: string, ticket: T, message?:string) => void,
 ) {
   // Keep legacy base64/chunk callbacks for old native clients, but only one active transfer.
   let chunks: { epoch: number; key: string; name: string; total: number; parts: string[]; length: number; ticket: T } | null = null;
@@ -111,9 +112,9 @@ export function registerNativeFileReceiver<T>(
     const ticket = onStart(name);
     return { ticket, epoch: nativeEpoch };
   };
-  const fail = (name: string, ticket: T, epoch: number) => {
+  const fail = (name: string, ticket: T, epoch: number, message?:string) => {
     if (epoch !== nativeEpoch) return;
-    onError(name, ticket);
+    onError(name, ticket, message);
   };
 
   window.__onAndroidFileUrl = async (name: string, url: string) => {
@@ -124,10 +125,10 @@ export function registerNativeFileReceiver<T>(
     try {
       const resp = await fetch(url, { cache: 'no-store', signal: controller.signal, credentials: 'omit' });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const bytes = new Uint8Array(await resp.arrayBuffer());
+      const bytes = isRasterImage(name) ? await readBoundedImageResponse(resp) : new Uint8Array(await resp.arrayBuffer());
       if (epoch === nativeEpoch && !controller.signal.aborted) cb({ name, bytes, size: bytes.length }, ticket);
     } catch (err) {
-      if (!controller.signal.aborted) fail(name, ticket, epoch);
+      if (!controller.signal.aborted) fail(name, ticket, epoch, isRasterImage(name)&&err instanceof Error?err.message:undefined);
     } finally {
       if (nativeTransfer === controller) nativeTransfer = null;
     }
@@ -136,9 +137,11 @@ export function registerNativeFileReceiver<T>(
   window.__onAndroidFileSelected = (name: string, base64Data: string) => {
     const { ticket, epoch } = start(name);
     try {
+      if(isRasterImage(name)&&base64Data.length>Math.ceil(IMAGE_MAX_BYTES/3)*4)throw new Error('Ảnh vượt giới hạn 40 MB.');
       const bytes = base64ToBytes(base64Data);
+      if(isRasterImage(name)&&bytes.length>IMAGE_MAX_BYTES)throw new Error('Ảnh vượt giới hạn 40 MB.');
       if (epoch === nativeEpoch) cb({ name, bytes, size: bytes.length }, ticket);
-    } catch { fail(name, ticket, epoch); }
+    } catch(e) { fail(name, ticket, epoch,isRasterImage(name)&&e instanceof Error?e.message:undefined); }
   };
 
   window.__onAndroidFileChunk = (name, index, total, base64, transferId) => {
@@ -153,16 +156,17 @@ export function registerNativeFileReceiver<T>(
     // Native chunks are ordered; ignore duplicate/obsolete chunks and cap legacy buffered base64.
     if (index !== entry.parts.length) return;
     entry.length += base64.length;
-    if (entry.length > 256 * 1024 * 1024) {
-      chunks = null; fail(name, entry.ticket, entry.epoch); return;
+    if (entry.length > (isRasterImage(name)?Math.ceil(IMAGE_MAX_BYTES/3)*4:256 * 1024 * 1024)) {
+      chunks = null; fail(name, entry.ticket, entry.epoch,isRasterImage(name)?'Ảnh vượt giới hạn 40 MB.':undefined); return;
     }
     entry.parts.push(base64);
     if (entry.parts.length === total) {
       chunks = null;
       try {
         const bytes = base64ToBytes(entry.parts.join(''));
+        if(isRasterImage(name)&&bytes.length>IMAGE_MAX_BYTES)throw new Error('Ảnh vượt giới hạn 40 MB.');
         if (entry.epoch === nativeEpoch) cb({ name, bytes, size: bytes.length }, entry.ticket);
-      } catch { fail(name, entry.ticket, entry.epoch); }
+      } catch(e) { fail(name, entry.ticket, entry.epoch,isRasterImage(name)&&e instanceof Error?e.message:undefined); }
     }
   };
 
