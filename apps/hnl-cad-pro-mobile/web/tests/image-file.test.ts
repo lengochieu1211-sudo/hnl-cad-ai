@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {inspectImage,isRasterImage,imageMime,IMAGE_MAX_BYTES} from '../src/docs/imageFile.ts';
+const png=new Uint8Array(24);png.set([137,80,78,71,13,10,26,10],0);png.set([73,72,68,82],12);
+const p=new DataView(png.buffer);p.setUint32(16,1280);p.setUint32(20,720);
+assert.deepEqual(inspectImage('sample.PNG',png),{mime:'image/png',width:1280,height:720});
+assert.throws(()=>inspectImage('sample.jpg',png),/không hợp lệ/);
+p.setUint32(16,100000);assert.throws(()=>inspectImage('sample.PNG',png),/quá lớn/);
+const jpg=Uint8Array.from([255,216,255,192,0,8,8,0,100,1,44,3,255,217]);
+assert.deepEqual(inspectImage('x.jpg',jpg),{mime:'image/jpeg',width:300,height:100});
+const gif=Uint8Array.from([...Buffer.from('GIF89a'),250,0,125,0]);assert.equal(inspectImage('x.gif',gif).height,125);
+const bmp=new Uint8Array(54);bmp.set([66,77]);const b=new DataView(bmp.buffer);b.setUint32(14,40,true);b.setInt32(18,200,true);b.setInt32(22,-90,true);assert.equal(inspectImage('x.bmp',bmp).height,90);
+const webp=new Uint8Array(30);webp.set(Buffer.from('RIFF'),0);webp.set(Buffer.from('WEBPVP8X'),8);webp[24]=99;webp[27]=49;assert.equal(inspectImage('x.webp',webp).width,100);
+assert.throws(()=>inspectImage('x.png',new Uint8Array(IMAGE_MAX_BYTES+1)),/40 MB/);
+assert.equal(isRasterImage('x.svg'),false);assert.equal(imageMime('x.__proto__'),undefined);
+assert.throws(()=>inspectImage('x.webp',new Uint8Array(3)));
+console.log('Image header/format/size guard PASS (PNG, JPEG, GIF, BMP, WebP, malformed, oversized)');

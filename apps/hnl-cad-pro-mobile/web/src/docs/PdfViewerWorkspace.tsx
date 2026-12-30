@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { notifyUser, registerAndroidBackHandler, saveOrDownloadFile } from '../bridge/androidBridge';
 
+const PdfImageExportDialog = React.lazy(() => import('./PdfImageExportDialog').then(m=>({default:m.PdfImageExportDialog})));
 const PdfContinuousView = React.lazy(() => import('./PdfContinuousView'));
 
 interface PdfViewerWorkspaceProps {
@@ -126,6 +127,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
   const [ocgLayers, setOcgLayers] = useState<OcgLayerItem[]>([]);
   const [renderInputsRevision, setRenderInputsRevision] = useState(0);
   const [layersOpen, setLayersOpen] = useState(false);
+  const [exportOpen,setExportOpen]=useState(false);
   const [jumpModalOpen, setJumpModalOpen] = useState(false);
   const [jumpInput, setJumpInput] = useState('1');
   const [textModal, setTextModal] = useState<{ x: number; y: number; value: string } | null>(null);
@@ -264,6 +266,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
 
   useEffect(() => {
     return registerAndroidBackHandler(() => {
+      if(exportOpen){setExportOpen(false);return true;}
       if (textModal) {
         setTextModal(null);
         return true;
@@ -283,7 +286,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
       onBack();
       return true;
     });
-  }, [textModal, jumpModalOpen, layersOpen, readingFullscreen, closeReadingFullscreen, onBack]);
+  }, [exportOpen,textModal, jumpModalOpen, layersOpen, readingFullscreen, closeReadingFullscreen, onBack]);
 
   // Load PDF document once via PDF.js Worker with fast CAD-optimized options
   useEffect(() => {
@@ -1219,25 +1222,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
     );
   };
 
-  const canExportPng = viewMode === 'single' && !pageLoading && !error &&
-    textBox?.page === pageNum && textBox?.rotation === rotation;
-  const handleExportPng = () => {
-    const base = pdfCanvasRef.current;
-    const overlay = annotCanvasRef.current;
-    if (!canExportPng || !base?.width || !base.height || !overlay) return;
-    const out = document.createElement('canvas');
-    out.width = base.width;
-    out.height = base.height;
-    const ctx = out.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(base, 0, 0);
-    ctx.drawImage(overlay, 0, 0);
-    const outName = `${fileName.replace(/\.pdf$/i, '')}_trang_${pageNum}.png`;
-    out.toBlob(blob => {
-      if (!blob) { notifyUser('Không tạo được ảnh PNG của trang.'); return; }
-      void blob.arrayBuffer().then(buffer => saveOrDownloadFile(outName, new Uint8Array(buffer), 'image/png'));
-    }, 'image/png');
-  };
+  const canExportImage=!!numPages&&!error&&!!pdfDocRef.current;
 
   return (
     <div data-pdf-reading-fullscreen={readingFullscreen} className="relative flex flex-col h-full w-full bg-[#0d1219] text-slate-100 select-none safe-top safe-bottom">
@@ -1293,12 +1278,12 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
             <Maximize2 className="w-4 h-4" />
           </button>
           <button
-            onClick={handleExportPng}
-            disabled={!canExportPng}
-            title={viewMode === 'continuous' ? 'Chuyển về Một trang để lưu ảnh' : 'Lưu ảnh trang'}
+            onClick={()=>setExportOpen(true)}
+            disabled={!canExportImage}
+            title="Lưu ảnh trang" aria-label="Xuất PDF ra hình ảnh"
             className="px-2.5 h-8 rounded-lg bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-semibold flex items-center gap-1"
           >
-            <Download className="w-3.5 h-3.5" /> Lưu
+            <Download className="w-3.5 h-3.5" /> Ảnh
           </button>
         </div>
       </header>
@@ -1495,6 +1480,7 @@ export const PdfViewerWorkspace: React.FC<PdfViewerWorkspaceProps> = ({ fileName
       </footer>
 
       {/* Quick Go-To-Page Modal */}
+      {exportOpen&&pdfDocRef.current&&<Suspense fallback={<div className="absolute inset-0 z-50 bg-black/70 grid place-items-center">Đang mở xuất ảnh…</div>}><PdfImageExportDialog pdf={pdfDocRef.current} fileName={fileName} pageNum={pageNum} numPages={numPages} rotation={rotation} ocg={ocgConfigRef.current} annotations={annotsByPage} onClose={()=>setExportOpen(false)}/></Suspense>}
       {jumpModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className="w-full max-w-xs bg-[#161f2c] border border-slate-700 rounded-2xl p-4 space-y-3 shadow-2xl">

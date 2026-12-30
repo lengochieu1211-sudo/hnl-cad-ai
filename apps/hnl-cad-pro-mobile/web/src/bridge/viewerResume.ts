@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { getActiveSession } from './androidBridge';
 
-type Kind = '2d' | '3d' | 'pdf' | 'office' | 'archive';
+type Kind = '2d' | '3d' | 'pdf' | 'office' | 'archive' | 'image';
 type ResumeShape = Record<string, unknown>;
 const KEY = 'hnl_viewer_checkpoint_v1';
 

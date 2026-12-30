@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {parsePdfPages,pdfExportDimensions,setImageDpi,pdfImageName} from '../src/docs/pdfImageExport.ts';
+assert.deepEqual(parsePdfPages('3,1-2,2',10),[1,2,3]);assert.throws(()=>parsePdfPages('0,3',10));assert.throws(()=>parsePdfPages('1-101',150));assert.throws(()=>parsePdfPages('2-1',5));assert.throws(()=>parsePdfPages('1,,2',5));
+assert.deepEqual(pdfExportDimensions(1191,842,300),{width:4963,height:3508,scale:300/72});
+assert.throws(()=>pdfExportDimensions(4000,4000,300),/quá lớn/);
+const png=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=','base64'));
+const result=setImageDpi(png,'png',300);const i=Buffer.from(result).indexOf('pHYs');assert(i>0);assert.equal(new DataView(result.buffer).getUint32(i+4),11811);
+const twice=setImageDpi(result,'png',150);assert.equal(Buffer.from(twice).toString('binary').split('pHYs').length,2);
+const jpeg=setImageDpi(Uint8Array.of(255,216,255,217),'jpeg',300);assert.equal(jpeg[13],1);assert.equal(new DataView(jpeg.buffer).getUint16(14),300);assert.equal(new DataView(setImageDpi(jpeg,'jpeg',150).buffer).getUint16(16),150);
+assert.equal(pdfImageName('a/b.pdf',5,'jpeg'),'a_b_trang_005.jpg');
+console.log('PDF export range, A3 size, limits and PNG/JPEG DPI metadata PASS');

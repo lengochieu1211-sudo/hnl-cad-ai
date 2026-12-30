@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import JSZip from 'jszip';
+const origin=process.env.HNL_CAD_TEST_URL||'http://127.0.0.1:4173';
+const browser=await chromium.launch({executablePath:process.env.HNL_TEST_CHROMIUM||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
+const evidence=process.env.RUNNER_TEMP||'/tmp';
+const errors=[],requests=[];
+try{
+ const page=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true,deviceScaleFactor:1,acceptDownloads:true});
+ page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin))requests.push(r.url());});
+ await page.goto(origin);
+ const buffers=await page.evaluate(()=>{
+   const c=document.createElement('canvas');c.width=1200;c.height=800;const g=c.getContext('2d');g.fillStyle='#1e40af';g.fillRect(0,0,1200,800);g.fillStyle='white';g.font='48px sans-serif';g.fillText('HNL CAD PRO – IMAGE TEST',60,130);g.strokeStyle='white';g.lineWidth=7;g.strokeRect(90,200,1000,500);
+   return ['image/png','image/jpeg','image/webp'].map(t=>c.toDataURL(t).split(',')[1]);
+ });
+ const png=Buffer.from(buffers[0],'base64');
+ const open=async (name,mime,buffer)=>{await page.locator('input[type=file]').setInputFiles({name,mimeType:mime,buffer});await page.locator('[data-image-workspace]').waitFor({timeout:30000});await page.waitForFunction(()=>document.querySelector('[data-view-image]')?.naturalWidth>0);};
+ await open('anh-mau.PNG','image/png',png);
+ assert.equal(await page.locator('[data-view-image]').evaluate(el=>el.naturalWidth),1200);
+ await page.screenshot({path:evidence+'/cad-image-viewer-mobile.png'});
+ const z0=parseInt(await page.locator('[data-image-zoom]').innerText());
+ await page.getByRole('button',{name:'Phóng to',exact:true}).click();assert(parseInt(await page.locator('[data-image-zoom]').innerText())>z0);
+ const pinch0=parseInt(await page.locator('[data-image-zoom]').innerText());
+ const cdp=await page.context().newCDPSession(page);
+ const rect=await page.locator('[data-image-viewport]').boundingBox();const cx=rect.x+rect.width/2,cy=rect.y+rect.height/2;
+ const tp=(x,id)=>({x,y:cy,id});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tp(cx-30,0)]});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tp(cx-30,0),tp(cx+30,1)]});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[tp(cx-75,0),tp(cx+75,1)]});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await page.waitForFunction(z=>parseInt(document.querySelector('[data-image-zoom]').textContent)>z,pinch0);
+ await page.getByRole('button',{name:'Xoay phải',exact:true}).click();assert((await page.locator('[data-view-image]').getAttribute('style')).includes('rotate(90deg)'));
+ await page.getByRole('button',{name:'100%',exact:true}).click();assert.equal(await page.locator('[data-image-zoom]').innerText(),'100%');
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'Lưu ảnh gốc',exact:true}).click();const d=await download;assert.equal(d.suggestedFilename(),'anh-mau.PNG');
+ await page.getByRole('button',{name:'Toàn màn hình',exact:true}).click();await page.getByRole('button',{name:'Thoát toàn màn hình',exact:true}).click();
+ await page.getByRole('button',{name:'Quay lại',exact:true}).click();
+ await page.getByText('anh-mau.PNG',{exact:true}).click();await page.locator('[data-image-workspace]').waitFor();
+ await page.getByRole('button',{name:'Quay lại',exact:true}).click();
+ await open('photo.jpg','image/jpeg',Buffer.from(buffers[1],'base64'));await page.getByRole('button',{name:'Quay lại',exact:true}).click();
+ await open('photo.webp','image/webp',Buffer.from(buffers[2],'base64'));await page.getByRole('button',{name:'Quay lại',exact:true}).click();
+ const z=new JSZip();z.file('anh-trong-zip.png',png);
+ await page.locator('input[type=file]').setInputFiles({name:'images.zip',mimeType:'application/zip',buffer:await z.generateAsync({type:'nodebuffer'})});
+ await page.getByText('anh-trong-zip.png',{exact:true}).click({timeout:30000});await page.locator('[data-image-workspace]').waitFor();await page.getByRole('button',{name:'Quay lại',exact:true}).click();
+ await page.locator('input[type=file]').setInputFiles({name:'bad.png',mimeType:'image/png',buffer:Buffer.from('fake')});
+ await page.getByText('Ảnh không hợp lệ hoặc không khớp định dạng tệp.',{exact:true}).waitFor();
+ assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+ console.log('Image browser regression PASS: PNG, JPEG, WebP, zoom, rotate, fit, original download, fullscreen, recent, archive, invalid, no remote requests.');
+}finally{await browser.close();}

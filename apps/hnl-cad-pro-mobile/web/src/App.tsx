@@ -17,6 +17,7 @@ import { parseCadFileOffThread, prewarmCadWorker, terminateCadParserWorker } fro
 import type { CadDocument } from './cad2d/types';
 import type { Loaded3DModel } from './cad3d/modelLoaders';
 import { HomeScreen } from './components/HomeScreen';
+import { inspectImage, isRasterImage, isOtherImage, IMAGE_MAX_BYTES, type ImageInfo } from './docs/imageFile';
 import { Lang, STRINGS } from './i18n/strings';
 
 // Lazy-load workspaces & heavy WASM/Three.js/PDF/Office engines on demand for instant lightweight mobile startup
@@ -32,6 +33,7 @@ const PdfViewerWorkspace = React.lazy(() =>
 const OfficeWorkspace = React.lazy(() =>
   import('./docs/OfficeWorkspace').then((m) => ({ default: m.OfficeWorkspace }))
 );
+const ImageWorkspace = React.lazy(() => import('./docs/ImageWorkspace').then(m=>({default:m.ImageWorkspace})));
 const ArchiveWorkspace = React.lazy(() =>
   import('./docs/ArchiveWorkspace').then((m) => ({ default: m.ArchiveWorkspace }))
 );
@@ -64,6 +66,7 @@ type ActiveScreen =
   | { kind: '3d'; sessionId: number; resumeId?: string; model: Loaded3DModel }
   | { kind: 'pdf'; sessionId: number; resumeId?: string; fileName: string; bytes: Uint8Array }
   | { kind: 'office'; sessionId: number; resumeId?: string; fileName: string; bytes: Uint8Array }
+  | { kind: 'image'; sessionId: number; resumeId?: string; fileName: string; bytes: Uint8Array; info: ImageInfo }
   | { kind: 'archive'; sessionId: number; resumeId?: string; fileName: string; bytes: Uint8Array };
 
 interface LoadingProgress {
@@ -150,6 +153,14 @@ export const App: React.FC = () => {
       };
 
       try {
+        if (isRasterImage(name)) {
+          const info = inspectImage(name, bytes);
+          updateProgress(100, 'Đang mở hình ảnh...');
+          setScreen({kind:'image',sessionId:ticket.generation,resumeId,fileName:name,bytes,info});
+          saveRecentAsync('image');
+          return;
+        }
+        if (isOtherImage(name)) throw new Error('Định dạng ảnh này chưa được hỗ trợ. Vui lòng chuyển sang PNG hoặc JPG.');
         // Archives (ZIP, RAR, 7Z, TAR, GZ, ISO)
         if (SUPPORTED_ARCHIVE_EXTS.has(ext)) {
           updateProgress(100, 'Đang mở tệp nén...');
@@ -260,6 +271,7 @@ export const App: React.FC = () => {
   const handleBrowserFilePicked = async (file: File) => {
     const ticket = beginPendingOpen(file.name);
     try {
+      if(isRasterImage(file.name)&&file.size>IMAGE_MAX_BYTES){failPendingOpen(ticket,'Ảnh vượt giới hạn 40 MB.');return;}
       const ab = await file.arrayBuffer();
       if (openGate.isCurrent(ticket)) openBytes(ticket, file.name, new Uint8Array(ab), true);
     } catch { failPendingOpen(ticket, 'Không thể đọc tệp đã chọn.'); }
@@ -379,6 +391,10 @@ export const App: React.FC = () => {
             onBack={handleBackToHome}
           />
         </Suspense>
+      )}
+
+      {screen.kind === 'image' && (
+        <Suspense fallback={workspaceFallback}><ImageWorkspace key={screen.sessionId} resumeId={screen.resumeId} fileName={screen.fileName} bytes={screen.bytes} info={screen.info} onBack={handleBackToHome}/></Suspense>
       )}
 
       {screen.kind === 'archive' && (

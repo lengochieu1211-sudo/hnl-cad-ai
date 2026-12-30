@@ -10,7 +10,7 @@ export interface RecentFileEntry {
   ext: string;
   size: number;
   openedAt: number;
-  kind: '2d' | '3d' | 'pdf' | 'office' | 'archive';
+  kind: '2d' | '3d' | 'pdf' | 'office' | 'archive' | 'image';
 }
 
 declare global {
@@ -278,7 +278,7 @@ export function getRecentFilesList(): RecentFileEntry[] {
     return parsed.filter((entry): entry is RecentFileEntry =>
       !!entry && typeof entry.id === 'string' && typeof entry.name === 'string' &&
       typeof entry.ext === 'string' && typeof entry.size === 'number' &&
-      typeof entry.openedAt === 'number' && ['2d', '3d', 'pdf', 'office', 'archive'].includes(entry.kind));
+      typeof entry.openedAt === 'number' && ['2d', '3d', 'pdf', 'office', 'archive','image'].includes(entry.kind));
   } catch {
     return [];
   }
@@ -313,7 +313,7 @@ const ACTIVE_SESSION_KEY = 'hnl_active_session_v1';
 export interface ActiveSessionMeta {
   id: string;
   name: string;
-  kind: '2d' | '3d' | 'pdf' | 'office' | 'archive';
+  kind: '2d' | '3d' | 'pdf' | 'office' | 'archive' | 'image';
 }
 
 export function saveActiveSession(meta: ActiveSessionMeta) {

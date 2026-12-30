@@ -40,7 +40,7 @@ const HOME_COPY = {
     builtAt: 'Thời điểm build',
     devBuild: 'Đang chạy DEV',
     modules: 'Thư viện đọc tệp: LibreDWG, OpenSKP và WebIFC.',
-    openHint: 'CAD, PDF, Office, tệp nén',
+    openHint: 'CAD, PDF, Office, ảnh, tệp nén',
     newHint: 'Vẽ 2D, đo và xuất DXF',
   },
   en: {
@@ -55,7 +55,7 @@ const HOME_COPY = {
     builtAt: 'Built at',
     devBuild: 'Development server',
     modules: 'File readers: LibreDWG, OpenSKP, and WebIFC.',
-    openHint: 'CAD, PDF, Office, archives',
+    openHint: 'CAD, PDF, Office, images, archives',
     newHint: 'Draw, measure, export DXF',
   },
 } as const;
@@ -65,6 +65,7 @@ const FORMAT_PILLS = [
   { ext: 'SKP / IFC', color: 'bg-rose-500/15 text-rose-300 border-rose-500/30', desc: 'SketchUp · BIM 3D' },
   { ext: 'PDF', color: 'bg-red-500/15 text-red-300 border-red-500/30', desc: 'CAD PDF · Layer' },
   { ext: 'OFFICE / ODF', color: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30', desc: 'Word · Excel · PPT · ODT' },
+  { ext: 'JPG / PNG / WEBP', color: 'bg-pink-500/15 text-pink-300 border-pink-500/30', desc: 'Ảnh · GIF · BMP' },
   { ext: 'ZIP / RAR / 7Z', color: 'bg-violet-500/15 text-violet-300 border-violet-500/30', desc: 'Giải nén & Mở' },
 ];
 
@@ -99,7 +100,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".dwg,.dxf,.skp,.ifc,.rvt,.rfa,.glb,.gltf,.obj,.stl,.ply,.dae,.pdf,.docx,.doc,.odt,.rtf,.xlsx,.xls,.csv,.ods,.pptx,.odp,.txt,.md,.zip,.rar,.7z,.tar,.gz,.tgz,*/*"
+        accept=".dwg,.dxf,.skp,.ifc,.rvt,.rfa,.glb,.gltf,.obj,.stl,.ply,.dae,.pdf,.docx,.doc,.odt,.rtf,.xlsx,.xls,.csv,.ods,.pptx,.odp,.txt,.md,.zip,.rar,.7z,.tar,.gz,.tgz,.jpg,.jpeg,.jfif,.png,.webp,.gif,.bmp,*/*"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
