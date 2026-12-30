@@ -33,6 +33,14 @@ try{
  await page.getByRole('button',{name:'100%',exact:true}).click();assert.equal(await page.locator('[data-image-zoom]').innerText(),'100%');
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Lưu ảnh gốc',exact:true}).click();const d=await download;assert.equal(d.suggestedFilename(),'anh-mau.PNG');
  await page.getByRole('button',{name:'Toàn màn hình',exact:true}).click();await page.getByRole('button',{name:'Thoát toàn màn hình',exact:true}).click();
+ await page.getByRole('button',{name:'Quay lại',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Toàn màn hình',exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.__onAndroidBackPressed()),true);
+ await page.getByRole('button',{name:'Quay lại',exact:true}).waitFor();
+ await page.setViewportSize({width:320,height:640});
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=320));
+ await page.screenshot({path:evidence+'/cad-image-viewer-320.png'});
+ await page.setViewportSize({width:393,height:852});
  await page.getByRole('button',{name:'Quay lại',exact:true}).click();
  await page.getByText('anh-mau.PNG',{exact:true}).click();await page.locator('[data-image-workspace]').waitFor();
  await page.getByRole('button',{name:'Quay lại',exact:true}).click();
