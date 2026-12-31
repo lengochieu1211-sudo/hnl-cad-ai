@@ -94,9 +94,11 @@ internal static class Program {
             Check("HCF material "+skin,(view.Resources["AppBackground"] is LinearGradientBrush)==(skin!="Cổ điển"));
             choices["appearanceTextScale"].SelectedItem="100%";Flush(view);
             Check("settings 12 DIP field "+skin,Math.Abs(choices["appearanceAppearanceKind"].FontSize-12)<.01&&choices["appearanceAppearanceKind"].ActualHeight>=27);
+            VerifyFormRhythm(view,skin+" settings 100",27,4);
             Save(window,view,dest,(++i).ToString("00")+"-settings");
             gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
             Check("actual calculator preserved "+skin,mode.IsVisible&&mode.SelectedIndex==1&&profile.Module=="D");
+            VerifyFormRhythm(view,skin+" calculator 100",27,4);
             Save(window,view,dest,i.ToString("00")+"-calculator");
             Check("layer card has selectors only; no resource command button "+skin,!Walk((DependencyObject)layerGroup.Content).OfType<Button>().Any());
             tableLayer.BringIntoView();Flush(view);Save(window,view,dest,i.ToString("00")+"-layer-size-settings");
@@ -118,6 +120,7 @@ internal static class Program {
         choices["appearanceTextColor"].SelectedItem="Xanh HNL";choices["appearanceTextScale"].SelectedItem="120%";
         choices["appearanceRowSpacing"].SelectedItem="Thoáng";choices["appearanceColumnSpacing"].SelectedItem="Gọn";choices["appearanceCardSpacing"].SelectedItem="Thoáng";
         Flush(view);Check("HCF light + 120 percent actual settings",Math.Abs(choices["appearanceAppearanceKind"].FontSize-14.4)<.01);
+        VerifyFormRhythm(view,"settings 120 spacious",35,8);
         Save(window,view,dest,"06-settings-120");
         gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
         Check("never changed user CAD calculation profile",mode.SelectedIndex==1&&profile.Module=="D"&&profile.LabelLayer=="USER_LAYER"&&profile.TableLayer=="HNL_HCE_TABLE"&&Host.DocumentManager.MdiActiveDocument.Commands.Count==0);
@@ -126,7 +129,14 @@ internal static class Program {
         tableLayer.BringIntoView();Flush(view);Save(window,view,dest,"06-layer-settings-120");
         window.Width=360;window.Height=535;Flush(view);
         Check("narrow actual client not clipped",view.ActualWidth<=window.ActualWidth&&gear.PointToScreen(new Point(gear.ActualWidth,0)).X<=view.PointToScreen(new Point(view.ActualWidth,0)).X+.5);
+        VerifyFormRhythm(view,"calculator narrow 120 spacious",35,8);
         Save(window,view,dest,"07-narrow-calculator");
+        foreach(var index in new[]{0,2,1}){mode.SelectedIndex=index;Flush(view);VerifyFormRhythm(view,"panel mode "+index+" 120",35,8);}
+        gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
+        choices["appearanceRowSpacing"].SelectedItem="Tiêu chuẩn";Flush(view);VerifyFormRhythm(view,"settings standard 120",35,6);
+        choices["appearanceRowSpacing"].SelectedItem="Thoáng";Flush(view);
+        Save(window,view,dest,"07-narrow-settings-120");
+        gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
         var sizeBounds=tableHeight.TransformToAncestor(sizeGroup).TransformBounds(new Rect(0,0,tableHeight.ActualWidth,tableHeight.ActualHeight));
         var layerBounds=tableLayer.TransformToAncestor(layerGroup).TransformBounds(new Rect(0,0,tableLayer.ActualWidth,tableLayer.ActualHeight));
         Check("resource fields fit 360 DIP and 120 percent",sizeBounds.Right<=sizeGroup.ActualWidth+1&&layerBounds.Right<=layerGroup.ActualWidth+1&&tableHeight.ActualHeight>=32&&tableLayer.ActualHeight>=32);
@@ -168,6 +178,34 @@ internal static class Program {
         File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),$"PASS {checks} checks; {desktopCount} actual foreground desktop captures; fake host ONLY, not AutoCAD runtime.");
         Console.WriteLine($"HCE UI FIXTURE PASS {checks}/{checks}; desktop={desktopCount}");
         window.Close();app.Shutdown();
+    }
+    private static void VerifyFormRhythm(HcePaletteView view,string context,double editHeight,double rowGap)
+    {
+        var rows=Walk(view).OfType<Grid>().Where(x=>x.IsVisible&&Equals(x.Tag,"HCEAppearanceField")&&
+            x.Children.OfType<Control>().Any(c=>Grid.GetColumn(c)==1&&(c is ComboBox||c is CheckBox||c is TextBox))).ToArray();
+        Check(context+" has real form rows",rows.Length>=5);
+        foreach(var row in rows)
+        {
+            var label=row.Children.OfType<TextBlock>().First(x=>Grid.GetColumn(x)==0);
+            var editor=row.Children.OfType<Control>().First(c=>Grid.GetColumn(c)==1&&(c is ComboBox||c is CheckBox||c is TextBox));
+            var l=label.TransformToAncestor(row).TransformBounds(new Rect(0,0,label.ActualWidth,label.ActualHeight));
+            var e=editor.TransformToAncestor(row).TransformBounds(new Rect(0,0,editor.ActualWidth,editor.ActualHeight));
+            Check(context+" consistent actual editor height "+label.Text,Math.Abs(editor.ActualHeight-editHeight)<=1.0&&row.ActualHeight+1>=editHeight);
+            Check(context+" centered label/editor "+label.Text,Math.Abs(l.Y+l.Height/2-e.Y-e.Height/2)<=1.0);
+            Check(context+" row gap and no overflow "+label.Text,Math.Abs(row.Margin.Bottom-rowGap)<.01&&row.Margin.Top==0&&e.Right<=row.ActualWidth+1&&l.Right<=e.Left+1);
+            if(row.Parent is StackPanel parent)
+            {
+                int at=parent.Children.IndexOf(row);
+                if(at+1<parent.Children.Count&&parent.Children[at+1] is Grid next&&next.IsVisible&&Equals(next.Tag,"HCEAppearanceField"))
+                {
+                    var a=row.TransformToAncestor(parent).TransformBounds(new Rect(0,0,row.ActualWidth,row.ActualHeight));
+                    var b=next.TransformToAncestor(parent).TransformBounds(new Rect(0,0,next.ActualWidth,next.ActualHeight));
+                    Check(context+" measured sibling spacing "+label.Text,Math.Abs(b.Top-a.Bottom-rowGap)<=1.0);
+                }
+            }
+        }
+        foreach(var button in Walk(view).OfType<Button>().Where(x=>x.IsVisible&&Equals(x.Tag,"HCEActionButton")))
+            Check(context+" action row spacing "+button.Content,button.Margin.Top==0&&Math.Abs(button.Margin.Bottom-rowGap)<.01&&button.ActualHeight+1>=editHeight);
     }
     private static void VerifyScrollMotion(Window win,HcePaletteView view,ComboBox mode,string label,bool glass)
     {

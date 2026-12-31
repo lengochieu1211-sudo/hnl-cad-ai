@@ -1,6 +1,7 @@
 using System;
 using DrawingSize = System.Drawing.Size;
 using System.Globalization;
+using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using HNL.CeilingEstimator.Core.Models;
@@ -846,6 +847,9 @@ namespace HNL.CeilingEstimator.AutoCAD
             var rowGap=_appearance.RowSpacing=="Thoáng"?8.0:_appearance.RowSpacing=="Tiêu chuẩn"?6.0:4.0;
             var cardGap=_appearance.CardSpacing=="Thoáng"?9.0:_appearance.CardSpacing=="Tiêu chuẩn"?7.0:5.0;
             var columnGap=_appearance.ColumnSpacing=="Thoáng"?146.0:_appearance.ColumnSpacing=="Gọn"?130.0:138.0;
+            // Same technical editor token as HCF: extra line height at 110/120% prevents
+            // bottom-clipped glyphs. Keep row spacing independent from text scale.
+            var editorHeight=Math.Ceiling(ControlMinHeight+Math.Max(0.0,BodyTextSize*scale-BodyTextSize)*3.0);
             foreach(var item in _baseTextSizes)
             {
                 item.Key.FontSize=item.Value*scale;
@@ -863,6 +867,37 @@ namespace HNL.CeilingEstimator.AutoCAD
             }
             foreach(var item in _baseMinHeights)
                 if(item.Value>=ControlMinHeight && item.Key.Width!=34) item.Key.MinHeight=item.Value*scale;
+            // Normalize only real property rows; preserve header, footer, rail and action
+            // hierarchy. A long label may wrap and expand the row, while all editors
+            // retain the same height and remain vertically centered.
+            foreach(var item in _baseMargins)
+            {
+                if(item.Key is Grid row && Equals(row.Tag,"HCEAppearanceField"))
+                {
+                    var label=row.Children.OfType<TextBlock>().FirstOrDefault(x=>Grid.GetColumn(x)==0);
+                    var editors=row.Children.OfType<Control>().Where(x=>Grid.GetColumn(x)==1&&(x is ComboBox||x is TextBox||x is CheckBox)).ToArray();
+                    if(label==null||editors.Length==0)continue;
+                    row.Margin=new Thickness(item.Value.Left,0,item.Value.Right,rowGap);
+                    row.MinHeight=editorHeight;
+                    label.VerticalAlignment=VerticalAlignment.Center;
+                    label.Margin=new Thickness(label.Margin.Left,0,label.Margin.Right,0);
+                    foreach(var editor in editors)
+                    {
+                        editor.MinHeight=editorHeight;
+                        editor.Height=editorHeight;
+                        editor.VerticalAlignment=VerticalAlignment.Center;
+                        editor.VerticalContentAlignment=VerticalAlignment.Center;
+                    }
+                }
+                else if(item.Key is StackPanel subcard && Equals(subcard.Tag,"HCEOutputRows"))
+                    subcard.Margin=new Thickness(item.Value.Left,rowGap,item.Value.Right,item.Value.Bottom);
+            }
+            foreach(var item in _baseMinHeights)
+                if(item.Key is WpfButton action && Equals(action.Tag,"HCEActionButton"))
+                {
+                    action.Margin=new Thickness(0,0,0,rowGap);
+                    action.MinHeight=item.Value>ControlMinHeight?Math.Max(editorHeight,item.Value*scale):editorHeight;
+                }
             SetResourceReference(BackgroundProperty,"AppBackground");
             HcePaletteMaterials.RefreshScrollBars(this);
             ScheduleFieldWidths();
@@ -899,7 +934,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             AddAppearanceChoice(fields,"Khoảng cách dòng",nameof(HceUiPreferences.RowSpacing),HceUiPreferences.SpacingModes);
             AddAppearanceChoice(fields,"Khoảng cách cột",nameof(HceUiPreferences.ColumnSpacing),HceUiPreferences.SpacingModes);
             AddAppearanceChoice(fields,"Khoảng cách các khối",nameof(HceUiPreferences.CardSpacing),HceUiPreferences.SpacingModes);
-            var reset=new WpfButton { Content="Khôi phục giao diện mặc định", MinHeight=27, Margin=new Thickness(0,6,0,4) };
+            var reset=new WpfButton { Content="Khôi phục giao diện mặc định", Tag="HCEActionButton", MinHeight=27, Margin=new Thickness(0,0,0,RowSpacing) };
             reset.Click+=(o,e)=>{
                 if(System.Windows.MessageBox.Show(TranslateUi("Khôi phục riêng giao diện HCE? Không đổi cấu hình tính tấm hoặc bản vẽ."),"HNL Tool",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No)!=System.Windows.MessageBoxResult.Yes)return;
                 _appearance.Reset();ApplyAppearance();_appearance.Save();
@@ -1338,8 +1373,8 @@ namespace HNL.CeilingEstimator.AutoCAD
             wrapped.Children.Add(Card(config));
             wrapped.Children.Add(Card(gridSection));
             var table = Section("Bảng CAD", "#A78BFA");
-            var resources=new StackPanel{Margin=new Thickness(0,8,0,0)};
-            var sizes=new StackPanel{Margin=new Thickness(0,8,0,0)};
+            var resources=new StackPanel{Tag="HCEOutputRows",Margin=new Thickness(0,RowSpacing,0,0)};
+            var sizes=new StackPanel{Tag="HCEOutputRows",Margin=new Thickness(0,RowSpacing,0,0)};
             _legacyLabelLayer=AddLayerChoice(resources,"Layer mã ô","hceLabelLayer",true);
             _legacyTableLayer=AddLayerChoice(resources,"Layer bảng","hceTableLayer",false);
             var cadStyleRow = new Grid { Margin = new Thickness(0, 0, 0, RowSpacing) };
@@ -2166,7 +2201,7 @@ namespace HNL.CeilingEstimator.AutoCAD
         {
             var button = new WpfButton
             {
-                Content = title, MinHeight = emphasized ? 34 : ControlMinHeight,
+                Content = title, Tag = "HCEActionButton", MinHeight = emphasized ? 34 : ControlMinHeight,
                 FontFamily = new FontFamily("Segoe UI"), FontSize = BodyTextSize,
                 FontWeight = emphasized ? FontWeights.SemiBold : FontWeights.Normal,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
@@ -2175,7 +2210,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                 BorderBrush = emphasized ? _accent : _border,
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(10, 4, 10, 4),
-                Margin = new Thickness(0, RowSpacing, 0, 4),
+                Margin = new Thickness(0, 0, 0, RowSpacing),
                 Cursor = System.Windows.Input.Cursors.Hand
             };
             button.SetResourceReference(Control.BackgroundProperty,emphasized?"PrimaryActionBackground":"InputBackground");
