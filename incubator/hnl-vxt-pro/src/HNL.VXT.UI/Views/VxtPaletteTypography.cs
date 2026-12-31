@@ -231,71 +231,140 @@ namespace HNL.VXT.UI.Views
                 }
             }
 
-            // One vertical rhythm across all three logical tabs and settings, including
-            // star-width Draft rows, paired Min/Max rows and leading Dim checkboxes.
-            // Do not rewrite columns, bindings, group headers, action grids or the rail.
-            var secondarySwitchStyle = view.TryFindResource("SecondaryToggleSwitch") as Style;
+            // One common standard-line rhythm, whether a line has an input, a
+            // checkbox/switch, read-only value or ordinary action. Header/title,
+            // separators, and multiline explanatory/diagnostic content stay flexible.
+            // The switch glyph itself stays compact; its line matches an editor line.
+            var rowHeight = editorHeight + 2.0;
+            var primaryCreateStyle = view.TryFindResource("PrimaryCreateButton") as Style;
+            var primaryToggleStyle = view.TryFindResource("ToggleSwitch") as Style;
             foreach (var node in Walk(view))
             {
                 if (node is Border card && cardStyle != null && ReferenceEquals(card.Style, cardStyle))
                     card.Margin = new Thickness(card.Margin.Left, card.Margin.Top, card.Margin.Right, cardGap);
 
-                if (!(node is Grid grid) || !(grid.Parent is StackPanel stack) ||
-                    stack.Orientation != Orientation.Vertical || grid.RowDefinitions.Count > 1 ||
-                    grid.ColumnDefinitions.Count < 2) continue;
+                if(node is FrameworkElement marked && IsStandardFormRow(marked))marked.ClearValue(StandardFormRowProperty);
+                if (!(node is FrameworkElement element) || !(element.Parent is StackPanel stack) ||
+                    stack.Orientation != Orientation.Vertical) continue;
 
-                // A genuine property row contains a direct property label followed by one
-                // or more real value editors. Headers (including header switches), full-width
-                // action rows, rail and preview/status grids are intentionally excluded.
-                TextBlock label = null;
-                int labelColumn = -1;
-                foreach (UIElement child in grid.Children)
+                if (element is Grid grid && grid.RowDefinitions.Count <= 1 &&
+                    grid.ColumnDefinitions.Count >= 2)
                 {
-                    if (child is TextBlock text && (ReferenceEquals(text.Style, fieldStyle) ||
-                        (text.Style != sectionStyle && text.Style != sectionNumberStyle &&
-                         !string.Equals(text.Text, "Min", StringComparison.OrdinalIgnoreCase) &&
-                         !string.Equals(text.Text, "Max", StringComparison.OrdinalIgnoreCase))))
+                    bool hasHeading = false;
+                    foreach (UIElement child in grid.Children)
                     {
-                        int column = Grid.GetColumn(text);
-                        if (label == null || column < labelColumn) { label=text; labelColumn=column; }
+                        if (child is TextBlock header && (ReferenceEquals(header.Style, sectionStyle) ||
+                            ReferenceEquals(header.Style, sectionNumberStyle))) hasHeading = true;
+                        if (child is StackPanel headerPanel)
+                            foreach (UIElement part in headerPanel.Children)
+                                if (part is TextBlock title && (ReferenceEquals(title.Style, sectionStyle) ||
+                                    ReferenceEquals(title.Style, sectionNumberStyle))) hasHeading = true;
                     }
-                }
-                if (label == null || labelColumn > 1) continue;
-                bool valueEditor = false;
-                CheckBox secondarySwitch = null;
-                foreach (UIElement child in grid.Children)
-                {
-                    if (Grid.GetColumn(child) <= labelColumn) continue;
-                    if (child is ComboBox || child is TextBox || child is HnlNumericBox)
+                    if (hasHeading) continue;
+
+                    TextBlock label = null;
+                    int labelColumn = -1;
+                    foreach (UIElement child in grid.Children)
                     {
-                        valueEditor = true;
-                        var editor=(FrameworkElement)child;
-                        editor.VerticalAlignment=VerticalAlignment.Center;
-                        editor.Margin=new Thickness(editor.Margin.Left,0,editor.Margin.Right,0);
+                        if (child is TextBlock text && (ReferenceEquals(text.Style, fieldStyle) ||
+                            (!ReferenceEquals(text.Style, hintStyle) && !ReferenceEquals(text.Style, badgeStyle) &&
+                             !string.Equals(text.Text, "Min", StringComparison.OrdinalIgnoreCase) &&
+                             !string.Equals(text.Text, "Max", StringComparison.OrdinalIgnoreCase))))
+                        {
+                            int column = Grid.GetColumn(text);
+                            if (label == null || column < labelColumn) { label=text; labelColumn=column; }
+                        }
                     }
-                    else if (child is CheckBox check && secondarySwitchStyle != null &&
-                             ReferenceEquals(check.Style, secondarySwitchStyle))
-                        secondarySwitch = check;
+                    bool valueEditor = false, hasCheck = false, hasReadOnlyValue = false, hasAction = false;
+                    bool actionOnly = grid.Children.Count > 0;
+                    foreach (UIElement child in grid.Children)
+                    {
+                        if (child is ComboBox || child is TextBox || child is HnlNumericBox)
+                        {
+                            if (label != null && labelColumn <= 1 && Grid.GetColumn(child) > labelColumn)
+                                valueEditor = true;
+                        }
+                        if (child is CheckBox check && !ReferenceEquals(check.Style,primaryToggleStyle))
+                            hasCheck=true; // leading checkbox is also valid, e.g. DIM rows
+                        if (child is TextBlock value && label!=null && value!=label &&
+                            Grid.GetColumn(value)>labelColumn && ReferenceEquals(label.Style,fieldStyle) &&
+                            !ReferenceEquals(value.Style,hintStyle))
+                            hasReadOnlyValue=true;
+                        if (child is Button button && button.Content is string &&
+                            !ReferenceEquals(button.Style,primaryButtonStyle) &&
+                            !ReferenceEquals(button.Style,primaryCreateStyle)) hasAction=true;
+                        else actionOnly=false;
+                    }
+
+                    bool propertyLine=label!=null && labelColumn<=1 &&
+                        (valueEditor || (ReferenceEquals(label.Style,fieldStyle) && (hasCheck||hasReadOnlyValue||hasAction||
+                         (grid.Children.Count==1&&label.FontWeight!=FontWeights.SemiBold))));
+                    if (!propertyLine && !(actionOnly && hasAction)) continue;
+                    grid.MinHeight = rowHeight;
+                    grid.Margin = new Thickness(grid.Margin.Left,0,grid.Margin.Right,rowGap);
+                    MarkStandardFormRow(grid);
+                    if (label != null)
+                    {
+                        label.VerticalAlignment=VerticalAlignment.Center;
+                        label.Margin=new Thickness(label.Margin.Left,0,label.Margin.Right,0);
+                        label.TextWrapping=TextWrapping.Wrap;
+                    }
+                    foreach (UIElement child in grid.Children)
+                    {
+                        if (child is ComboBox || child is TextBox || child is HnlNumericBox ||
+                            child is CheckBox || child is Button || child is TextBlock && child!=label)
+                        {
+                            var cell=(FrameworkElement)child;
+                            cell.VerticalAlignment=VerticalAlignment.Center;
+                            cell.Margin=new Thickness(cell.Margin.Left,0,cell.Margin.Right,0);
+                        }
+                    }
+                    continue;
                 }
-                if (valueEditor)
+
+                // Actual standalone checkbox/action lines use the same row-height token.
+                // Compact section header toggles and the primary Create footer are not standard lines.
+                if (element is CheckBox standaloneCheck && standaloneCheck.Content is string &&
+                    !string.IsNullOrWhiteSpace((string)standaloneCheck.Content) &&
+                    !ReferenceEquals(standaloneCheck.Style,primaryToggleStyle))
                 {
-                    grid.MinHeight = editorHeight + 2.0;
-                    grid.Margin = new Thickness(grid.Margin.Left, 0, grid.Margin.Right, rowGap);
-                    label.VerticalAlignment=VerticalAlignment.Center;
-                    label.Margin=new Thickness(label.Margin.Left,0,label.Margin.Right,0);
-                    label.TextWrapping=TextWrapping.Wrap;
+                    standaloneCheck.MinHeight=rowHeight;
+                    standaloneCheck.Height=double.NaN;
+                    standaloneCheck.VerticalContentAlignment=VerticalAlignment.Center;
+                    standaloneCheck.Margin=new Thickness(standaloneCheck.Margin.Left,0,standaloneCheck.Margin.Right,rowGap);
+                    MarkStandardFormRow(standaloneCheck);
                 }
-                else if (secondarySwitch != null && ReferenceEquals(label.Style, fieldStyle))
+                else if (element is Button standaloneButton && standaloneButton.Content is string &&
+                    !string.IsNullOrWhiteSpace((string)standaloneButton.Content) && !ReferenceEquals(standaloneButton.Style,primaryButtonStyle) &&
+                    !ReferenceEquals(standaloneButton.Style,primaryCreateStyle))
                 {
-                    // Compact secondary toggles keep their own comfortable six-DIP rhythm.
-                    // A wrapping label can grow the row; the rail/primary switches are unchanged.
-                    grid.MinHeight=18.0;
-                    grid.Margin=new Thickness(grid.Margin.Left, 3, grid.Margin.Right, 3);
-                    label.VerticalAlignment=VerticalAlignment.Center;
-                    secondarySwitch.VerticalAlignment=VerticalAlignment.Center;
+                    standaloneButton.MinHeight=rowHeight;
+                    standaloneButton.Height=rowHeight;
+                    standaloneButton.VerticalContentAlignment=VerticalAlignment.Center;
+                    standaloneButton.Margin=new Thickness(standaloneButton.Margin.Left,0,standaloneButton.Margin.Right,rowGap);
+                    MarkStandardFormRow(standaloneButton);
+                }
+                else if (element is TextBlock standaloneLabel && ReferenceEquals(standaloneLabel.Style,fieldStyle) &&
+                    standaloneLabel.FontWeight!=FontWeights.SemiBold && !string.IsNullOrWhiteSpace(standaloneLabel.Text))
+                {
+                    // Single line sits at the same center; a wrapped label expands naturally.
+                    standaloneLabel.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;
+                    standaloneLabel.LineHeight=Math.Max(13.0,standaloneLabel.FontSize+2.0);
+                    var innerPad=Math.Max(0,(rowHeight-standaloneLabel.LineHeight)/2.0);
+                    standaloneLabel.Padding=new Thickness(standaloneLabel.Padding.Left,innerPad,standaloneLabel.Padding.Right,innerPad);
+                    standaloneLabel.MinHeight=rowHeight;
+                    standaloneLabel.TextWrapping=TextWrapping.Wrap;
+                    standaloneLabel.Margin=new Thickness(standaloneLabel.Margin.Left,0,standaloneLabel.Margin.Right,rowGap);
+                    MarkStandardFormRow(standaloneLabel);
                 }
             }
         }
+
+        private static readonly DependencyProperty StandardFormRowProperty =
+            DependencyProperty.RegisterAttached("StandardFormRow",typeof(bool),typeof(VxtPaletteTypography),new PropertyMetadata(false));
+        private static void MarkStandardFormRow(FrameworkElement element) => element.SetValue(StandardFormRowProperty,true);
+        // Presentation diagnostic marker for geometry regression fixture, not a CAD/profile setting.
+        public static bool IsStandardFormRow(FrameworkElement element) => (bool)element.GetValue(StandardFormRowProperty);
 
         private static void NormalizeSectionText(TextBlock text)
         {

@@ -244,7 +244,11 @@ namespace HNL.VXT.UI.Smoke
                 {
                     var toggle=Find<CheckBox>(view,c=>System.Windows.Data.BindingOperations.GetBindingExpression(c,CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path==property);
                     var row=toggle?.Parent as Grid;
-                    Require(row!=null&&row.MinHeight==18&&row.Margin.Top==3&&row.Margin.Bottom==3,"compact wall secondary switch gap: "+property);
+                    var peerInput=Find<TextBox>(view,c=>c.GetBindingExpression(TextBox.TextProperty)?.ParentBinding.Path.Path==nameof(wall.StudSpacing));
+                    var peerRow=peerInput?.Parent as Grid;
+                    Require(row!=null&&peerRow!=null&&VxtPaletteTypography.IsStandardFormRow(row)&&
+                        row.MinHeight==peerRow.MinHeight&&row.Margin.Top==peerRow.Margin.Top&&row.Margin.Bottom==peerRow.Margin.Bottom,
+                        "wall secondary switch uses same line height/gap as numeric input: "+property);
                 }
                 cBlock.IsChecked=true;Drain(view);
                 Require(wall.Snapshot().UseDynamicStudBlock&&!wall.Snapshot().UseDynamicTrackBlock,"C only toggle");
@@ -664,34 +668,58 @@ namespace HNL.VXT.UI.Smoke
                 if(d is Visual)for(int i=0;i<VisualTreeHelper.GetChildrenCount(d);i++)pending.Enqueue(VisualTreeHelper.GetChild(d,i));
                 if(d is FrameworkElement||d is FrameworkContentElement)foreach(var child in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>())pending.Enqueue(child);
             }
-            int checks=0;
-            var fieldStyle=view.Resources["FieldLabel"] as Style;var sectionStyle=view.Resources["SectionTitle"] as Style;
-            var numberStyle=view.Resources["SectionNumber"] as Style;var toggleStyle=view.Resources["SecondaryToggleSwitch"] as Style;
-            foreach(var row in all.OfType<Grid>().Where(g=>g.IsVisible&&g.Parent is StackPanel p&&p.Orientation==Orientation.Vertical&&g.RowDefinitions.Count<=1&&g.ColumnDefinitions.Count>=2))
+            int checks=0,inputs=0,nonInputs=0,mixedPairs=0;
+            double rowHeight=editorHeight+2;
+            var fieldStyle=view.Resources["FieldLabel"] as Style;
+            var secondaryStyle=view.Resources["SecondaryToggleSwitch"] as Style;
+            bool HasInput(FrameworkElement e)=>e is Grid row&&row.Children.OfType<FrameworkElement>().Any(c=>c is TextBox||c is ComboBox||c is HNL.VXT.UI.Controls.HnlNumericBox);
+            string RowName(FrameworkElement e)=> e is Grid row?string.Join("/",row.Children.OfType<TextBlock>().Select(x=>x.Text)):e is ContentControl c?Convert.ToString(c.Content):e is TextBlock t?t.Text:e.GetType().Name;
+            // Prove actual secondary switches are in the standard rows, not omitted from the audit.
+            foreach(var check in all.OfType<CheckBox>().Where(c=>c.IsVisible&&ReferenceEquals(c.Style,secondaryStyle)))
+                if(check.Parent is Grid grid&&grid.Parent is StackPanel parent&&parent.Orientation==Orientation.Vertical&&
+                   grid.Children.OfType<TextBlock>().Any(x=>ReferenceEquals(x.Style,fieldStyle)))
+                {Require(VxtPaletteTypography.IsStandardFormRow(grid),context+" actual secondary checkbox included: "+RowName(grid));checks++;}
+            var standard=all.OfType<FrameworkElement>().Where(x=>x.IsVisible&&VxtPaletteTypography.IsStandardFormRow(x)).ToArray();
+            foreach(var row in standard)
             {
-                var label=row.Children.OfType<TextBlock>().Where(x=>ReferenceEquals(x.Style,fieldStyle)||
-                    (x.Style!=sectionStyle&&x.Style!=numberStyle&&!string.Equals(x.Text,"Min",StringComparison.OrdinalIgnoreCase)&&!string.Equals(x.Text,"Max",StringComparison.OrdinalIgnoreCase)))
-                    .OrderBy(x=>Grid.GetColumn(x)).FirstOrDefault();
-                if(label==null||Grid.GetColumn(label)>1)continue;
-                var editors=row.Children.OfType<FrameworkElement>().Where(e=>Grid.GetColumn(e)>Grid.GetColumn(label)&&(e is ComboBox||e is TextBox||e is HNL.VXT.UI.Controls.HnlNumericBox)&&e.IsVisible).ToArray();
-                if(editors.Length>0)
+                var name=RowName(row);
+                Require(Math.Abs(row.Margin.Top)<.01&&Math.Abs(row.Margin.Bottom-rowGap)<.01,context+" common line gap "+name);checks++;
+                Require(Math.Abs(row.MinHeight-rowHeight)<.01&&row.ActualHeight+1.5>=rowHeight,context+" common line minimum "+name);checks++;
+                bool wraps=false;
+                if(row is Grid grid)
                 {
-                    Require(Math.Abs(row.Margin.Top)<.01&&Math.Abs(row.Margin.Bottom-rowGap)<.01,context+" uniform row gap: "+label.Text);checks++;
-                    Require(row.MinHeight>=editorHeight+1&&row.ActualHeight+1>=editorHeight,context+" scaled row height: "+label.Text);checks++;
-                    var l=label.TransformToAncestor(row).TransformBounds(new Rect(0,0,label.ActualWidth,label.ActualHeight));
-                    foreach(var editor in editors)
+                    foreach(var text in grid.Children.OfType<TextBlock>())
+                        wraps|=text.ActualHeight>Math.Max(13,text.FontSize+2)*1.6;
+                    var cells=grid.Children.OfType<FrameworkElement>().Where(e=>e.IsVisible&&(e is ComboBox||e is TextBox||e is HNL.VXT.UI.Controls.HnlNumericBox||e is CheckBox||e is Button||e is TextBlock)).ToArray();
+                    foreach(var cell in cells)
                     {
-                        var e=editor.TransformToAncestor(row).TransformBounds(new Rect(0,0,editor.ActualWidth,editor.ActualHeight));
-                        Require(Math.Abs(editor.ActualHeight-editorHeight)<=1.5,context+" uniform editor height: "+label.Text);checks++;
-                        Require(Math.Abs(l.Y+l.Height/2-e.Y-e.Height/2)<=1.5,context+" label/editor centers: "+label.Text);checks++;
-                        Require(e.Right<=row.ActualWidth+1.5&&l.Right<=e.Left+1.5,context+" within row: "+label.Text);checks++;
+                        var box=cell.TransformToAncestor(grid).TransformBounds(new Rect(0,0,cell.ActualWidth,cell.ActualHeight));
+                        Require(Math.Abs(box.Top+box.Height/2-grid.ActualHeight/2)<=1.5,context+" actual centered cell "+name);checks++;
+                        Require(box.Left>=-1.5&&box.Right<=grid.ActualWidth+1.5,context+" actual cell fits "+name);checks++;
+                        if(cell is ComboBox||cell is TextBox||cell is HNL.VXT.UI.Controls.HnlNumericBox)
+                        {Require(Math.Abs(cell.ActualHeight-editorHeight)<=1.5,context+" common editor height "+name);checks++;}
                     }
                 }
-                else if(ReferenceEquals(label.Style,fieldStyle)&&row.Children.OfType<CheckBox>().Any(x=>x.IsVisible&&ReferenceEquals(x.Style,toggleStyle)&&Grid.GetColumn(x)>Grid.GetColumn(label)))
+                else if(row is TextBlock text)
+                    wraps=(text.ActualHeight-text.Padding.Top-text.Padding.Bottom)>Math.Max(13,text.FontSize+2)*1.6;
+                if(!wraps)
+                {Require(Math.Abs(row.ActualHeight-rowHeight)<=1.5,context+" identical single-line actual height "+name);checks++;}
+                if(HasInput(row))inputs++;else nonInputs++;
+                if(row.Parent is StackPanel owner)
                 {
-                    Require(row.MinHeight==18&&row.Margin.Top==3&&row.Margin.Bottom==3,context+" compact secondary toggle rhythm: "+label.Text);checks++;
+                    int index=owner.Children.IndexOf(row);
+                    if(index+1<owner.Children.Count&&owner.Children[index+1] is FrameworkElement next&&next.IsVisible&&VxtPaletteTypography.IsStandardFormRow(next))
+                    {
+                        var rb=row.TransformToAncestor(owner).TransformBounds(new Rect(0,0,row.ActualWidth,row.ActualHeight));
+                        var nb=next.TransformToAncestor(owner).TransformBounds(new Rect(0,0,next.ActualWidth,next.ActualHeight));
+                        Require(Math.Abs(nb.Top-rb.Bottom-rowGap)<=1.5,context+" actual adjacent gap "+name);checks++;
+                        if(HasInput(row)!=HasInput(next)&&Math.Abs(row.ActualHeight-rowHeight)<=1.5&&Math.Abs(next.ActualHeight-rowHeight)<=1.5)
+                        {Require(Math.Abs(row.ActualHeight-next.ActualHeight)<=1.5,context+" adjacent input/noninput equal line height "+name);checks++;mixedPairs++;}
+                    }
                 }
             }
+            Require(inputs>0&&nonInputs>0,context+" actual mixed input/noninput row coverage");
+            Console.WriteLine("RHYTHM "+context+": input="+inputs+", no-input="+nonInputs+", equal adjacent mixed pairs="+mixedPairs);
             Require(checks>=5,context+" actual rows measured");return checks;
         }
         private static void ClickDraftPreview(FrameworkElement view,System.Windows.Input.ICommand command)
