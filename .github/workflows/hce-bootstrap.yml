@@ -163,27 +163,27 @@ jobs:
             if(-not $adapter.Contains($phrase)){throw "Missing safe Hatch.Area or confirmation gate: $phrase"}
           }
           if($adapter.Contains('[Use600/Use610/Cancel]')){throw 'Unexpected old redundant family confirmation prompt'}
-          Add-Type -AssemblyName PresentationFramework
+          . .\HCE-OVERLAY\tests\read-scroll-aware-xaml.ps1
           $matches=[regex]::Matches($ui,'const string xaml = @"(.*?)";',[Text.RegularExpressions.RegexOptions]::Singleline)
           if($matches.Count -ne 2){throw "Expected two Framing-style WPF rail templates; found $($matches.Count)"}
           foreach($match in $matches){
-            $style=[System.Windows.Markup.XamlReader]::Parse($match.Groups[1].Value)
+            $style=Read-HceScrollAwareXaml $match.Groups[1].Value
             if($style -isnot [System.Windows.Style]){throw 'WPF module style parsing returned unexpected type'}
           }
           $comboXaml = [regex]::Match($ui,'const string comboXaml = @"(.*?)";',[Text.RegularExpressions.RegexOptions]::Singleline)
           if(-not $comboXaml.Success) {throw 'Missing HCE themed dropdown XAML template'}
-          $comboStyle = [System.Windows.Markup.XamlReader]::Parse($comboXaml.Groups[1].Value)
+          $comboStyle = Read-HceScrollAwareXaml $comboXaml.Groups[1].Value
           if($comboStyle -isnot [System.Windows.Style]) {throw 'HCE dropdown XAML template did not parse'}
           Write-Host 'HCE WPF COMBOBOX + RAIL XAML PARSE + HATCH AREA/PROMPT GATES PASS'
 
       - name: Smoke HCF ComboBox binding and selection without AutoCAD
         shell: powershell
         run: |
-          Add-Type -AssemblyName PresentationFramework
+          . .\HCE-OVERLAY\tests\read-scroll-aware-xaml.ps1
           $ui = Get-Content 'incubator/hnl-ceiling-estimator-pro/src/HNL.CeilingEstimator.AutoCAD/HcePaletteUi.cs' -Raw
           $m = [regex]::Match($ui, 'const string comboXaml = @"(.*?)";', [Text.RegularExpressions.RegexOptions]::Singleline)
           if (-not $m.Success) { throw 'HCE ComboBox XAML missing for behavioral smoke' }
-          $style = [System.Windows.Markup.XamlReader]::Parse($m.Groups[1].Value)
+          $style = Read-HceScrollAwareXaml $m.Groups[1].Value
           $combo = New-Object System.Windows.Controls.ComboBox
           foreach($key in @('PrimaryText','InputBackground','InputBorder','HoverBackground','AccentStrong','AccentSoft')) {
             $combo.Resources[$key] = [System.Windows.Media.Brushes]::White
