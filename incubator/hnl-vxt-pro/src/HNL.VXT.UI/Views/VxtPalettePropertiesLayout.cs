@@ -349,7 +349,7 @@ namespace HNL.VXT.UI.Views
                 var textBox = node as TextBox;
                 if (textBox != null)
                 {
-                    textBox.Height = EditorHeight;
+                    textBox.Height = VxtPaletteTypography.EditorHeightForFont(textBox.FontSize);
                     textBox.MinHeight = 0;
                     textBox.Padding = new Thickness(5, 0, 5, 0);
                     textBox.VerticalContentAlignment = VerticalAlignment.Center;
@@ -361,7 +361,7 @@ namespace HNL.VXT.UI.Views
                 var combo = node as ComboBox;
                 if (combo != null)
                 {
-                    combo.Height = EditorHeight;
+                    combo.Height = VxtPaletteTypography.EditorHeightForFont(combo.FontSize);
                     combo.MinHeight = 0;
                     combo.Padding = new Thickness(5, 0, 5, 0);
                     combo.VerticalContentAlignment = VerticalAlignment.Center;
@@ -373,7 +373,7 @@ namespace HNL.VXT.UI.Views
                 var numeric = node as HnlNumericBox;
                 if (numeric != null)
                 {
-                    numeric.Height = EditorHeight;
+                    numeric.Height = VxtPaletteTypography.EditorHeightForFont(numeric.FontSize);
                     numeric.MinHeight = EditorHeight;
                     numeric.VerticalAlignment = VerticalAlignment.Center;
                     numeric.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -383,7 +383,7 @@ namespace HNL.VXT.UI.Views
                 var button = node as Button;
                 if (button != null)
                 {
-                    button.Height = EditorHeight;
+                    button.Height = VxtPaletteTypography.EditorHeightForFont(button.FontSize);
                     button.MinHeight = EditorHeight;
                     button.Padding = new Thickness(6, 1, 6, 1);
                     button.VerticalContentAlignment = VerticalAlignment.Center;

@@ -57,6 +57,7 @@ namespace HNL.VXT.UI.Smoke
                             view.ViewModel.SelectedCeilingTabIndex=k;Close(view);Drain(view);
                             var n=VisibleComboContrast(view);
                             Require(n>=1,"light mode combo rendered tab "+k+" "+name+" "+pct);
+                            if(pct=="120%") CheckEditorFit(view,name+" / tab "+k);
                             Save(view,outDir,$"light-{i}-{pct.TrimEnd('%')}-tab{k}.png");
                         }
                         Open(view);
@@ -74,6 +75,26 @@ namespace HNL.VXT.UI.Smoke
                 skin.SelectedItem=priorSkin;mode.SelectedItem=priorMode;accent.SelectedItem=priorAccent;text.SelectedItem=priorText;font.SelectedItem=priorFont;
                 Drain(view);Close(view);view.ViewModel.SelectedCeilingTabIndex=tab;Drain(view);
             }
+        }
+
+        private static void CheckEditorFit(VxtPaletteView view,string context)
+        {
+            int count=0;
+            foreach(var box in Walk(view).OfType<TextBox>().Where(b=>b.IsVisible&&b.ActualHeight>0&&
+                !b.AcceptsReturn&&!string.IsNullOrWhiteSpace(b.Text)&&b.FontSize>=14))
+            {
+                box.ApplyTemplate();
+                var line=new FormattedText(box.Text,System.Globalization.CultureInfo.CurrentCulture,
+                    box.FlowDirection,new Typeface(box.FontFamily,box.FontStyle,box.FontWeight,box.FontStretch),
+                    box.FontSize,Brushes.Black,VisualTreeHelper.GetDpi(box).PixelsPerDip);
+                var host=box.Template?.FindName("PART_ContentHost",box) as ScrollViewer;
+                if(host==null||host.ViewportHeight<=0)continue;
+                Require(box.ActualHeight+1>=line.Height+box.Padding.Top+box.Padding.Bottom+
+                    box.BorderThickness.Top+box.BorderThickness.Bottom, "editor box fits font "+context+" "+box.Name);
+                Require(host.ViewportHeight+1>=line.Height,"editor viewport fits glyphs "+context+" "+box.Name);
+                count++;
+            }
+            Require(count>0,"actual large-font editors measured "+context);
         }
 
         private static void CheckClose(VxtPaletteView view)

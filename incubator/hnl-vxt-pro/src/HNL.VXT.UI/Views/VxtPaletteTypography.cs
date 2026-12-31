@@ -28,6 +28,12 @@ namespace HNL.VXT.UI.Views
         private const double HintSize = 11.0;
         private const double VersionSize = 10.5;
 
+        // At 120% the original 27-DIP editor clips the bottom of Segoe UI
+        // glyphs in the real WPF TextBox. Keep 100% compact, reserve extra
+        // space for the font line, template padding and DPI rounding above it.
+        internal static double EditorHeightForFont(double fontSize)
+            => Math.Ceiling(27.0 + Math.Max(0.0, fontSize - BodySize) * 3.0);
+
         private static readonly Dictionary<string, string> SectionText =
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -86,6 +92,7 @@ namespace HNL.VXT.UI.Views
             // share one readable technical UI size.
             view.FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
             view.FontSize = BodySize * scale;
+            var editorHeight = EditorHeightForFont(BodySize * scale);
 
             var sectionStyle = view.TryFindResource("SectionTitle") as Style;
             var sectionNumberStyle = view.TryFindResource("SectionNumber") as Style;
@@ -173,7 +180,7 @@ namespace HNL.VXT.UI.Views
                 if (combo != null)
                 {
                     combo.FontSize = BodySize * scale;
-                    combo.Height = 27.0;
+                    combo.Height = editorHeight;
                     continue;
                 }
 
@@ -181,7 +188,7 @@ namespace HNL.VXT.UI.Views
                 if (textBox != null)
                 {
                     textBox.FontSize = BodySize * scale;
-                    textBox.Height = 27.0;
+                    textBox.Height = editorHeight;
                     continue;
                 }
 
@@ -189,7 +196,8 @@ namespace HNL.VXT.UI.Views
                 if (numeric != null)
                 {
                     numeric.FontSize = BodySize * scale;
-                    numeric.Height = 27.0;
+                    numeric.MinHeight = 27.0;
+                    numeric.Height = editorHeight;
                     continue;
                 }
 
@@ -203,6 +211,14 @@ namespace HNL.VXT.UI.Views
                 var button = node as Button;
                 if (button != null)
                 {
+                    // Only regular text buttons; do not grow the icon rail,
+                    // compact switches or the settings close icon.
+                    if (button.Content is string && button.Height >= 27.0 &&
+                        button.Height <= EditorHeightForFont(BodySize * 1.3))
+                    {
+                        button.MinHeight = Math.Min(button.MinHeight, 27.0);
+                        button.Height = editorHeight;
+                    }
                     if (primaryButtonStyle != null && ReferenceEquals(button.Style, primaryButtonStyle))
                     {
                         button.FontSize = PrimaryActionSize * scale;

@@ -208,7 +208,7 @@ namespace HNL.VXT.UI.Views
             var title = new TextBlock { Text = "Cài đặt", VerticalAlignment = VerticalAlignment.Center };
             if (view.Resources["SectionTitle"] is Style section) title.Style = section;
             head.Children.Add(title);
-            var subtitle = new TextBlock { Text = "Dùng chung Trần chìm và Trần nổi", Margin = new Thickness(0, 4, 0, 0), TextWrapping=TextWrapping.Wrap };
+            var subtitle = new TextBlock { Text = "Dùng chung 3 chế độ", Margin = new Thickness(0, 4, 0, 0), TextWrapping=TextWrapping.Wrap };
             if (view.Resources["HintText"] is Style hint) subtitle.Style = hint;
             Grid.SetRow(subtitle,1);Grid.SetColumnSpan(subtitle,2);head.Children.Add(subtitle);
             var close = new Button { Name="SharedSettingsCloseButton", Width = 28, Height = 28, Padding = new Thickness(0), ToolTip = "Đóng cài đặt",

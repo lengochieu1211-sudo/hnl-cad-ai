@@ -502,7 +502,7 @@ namespace HNL.VXT.UI.Infrastructure
             { "Tiếng Việt", "Vietnamese" },
             { "Cài đặt", "Settings" },
             { "Cài đặt giao diện", "Appearance settings" },
-            { "Dùng chung Trần chìm và Trần nổi", "Shared by concealed and lay-in ceilings" },
+            { "Dùng chung 3 chế độ", "Shared across all 3 modes" },
             { "Kiểu giao diện", "Appearance style" },
             { "Cổ điển", "Classic" },
             { "Ngôn ngữ", "Language" },
