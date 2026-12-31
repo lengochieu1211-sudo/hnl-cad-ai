@@ -68,17 +68,18 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <Grid Grid.Row="0">
+                            <Grid x:Name="MainHeaderRow" Grid.Row="0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="24"/>
                                 </Grid.ColumnDefinitions>
-                                <ContentPresenter Grid.Column="0"
+                                <ContentPresenter x:Name="MainHeaderContent" Grid.Column="0"
                                                   ContentSource="Header"
                                                   VerticalAlignment="Center"
                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                   RecognizesAccessKey="True"/>
-                                <ToggleButton Grid.Column="1"
+                                <ToggleButton x:Name="MainHeaderToggle" Grid.Column="1"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"
                                               Width="22"
                                               Height="24"
                                               Focusable="False"
@@ -152,13 +153,13 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <Grid Grid.Row="0">
+                            <Grid x:Name="SubHeaderRow" Grid.Row="0">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="18"/>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="18"/>
                                 </Grid.ColumnDefinitions>
                                 <ToggleButton x:Name="SubHeaderToggle"
-                                              Grid.Column="0"
+                                              Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
                                               Width="16"
                                               Height="22"
                                               Focusable="False"
@@ -195,7 +196,7 @@
                                         </ControlTemplate>
                                     </ToggleButton.Template>
                                 </ToggleButton>
-                                <ContentPresenter Grid.Column="1"
+                                <ContentPresenter x:Name="SubHeaderContent" Grid.Column="0"
                                                   ContentSource="Header"
                                                   VerticalAlignment="Center"
                                                   RecognizesAccessKey="True"/>

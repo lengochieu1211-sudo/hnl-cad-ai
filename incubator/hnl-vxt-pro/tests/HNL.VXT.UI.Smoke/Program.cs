@@ -652,12 +652,60 @@ namespace HNL.VXT.UI.Smoke
                 gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
                 window.Height=245;Drain(view);CheckRail(false);
                 Save(view,outDir,"spacing-short-rail-120.png",96);
-                Console.WriteLine("PASS HCF shared vertical rhythm actual WPF "+geometryChecks+"/"+geometryChecks+" row assertions, five skins, three modules plus settings, 360 DIP at 120%, all three spacing preferences.");
+                Console.WriteLine("PASS HCF shared vertical rhythm and caption/icon alignment actual WPF "+geometryChecks+"/"+geometryChecks+" row assertions, five skins, three modules plus settings, 360 DIP at 120%, all three spacing preferences.");
                 return 0;
             }
             finally { window.Close(); app.Shutdown(); }
         }
 
+        private static int VerifyHeaderAlignment(VxtPaletteView view,string context,IEnumerable<DependencyObject> nodes)
+        {
+            int checks=0;var sectionStyle=view.Resources["SectionTitle"] as Style;
+            foreach(var exp in nodes.OfType<Expander>().Where(x=>x.IsVisible&&x.ActualWidth>0))
+            {
+                exp.ApplyTemplate();
+                var header=exp.Template?.FindName("MainHeaderContent",exp) as FrameworkElement ??
+                           exp.Template?.FindName("SubHeaderContent",exp) as FrameworkElement;
+                var chevron=exp.Template?.FindName("MainHeaderToggle",exp) as FrameworkElement ??
+                            exp.Template?.FindName("SubHeaderToggle",exp) as FrameworkElement;
+                var row=exp.Template?.FindName("MainHeaderRow",exp) as Grid ??
+                        exp.Template?.FindName("SubHeaderRow",exp) as Grid;
+                if(header==null||chevron==null||row==null||row.ActualWidth<=0)continue;
+                Rect B(FrameworkElement e,FrameworkElement ancestor)=>e.TransformToAncestor(ancestor).TransformBounds(new Rect(0,0,e.ActualWidth,e.ActualHeight));
+                var h=B(header,row);var c=B(chevron,row);
+                Require(Math.Abs(h.Top+h.Height/2-c.Top-c.Height/2)<=1.5,context+" actual caption/chevron center");checks++;
+                Require(h.Right<=c.Left+1.5&&Math.Abs(c.Left+c.Width/2-(row.ActualWidth-row.ColumnDefinitions.Last().ActualWidth/2))<=1.5,context+" actual right-aligned chevron");checks++;
+                if(exp.Header is FrameworkElement visual)
+                {
+                    var title=Find<TextBlock>(visual,t=>t.IsVisible&&ReferenceEquals(t.Style,sectionStyle));
+                    if(title!=null)
+                    {
+                        var b=B(title,row);
+                        Require(Math.Abs(b.Top+b.Height/2-c.Top-c.Height/2)<=1.5&&b.Right<=c.Left+1.5,context+" title and chevron aligned "+title.Text);checks++;
+                    }
+                    var toggle=Find<CheckBox>(visual,t=>t.IsVisible);
+                    if(toggle!=null&&toggle.Parent is Grid g)
+                    {
+                        var tc=B(toggle,row);var local=B(toggle,g);
+                        Require(Math.Abs(tc.Top+tc.Height/2-c.Top-c.Height/2)<=1.5,context+" header toggle and chevron aligned");checks++;
+                        if(Grid.GetColumn(toggle)==g.ColumnDefinitions.Count-1)
+                        {Require(Math.Abs(local.Right-g.ActualWidth)<=1.5,context+" header toggle right aligned");checks++;}
+                    }
+                }
+            }
+            var close=Find<Button>(view,b=>b.Name=="SharedSettingsCloseButton"&&b.IsVisible);
+            if(close?.Parent is Grid closeRow)
+            {
+                var title=closeRow.Children.OfType<TextBlock>().FirstOrDefault(t=>Grid.GetRow(t)==0);
+                if(title!=null)
+                {
+                    var x=close.TransformToAncestor(closeRow).TransformBounds(new Rect(0,0,close.ActualWidth,close.ActualHeight));
+                    var y=title.TransformToAncestor(closeRow).TransformBounds(new Rect(0,0,title.ActualWidth,title.ActualHeight));
+                    Require(Math.Abs(x.Top+x.Height/2-y.Top-y.Height/2)<=1.5,context+" settings title and close icon aligned");checks++;
+                }
+            }
+            return checks;
+        }
         private static int VerifyRhythm(VxtPaletteView view,string context,double editorHeight,double rowGap)
         {
             var all = new List<DependencyObject>();
@@ -668,7 +716,7 @@ namespace HNL.VXT.UI.Smoke
                 if(d is Visual)for(int i=0;i<VisualTreeHelper.GetChildrenCount(d);i++)pending.Enqueue(VisualTreeHelper.GetChild(d,i));
                 if(d is FrameworkElement||d is FrameworkContentElement)foreach(var child in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>())pending.Enqueue(child);
             }
-            int checks=0,inputs=0,nonInputs=0,mixedPairs=0;
+            int checks=VerifyHeaderAlignment(view,context,all),inputs=0,nonInputs=0,mixedPairs=0;
             double rowHeight=editorHeight+2;
             var fieldStyle=view.Resources["FieldLabel"] as Style;
             var secondaryStyle=view.Resources["SecondaryToggleSwitch"] as Style;
@@ -690,12 +738,27 @@ namespace HNL.VXT.UI.Smoke
                 {
                     foreach(var text in grid.Children.OfType<TextBlock>())
                         wraps|=text.ActualHeight>Math.Max(13,text.FontSize+2)*1.6;
+                    if(HasInput(grid))
+                    {
+                        var labels=grid.Children.OfType<TextBlock>().Where(x=>!string.Equals(x.Text,"Min",StringComparison.OrdinalIgnoreCase)&&!string.Equals(x.Text,"Max",StringComparison.OrdinalIgnoreCase)).OrderBy(x=>Grid.GetColumn(x)).ToArray();
+                        if(labels.Length>0&&Grid.GetColumn(labels[0])<=1)
+                        {
+                            int labelCol=Grid.GetColumn(labels[0]);
+                            var columnChoice=Find<ComboBox>(view,c=>Equals(c.Tag,"Khoảng cách cột"));
+                            double cap=columnChoice?.SelectedItem as string=="Thoáng"?154:columnChoice?.SelectedItem as string=="Gọn"?130:142;
+                            double expected=Math.Floor(Math.Min(cap,Math.Max(90,grid.ActualWidth*.42)));
+                            double actual=grid.ColumnDefinitions.Take(labelCol+1).Sum(c=>c.ActualWidth);
+                            Require(Math.Abs(actual-expected)<=1.5,context+" common responsive property boundary "+name);checks++;
+                        }
+                    }
                     var cells=grid.Children.OfType<FrameworkElement>().Where(e=>e.IsVisible&&(e is ComboBox||e is TextBox||e is HNL.VXT.UI.Controls.HnlNumericBox||e is CheckBox||e is Button||e is TextBlock)).ToArray();
                     foreach(var cell in cells)
                     {
                         var box=cell.TransformToAncestor(grid).TransformBounds(new Rect(0,0,cell.ActualWidth,cell.ActualHeight));
                         Require(Math.Abs(box.Top+box.Height/2-grid.ActualHeight/2)<=1.5,context+" actual centered cell "+name);checks++;
                         Require(box.Left>=-1.5&&box.Right<=grid.ActualWidth+1.5,context+" actual cell fits "+name);checks++;
+                        if(Grid.GetColumn(cell)==grid.ColumnDefinitions.Count-1 && ((cell is CheckBox rightCheck&&(rightCheck.Content==null||string.IsNullOrEmpty(rightCheck.Content as string))&&rightCheck.Width<=34)||(cell is Button rightIcon&&rightIcon.Width<=34)))
+                        {Require(Math.Abs(box.Right-grid.ActualWidth)<=1.5,context+" trailing icon/switch right aligned "+name);checks++;}
                         if(cell is ComboBox||cell is TextBox||cell is HNL.VXT.UI.Controls.HnlNumericBox)
                         {Require(Math.Abs(cell.ActualHeight-editorHeight)<=1.5,context+" common editor height "+name);checks++;}
                     }

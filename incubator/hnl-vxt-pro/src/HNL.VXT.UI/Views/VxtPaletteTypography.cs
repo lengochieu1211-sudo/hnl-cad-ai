@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows.Data;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -236,6 +239,7 @@ namespace HNL.VXT.UI.Views
             // separators, and multiline explanatory/diagnostic content stay flexible.
             // The switch glyph itself stays compact; its line matches an editor line.
             var rowHeight = editorHeight + 2.0;
+            var labelWidth = preferences.ColumnSpacing == "Thoáng" ? 154.0 : preferences.ColumnSpacing == "Gọn" ? 130.0 : 142.0;
             var primaryCreateStyle = view.TryFindResource("PrimaryCreateButton") as Style;
             var primaryToggleStyle = view.TryFindResource("ToggleSwitch") as Style;
             foreach (var node in Walk(view))
@@ -306,8 +310,10 @@ namespace HNL.VXT.UI.Views
                     if (label != null)
                     {
                         label.VerticalAlignment=VerticalAlignment.Center;
-                        label.Margin=new Thickness(label.Margin.Left,0,label.Margin.Right,0);
+                        label.Margin=new Thickness(1,0,5,0);
+                        label.TextAlignment=TextAlignment.Left;
                         label.TextWrapping=TextWrapping.Wrap;
+                        if(valueEditor) AlignPropertyColumns(grid,labelColumn,labelWidth);
                     }
                     foreach (UIElement child in grid.Children)
                     {
@@ -317,6 +323,14 @@ namespace HNL.VXT.UI.Views
                             var cell=(FrameworkElement)child;
                             cell.VerticalAlignment=VerticalAlignment.Center;
                             cell.Margin=new Thickness(cell.Margin.Left,0,cell.Margin.Right,0);
+                            if(child is CheckBox trailing && Grid.GetColumn(trailing)==grid.ColumnDefinitions.Count-1 &&
+                                (trailing.Content==null||string.IsNullOrEmpty(trailing.Content as string)) && trailing.Width<=34)
+                            {
+                                trailing.HorizontalAlignment=HorizontalAlignment.Right;
+                                trailing.Margin=new Thickness(trailing.Margin.Left,0,0,0);
+                            }
+                            if(child is Button icon && Grid.GetColumn(icon)==grid.ColumnDefinitions.Count-1 && icon.Width<=34)
+                            { icon.HorizontalAlignment=HorizontalAlignment.Right;icon.Margin=new Thickness(icon.Margin.Left,0,0,0); }
                         }
                     }
                     continue;
@@ -358,6 +372,108 @@ namespace HNL.VXT.UI.Views
                     MarkStandardFormRow(standaloneLabel);
                 }
             }
+            AlignSectionHeaders(view,sectionStyle,sectionNumberStyle);
+        }
+
+        // Responsive common label boundary: text and value columns line up across
+        // ordinary, paired Min/Max and leading-checkbox DIM rows. A trailing icon
+        // keeps its original fixed column. Use the row width, never screen DPI.
+        private static void AlignPropertyColumns(Grid grid,int labelColumn,double maxWidth)
+        {
+            double leading=0;
+            if(labelColumn==1 && grid.ColumnDefinitions.Count>=3)
+            {
+                leading=30;
+                grid.ColumnDefinitions[0].Width=new GridLength(leading);
+            }
+            if(labelColumn<0||labelColumn>=grid.ColumnDefinitions.Count-1)return;
+            BindingOperations.SetBinding(grid.ColumnDefinitions[labelColumn],ColumnDefinition.WidthProperty,
+                new Binding(nameof(FrameworkElement.ActualWidth)){Source=grid,Mode=BindingMode.OneWay,
+                    Converter=new PropertyLabelWidthConverter(maxWidth,leading)});
+        }
+        private sealed class PropertyLabelWidthConverter:IValueConverter
+        {
+            private readonly double _maximum,_leading;
+            public PropertyLabelWidthConverter(double maximum,double leading){_maximum=maximum;_leading=leading;}
+            public object Convert(object value,Type targetType,object parameter,CultureInfo culture)
+            {
+                double width=value is double w&&w>0?Math.Min(_maximum,Math.Max(90,w*.42)):_maximum;
+                return new GridLength(Math.Max(48,Math.Floor(width)-_leading));
+            }
+            public object ConvertBack(object value,Type targetType,object parameter,CultureInfo culture)=>Binding.DoNothing;
+        }
+
+        // The common Expander template reserves the right chevron. Align its header
+        // content and any optional switch to one center, including long translated
+        // captions. Reflow only a pure title pair, not interactive controls.
+        private static FrameworkElement AlignHeaderPart(FrameworkElement part,Style sectionStyle,Style numberStyle)
+        {
+            part.VerticalAlignment=VerticalAlignment.Center;
+            if(part is TextBlock text)
+            {
+                text.TextWrapping=TextWrapping.Wrap;
+                text.VerticalAlignment=VerticalAlignment.Center;
+                text.Margin=new Thickness(text.Margin.Left,0,text.Margin.Right,0);
+                return text;
+            }
+            if(part is Border border && border.Child is FrameworkElement child)
+            {
+                var next=AlignHeaderPart(child,sectionStyle,numberStyle);
+                if(!ReferenceEquals(child,next))border.Child=next;
+                return border;
+            }
+            if(part is StackPanel panel && panel.Orientation==Orientation.Horizontal &&
+                panel.Children.OfType<TextBlock>().Any(x=>ReferenceEquals(x.Style,sectionStyle)) &&
+                panel.Children.Cast<UIElement>().All(x=>x is TextBlock||x is Border||x is System.Windows.Shapes.Shape||x is HnlIcon) &&
+                panel.ReadLocalValue(FrameworkElement.DataContextProperty)==DependencyProperty.UnsetValue)
+            {
+                var items=panel.Children.OfType<FrameworkElement>().ToArray();
+                var flex=new Grid{Margin=new Thickness(panel.Margin.Left,0,panel.Margin.Right,0),
+                    HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Center};
+                Grid.SetColumn(flex,Grid.GetColumn(panel));Grid.SetRow(flex,Grid.GetRow(panel));
+                Grid.SetColumnSpan(flex,Grid.GetColumnSpan(panel));Grid.SetRowSpan(flex,Grid.GetRowSpan(panel));
+                panel.Children.Clear();
+                for(int i=0;i<items.Length;i++)
+                {
+                    var item=items[i];
+                    bool title=item is TextBlock titleText&&ReferenceEquals(titleText.Style,sectionStyle);
+                    flex.ColumnDefinitions.Add(new ColumnDefinition{Width=title?new GridLength(1,GridUnitType.Star):GridLength.Auto});
+                    item.VerticalAlignment=VerticalAlignment.Center;
+                    item.Margin=new Thickness(item.Margin.Left,0,item.Margin.Right,0);
+                    if(item is TextBlock label){label.TextWrapping=title?TextWrapping.Wrap:TextWrapping.NoWrap;label.TextAlignment=TextAlignment.Left;}
+                    Grid.SetColumn(item,i);flex.Children.Add(item);
+                }
+                return flex;
+            }
+            if(part is Grid grid)
+            {
+                foreach(var cell in grid.Children.OfType<FrameworkElement>().ToArray())
+                {
+                    var next=AlignHeaderPart(cell,sectionStyle,numberStyle);
+                    if(!ReferenceEquals(cell,next)){int at=grid.Children.IndexOf(cell);grid.Children.RemoveAt(at);grid.Children.Insert(at,next);}
+                    if(next is CheckBox check && Grid.GetColumn(check)==grid.ColumnDefinitions.Count-1)
+                    {
+                        check.HorizontalAlignment=HorizontalAlignment.Right;
+                        check.Margin=new Thickness(check.Margin.Left,0,0,0);
+                    }
+                }
+            }
+            return part;
+        }
+
+        private static void AlignSectionHeaders(VxtPaletteView view,Style sectionStyle,Style numberStyle)
+        {
+            foreach(var expander in Walk(view).OfType<Expander>().ToArray())
+                if(expander.Header is FrameworkElement header)
+                {
+                    var next=AlignHeaderPart(header,sectionStyle,numberStyle);
+                    if(!ReferenceEquals(next,header))expander.Header=next;
+                }
+            // Also cover non-expanding numbered action headers (e.g. lay-in Hatch).
+            foreach(var grid in Walk(view).OfType<Grid>().ToArray())
+                if(grid.Parent is StackPanel && grid.Children.OfType<StackPanel>().Any(p=>
+                    p.Children.OfType<TextBlock>().Any(x=>ReferenceEquals(x.Style,sectionStyle))))
+                    AlignHeaderPart(grid,sectionStyle,numberStyle);
         }
 
         private static readonly DependencyProperty StandardFormRowProperty =
