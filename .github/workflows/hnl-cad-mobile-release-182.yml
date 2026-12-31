@@ -1,4 +1,4 @@
-name: HNL CAD Pro 1.8.2 approved release candidate
+name: HNL CAD Pro 1.8.3 approved release candidate
 on:
   push:
     branches: [research/hnl-cad-pro-mobile-v1-8-2-release-20261225]
@@ -30,11 +30,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 183c0d527169e62c66c709ab78dd48e58a126ef8
+          test "$(git rev-parse HEAD^)" = 5e932c633208fc7670638659ed0121f26bd494c3
           npm ci --no-audit --no-fund
           node tests/sheetjs-workbook.test.mjs
           node tests/vietnamese-fonts.test.mjs
-          for name in dwg-stored-leader-symbol leader-stored-style-fidelity leader-arrowheads leader-canvas dwg-mleader-placement dxf-mleader-context attribute-alignment attribute-canvas cad-reference-detection dwg-hatch-converter dxf-hatch-polyline spatial-index-large-drawing cad-large-worker-policy cad-hatch-visibility dwg-line-fast-path pdf-continuous-zoom source-model-view compact-ole-preview dwg-block-draw-order dwg-nested-line-template leader-header-scale archive-zip-bound archive-lazy-rar-seven; do
+          for name in dwg-stored-leader-symbol leader-stored-style-fidelity leader-arrowheads leader-canvas dwg-mleader-placement dxf-mleader-context attribute-alignment attribute-canvas cad-reference-detection dwg-hatch-converter dxf-hatch-polyline spatial-index-large-drawing cad-large-worker-policy cad-hatch-visibility dwg-line-fast-path pdf-continuous-zoom source-model-view compact-ole-preview dwg-block-draw-order dwg-nested-line-template leader-header-scale archive-zip-bound archive-lazy-rar-seven image-file pdf-image-export; do
             node --import ./tests/isolated-ts-test-hook.mjs "tests/$name.test.ts"
           done
           npx --yes --package=esbuild@0.25.11 esbuild tests/nested-attrib.test.ts --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/nested-attrib.mjs"
@@ -54,6 +54,8 @@ jobs:
           for attempt in $(seq 1 30); do if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
           node tests/pdf-continuous-zoom-browser.test.mjs
           node tests/archive-lazy-rar-seven-browser.test.mjs
+          node tests/image-browser.test.mjs
+          node tests/pdf-image-export-browser.test.mjs
       - name: Android unit tests, release build and lint
         working-directory: apps/hnl-cad-pro-mobile
         shell: bash
@@ -80,7 +82,7 @@ jobs:
           print(f"Android JVM regression: {total}/{total} PASS")
           PYTEST
           apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.cadfast.pro' versionCode='20' versionName='1.8.2'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.cadfast.pro' versionCode='25' versionName='1.8.3'"
           if "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"; then exit 1; fi
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk"
           python - "$apk" <<'PYTEST'
@@ -95,8 +97,8 @@ jobs:
               assert all((src/n).read_bytes()==z.read(prefix+n) for n in all_src)
               print(f"{len(all_src)} matching web assets")
           PYTEST
-          cp "$apk" "$RUNNER_TEMP/HNL_CAD_Pro_1.8.2_UNSIGNED.apk"
-          (cd "$RUNNER_TEMP" && sha256sum HNL_CAD_Pro_1.8.2_UNSIGNED.apk > HNL_CAD_Pro_1.8.2_UNSIGNED.sha256)
+          cp "$apk" "$RUNNER_TEMP/HNL_CAD_Pro_1.8.3_UNSIGNED.apk"
+          (cd "$RUNNER_TEMP" && sha256sum HNL_CAD_Pro_1.8.3_UNSIGNED.apk > HNL_CAD_Pro_1.8.3_UNSIGNED.sha256)
       - name: Encrypt unsigned candidate for private signing
         shell: bash
         run: |
@@ -128,13 +130,13 @@ jobs:
           zGeUN1STsappmsu1ecAcBvnlULL/Qrxy/RsWOSzRLc9aBLQ=
           -----END CERTIFICATE-----
           PEM
-          openssl cms -encrypt -aes-256-gcm -binary -in "$RUNNER_TEMP/HNL_CAD_Pro_1.8.2_UNSIGNED.apk" -outform DER -out "$RUNNER_TEMP/HNL_CAD_Pro_1.8.2_UNSIGNED.apk.cms" -recip "$RUNNER_TEMP/transport.pem" -keyopt rsa_padding_mode:oaep
-          rm -f "$RUNNER_TEMP/HNL_CAD_Pro_1.8.2_UNSIGNED.apk"
+          openssl cms -encrypt -aes-256-gcm -binary -in "$RUNNER_TEMP/HNL_CAD_Pro_1.8.3_UNSIGNED.apk" -outform DER -out "$RUNNER_TEMP/HNL_CAD_Pro_1.8.3_UNSIGNED.apk.cms" -recip "$RUNNER_TEMP/transport.pem" -keyopt rsa_padding_mode:oaep
+          rm -f "$RUNNER_TEMP/HNL_CAD_Pro_1.8.3_UNSIGNED.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: HNL-CAD-Pro-1.8.2-unsigned-encrypted-${{ github.sha }}
+          name: HNL-CAD-Pro-1.8.3-unsigned-encrypted-${{ github.sha }}
           path: |
-            ${{ runner.temp }}/HNL_CAD_Pro_1.8.2_UNSIGNED.apk.cms
-            ${{ runner.temp }}/HNL_CAD_Pro_1.8.2_UNSIGNED.sha256
+            ${{ runner.temp }}/HNL_CAD_Pro_1.8.3_UNSIGNED.apk.cms
+            ${{ runner.temp }}/HNL_CAD_Pro_1.8.3_UNSIGNED.sha256
           if-no-files-found: error
           retention-days: 2

@@ -6,8 +6,8 @@ function fixturePdf(count=32){
  const kids=[];
  for(let p=1;p<=count;p++){
   const pageId=objects.length,streamId=pageId+1; kids.push(pageId+' 0 R');
-  const w=p%2===0?842:595,h=p%2===0?595:842;
-  objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Rotate '+(p===1?90:0)+' /Resources << /Font << /F1 3 0 R >> /Properties << /Grid 4 0 R >> >> /Contents '+streamId+' 0 R >>');
+  const w=p===1?842:p===2?1191:p%2===0?842:595,h=p===1?1191:p===2?842:p%2===0?595:842;
+  objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Rotate '+(p===1?270:0)+' /Resources << /Font << /F1 3 0 R >> /Properties << /Grid 4 0 R >> >> /Contents '+streamId+' 0 R >>');
   let raw='BT /F1 24 Tf 50 150 Td (PDF PAGE '+p+') Tj ET';
   // Distinct broad color tiles allow the test to compare crop registration
   // without making text antialiasing/font-dependent pixel claims.
@@ -30,6 +30,14 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin);
  await page.locator('input[type=file]').setInputFiles({name:'32-pages.pdf',mimeType:'application/pdf',buffer:fixturePdf()});
+ await page.waitForFunction(()=>{const c=document.querySelector('[data-testid=pdf-base-canvas]');return c?.width>c?.height&&c?.width>300;});
+ assert.equal(await page.getByTitle('Lưu ảnh trang',{exact:true}).isEnabled(),true,'authored rotation permits image export');
+ await page.locator('[data-testid=pdf-text-layer] .hnl-pdf-text span').first().waitFor({state:'attached'});
+ await page.getByTitle('Xoay 90°',{exact:true}).click();
+ await page.waitForFunction(()=>{const c=document.querySelector('[data-testid=pdf-base-canvas]');return c?.height>c?.width&&c?.height>300;});
+ await page.getByTitle('Khôi phục hướng trang gốc').click();
+ await page.waitForFunction(()=>{const c=document.querySelector('[data-testid=pdf-base-canvas]');return c?.width>c?.height&&c?.width>300;});
+ console.log('PASS A3 rotated MediaBox respects authored landscape in single mode; original orientation reset and export');
  await page.getByRole('button',{name:'Nhiều trang',exact:true}).click({timeout:30000});
  const scroll=page.locator('[data-hnl-pdf-continuous]');
  const plus=page.getByTestId('pdf-continuous-zoom-in');
@@ -39,6 +47,16 @@ try{
  const size=()=>scroll.evaluate(el=>({width:el.clientWidth,content:el.scrollWidth,top:el.scrollTop,canvases:el.querySelectorAll('canvas[role=img]').length}));
  const before=await size();assert(before.content<=before.width+2);
  const pageBox=await scroll.locator('[data-pdf-page="1"]').boundingBox();assert(pageBox.width>pageBox.height,'authored PDF rotation preserved');
+ await scroll.locator('[data-pdf-page="2"] canvas[role=img]').waitFor({state:'visible',timeout:30000});
+ const box2=await scroll.locator('[data-pdf-page="2"]').boundingBox();assert(box2.width>box2.height,'A3 landscape MediaBox stays landscape');
+ await page.getByRole('button',{name:'Toàn màn hình PDF'}).click();
+ await plus.waitFor({state:'visible'});
+ await plus.click();
+ await page.waitForFunction(()=>document.querySelector('[data-hnl-pdf-continuous]').scrollWidth>document.querySelector('[data-hnl-pdf-continuous]').clientWidth*1.25);
+ await page.getByRole('button',{name:'Thoát toàn màn hình PDF'}).click();
+ await page.getByTitle('Vừa màn hình (100%)',{exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('[data-hnl-pdf-continuous]').scrollWidth<=document.querySelector('[data-hnl-pdf-continuous]').clientWidth+2);
+ console.log('PASS A3 landscape in both storage forms and fullscreen zoom controls');
  await plus.click();
  await page.waitForFunction(()=>document.querySelector('[data-hnl-pdf-continuous]').scrollWidth>document.querySelector('[data-hnl-pdf-continuous]').clientWidth*1.25);
  assert.match(await preset.innerText(),/150%/);
@@ -54,7 +72,11 @@ try{
  const pageBefore=await focal();assert(pageBefore&&Number(pageBefore)>1);
  const cdp=await page.context().newCDPSession(page);
  const tp=(x,id)=>({x,y:cy,id,radiusX:4,radiusY:4,force:1});
- await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tp(cx-35,0),tp(cx+35,1)]});
+ // Real fingers rarely land simultaneously; first finger can already have moved.
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tp(cx-35,0)]});
+ await page.waitForTimeout(70);
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[tp(cx-45,0)]});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tp(cx-45,0),tp(cx+35,1)]});
  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[tp(cx-75,0),tp(cx+75,1)]});
  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  await page.waitForFunction(()=>document.querySelector('[data-hnl-pdf-continuous]').scrollWidth>document.querySelector('[data-hnl-pdf-continuous]').clientWidth*1.6);
@@ -62,7 +84,15 @@ try{
  assert.equal(await focal(),pageBefore,'pinch retains selected page under the touch midpoint');
  assert((await size()).canvases<=3);
  assert.equal(errors.length,0,errors.join('; '));
- console.log('PASS 32-page actual PDF: width zoom, reset, native pinch and focal page anchor, max three rendered pages at 393px');
+ console.log('PASS 32-page actual PDF: width zoom, reset, sequential native pinch and focal page anchor, max three rendered pages at 393px');
+ const oldTop=(await size()).top;
+ const dp=(y)=>({x:cx,y,id:2,radiusX:4,radiusY:4,force:1});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[dp(cy)]});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[dp(cy-85)]});
+ await page.waitForTimeout(130);
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ assert((await size()).top>oldTop+45,'one finger still scrolls PDF pages');
+ console.log('PASS one-finger swipe after pinch');
  // Persist exact document-relative reading position when WebView is reloaded.
  await scroll.evaluate(el=>{el.scrollLeft=Math.max(0,el.scrollWidth-el.clientWidth)*.37;el.scrollTop+=90;});
  await page.waitForTimeout(900);
@@ -154,4 +184,23 @@ try{
  assert.equal(errors.length,0,errors.join('; '));
  console.log('PASS bounded idle detail at 800%, scroll relocation, fit reset and retained max three base canvases');
  await page.close();
+ const small=await browser.newPage({viewport:{width:320,height:680},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+ await small.goto(origin);
+ await small.locator('input[type=file]').setInputFiles({name:'A3-landscape.pdf',mimeType:'application/pdf',buffer:fixturePdf(4)});
+ const base=small.getByTestId('pdf-base-canvas');
+ await small.waitForFunction(()=>{const c=document.querySelector('[data-testid=pdf-base-canvas]');return c?.width>c?.height&&c?.width>300;});
+ const portrait=await base.boundingBox();assert(portrait.width<=320&&portrait.width>portrait.height);
+ await small.setViewportSize({width:680,height:320});
+ await small.waitForFunction(previous=>{const c=document.querySelector('[data-testid=pdf-base-canvas]');const r=c?.getBoundingClientRect();const box=c?.parentElement?.parentElement;return !!r&&!!box&&Math.abs(r.width-previous)>5&&r.height<=box.clientHeight-14&&r.width<=box.clientWidth-14;},portrait.width);
+ const landscape=await base.boundingBox();assert(landscape.width>landscape.height&&landscape.width<=680);
+ await small.setViewportSize({width:320,height:680});
+ await small.waitForFunction(()=>document.querySelector('[data-testid=pdf-base-canvas]')?.getBoundingClientRect().width<=320);
+ await small.getByRole('button',{name:'Nhiều trang',exact:true}).click();
+ const sc=small.locator('[data-hnl-pdf-continuous]');
+ await sc.locator('canvas[role=img]').first().waitFor({state:'visible'});
+ await small.getByTestId('pdf-continuous-zoom-in').click();
+ await small.waitForFunction(()=>document.querySelector('[data-hnl-pdf-continuous]').scrollWidth>document.querySelector('[data-hnl-pdf-continuous]').clientWidth*1.25);
+ const p1=await sc.locator('[data-pdf-page="1"]').boundingBox();assert(p1.width>p1.height);
+ console.log('PASS 320px / DPR2 and physical landscape resize preserve A3 aspect ratio, zoom remains available');
+ await small.close();
 }finally{await browser.close();}

@@ -12,8 +12,8 @@ android {
         applicationId = "com.cadfast.pro"
         minSdk = 24
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.8.2"
+        versionCode = 25
+        versionName = "1.8.3"
     }
 
     buildTypes {
@@ -22,7 +22,7 @@ android {
         }
         debug {
             applicationIdSuffix = ".audit182trial"
-            versionNameSuffix = "-AUDIT-DEV.8"
+            versionNameSuffix = "-AUDIT-DEV.12"
         }
     }
 

@@ -364,7 +364,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
       const data = await item.getBytes();
       if(memberGeneration.current!==generation)return;
       const itemExt = (item.name.split('.').pop() || '').toLowerCase();
-      if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg'].includes(itemExt)) {
+      if (itemExt === 'svg') {
         const ab = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
         const url = URL.createObjectURL(new Blob([ab], { type: guessMime(item.name) }));
         setPreviewImg({ name: item.name, url });

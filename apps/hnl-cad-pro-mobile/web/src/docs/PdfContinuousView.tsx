@@ -116,6 +116,8 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
   const scroll = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
   const pendingAnchor=useRef<PdfZoomAnchor|null>(null);
+  const pinchActive=useRef(false);
+  const delayedRatios=useRef(new Map<number,number>());
   const lastGeometry=useRef<PdfScrollGeometry|null>(null);
   const requestedPage = useRef(initialPage);
   const openingAnchor=useRef(initialAnchor);
@@ -132,6 +134,7 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
   const [ratios, setRatios] = useState<Map<number, number>>(() => new Map());
   const onSize = React.useCallback((page: number, ratio: number) => {
     if (ratio <= 0 || !Number.isFinite(ratio)) return;
+    if(pinchActive.current){delayedRatios.current.set(page,ratio);return;}
     setRatios(old => old.get(page) === ratio ? old : new Map(old).set(page, ratio));
   }, []);
   const width = continuousWidth(size.width,zoom);
@@ -173,7 +176,7 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
       element.scrollLeft=restored.left;
     }
     pendingAnchor.current=null;
-    if(pages.current){pages.current.style.transform='';pages.current.style.transformOrigin='';pages.current.style.userSelect='';}
+    if(pages.current&&!pinchActive.current){pages.current.style.transform='';pages.current.style.transformOrigin='';pages.current.style.userSelect='';}
     setPosition(element.scrollTop);
     lastGeometry.current=geometry;
     lastPdf.current=pdf;
@@ -195,40 +198,105 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
     if(!el||!stage)return;
     type Pinch={distance:number;x:number;y:number;zoom:number;anchor:PdfZoomAnchor;next:number};
     let gesture:Pinch|null=null;
+    let drag:{id:number;x:number;y:number;at:number;text:boolean;moved:boolean;vx:number;vy:number;lastX:number;lastY:number;lastAt:number}|null=null;
+    let fling=0;
+    let lastTap:{x:number;y:number;time:number}|null=null;
+    const stopFling=()=>{cancelAnimationFrame(fling);fling=0;};
     const read=(ev:TouchEvent)=>{
       if(ev.touches.length!==2)return null;
       const a=ev.touches[0],b=ev.touches[1],r=el.getBoundingClientRect();
       return {distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),x:(a.clientX+b.clientX)/2-r.left,y:(a.clientY+b.clientY)/2-r.top};
     };
     const clearPreview=()=>{stage.style.transform='';stage.style.transformOrigin='';stage.style.userSelect='';};
+    const beginDrag=(ev:TouchEvent)=>{
+      const t=ev.touches[0];if(!t)return;
+      const now=performance.now();
+      drag={id:t.identifier,x:t.clientX,y:t.clientY,at:now,
+        text:ev.target instanceof Element&&!!ev.target.closest('.hnl-pdf-text span'),moved:false,
+        vx:0,vy:0,lastX:t.clientX,lastY:t.clientY,lastAt:now};
+    };
     const start=(ev:TouchEvent)=>{
+      stopFling();
       if(gesture)return;
+      if(ev.touches.length===1){beginDrag(ev);return;}
       const p=read(ev),{geometry:g,zoom:z}=latest.current;
       if(!p||p.distance<2||!g.width)return;
       if(ev.cancelable)ev.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      drag=null;lastTap=null;
       const a=capturePdfZoomAnchor(g,el.scrollLeft,el.scrollTop,p.x,p.y);
       gesture={...p,zoom:z,anchor:a,next:z};
+      pinchActive.current=true;
       const r=stage.getBoundingClientRect(),v=el.getBoundingClientRect();
       stage.style.transformOrigin=(v.left+p.x-r.left)+'px '+(v.top+p.y-r.top)+'px';
       stage.style.userSelect='none';
     };
     const move=(ev:TouchEvent)=>{
-      if(!gesture)start(ev);
-      const p=read(ev),g=gesture;
-      if(!p||!g)return;
+      if(ev.touches.length===2){
+        if(!gesture)start(ev);
+        const p=read(ev),g=gesture;
+        if(!p||!g)return;
+        if(ev.cancelable)ev.preventDefault();
+        g.next=clampContinuousZoom(g.zoom*p.distance/g.distance);
+        g.anchor.focalX=p.x;g.anchor.focalY=p.y;
+        stage.style.transform='translate3d('+(p.x-g.x)+'px,'+(p.y-g.y)+'px,0) scale('+(g.next/g.zoom)+')';
+        return;
+      }
+      const d=drag,t=ev.touches[0];
+      if(!d||!t||ev.touches.length!==1||t.identifier!==d.id)return;
+      const dx=t.clientX-d.x,dy=t.clientY-d.y,now=performance.now();
+      // Stationary long press still selects PDF text. A prompt drag pans.
+      if(!d.moved&&d.text&&(now-d.at>350||!window.getSelection()?.isCollapsed)){drag=null;return;}
+      if(!d.moved&&Math.hypot(dx,dy)<6)return;
       if(ev.cancelable)ev.preventDefault();
-      g.next=clampContinuousZoom(g.zoom*p.distance/g.distance);
-      g.anchor.focalX=p.x;g.anchor.focalY=p.y;
-      stage.style.transform='translate3d('+(p.x-g.x)+'px,'+(p.y-g.y)+'px,0) scale('+(g.next/g.zoom)+')';
+      if(!d.moved)window.getSelection()?.removeAllRanges();
+      d.moved=true;
+      const dt=Math.max(1,now-d.lastAt);
+      d.vx=(d.lastX-t.clientX)/dt;d.vy=(d.lastY-t.clientY)/dt;
+      // Relative deltas remain stable even if a newly measured page above us
+      // changes the scroll offset while dragging.
+      el.scrollLeft+=d.lastX-t.clientX;el.scrollTop+=d.lastY-t.clientY;
+      d.lastX=t.clientX;d.lastY=t.clientY;d.lastAt=now;
     };
-    const finish=(ev:TouchEvent)=>{
-      const g=gesture;if(!g||ev.touches.length>=2)return;
-      gesture=null;
-      if(ev.cancelable)ev.preventDefault();
+    const finishPinch=()=>{
+      const g=gesture;if(!g)return;
+      gesture=null;pinchActive.current=false;
+      const measurements=delayedRatios.current;
+      delayedRatios.current=new Map();
+      if(measurements.size)setRatios(old=>new Map([...old,...measurements]));
       if(Math.abs(g.next-g.zoom)>0.0001){pendingAnchor.current=g.anchor;latest.current.onZoomChange(g.next);}
       else clearPreview();
     };
-    const cancel=()=>{gesture=null;clearPreview();};
+    const finish=(ev:TouchEvent)=>{
+      if(gesture){
+        if(ev.touches.length>=2)return;
+        if(ev.cancelable)ev.preventDefault();
+        finishPinch();
+        // Do not interpret the remaining finger as a new tap or fling.
+        drag=null;lastTap=null;return;
+      }
+      const d=drag;drag=null;
+      if(!d||ev.touches.length)return;
+      const now=performance.now();
+      if(d.moved){
+        lastTap=null;
+        if(now-d.lastAt>90)return;
+        let vx=Math.max(-2.5,Math.min(2.5,d.vx)),vy=Math.max(-2.5,Math.min(2.5,d.vy)),prev=now;
+        const step=(t:number)=>{
+          const dt=Math.min(32,t-prev);prev=t;
+          el.scrollLeft+=vx*dt;el.scrollTop+=vy*dt;
+          const attenuation=Math.exp(-dt/120);vx*=attenuation;vy*=attenuation;
+          if(Math.hypot(vx,vy)>.04)fling=requestAnimationFrame(step);
+        };
+        fling=requestAnimationFrame(step);return;
+      }
+      if(d.text||now-d.at>300)return;
+      if(lastTap&&now-lastTap.time<320&&Math.hypot(d.x-lastTap.x,d.y-lastTap.y)<30){
+        if(ev.cancelable)ev.preventDefault();
+        lastTap=null;requestZoom(latest.current.zoom>1.01?1:2.5,{x:d.x,y:d.y});
+      }else lastTap={x:d.x,y:d.y,time:now};
+    };
+    const cancel=()=>{stopFling();drag=null;lastTap=null;finishPinch();clearPreview();};
     const wheel=(ev:WheelEvent)=>{
       if(!ev.ctrlKey&&!ev.metaKey)return;
       if(ev.cancelable)ev.preventDefault();
@@ -239,7 +307,7 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
     el.addEventListener('touchend',finish,{passive:false});
     el.addEventListener('touchcancel',cancel,{passive:true});
     el.addEventListener('wheel',wheel,{passive:false});
-    return ()=>{el.removeEventListener('touchstart',start);el.removeEventListener('touchmove',move);el.removeEventListener('touchend',finish);el.removeEventListener('touchcancel',cancel);el.removeEventListener('wheel',wheel);cancel();};
+    return ()=>{el.removeEventListener('touchstart',start);el.removeEventListener('touchmove',move);el.removeEventListener('touchend',finish);el.removeEventListener('touchcancel',cancel);el.removeEventListener('wheel',wheel);stopFling();gesture=null;pinchActive.current=false;clearPreview();};
   },[requestZoom]);
   // Use the page at the top as the reading position. In a tall viewport several
   // pages may be fully visible; largest-overlap selection would skip the jump target.
@@ -273,7 +341,7 @@ function ContinuousPages({ pdf, numPages, initialPage, onVisiblePage, rotation, 
     }}
     aria-label="PDF nhiều trang" tabIndex={0} data-hnl-pdf-continuous="true"
     className="h-full min-h-0 w-full overflow-auto bg-slate-200"
-    style={{ overflowAnchor: 'none', touchAction: 'pan-x pan-y' }}>
+    style={{ overflowAnchor: 'none', touchAction: 'none', overscrollBehavior: 'contain' }}>
     <div style={{width:Math.max(size.width,width+24),height:layout[numPages]}}>
     <div ref={pages} style={{ position: 'relative', margin: '0 auto', width, height: layout[numPages] }}>
       {width > 0 && Array.from({ length: end - start }, (_, item) => {

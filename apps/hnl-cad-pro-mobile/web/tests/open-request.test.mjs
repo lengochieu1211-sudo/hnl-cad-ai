@@ -40,6 +40,7 @@ const delivered=[],errors=[],reads=new Map(),signals=new Map();
 globalThis.fetch=async (url, options)=>{
   signals.set(url,options.signal);
   const task=reads.get(url);assert(task,'unexpected fetch: '+url);
+  if(task.response)return task.response;
   return {ok:true,arrayBuffer:()=>task.promise};
 };
 registerNativeFileReceiver(
@@ -77,5 +78,14 @@ await check('legacy chunks assemble ordered data and do not duplicate chunk',()=
   window.__onAndroidFileChunk('chunks.dxf',0,2,'AQ','new');
   window.__onAndroidFileChunk('chunks.dxf',1,2,'I=','new');
   assert.deepEqual(delivered.at(-1),['chunks.dxf',[1,2]]);
+});
+await check('native oversized image refused before arrayBuffer and valid image streams',async()=>{
+ let cancelled=false;
+ reads.set(aUrl,{response:new Response(new ReadableStream({cancel(){cancelled=true;}}),{headers:{'Content-Length':String(40*1024*1024+1)}})});
+ await window.__onAndroidFileUrl('large.png',aUrl);
+ assert(cancelled);assert.equal(errors.at(-1),'large.png');
+ reads.set(bUrl,{response:new Response(Uint8Array.of(4,5,6))});
+ await window.__onAndroidFileUrl('valid.jpg',bUrl);
+ assert.deepEqual(delivered.at(-1),['valid.jpg',[4,5,6]]);
 });
 console.log(`Open request regression: ${count}/${count} PASS`);
