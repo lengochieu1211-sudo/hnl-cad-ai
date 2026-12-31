@@ -603,11 +603,97 @@ namespace HNL.VXT.UI.Smoke
                 Drain(view);Find<TextBlock>(boardHost,t=>t.Text.StartsWith("Preview ready",StringComparison.Ordinal))?.BringIntoView();Drain(view);
                 Require(view.ViewModel.CeilingDraft.StatusHeadline=="Preview ready • cross-joints not verified."&&view.ViewModel.CeilingDraft.StatusDetails.Contains("assembly not certified"),"English actual warning details");
                 Save(view,outDir,"ceiling-sheets-preview-en.png",144);
+                // Final spacing audit, using the live preference controls and real forms.
+                int geometryChecks=0;
+                window.Width=470;window.Height=740;
+                foreach(var choice in choices)
+                {
+                    if(!view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}
+                    language.SelectedItem="Vi";Drain(view);
+                    skin.SelectedItem=choice;Drain(view);
+                    var density=Find<ComboBox>(view,c=>Equals(c.Tag,"Khoảng cách dòng"));
+                    var font=Find<ComboBox>(view,c=>Equals(c.Tag,"Cỡ chữ"));
+                    Require(density!=null&&font!=null,"actual form preference controls");
+                    density.SelectedItem="Gọn";font.SelectedItem="100%";Drain(view);
+                    geometryChecks+=VerifyRhythm(view,choice+" settings 100",27,4);
+                    Save(view,outDir,"spacing-"+Array.IndexOf(choices,choice)+"-settings-100.png",96);
+                    gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
+                    foreach(var tab in new[]{0,1,2})
+                    {
+                        view.ViewModel.SelectedCeilingTabIndex=tab;Drain(view);
+                        geometryChecks+=VerifyRhythm(view,choice+" mode "+tab+" 100",27,4);
+                        Save(view,outDir,"spacing-"+Array.IndexOf(choices,choice)+"-mode-"+tab+"-100.png",96);
+                    }
+                }
+                if(!view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}
+                skin.SelectedItem="Liquid Glass Premium";Drain(view);
+                var densityPicker=Find<ComboBox>(view,c=>Equals(c.Tag,"Khoảng cách dòng"));
+                var fontPicker=Find<ComboBox>(view,c=>Equals(c.Tag,"Cỡ chữ"));
+                fontPicker.SelectedItem="120%";window.Width=360;window.Height=520;Drain(view);
+                foreach(var spaced in new[]{"Gọn","Tiêu chuẩn","Thoáng"})
+                {
+                    densityPicker.SelectedItem=spaced;Drain(view);
+                    double rowGap=spaced=="Gọn"?4:spaced=="Tiêu chuẩn"?6:8;
+                    geometryChecks+=VerifyRhythm(view,"narrow settings "+spaced,35,rowGap);
+                    Save(view,outDir,"spacing-narrow-settings-"+rowGap+".png",96);
+                    gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
+                    foreach(var tab in new[]{0,1,2})
+                    {
+                        view.ViewModel.SelectedCeilingTabIndex=tab;Drain(view);
+                        geometryChecks+=VerifyRhythm(view,"narrow mode "+tab+" "+spaced,35,rowGap);
+                        Save(view,outDir,"spacing-narrow-"+tab+"-"+rowGap+".png",96);
+                    }
+                    gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
+                }
+                gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
+                window.Height=245;Drain(view);CheckRail(false);
+                Save(view,outDir,"spacing-short-rail-120.png",96);
+                Console.WriteLine("PASS HCF shared vertical rhythm actual WPF "+geometryChecks+"/"+geometryChecks+" row assertions, five skins, three modules plus settings, 360 DIP at 120%, all three spacing preferences.");
                 return 0;
             }
             finally { window.Close(); app.Shutdown(); }
         }
 
+        private static int VerifyRhythm(VxtPaletteView view,string context,double editorHeight,double rowGap)
+        {
+            var all = new List<DependencyObject>();
+            var seen=new HashSet<DependencyObject>();var pending=new Queue<DependencyObject>();pending.Enqueue(view);
+            while(pending.Count>0)
+            {
+                var d=pending.Dequeue();if(d==null||!seen.Add(d))continue;all.Add(d);
+                if(d is Visual)for(int i=0;i<VisualTreeHelper.GetChildrenCount(d);i++)pending.Enqueue(VisualTreeHelper.GetChild(d,i));
+                if(d is FrameworkElement||d is FrameworkContentElement)foreach(var child in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>())pending.Enqueue(child);
+            }
+            int checks=0;
+            var fieldStyle=view.Resources["FieldLabel"] as Style;var sectionStyle=view.Resources["SectionTitle"] as Style;
+            var numberStyle=view.Resources["SectionNumber"] as Style;var toggleStyle=view.Resources["SecondaryToggleSwitch"] as Style;
+            foreach(var row in all.OfType<Grid>().Where(g=>g.IsVisible&&g.Parent is StackPanel p&&p.Orientation==Orientation.Vertical&&g.RowDefinitions.Count<=1&&g.ColumnDefinitions.Count>=2))
+            {
+                var label=row.Children.OfType<TextBlock>().Where(x=>ReferenceEquals(x.Style,fieldStyle)||
+                    (x.Style!=sectionStyle&&x.Style!=numberStyle&&!string.Equals(x.Text,"Min",StringComparison.OrdinalIgnoreCase)&&!string.Equals(x.Text,"Max",StringComparison.OrdinalIgnoreCase)))
+                    .OrderBy(x=>Grid.GetColumn(x)).FirstOrDefault();
+                if(label==null||Grid.GetColumn(label)>1)continue;
+                var editors=row.Children.OfType<FrameworkElement>().Where(e=>Grid.GetColumn(e)>Grid.GetColumn(label)&&(e is ComboBox||e is TextBox||e is HNL.VXT.UI.Controls.HnlNumericBox)&&e.IsVisible).ToArray();
+                if(editors.Length>0)
+                {
+                    Require(Math.Abs(row.Margin.Top)<.01&&Math.Abs(row.Margin.Bottom-rowGap)<.01,context+" uniform row gap: "+label.Text);checks++;
+                    Require(row.MinHeight>=editorHeight+1&&row.ActualHeight+1>=editorHeight,context+" scaled row height: "+label.Text);checks++;
+                    var l=label.TransformToAncestor(row).TransformBounds(new Rect(0,0,label.ActualWidth,label.ActualHeight));
+                    foreach(var editor in editors)
+                    {
+                        var e=editor.TransformToAncestor(row).TransformBounds(new Rect(0,0,editor.ActualWidth,editor.ActualHeight));
+                        Require(Math.Abs(editor.ActualHeight-editorHeight)<=1.5,context+" uniform editor height: "+label.Text);checks++;
+                        Require(Math.Abs(l.Y+l.Height/2-e.Y-e.Height/2)<=1.5,context+" label/editor centers: "+label.Text);checks++;
+                        Require(e.Right<=row.ActualWidth+1.5&&l.Right<=e.Left+1.5,context+" within row: "+label.Text);checks++;
+                    }
+                }
+                else if(ReferenceEquals(label.Style,fieldStyle)&&row.Children.OfType<CheckBox>().Any(x=>x.IsVisible&&ReferenceEquals(x.Style,toggleStyle)&&Grid.GetColumn(x)>Grid.GetColumn(label)))
+                {
+                    Require(row.MinHeight==18&&row.Margin.Top==3&&row.Margin.Bottom==3,context+" compact secondary toggle rhythm: "+label.Text);checks++;
+                }
+            }
+            Require(checks>=5,context+" actual rows measured");return checks;
+        }
         private static void ClickDraftPreview(FrameworkElement view,System.Windows.Input.ICommand command)
         {
             var button=Find<Button>(view,b=>b.Command==command&&b.IsVisible);

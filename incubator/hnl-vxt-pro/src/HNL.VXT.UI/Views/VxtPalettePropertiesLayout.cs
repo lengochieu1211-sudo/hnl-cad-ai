@@ -62,6 +62,9 @@ namespace HNL.VXT.UI.Views
             }
 
             NormalizeVisibleSectionTitles(view);
+            // The native property pass may set compact local margins. Reapply the single
+            // spacing/typography policy to all logical tabs, including hidden draft rows.
+            VxtPaletteTypography.ReapplyPreferences(view);
         }
 
         private static void NormalizeVisibleSectionTitles(DependencyObject root)

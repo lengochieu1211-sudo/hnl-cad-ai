@@ -231,35 +231,68 @@ namespace HNL.VXT.UI.Views
                 }
             }
 
-            // Normalize form row minimums only after the shared styles are applied.
-            // Leave configured margin density and CAD geometry untouched.
+            // One vertical rhythm across all three logical tabs and settings, including
+            // star-width Draft rows, paired Min/Max rows and leading Dim checkboxes.
+            // Do not rewrite columns, bindings, group headers, action grids or the rail.
+            var secondarySwitchStyle = view.TryFindResource("SecondaryToggleSwitch") as Style;
             foreach (var node in Walk(view))
             {
-                var card = node as Border;
-                if (cardStyle != null && card != null && ReferenceEquals(card.Style, cardStyle) &&
-                    card.Margin.Bottom > 0)
+                if (node is Border card && cardStyle != null && ReferenceEquals(card.Style, cardStyle))
                     card.Margin = new Thickness(card.Margin.Left, card.Margin.Top, card.Margin.Right, cardGap);
 
-                var grid = node as Grid;
-                if (grid == null || grid.ColumnDefinitions.Count != 2) continue;
-                var labelColumn = grid.ColumnDefinitions[0].Width;
-                if (!labelColumn.IsAbsolute || labelColumn.Value < 100 || labelColumn.Value > 200) continue;
+                if (!(node is Grid grid) || !(grid.Parent is StackPanel stack) ||
+                    stack.Orientation != Orientation.Vertical || grid.RowDefinitions.Count > 1 ||
+                    grid.ColumnDefinitions.Count < 2) continue;
 
-                var hasLabel = false;
-                var hasEditor = false;
+                // A genuine property row contains a direct property label followed by one
+                // or more real value editors. Headers (including header switches), full-width
+                // action rows, rail and preview/status grids are intentionally excluded.
+                TextBlock label = null;
+                int labelColumn = -1;
                 foreach (UIElement child in grid.Children)
                 {
-                    if (child is TextBlock && Grid.GetColumn(child) == 0)
-                        hasLabel = true;
-                    else if (Grid.GetColumn(child) == 1 &&
-                             (child is ComboBox || child is TextBox || child is HnlNumericBox))
-                        hasEditor = true;
+                    if (child is TextBlock text && (ReferenceEquals(text.Style, fieldStyle) ||
+                        (text.Style != sectionStyle && text.Style != sectionNumberStyle &&
+                         !string.Equals(text.Text, "Min", StringComparison.OrdinalIgnoreCase) &&
+                         !string.Equals(text.Text, "Max", StringComparison.OrdinalIgnoreCase))))
+                    {
+                        int column = Grid.GetColumn(text);
+                        if (label == null || column < labelColumn) { label=text; labelColumn=column; }
+                    }
                 }
-                if (hasLabel && hasEditor)
+                if (label == null || labelColumn > 1) continue;
+                bool valueEditor = false;
+                CheckBox secondarySwitch = null;
+                foreach (UIElement child in grid.Children)
                 {
-                    if (grid.MinHeight < 29.0) grid.MinHeight = 29.0;
-                    if (grid.Margin.Bottom > 0)
-                        grid.Margin = new Thickness(grid.Margin.Left, grid.Margin.Top, grid.Margin.Right, rowGap);
+                    if (Grid.GetColumn(child) <= labelColumn) continue;
+                    if (child is ComboBox || child is TextBox || child is HnlNumericBox)
+                    {
+                        valueEditor = true;
+                        var editor=(FrameworkElement)child;
+                        editor.VerticalAlignment=VerticalAlignment.Center;
+                        editor.Margin=new Thickness(editor.Margin.Left,0,editor.Margin.Right,0);
+                    }
+                    else if (child is CheckBox check && secondarySwitchStyle != null &&
+                             ReferenceEquals(check.Style, secondarySwitchStyle))
+                        secondarySwitch = check;
+                }
+                if (valueEditor)
+                {
+                    grid.MinHeight = editorHeight + 2.0;
+                    grid.Margin = new Thickness(grid.Margin.Left, 0, grid.Margin.Right, rowGap);
+                    label.VerticalAlignment=VerticalAlignment.Center;
+                    label.Margin=new Thickness(label.Margin.Left,0,label.Margin.Right,0);
+                    label.TextWrapping=TextWrapping.Wrap;
+                }
+                else if (secondarySwitch != null && ReferenceEquals(label.Style, fieldStyle))
+                {
+                    // Compact secondary toggles keep their own comfortable six-DIP rhythm.
+                    // A wrapping label can grow the row; the rail/primary switches are unchanged.
+                    grid.MinHeight=18.0;
+                    grid.Margin=new Thickness(grid.Margin.Left, 3, grid.Margin.Right, 3);
+                    label.VerticalAlignment=VerticalAlignment.Center;
+                    secondarySwitch.VerticalAlignment=VerticalAlignment.Center;
                 }
             }
         }
