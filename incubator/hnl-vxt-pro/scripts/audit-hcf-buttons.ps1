@@ -504,7 +504,7 @@ if (-not $typographyUi.Contains('var tabs = current as TabControl;') -or
     -not $typographyUi.Contains('standaloneCheck.MinHeight=rowHeight;') -or
     -not $typographyUi.Contains('MarkStandardFormRow(grid);') -or
     -not $typographyUi.Contains('grid.Margin = new Thickness(grid.Margin.Left,0,grid.Margin.Right,rowGap);') -or
-    -not $typographyUi.Contains('grid.Parent is StackPanel stack') -or
+    -not $typographyUi.Contains('element.Parent is StackPanel stack') -or
     -not $typographyUi.Contains('grid.ColumnDefinitions.Count >= 2') -or
     -not $typographyUi.Contains('preferences.RowSpacing == "Tiêu chuẩn"') -or
     -not $typographyUi.Contains('preferences.CardSpacing == "Tiêu chuẩn"')) {
