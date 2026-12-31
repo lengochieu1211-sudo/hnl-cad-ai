@@ -593,6 +593,21 @@ namespace HNL.CeilingEstimator.AutoCAD
         private bool? _lastEnglish;
         private bool English => _appearance.Language == "English";
         private static readonly System.Collections.Generic.KeyValuePair<string,string>[] LocalText = {
+            new System.Collections.Generic.KeyValuePair<string,string>("Đổi loại tấm không tự cập nhật bảng CAD cũ.", "Changing panel type does not update existing CAD tables."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Hoàn tất tạo bảng CAD.", "CAD table created."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Bắt đầu đọc Hatch.", "Starting Hatch scan."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đã đọc ", "Scanned "),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đang phân tích hình học Hatch.", "Analyzing Hatch geometry."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tối ưu ghép mảnh biên: ", "Optimizing border pieces: "),
+            new System.Collections.Generic.KeyValuePair<string,string>(" nhóm. Đang xử lý Core...", " groups. Processing core..."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đã phân tích và ghép xong.", "Analysis and packing complete."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chờ chọn vị trí đặt bảng.", "Waiting for table insertion point."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đang lập bảng CAD (không tạo mã chữ).", "Creating CAD table (without cell labels)."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đang lập bảng CAD và mã chữ.", "Creating CAD table and cell labels."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Căn bảng: ", "Sizing table: "),
+            new System.Collections.Generic.KeyValuePair<string,string>(" hàng.", " rows."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đọc Hatch: ", "Reading Hatch: "),
+            new System.Collections.Generic.KeyValuePair<string,string>("Phân tích Hatch: ", "Analyzing Hatch: "),
             new System.Collections.Generic.KeyValuePair<string,string>("Cao chữ bảng: 0 = theo TableStyle. Dùng số dương để đặt chiều cao chữ (mm) cho bảng CAD mới. Chiều rộng cột và chiều cao hàng tự khớp MTEXT; bảng CAD cũ không tự cập nhật.", "Table text height: 0 uses TableStyle; a positive value sets text height (mm) for the new CAD table. Rows and columns fit MTEXT; existing tables are unchanged."),
             new System.Collections.Generic.KeyValuePair<string,string>("Tạo các mục còn thiếu: HNL_HCE_LABEL, HNL_HCE_TABLE, HNL_TEXT, HNL_TABLE từ lựa chọn hiện tại. Có xác nhận; không ghi đè tên trùng, không đổi kiểu đang dùng.", "Creates missing HNL_HCE_LABEL, HNL_HCE_TABLE, HNL_TEXT, HNL_TABLE from current choices. Confirmation required; existing names and active styles are unchanged."),
             new System.Collections.Generic.KeyValuePair<string,string>("Module khung trần chìm thuộc HNL Ceiling Framing Pro (HCF). Chức năng tính tấm trong HCE không thay thế thuật toán xương trần.", "Concealed framing belongs to HNL Ceiling Framing Pro (HCF). HCE panel calculation does not replace framing."),
@@ -607,7 +622,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             new System.Collections.Generic.KeyValuePair<string,string>("Đã đổi cấu hình - cần chọn Hatch và tính lại (bảng CAD cũ giữ nguyên)", "Settings changed - select Hatch and recalculate (existing CAD table unchanged)"),
             new System.Collections.Generic.KeyValuePair<string,string>("Đã đổi cấu hình - không xác minh được lượt tính; kiểm tra log HCECALC", "Settings changed - calculation could not be verified; check HCECALC log"),
             new System.Collections.Generic.KeyValuePair<string,string>("Chọn Hatch, tính lại và đặt bảng CAD mới. Nhấn Esc để hủy đặt bảng. ", "Select Hatch, calculate and place a new CAD table. Esc cancels placement. "),
-            new System.Collections.Generic.KeyValuePair<string,string>("Bảng CAD cũ giữ nguyên. Hatch chưa rõ lưới hoặc đơn vị cần xác nhận.", "Existing CAD tables are unchanged. Unclear Hatch grids or units require confirmation."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Hatch chưa rõ lưới hoặc đơn vị cần xác nhận.", "Unclear Hatch grids or units require confirmation."),
             new System.Collections.Generic.KeyValuePair<string,string>("Chỉ đổi giao diện HCE, không đổi cấu hình DWG, bảng hoặc kết quả.", "Changes only HCE appearance, not DWG settings, tables or results."),
             new System.Collections.Generic.KeyValuePair<string,string>("Kết quả trên dòng lệnh AutoCAD; chưa hỗ trợ xem trước hình học.", "Results appear in the AutoCAD command line; geometric preview is not supported."),
             new System.Collections.Generic.KeyValuePair<string,string>("Chiều cao mã ô N/G/L trong bản vẽ (mm), áp dụng khi tạo mới.", "Height of N/G/L cell labels in the drawing (mm), applied to new objects."),
@@ -1887,7 +1902,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             var typedHeight = _legacyTableHeight?.Text;
             _nextCalculationButton.ToolTip = TranslateUi("Chọn Hatch, tính và đặt bảng CAD mới. Esc để hủy. " +
                 "Kết quả trên dòng lệnh AutoCAD; chưa hỗ trợ xem trước hình học. " +
-                "Bảng CAD cũ giữ nguyên. Hatch chưa rõ lưới hoặc đơn vị cần xác nhận.\n" +
+                "Đổi loại tấm không tự cập nhật bảng CAD cũ. Hatch chưa rõ lưới hoặc đơn vị cần xác nhận.\n" +
                 "Cấu hình lần tính tiếp theo: " + ModeText(profile) +
                 " | Cao chữ bảng=" +
                 (string.IsNullOrWhiteSpace(typedHeight)
