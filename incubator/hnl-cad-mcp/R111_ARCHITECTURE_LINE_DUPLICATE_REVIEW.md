@@ -1,0 +1,6 @@
+# R111 follow-up — duplicate architectural LINE source review (31/12/2026)
+Baseline 96f3a7b3f50fd7cc2ee89f7048771e219c861170, isolated review; official DEV cec8216ede03b6b4c536fd110a7f4a9163a8b608 unchanged.
+Observed: architecturalQualityIssue counted raw geometry rows, so eight identical valid LINE entities plus a valid DIM and a MẶT BẰNG label passed the quality gate although all eight lines described one segment. This is a quality defect, not a proven incident cause.
+Change: detect exact duplicate LINE endpoint pairs, direction-independent, during the existing architecture quality check. Existing refinement/preview flow remains untouched. Do not delete any entity or alter an existing drawing. Same segment reversed is duplicate; eight distinct lines remain accepted. No approximate overlap, polyline/arc/circle duplicate detection or architectural compliance guarantee.
+Regression: three cases (duplicate same direction, reverse, distinct). Baseline manually reproduced with an independent count/title model; Go source-only CI required for patch verification. No actual CAD runtime or native build acceptance.
+Security release marker unchanged: HOLD. No EXE/DLL, release packaging, vendor request, credential changes, installer/workflow changes or endpoint exclusions. R58 classification remains unresolved; source review does not establish a clean verdict.

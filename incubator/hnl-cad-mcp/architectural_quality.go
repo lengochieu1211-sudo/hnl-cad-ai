@@ -17,6 +17,9 @@ func architecturalQualityIssue(prompt string,result M)string{
  raw,ok:=result["shapes"].([]any);if !ok{return ""}
  var boxes [][4]float64
  geom,dims,labels:=0,0,0
+ // Exact same LINE in either direction is not a new architectural feature.
+ // The plan has already been validated by the native geometry gate.
+ seenLines:=make(map[[4]float64]struct{})
  var titles strings.Builder
  for _,item:=range raw{
   s,ok:=item.(M);if !ok{continue}
@@ -35,6 +38,15 @@ func architecturalQualityIssue(prompt string,result M)string{
    }
    height:=rows*h*1.3
    if s["kind"]=="mtext"{if wrap>0{width=math.Min(width,wrap)};boxes=append(boxes,[4]float64{p[0],p[1]-height,p[0]+width,p[1]})}else{boxes=append(boxes,[4]float64{p[0],p[1],p[0]+width,p[1]+height})}
+  case "line":
+   a,aOK:=point(s["start"]); b,bOK:=point(s["end"])
+   if aOK&&bOK {
+    if a[0]>b[0]||(a[0]==b[0]&&a[1]>b[1]) {a,b=b,a}
+    key:=[4]float64{a[0],a[1],b[0],b[1]}
+    if _,duplicate:=seenLines[key];duplicate{return "Có đường thẳng trùng hoàn toàn; cần loại bỏ hình học trùng trước khi xem trước."}
+    seenLines[key]=struct{}{}
+   }
+   geom++
   default:geom++
   }
  }

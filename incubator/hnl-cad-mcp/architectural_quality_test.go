@@ -42,3 +42,25 @@ func TestArchitecturalWrappedLabelR96(t *testing.T) {
  shapes[len(shapes)-1].(M)["position"]=xy(1000,-1300)
  if architecturalQualityIssue("Vẽ phòng trọ",M{"shapes":shapes})!=""{t.Fatal("separate labels rejected")}
 }
+
+func TestArchitecturalDuplicateLinesReview(t *testing.T) {
+ makePlan:=func(mode string) M {
+  var shapes []any
+  for i:=0;i<8;i++{
+   x:=float64(i)*500
+   a,b:=xy(x,0),xy(x,4000)
+   if mode=="same"&&i==7{a,b=xy(0,0),xy(0,4000)}
+   if mode=="reverse"&&i==7{a,b=xy(0,4000),xy(0,0)}
+   shapes=append(shapes,M{"kind":"line","start":a,"end":b})
+  }
+  shapes=append(shapes,M{"kind":"dim","start":xy(0,0),"end":xy(3500,0),"position":xy(1750,-500)},M{"kind":"text","position":xy(1000,1000),"height":180.0,"text":"MẶT BẰNG"})
+  return M{"shapes":shapes}
+ }
+ for _,tc:=range []struct{mode string;duplicate bool}{{"same",true},{"reverse",true},{"distinct",false}} {
+  t.Run(tc.mode,func(t *testing.T){
+   got:=architecturalQualityIssue("Vẽ mặt bằng nhà cấp 4 5x15m",makePlan(tc.mode))
+   if tc.duplicate&&!strings.Contains(got,"trùng hoàn toàn"){t.Fatalf("duplicate not rejected: %q",got)}
+   if !tc.duplicate&&got!=""{t.Fatalf("distinct lines rejected: %q",got)}
+  })
+ }
+}
