@@ -131,6 +131,9 @@ namespace HNL.VXT.UI.Controls
             {
                 Value = _lastCommittedValue;
                 SyncText();
+                // The invalid edit is no longer present after LostFocus restores the
+                // last valid value. Do not leave a false error border on that value.
+                ClearInputError();
             }
             return false;
         }
@@ -138,8 +141,9 @@ namespace HNL.VXT.UI.Controls
         private void ShowInputError(string message)
         {
             if (ValueTextBox == null) return;
+            // Keep the normal border thickness so the error colour never reduces
+            // the text viewport (especially on compact 100% editors).
             ValueTextBox.BorderBrush = Brushes.IndianRed;
-            ValueTextBox.BorderThickness = new Thickness(1.5);
             ValueTextBox.ToolTip = message;
         }
 

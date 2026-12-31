@@ -63,6 +63,9 @@ namespace HNL.VXT.UI.Smoke
                 Require(Math.Abs(numeric.Value-1220.0/3)<1e-9,"untouched rounded display cannot round source");
                 numericText.Text="1,234.5";numericText.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Drain(view);
                 Require(Math.Abs(numeric.Value-1220.0/3)<1e-9,"reject mixed grouping and restore value");
+                Require(!Equals(numericText.BorderBrush,Brushes.IndianRed)&&
+                    numericText.ReadLocalValue(Control.BorderThicknessProperty)==DependencyProperty.UnsetValue,
+                    "invalid numeric edit restored by LostFocus must clear error without reducing text viewport");
                 host.DecimalSeparator=",";view.RefreshCadDecimal(true);Drain(view);
                 Require(numericText.Text=="406,67"&&Math.Abs(numeric.Value-1220.0/3)<1e-9,"CAD comma format preserves exact value");
                 Require(view.ViewModel.WallDraft.StudGauge=="0,55","CAD comma draft value");
@@ -381,8 +384,8 @@ namespace HNL.VXT.UI.Smoke
                 Save(view,outDir,"ceiling-sheet-switch-off-collapsed.png",144);
                 sheetExpander.IsExpanded=true;Drain(view);
                 Require(!((FrameworkElement)sheetExpander.Content).IsEnabled&&boardToggle.IsEnabled,"OFF disables body but not header switch");
-                boardToggle.BringIntoView();Drain(view);
-                Save(view,outDir,"ceiling-sheet-switch-off-expanded.png",144);
+                Find<HNL.VXT.UI.Controls.HnlNumericBox>(sheetHost,n=>n.GetBindingExpression(HNL.VXT.UI.Controls.HnlNumericBox.ValueProperty)?.ParentBinding.Path?.Path=="MaxXpGapNumeric")?.BringIntoView();
+                Drain(view);Save(view,outDir,"ceiling-sheet-switch-off-expanded.png",144);
                 var togglePeer=new System.Windows.Automation.Peers.CheckBoxAutomationPeer(boardToggle);
                 var toggleProvider=togglePeer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle) as System.Windows.Automation.Provider.IToggleProvider;
                 Require(toggleProvider!=null,"actual WPF board header automation toggle");
@@ -396,7 +399,7 @@ namespace HNL.VXT.UI.Smoke
                 Require(boardMaxText.Text=="406,67"&&Math.Abs(boardVm.Snapshot().MaxXpGap-1220.0/3)<1e-9,"board XP CAD comma display preserves exact 1220/3");
                 boardMaxText.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Drain(view);
                 Require(Math.Abs(boardVm.Snapshot().MaxXpGap-1220.0/3)<1e-9,"board untouched rounded display cannot round source");
-                boardToggle.BringIntoView();Drain(view);Save(view,outDir,"ceiling-sheet-switch-on-xp-comma.png",144);
+                boardMaxText.BringIntoView();Drain(view);Save(view,outDir,"ceiling-sheet-switch-on-xp-comma.png",144);
                 host.DecimalSeparator=".";view.RefreshCadDecimal(true);Drain(view);
                 Require(boardMaxText.Text=="406.67"&&Math.Abs(boardVm.Snapshot().MaxXpGap-1220.0/3)<1e-9,"board XP CAD dot display preserves exact 1220/3");
                 boardMaxText.Text="600+25";boardMaxText.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Drain(view);
@@ -420,7 +423,7 @@ namespace HNL.VXT.UI.Smoke
                 toggleProvider.Toggle();Drain(view);
                 Require(boardVm.DrawSheets&&boardVm.PreviewCommand.CanExecute(null)&&!boardVm.CreateCommand.CanExecute(null)&&
                     boardVm.Direction=="Tự động kết hợp"&&Math.Abs(boardVm.Snapshot().MaxXpGap-1220.0/3)<1e-9,"ON restores settings but requires fresh preview");
-                boardToggle.BringIntoView();Drain(view);Save(view,outDir,"ceiling-sheet-switch-on-xp-dot.png",144);
+                boardMaxText.BringIntoView();Drain(view);Save(view,outDir,"ceiling-sheet-switch-on-xp-dot.png",144);
                 ClickDraftPreview(view,boardVm.PreviewCommand);
                 Require(host.LastDraft.Mode==DraftMode.ConcealedSheets&&host.LastDraft.DrawSheets,"board new preview after re-enable");
                 Console.WriteLine("PASS concealed board primary header OFF/ON automation, stale-preview disarm, exact XP formula and CAD decimal display, settings retained.");
