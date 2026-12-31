@@ -152,10 +152,15 @@ internal static class Program {
         Check("idle footer only status, no dash or empty stripe",stage.Text=="Sẵn sàng tính tấm."&&percent.Visibility==Visibility.Collapsed&&bar.Visibility==Visibility.Collapsed&&footer.ActualHeight<42);
         Rect Bounds(FrameworkElement x)=>x.TransformToAncestor(view).TransformBounds(new Rect(0,0,x.ActualWidth,x.ActualHeight));
         void VerifyFooterAlignment(string label){
+
             var stageRect=Bounds(stage); var gearRect=Bounds(gear); var footerRect=Bounds(footer);
-            Check(label+" stage and gear centered vertically",Math.Abs(stageRect.Y+stageRect.Height/2-gearRect.Y-gearRect.Height/2)<=1.0);
-            Check(label+" footer extends behind gear without gap",footerRect.Contains(gearRect)&&Math.Abs(footerRect.Right-view.ActualWidth)<=1.0);
-            Check(label+" no horizontal overlap",stageRect.Right<=gearRect.Left+1);
+            var stop=Walk(view).OfType<Button>().Single(x=>x.Name=="hceStopButton");
+            var rail=Walk(view).OfType<Grid>().Single(x=>x.Name=="hceRightRail");
+            var stopRect=Bounds(stop);var railRect=Bounds(rail);
+            Check(label+" gear and stop share same vertical rail center",Math.Abs(stopRect.X+stopRect.Width/2-gearRect.X-gearRect.Width/2)<=1.0&&Math.Abs(gearRect.Width-stopRect.Width)<1.0&&Math.Abs(gearRect.Height-stopRect.Height)<1.0);
+            Check(label+" separate status footer and right rail",Math.Abs(footerRect.Right-railRect.Left)<=1.0&&railRect.Contains(gearRect)&&railRect.Contains(stopRect)&&stageRect.Right<=railRect.Left+1);
+            Check(label+" stop and gear do not overlap",stopRect.Bottom<=gearRect.Top+1);
+            if(label=="idle")Check("idle row baseline aligns alongside gear",Math.Abs(stageRect.Y+stageRect.Height/2-gearRect.Y-gearRect.Height/2)<=1.0);
             var bodyScroll=Walk(view).OfType<ScrollViewer>().Where(x=>x.IsVisible&&x.ScrollableHeight>20).OrderByDescending(x=>x.ScrollableHeight).FirstOrDefault();
             Check(label+" scrolling area above footer",bodyScroll==null||Bounds(bodyScroll).Bottom<=footerRect.Top+1);
         }
@@ -175,12 +180,20 @@ internal static class Program {
         Check("stale result shows warning without fake percentage",percent.Visibility==Visibility.Collapsed&&bar.Visibility==Visibility.Collapsed&&stage.Text.StartsWith("Đã đổi cấu hình"));
         VerifyFooterAlignment("stale");
         Save(window,view,dest,"09-footer-stale");
+        var oldHeight=window.Height;window.Height=155;Flush(view);VerifyFooterAlignment("short rail");Save(window,view,dest,"09-footer-short-rail");window.Height=oldHeight;Flush(view);
         File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),$"PASS {checks} checks; {desktopCount} actual foreground desktop captures; fake host ONLY, not AutoCAD runtime.");
         Console.WriteLine($"HCE UI FIXTURE PASS {checks}/{checks}; desktop={desktopCount}");
         window.Close();app.Shutdown();
     }
     private static void VerifyFormRhythm(HcePaletteView view,string context,double editHeight,double rowGap)
     {
+        var gear=Walk(view).OfType<Button>().Single(x=>x.Name=="hceAppearanceGear");
+        var stop=Walk(view).OfType<Button>().Single(x=>x.Name=="hceStopButton");
+        var rail=Walk(view).OfType<Grid>().Single(x=>x.Name=="hceRightRail");
+        var footer=Walk(view).OfType<Border>().Single(x=>x.Name=="hceStatusFooter");
+        Rect B(FrameworkElement e)=>e.TransformToAncestor(view).TransformBounds(new Rect(0,0,e.ActualWidth,e.ActualHeight));
+        var g=B(gear);var s=B(stop);var r=B(rail);var f=B(footer);
+        Check(context+" aligned stop and gear on independent rail",r.Contains(g)&&r.Contains(s)&&Math.Abs(g.X+g.Width/2-s.X-s.Width/2)<=1&&s.Bottom<=g.Top+1&&Math.Abs(f.Right-r.Left)<=1);
         var rows=Walk(view).OfType<Grid>().Where(x=>x.IsVisible&&Equals(x.Tag,"HCEAppearanceField")&&
             x.Children.OfType<Control>().Any(c=>Grid.GetColumn(c)==1&&(c is ComboBox||c is CheckBox||c is TextBox))).ToArray();
         Check(context+" has real form rows",rows.Length>=5);
