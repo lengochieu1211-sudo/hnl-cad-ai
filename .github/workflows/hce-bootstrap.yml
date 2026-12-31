@@ -312,17 +312,18 @@ jobs:
           $commands = Get-Content "$root/Commands.cs" -Raw -Encoding utf8
           foreach ($required in @(
             'var top = new Grid { MinHeight = 26 }',
-            'Text("—", 14, _accent, FontWeights.Bold)',
+            'Name = "hceStatusPercent"',
+            'Name = "hceStatusFooter"',
             'CornerRadius = new CornerRadius(5)',
-            'Minimum = 0, Maximum = 100, Value = 0, Height = 6',
+            'Minimum = 0, Maximum = 100, Value = 0, Height = 5',
             'private readonly SolidColorBrush _workSuccess',
             'private readonly SolidColorBrush _workCanceled',
             'Math.Max(0, Math.Min(100, percent))',
-            'idle || canceled ? "—"',
-            'indeterminate ? "···"',
+            '_workPercent.Visibility = completed || (running && !indeterminate)',
+            '_workProgress.Visibility = running ?',
             'value.ToString(CultureInfo.InvariantCulture) + "%"',
-            '_workProgress.IsIndeterminate = indeterminate',
-            '_workStage.ToolTip = stageText',
+            '_workProgress.IsIndeterminate = running && indeterminate',
+            '_workStage.ToolTip = _workStage.Text',
             'Background = _surface',
             '_stopHceButton.IsEnabled = !HcePaletteService.IsCalculating'
           )) {
@@ -333,16 +334,15 @@ jobs:
           if ($a -lt 0 -or $b -le $a) {throw 'Cannot isolate HCE progress presentation'}
           $update = $ui.Substring($a, $b - $a)
           if ($update.Contains('DispatcherFrame') -or $update.Contains('DoEvents') -or
-              $update.Contains('_workProgress.Visibility =') -or
               $update.Contains('DispatcherTimer') -or $update.Contains('Task.Delay')) {
-            throw 'HCE progress must not use fake timers, nested message loops, or jump footer height'
+            throw 'HCE progress must not use fake timers, nested message loops, or invent elapsed progress'
           }
           foreach ($source in @('ProgressMeter', 'MeterProgress()', 'HcePaletteService.ReportCalculation',
                                 '20 + (int)(55.0 * done', '75 + (int)(13.0 * done',
                                 '94 + (int)(4.0 * done', 'progress.Complete()')) {
             if (-not $commands.Contains($source)) {throw "Original CAD progress phases missing: $source"}
           }
-          Write-Host 'HCE COMPACT PROGRESS RAIL PASS: stage + percent badge + stable track; no fake progress'
+          Write-Host 'HCE COMPACT PROGRESS RAIL PASS: idle status + actual active progress; no fake progress'
 
       - name: Verify HCE option selection never clears an open list
         shell: pwsh

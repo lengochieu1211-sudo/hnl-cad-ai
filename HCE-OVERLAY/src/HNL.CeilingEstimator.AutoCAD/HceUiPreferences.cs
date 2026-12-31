@@ -7,6 +7,9 @@ namespace HNL.CeilingEstimator.AutoCAD
     {
         private const string RegistryPath = @"Software\HNL Tool\HCE Pro\UI";
 
+        public string Language { get; set; } = "Tiếng Việt";
+        public static readonly string[] Languages = { "Tiếng Việt", "English" };
+
         public string AppearanceKind { get; set; } = "Cổ điển";
         public string ThemeMode { get; set; } = "Theo AutoCAD";
         public string AccentColor { get; set; } = "Xanh HNL";
@@ -31,6 +34,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                 using (var key = Registry.CurrentUser.OpenSubKey(RegistryPath, false))
                 {
                     if (key == null) return value;
+                    value.Language = ReadChoice(key, nameof(Language), value.Language, Languages);
                     value.AppearanceKind = ReadChoice(key, nameof(AppearanceKind), value.AppearanceKind, AppearanceKinds);
                     value.ThemeMode = ReadChoice(key, nameof(ThemeMode), value.ThemeMode, ThemeModes);
                     value.AccentColor = ReadChoice(key, nameof(AccentColor), value.AccentColor, AccentColors);
@@ -55,6 +59,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                 using (var key = Registry.CurrentUser.CreateSubKey(RegistryPath))
                 {
                     if (key == null) return;
+                    key.SetValue(nameof(Language), Language ?? "Tiếng Việt", RegistryValueKind.String);
                     key.SetValue(nameof(AppearanceKind), AppearanceKind ?? string.Empty, RegistryValueKind.String);
                     key.SetValue(nameof(ThemeMode), ThemeMode ?? string.Empty, RegistryValueKind.String);
                     key.SetValue(nameof(AccentColor), AccentColor ?? string.Empty, RegistryValueKind.String);

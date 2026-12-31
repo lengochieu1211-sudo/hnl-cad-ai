@@ -456,9 +456,9 @@ namespace HNL.CeilingEstimator.AutoCAD
                                 VerticalAlignment='Center'
                                 IsHitTestVisible='False'
                                 Content='{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}'>
-                  <ContentPresenter.ContentTemplate><DataTemplate>
-                    <TextBlock Text='{Binding}' TextWrapping='NoWrap' TextTrimming='CharacterEllipsis' VerticalAlignment='Center'/>
-                  </DataTemplate></ContentPresenter.ContentTemplate>
+                  <ContentPresenter.ContentTemplate>
+                    <Binding Path='ItemTemplate' RelativeSource='{RelativeSource AncestorType={x:Type ComboBox}}'/>
+                  </ContentPresenter.ContentTemplate>
                 </ContentPresenter>
               <Border Grid.Column='1' BorderBrush='{DynamicResource InputBorder}' BorderThickness='1,0,0,0'>
                 <Path Width='8' Height='5' Stretch='Fill'
@@ -585,6 +585,194 @@ namespace HNL.CeilingEstimator.AutoCAD
 
         // Match by original object identity, not by arbitrary color. Existing local
         // warning/STOP semantic colors stay independent from appearance.
+        private readonly System.Collections.Generic.Dictionary<TextBlock,string> _localTexts = new System.Collections.Generic.Dictionary<TextBlock,string>();
+        private readonly System.Collections.Generic.Dictionary<ContentControl,string> _localContents = new System.Collections.Generic.Dictionary<ContentControl,string>();
+        private readonly System.Collections.Generic.Dictionary<FrameworkElement,string> _localTips = new System.Collections.Generic.Dictionary<FrameworkElement,string>();
+        private readonly System.Collections.Generic.List<ComboBox> _localCombos = new System.Collections.Generic.List<ComboBox>();
+        private string _rawWorkStage="Sẵn sàng tính tấm.", _rawValidation="";
+        private bool? _lastEnglish;
+        private bool English => _appearance.Language == "English";
+        private static readonly System.Collections.Generic.KeyValuePair<string,string>[] LocalText = {
+            new System.Collections.Generic.KeyValuePair<string,string>("Cao chữ bảng: 0 = theo TableStyle. Dùng số dương để đặt chiều cao chữ (mm) cho bảng CAD mới. Chiều rộng cột và chiều cao hàng tự khớp MTEXT; bảng CAD cũ không tự cập nhật.", "Table text height: 0 uses TableStyle; a positive value sets text height (mm) for the new CAD table. Rows and columns fit MTEXT; existing tables are unchanged."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tạo các mục còn thiếu: HNL_HCE_LABEL, HNL_HCE_TABLE, HNL_TEXT, HNL_TABLE từ lựa chọn hiện tại. Có xác nhận; không ghi đè tên trùng, không đổi kiểu đang dùng.", "Creates missing HNL_HCE_LABEL, HNL_HCE_TABLE, HNL_TEXT, HNL_TABLE from current choices. Confirmation required; existing names and active styles are unchanged."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Module khung trần chìm thuộc HNL Ceiling Framing Pro (HCF). Chức năng tính tấm trong HCE không thay thế thuật toán xương trần.", "Concealed framing belongs to HNL Ceiling Framing Pro (HCF). HCE panel calculation does not replace framing."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Theo Layer hiện hành nếu không chọn. Chỉ áp dụng cho đối tượng mới; Layer cũ không đổi.", "Uses current layer if unspecified. Applies only to new objects; existing layers are unchanged."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chế độ liệt kê mảnh cắt chỉ áp dụng cho bảng mới. Bảng CAD đã tạo không tự cập nhật.", "Cut-piece list mode applies only to new tables. Existing tables do not update automatically."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Cần cài HNL Ceiling Framing Pro. Đây là lệnh mở module gốc, không tạo khung từ HCE.", "Requires HCF. Opens the original module; does not create framing from HCE."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Quét Hatch của không gian hiện hành và in kết quả theo handle; không tạo bảng.", "Scan Hatch in the current space and print results by handle; no tables are created."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Phần trăm HCE theo từng giai đoạn: đọc Hatch, phân tích, ghép tấm, lập bảng.", "HCE progress by stage: read Hatch, analyze, pack and create table."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Xem pattern, scale, vòng biên và lý do từ chối. Không ghi thêm đối tượng.", "Inspect pattern, scale, boundaries and rejection reasons. No objects are created."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Khôi phục riêng giao diện HCE? Không đổi cấu hình tính tấm hoặc bản vẽ.", "Reset HCE appearance only? Calculation settings and drawings are unchanged."),
+            new System.Collections.Generic.KeyValuePair<string,string>("HNL Tool: Chọn đầy đủ Hệ trần / Loại tấm / Chế độ lưới trước khi tính.", "HNL Tool: Select ceiling system, panel type and grid mode before calculating."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đã đổi cấu hình - cần chọn Hatch và tính lại (bảng CAD cũ giữ nguyên)", "Settings changed - select Hatch and recalculate (existing CAD table unchanged)"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đã đổi cấu hình - không xác minh được lượt tính; kiểm tra log HCECALC", "Settings changed - calculation could not be verified; check HCECALC log"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chọn Hatch, tính lại và đặt bảng CAD mới. Nhấn Esc để hủy đặt bảng. ", "Select Hatch, calculate and place a new CAD table. Esc cancels placement. "),
+            new System.Collections.Generic.KeyValuePair<string,string>("Bảng CAD cũ giữ nguyên. Hatch chưa rõ lưới hoặc đơn vị cần xác nhận.", "Existing CAD tables are unchanged. Unclear Hatch grids or units require confirmation."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chỉ đổi giao diện HCE, không đổi cấu hình DWG, bảng hoặc kết quả.", "Changes only HCE appearance, not DWG settings, tables or results."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Kết quả trên dòng lệnh AutoCAD; chưa hỗ trợ xem trước hình học.", "Results appear in the AutoCAD command line; geometric preview is not supported."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chiều cao mã ô N/G/L trong bản vẽ (mm), áp dụng khi tạo mới.", "Height of N/G/L cell labels in the drawing (mm), applied to new objects."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Kiểm thử trên bản sao DWG/DXF trước khi đưa vào thi công.", "Test on a DWG/DXF copy before construction."),
+            new System.Collections.Generic.KeyValuePair<string,string>("HNL Tool: Cao mã ô phải lớn hơn 0 và không quá 10000 mm.", "HNL Tool: Cell label height must be greater than 0 and at most 10000 mm."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tắt HCE? AutoCAD và bảng đã tạo vẫn được giữ nguyên.", "Close HCE? AutoCAD and created tables remain unchanged."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tắt HCE: đóng giao diện; AutoCAD và bản vẽ vẫn mở.", "Close HCE; AutoCAD and the drawing remain open."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chọn Hatch, tính và đặt bảng CAD mới. Esc để hủy. ", "Select Hatch, calculate and place a new CAD table. Esc cancels. "),
+            new System.Collections.Generic.KeyValuePair<string,string>("HNL Tool: DWG đã đổi; chọn lại trước khi tính.", "HNL Tool: Drawing changed; select again before calculating."),
+            new System.Collections.Generic.KeyValuePair<string,string>("HNL Tool: Cao chữ bảng phải từ 0 đến 10000 mm.", "HNL Tool: Table text height must be from 0 to 10000 mm."),
+            new System.Collections.Generic.KeyValuePair<string,string>("HNL Tool: Dung sai phải từ 0 đến 10 mm.", "HNL Tool: Tolerance must be from 0 to 10 mm."),
+            new System.Collections.Generic.KeyValuePair<string,string>("HNL Tool: Cấu hình tấm không hợp lệ: ", "HNL Tool: Invalid panel settings: "),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đang chờ AutoCAD nhận lệnh HCECALC...", "Waiting for AutoCAD to receive HCECALC..."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đã đổi cấu hình - bảng vừa tạo theo ", "Settings changed - table created using "),
+            new System.Collections.Generic.KeyValuePair<string,string>("Kết thúc lệnh AutoCAD trước khi tính", "Finish the active AutoCAD command before calculating"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chỉ dùng với Tấm dài hoặc Kết hợp.", "Only used with Long or Combined panels."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Nhập dung sai lưới từ 0 đến 10 mm.", "Enter grid tolerance from 0 to 10 mm."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chỉ dùng khi Loại tấm là Kết hợp.", "Only used with Combined panel type."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Bật Sai số lưới để nhập dung sai.", "Enable grid tolerance to edit this value."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Mở HNL Ceiling Framing Pro (HCF)", "Open HNL Ceiling Framing Pro (HCF)"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Cấu hình lần tính tiếp theo: ", "Next calculation: "),
+            new System.Collections.Generic.KeyValuePair<string,string>("Khôi phục giao diện mặc định", "Reset appearance"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đối chiếu Golden (HCEGOLDEN)", "Compare Golden (HCEGOLDEN)"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chỉ kiểm tra, không sửa DWG.", "Read-only check; does not modify DWG."),
+            new System.Collections.Generic.KeyValuePair<string,string>("(Theo CTABLESTYLE hiện hành)", "(Follow current CTABLESTYLE)"),
+            new System.Collections.Generic.KeyValuePair<string,string>(" (không tự cập nhật bảng cũ)", " (existing tables unchanged)"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chuẩn bị phân tích Hatch...", "Preparing Hatch analysis..."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đã dừng hoặc hủy thao tác.", "Operation stopped or canceled."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Dùng chung giao diện HCE", "HCE interface preferences"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Quét Golden (read-only)", "Scan Golden (read-only)"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chọn Hatch và tạo bảng", "Select Hatch and create table"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Kiểm tra Hatch (HCEQA)", "Check Hatch (HCEQA)"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Theo Hatch (gốc/hướng)", "Follow Hatch (origin/direction)"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Kiểm tra Hatch đã chọn", "Check selected Hatch"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Cài đặt giao diện HCE", "HCE appearance settings"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Kích thước & kiểu chữ", "Size & text style"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Khoảng cách các khối", "Card spacing"),
+            new System.Collections.Generic.KeyValuePair<string,string>("02  Cài đặt tính tấm", "02  Panel settings"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Theo Layer hiện hành", "Follow current layer"),
+            new System.Collections.Generic.KeyValuePair<string,string>("(Theo bảng hiện tại)", "(Follow current table)"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Sẵn sàng tính tấm.", "Ready to calculate panels."),
+            new System.Collections.Generic.KeyValuePair<string,string>("HNL Tool - Tắt HCE", "HNL Tool - Close HCE"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tấm ngắn làm chính", "Short panels first"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Dung sai (0-10 mm)", "Tolerance (0–10 mm)"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tạo tài nguyên HNL", "Create HNL resources"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tấm dài làm chính", "Long panels first"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Cao chữ bảng (mm)", "Table text height (mm)"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Liệt kê mảnh biên", "List border pieces"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Khoảng cách dòng", "Row spacing"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chọn gốc + hướng", "Select origin + direction"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Khoảng cách cột", "Column spacing"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Ưu tiên kết hợp", "Combined priority"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Lớp và hiển thị", "Layers & display"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chi tiết (chậm)", "Detailed (slower)"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Phân tích Hatch", "Analyze Hatch"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Kiểm tra Golden", "Golden check"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Kiểu giao diện", "Appearance"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Theo giao diện", "Follow theme"),
+            new System.Collections.Generic.KeyValuePair<string,string>("01  Chọn Hatch", "01  Select Hatch"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chế độ liệt kê", "List mode"),
+            new System.Collections.Generic.KeyValuePair<string,string>("; cần tính lại", "; recalculate"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Hoàn tất bảng ", "Table completed: "),
+            new System.Collections.Generic.KeyValuePair<string,string>("Kiểm tra Hatch", "Check Hatch"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đang xử lý...", "Processing..."),
+            new System.Collections.Generic.KeyValuePair<string,string>("Cao chữ bảng=", "Table text height="),
+            new System.Collections.Generic.KeyValuePair<string,string>("Hướng tấm dài", "Long panel direction"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Kiểu bảng CAD", "CAD table style"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Cao mã ô (mm)", "Cell label height (mm)"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đóng cài đặt", "Close settings"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Màu nhấn HNL", "HNL accent"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Theo AutoCAD", "Follow AutoCAD"),
+            new System.Collections.Generic.KeyValuePair<string,string>("03  Kiểm tra", "03  Checks"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Kiểu chữ CAD", "CAD text style"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chế độ lưới", "Grid mode"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Sai số lưới", "Grid tolerance"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Chế độ màu", "Color mode"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tiêu chuẩn", "Standard"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Layer mã ô", "Cell label layer"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Layer bảng", "Table layer"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Trần chìm", "Concealed ceiling"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Đọc Hatch", "Read Hatch"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Ngôn ngữ", "Language"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Xanh HNL", "HNL blue"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Loại tấm", "Panel type"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tấm ngắn", "Short panels"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Căn lưới", "Grid alignment"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Bảng CAD", "CAD table"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Hiển thị", "Show"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tổng hợp", "Summary"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Ghép tấm", "Pack panels"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Lập bảng", "Create table"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Cài đặt", "Settings"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Màu chữ", "Text color"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Cổ điển", "Classic"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Xanh lá", "Green"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tắt HCE", "Close HCE"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Hệ trần", "Ceiling system"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tấm dài", "Long panels"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Kết hợp", "Combined"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Cỡ chữ", "Text size"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Thoáng", "Spacious"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Hệ tấm", "Panel system"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Theo X", "Along X"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Theo Y", "Along Y"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Sáng", "Light"),
+            new System.Collections.Generic.KeyValuePair<string,string>(" | chữ ", " | text "),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tối", "Dark"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Tím", "Purple"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Cam", "Orange"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Gọn", "Compact"),
+            new System.Collections.Generic.KeyValuePair<string,string>("Bật", "On"),
+        };
+        private static string Translate(string text, bool english)
+        {
+            if (!english || string.IsNullOrEmpty(text)) return text;
+            foreach(var pair in LocalText) text=text.Replace(pair.Key,pair.Value);
+            return text;
+        }
+        private string TranslateUi(string text) => Translate(text,English);
+        private sealed class ChoiceTranslation : System.Windows.Data.IValueConverter
+        {
+            private readonly bool _english;
+            private readonly bool _rawCadNames;
+            internal ChoiceTranslation(bool english,bool rawCadNames){_english=english;_rawCadNames=rawCadNames;}
+            public object Convert(object value,Type targetType,object parameter,CultureInfo culture)
+            {
+                var name=value as string ?? "";
+                if (_rawCadNames && name!="Theo Layer hiện hành" && name!="(Theo CTABLESTYLE hiện hành)" && name!="(Theo bảng hiện tại)") return name;
+                return Translate(name,_english);
+            }
+            public object ConvertBack(object value,Type targetType,object parameter,CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
+        }
+        private void ApplyLanguage()
+        {
+            if (_lastEnglish==English) return;
+            _lastEnglish=English;
+            foreach(var entry in _localTexts) entry.Key.Text=TranslateUi(entry.Value);
+            foreach(var entry in _localContents) entry.Key.Content=TranslateUi(entry.Value);
+            foreach(var entry in _localTips) entry.Key.ToolTip=TranslateUi(entry.Value);
+            foreach(var cb in _localCombos)
+            {
+                var rawCad=cb==_legacyLabelLayer || cb==_legacyTableLayer || cb==_legacyCadTableStyle || cb==_legacyTableStyle;
+                var converter=new ChoiceTranslation(English,rawCad);
+                var text=new FrameworkElementFactory(typeof(TextBlock));
+                text.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding(){Converter=converter});
+                text.SetValue(TextBlock.TextWrappingProperty,TextWrapping.NoWrap);
+                text.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);
+                text.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+                cb.ItemTemplate=new DataTemplate(){VisualTree=text};
+                if(!_localTips.ContainsKey(cb))
+                    cb.SetBinding(FrameworkElement.ToolTipProperty,new System.Windows.Data.Binding("SelectedItem"){Source=cb,Converter=converter});
+            }
+            if (_workStage!=null) { _workStage.Text=TranslateUi(_rawWorkStage); _workStage.ToolTip=_workStage.Text; }
+            if (_legacyValidation!=null) _legacyValidation.Text=TranslateUi(_rawValidation);
+            if (_stopHceButton!=null) System.Windows.Automation.AutomationProperties.SetName(_stopHceButton,TranslateUi("Tắt HCE"));
+            if (_appearanceGear!=null) System.Windows.Automation.AutomationProperties.SetName(_appearanceGear,TranslateUi("Cài đặt giao diện HCE"));
+            var profile=ActiveLegacyProfile();
+            if(profile!=null) RefreshSelectionState(profile);
+        }
+        private void SetValidation(string message)
+        {
+            _rawValidation=message;
+            if(_legacyValidation!=null) _legacyValidation.Text=TranslateUi(message);
+        }
+
         private void BindThemeTree(DependencyObject node)
         {
             if (node is FrameworkElement f)
@@ -604,6 +792,10 @@ namespace HNL.CeilingEstimator.AutoCAD
                     if(key!=null) bind.Add(new System.Collections.Generic.KeyValuePair<DependencyProperty,string>(locals.Current.Property,key));
                 }
                 foreach(var pair in bind) f.SetResourceReference(pair.Key,pair.Value);
+                if(f is TextBlock label && label!=_workStage && label!=_workPercent && label!=_legacyValidation && !string.IsNullOrEmpty(label.Text))
+                    _localTexts[label]=label.Text;
+                if(f is ContentControl content && !(f is ComboBox) && content.Content is string caption) _localContents[content]=caption;
+                if(f.ToolTip is string tip && f!=_workStage) _localTips[f]=tip;
                 if (f is TextBlock text && !_baseTextSizes.ContainsKey(text)) _baseTextSizes[text]=text.FontSize;
                 if (f is TextBox box)
                 {
@@ -613,6 +805,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                 }
                 if (f is ComboBox cb)
                 {
+                    _localCombos.Add(cb);
                     cb.SetResourceReference(Control.FontSizeProperty,"HceBodySize");
                     cb.SetResourceReference(Control.ForegroundProperty,"PrimaryText");
                     if(cb.ToolTip==null) cb.SetBinding(FrameworkElement.ToolTipProperty,new System.Windows.Data.Binding("SelectedItem"){Source=cb});
@@ -664,6 +857,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                     entry.Key.SelectedItem=value;
                 }
             }finally{_loadingAppearance=false;}
+            ApplyLanguage();
         }
 
         private WpfBorder BuildAppearancePanel()
@@ -679,6 +873,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             head.Children.Add(Text("Dùng chung giao diện HCE",HintTextSize,_muted,FontWeights.Normal));
             stack.Children.Add(Card(head));
             var fields=new StackPanel();
+            AddAppearanceChoice(fields,"Ngôn ngữ",nameof(HceUiPreferences.Language),HceUiPreferences.Languages);
             AddAppearanceChoice(fields,"Kiểu giao diện",nameof(HceUiPreferences.AppearanceKind),HceUiPreferences.AppearanceKinds);
             AddAppearanceChoice(fields,"Chế độ màu",nameof(HceUiPreferences.ThemeMode),HceUiPreferences.ThemeModes);
             AddAppearanceChoice(fields,"Màu nhấn HNL",nameof(HceUiPreferences.AccentColor),HceUiPreferences.AccentColors);
@@ -689,11 +884,11 @@ namespace HNL.CeilingEstimator.AutoCAD
             AddAppearanceChoice(fields,"Khoảng cách các khối",nameof(HceUiPreferences.CardSpacing),HceUiPreferences.SpacingModes);
             var reset=new WpfButton { Content="Khôi phục giao diện mặc định", MinHeight=27, Margin=new Thickness(0,6,0,4) };
             reset.Click+=(o,e)=>{
-                if(System.Windows.MessageBox.Show("Khôi phục riêng giao diện HCE? Không đổi cấu hình tính tấm hoặc bản vẽ.","HNL Tool",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No)!=System.Windows.MessageBoxResult.Yes)return;
+                if(System.Windows.MessageBox.Show(TranslateUi("Khôi phục riêng giao diện HCE? Không đổi cấu hình tính tấm hoặc bản vẽ."),"HNL Tool",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No)!=System.Windows.MessageBoxResult.Yes)return;
                 _appearance.Reset();ApplyAppearance();_appearance.Save();
             };
             fields.Children.Add(reset);
-            reset.ToolTip="Chỉ đổi giao diện HCE (Tiếng Việt), không đổi cấu hình DWG, bảng hoặc kết quả.";// No permanent explanatory footer.
+            reset.ToolTip="Chỉ đổi giao diện HCE, không đổi cấu hình DWG, bảng hoặc kết quả.";// No permanent explanatory footer.
             stack.Children.Add(Card(fields));
             var overlay = new WpfBorder { Background=_background, Child=Scroll(stack), Visibility=System.Windows.Visibility.Collapsed };
             return overlay;
@@ -858,7 +1053,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             _appearancePanel=BuildAppearancePanel();
             Grid.SetRow(_appearancePanel,0);root.Children.Add(_appearancePanel);
 
-            // Compact data-driven progress; height remains fixed on every stage.
+            // Compact data-driven progress; no empty stripe or placeholder at idle.
             var strip = new Grid();
             strip.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             strip.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -876,7 +1071,8 @@ namespace HNL.CeilingEstimator.AutoCAD
                 VerticalAlignment = VerticalAlignment.Center
             };
             stageRow.Children.Add(_workIndicator);
-            _workStage = Text("Sẵn sàng tính tấm.", 11, _primary, FontWeights.SemiBold);
+            _workStage = Text("Sẵn sàng tính tấm.", BodyTextSize, _primary, FontWeights.SemiBold);
+            _workStage.Name = "hceStatusStage";
             _workStage.TextWrapping = TextWrapping.NoWrap;
             _workStage.TextTrimming = TextTrimming.CharacterEllipsis;
             _workStage.VerticalAlignment = VerticalAlignment.Center;
@@ -885,33 +1081,23 @@ namespace HNL.CeilingEstimator.AutoCAD
             stageRow.Children.Add(_workStage);
             top.Children.Add(stageRow);
 
-            _workPercent = Text("—", 14, _accent, FontWeights.Bold);
-            _workPercent.HorizontalAlignment = HorizontalAlignment.Center;
+            _workPercent = Text("", BodyTextSize, _accent, FontWeights.SemiBold);
+            _workPercent.Name = "hceStatusPercent";
             _workPercent.VerticalAlignment = VerticalAlignment.Center;
-            _workPercent.TextAlignment = System.Windows.TextAlignment.Center;
-            _workPercent.MinWidth = 40;
-            var percentBadge = new WpfBorder
-            {
-                Child = _workPercent,
-                MinWidth = 58, MinHeight = 26,
-                Background = _accentSoft, BorderBrush = _border,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(5),
-                Padding = new Thickness(5, 1, 5, 1),
-                Margin = new Thickness(7, 0, 0, 0),
-                ToolTip = "Tiến độ theo công đoạn HCE. Khi Core đang bận, AutoCAD có thể chờ cập nhật."
-            };
-            Grid.SetColumn(percentBadge, 1);
-            top.Children.Add(percentBadge);
+            _workPercent.Margin = new Thickness(9, 0, 0, 0);
+            _workPercent.Visibility = System.Windows.Visibility.Collapsed;
+            Grid.SetColumn(_workPercent, 1);
+            top.Children.Add(_workPercent);
             strip.Children.Add(top);
 
             _workProgress = new ProgressBar
             {
-                Minimum = 0, Maximum = 100, Value = 0, Height = 6,
+                Name = "hceStatusProgress", Minimum = 0, Maximum = 100, Value = 0, Height = 5,
+                Visibility = System.Windows.Visibility.Collapsed,
                 IsIndeterminate = false,
                 Foreground = _accent, Background = _border,
                 BorderThickness = new Thickness(0),
-                Margin = new Thickness(0, 6, 0, 0),
+                Margin = new Thickness(0, 4, 0, 0),
                 ToolTip = "Phần trăm HCE theo từng giai đoạn: đọc Hatch, phân tích, ghép tấm, lập bảng."
             };
             Grid.SetRow(_workProgress, 1);
@@ -921,7 +1107,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             {
                 Background = _surface, BorderBrush = _border,
                 BorderThickness = new Thickness(0, 1, 0, 0),
-                Padding = new Thickness(10, 5, 10, 7), Child = strip
+                Name = "hceStatusFooter", Padding = new Thickness(10, 4, 10, 4), Child = strip
             };
             Grid.SetRow(progressFooter, 1);
             root.Children.Add(progressFooter);
@@ -1017,24 +1203,24 @@ namespace HNL.CeilingEstimator.AutoCAD
 
             var stageText = string.IsNullOrWhiteSpace(stage) ? "Đang xử lý..." : stage;
             var value = Math.Max(0, Math.Min(100, percent));
-            var idle = !indeterminate && value == 0 &&
-                (stageText == "Sẵn sàng tính tấm." || stageText.StartsWith("Đã đổi cấu hình", StringComparison.Ordinal));
-            var canceled = !indeterminate && value == 0 &&
-                stageText == "Đã dừng hoặc hủy thao tác.";
-            var completed = !indeterminate && value == 100 &&
-                !HcePaletteService.IsCalculating;
+            var ready = !indeterminate && value == 0 && stageText == "Sẵn sàng tính tấm.";
+            var stale = !indeterminate && value == 0 && stageText.StartsWith("Đã đổi cấu hình", StringComparison.Ordinal);
+            var canceled = !indeterminate && value == 0 && stageText == "Đã dừng hoặc hủy thao tác.";
+            var running = !ready && !stale && !canceled && (indeterminate || HcePaletteService.IsCalculating || (value > 0 && value < 100));
+            var completed = !running && !indeterminate && value == 100;
 
-            _workStage.Text = stageText;
-            _workStage.ToolTip = stageText;
-            _workProgress.IsIndeterminate = indeterminate;
-            if (!indeterminate)
-                _workProgress.Value = idle || canceled ? 0 : value;
-            _workPercent.Text = idle || canceled ? "—" :
-                (indeterminate ? "···" : value.ToString(CultureInfo.InvariantCulture) + "%");
+            _rawWorkStage = stageText;
+            _workStage.Text = TranslateUi(stageText);
+            _workStage.ToolTip = _workStage.Text;
+            _workProgress.Visibility = running ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+            _workProgress.IsIndeterminate = running && indeterminate;
+            if (!indeterminate) _workProgress.Value = ready || stale || canceled ? 0 : value;
+            _workPercent.Visibility = completed || (running && !indeterminate) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+            _workPercent.Text = _workPercent.Visibility == System.Windows.Visibility.Visible ? value.ToString(CultureInfo.InvariantCulture) + "%" : "";
             if (_workIndicator != null)
             {
-                if(completed || canceled) _workIndicator.Background=completed?_workSuccess:_workCanceled;
-                else _workIndicator.SetResourceReference(WpfBorder.BackgroundProperty,idle?"SecondaryText":"AccentStrong");
+                if (completed || stale || canceled) _workIndicator.Background=completed?_workSuccess:_workCanceled;
+                else _workIndicator.SetResourceReference(WpfBorder.BackgroundProperty,ready?"SecondaryText":"AccentStrong");
             }
             if (_stopHceButton != null)
                 _stopHceButton.IsEnabled = !HcePaletteService.IsCalculating;
@@ -1044,8 +1230,8 @@ namespace HNL.CeilingEstimator.AutoCAD
         {
             if (HcePaletteService.IsCalculating) return;
             var confirmation = System.Windows.MessageBox.Show(
-                "Tắt HCE? AutoCAD và bảng đã tạo vẫn được giữ nguyên.",
-                "HNL Tool - Tắt HCE",
+                TranslateUi("Tắt HCE? AutoCAD và bảng đã tạo vẫn được giữ nguyên."),
+                TranslateUi("HNL Tool - Tắt HCE"),
                 System.Windows.MessageBoxButton.YesNo,
                 System.Windows.MessageBoxImage.Question,
                 System.Windows.MessageBoxResult.No);
@@ -1383,7 +1569,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             if (active == null || active.Database.UnmanagedObject != document.Database.UnmanagedObject)
             {
                 if (_legacyValidation != null)
-                    _legacyValidation.Text = "HNL Tool: DWG đã đổi; chọn lại trước khi tính.";
+                    SetValidation("HNL Tool: DWG đã đổi; chọn lại trước khi tính.");
                 return false;
             }
             var profile = HceLegacyProfiles.For(document.Database);
@@ -1399,14 +1585,14 @@ namespace HNL.CeilingEstimator.AutoCAD
                 (moduleChoice != "S" && moduleChoice != "D" && moduleChoice != "M"))
             {
                 if (_legacyValidation != null)
-                    _legacyValidation.Text = "HNL Tool: Chọn đầy đủ Hệ trần / Loại tấm / Chế độ lưới trước khi tính.";
+                    SetValidation("HNL Tool: Chọn đầy đủ Hệ trần / Loại tấm / Chế độ lưới trước khi tính.");
                 return false;
             }
             if (!TryParseUiMm(_legacyTableHeight.Text, out var tableHeight) ||
                 tableHeight < 0 || tableHeight > 10000)
             {
                 if (_legacyValidation != null)
-                    _legacyValidation.Text = "HNL Tool: Cao chữ bảng phải từ 0 đến 10000 mm.";
+                    SetValidation("HNL Tool: Cao chữ bảng phải từ 0 đến 10000 mm.");
                 _legacyTableHeight.Focus();
                 return false;
             }
@@ -1414,7 +1600,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                 labelHeight <= 0 || labelHeight > 10000)
             {
                 if (_legacyValidation != null)
-                    _legacyValidation.Text = "HNL Tool: Cao mã ô phải lớn hơn 0 và không quá 10000 mm.";
+                    SetValidation("HNL Tool: Cao mã ô phải lớn hơn 0 và không quá 10000 mm.");
                 _legacyLabelHeight.Focus();
                 return false;
             }
@@ -1432,7 +1618,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                     tolerance < 0 || tolerance > 10)
                 {
                     if (_legacyValidation != null)
-                        _legacyValidation.Text = "HNL Tool: Dung sai phải từ 0 đến 10 mm.";
+                        SetValidation("HNL Tool: Dung sai phải từ 0 đến 10 mm.");
                     _legacyTolerance?.Focus();
                     return false;
                 }
@@ -1452,7 +1638,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             catch (System.Exception ex)
             {
                 if (_legacyValidation != null)
-                    _legacyValidation.Text = "HNL Tool: Cấu hình tấm không hợp lệ: " + ex.Message;
+                    SetValidation("HNL Tool: Cấu hình tấm không hợp lệ: " + ex.Message);
                 return false;
             }
 
@@ -1471,7 +1657,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             profile.CadTableStyle = candidate.CadTableStyle;
             profile.LabelLayer=candidate.LabelLayer;
             profile.TableLayer=candidate.TableLayer;
-            if (_legacyValidation != null) _legacyValidation.Text = string.Empty;
+            if (_legacyValidation != null) SetValidation(string.Empty);
             RefreshSelectionState(profile);
             HceLegacyProfiles.Queue(document.Database, candidate);
             document.Editor.WriteMessage(
@@ -1493,7 +1679,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                 value >= 0 && value <= 10)
             {
                 profile.Tolerance = value;
-                if (_legacyValidation != null) _legacyValidation.Text = "";
+                if (_legacyValidation != null) SetValidation("");
                 // A numeric blur must not rebuild all ComboBoxes and reset S/D/M.
                 if (_legacyTolerance != null)
                     _legacyTolerance.Text = value.ToString("0.###", CultureInfo.CurrentCulture);
@@ -1502,7 +1688,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             else
             {
                 if (_legacyValidation != null)
-                    _legacyValidation.Text = "HNL Tool: Dung sai phải từ 0 đến 10 mm.";
+                    SetValidation("HNL Tool: Dung sai phải từ 0 đến 10 mm.");
             }
         }
 
@@ -1516,12 +1702,12 @@ namespace HNL.CeilingEstimator.AutoCAD
             {
                 var changed = Math.Abs(profile.TableTextHeight - value) > 1e-9;
                 profile.TableTextHeight = value;
-                if (_legacyValidation != null) _legacyValidation.Text = string.Empty;
+                if (_legacyValidation != null) SetValidation(string.Empty);
                 UpdateNextCalculationHint(profile);
                 if (changed) MarkResultsOutdated();
             }
             else if (_legacyValidation != null)
-                _legacyValidation.Text = "HNL Tool: Cao chữ bảng phải từ 0 đến 10000 mm.";
+                SetValidation("HNL Tool: Cao chữ bảng phải từ 0 đến 10000 mm.");
         }
 
         private void SaveLegacyCutList(bool enabled)
@@ -1542,10 +1728,10 @@ namespace HNL.CeilingEstimator.AutoCAD
                 height > 0 && height <= 10000)
             {
                 profile.LabelTextHeight = height;
-                if (_legacyValidation != null) _legacyValidation.Text = string.Empty;
+                if (_legacyValidation != null) SetValidation(string.Empty);
             }
             else if (_legacyValidation != null)
-                _legacyValidation.Text = "HNL Tool: Cao mã ô phải lớn hơn 0 và không quá 10000 mm.";
+                SetValidation("HNL Tool: Cao mã ô phải lớn hơn 0 và không quá 10000 mm.");
         }
 
         private ComboBox AddLayerChoice(StackPanel host,string label,string id,bool forLabel)
@@ -1699,14 +1885,14 @@ namespace HNL.CeilingEstimator.AutoCAD
         {
             if (_nextCalculationButton == null) return;
             var typedHeight = _legacyTableHeight?.Text;
-            _nextCalculationButton.ToolTip = "Chọn Hatch, tính và đặt bảng CAD mới. Esc để hủy. " +
+            _nextCalculationButton.ToolTip = TranslateUi("Chọn Hatch, tính và đặt bảng CAD mới. Esc để hủy. " +
                 "Kết quả trên dòng lệnh AutoCAD; chưa hỗ trợ xem trước hình học. " +
                 "Bảng CAD cũ giữ nguyên. Hatch chưa rõ lưới hoặc đơn vị cần xác nhận.\n" +
                 "Cấu hình lần tính tiếp theo: " + ModeText(profile) +
                 " | Cao chữ bảng=" +
                 (string.IsNullOrWhiteSpace(typedHeight)
                     ? profile.TableTextHeight.ToString("0.###", CultureInfo.InvariantCulture)
-                    : typedHeight.Trim()) + " mm";
+                    : typedHeight.Trim()) + " mm");
         }
 
         // Compare the displayed options with the precise settings used to
@@ -1786,21 +1972,21 @@ namespace HNL.CeilingEstimator.AutoCAD
             if (_legacySelectors.TryGetValue("Priority", out var priority))
             {
                 priority.IsEnabled = profile.Module == "M";
-                priority.ToolTip = "Chỉ dùng khi Loại tấm là Kết hợp.";
+                priority.ToolTip = TranslateUi("Chỉ dùng khi Loại tấm là Kết hợp.");
                 ToolTipService.SetShowOnDisabled(priority, true);
             }
             if (_legacySelectors.TryGetValue("Direction", out var direction))
             {
                 direction.IsEnabled = profile.Module != "S";
-                direction.ToolTip = "Chỉ dùng với Tấm dài hoặc Kết hợp.";
+                direction.ToolTip = TranslateUi("Chỉ dùng với Tấm dài hoặc Kết hợp.");
                 ToolTipService.SetShowOnDisabled(direction, true);
             }
             if (_legacyTolerance != null)
             {
                 _legacyTolerance.IsEnabled = profile.SnapEnabled;
-                _legacyTolerance.ToolTip = profile.SnapEnabled
+                _legacyTolerance.ToolTip = TranslateUi(profile.SnapEnabled
                     ? "Nhập dung sai lưới từ 0 đến 10 mm."
-                    : "Bật Sai số lưới để nhập dung sai.";
+                    : "Bật Sai số lưới để nhập dung sai.");
                 ToolTipService.SetShowOnDisabled(_legacyTolerance, true);
             }
             if (_legacyCutList != null &&
@@ -1856,7 +2042,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                 if (_legacyCutMode != null)
                     _legacyCutMode.SelectedIndex = profile.CutListMode == "D" ? 1 : 0;
                 RefreshSelectionState(profile);
-                if (_legacyValidation != null) _legacyValidation.Text = "";
+                if (_legacyValidation != null) SetValidation("");
                 _lastLegacyDatabaseKey = doc.Database.UnmanagedObject;
             }
             finally { _loadingLegacyControls = false; }
