@@ -593,6 +593,8 @@ namespace HNL.CeilingEstimator.AutoCAD
         private bool? _lastEnglish;
         private bool English => _appearance.Language == "English";
         private static readonly System.Collections.Generic.KeyValuePair<string,string>[] LocalText = {
+            new System.Collections.Generic.KeyValuePair<string,string>(" | Liệt kê: ", " | Cut list: "),
+            new System.Collections.Generic.KeyValuePair<string,string>("Không liệt kê", "Off"),
             new System.Collections.Generic.KeyValuePair<string,string>("Đổi loại tấm không tự cập nhật bảng CAD cũ.", "Changing panel type does not update existing CAD tables."),
             new System.Collections.Generic.KeyValuePair<string,string>("Hoàn tất tạo bảng CAD.", "CAD table created."),
             new System.Collections.Generic.KeyValuePair<string,string>("Bắt đầu đọc Hatch.", "Starting Hatch scan."),
@@ -1907,7 +1909,8 @@ namespace HNL.CeilingEstimator.AutoCAD
                 " | Cao chữ bảng=" +
                 (string.IsNullOrWhiteSpace(typedHeight)
                     ? profile.TableTextHeight.ToString("0.###", CultureInfo.InvariantCulture)
-                    : typedHeight.Trim()) + " mm");
+                    : typedHeight.Trim()) + " mm | Liệt kê: " +
+                (profile.CutListEnabled ? (profile.CutListMode == "D" ? "Chi tiết (chậm)" : "Tổng hợp") : "Không liệt kê"));
         }
 
         // Compare the displayed options with the precise settings used to
