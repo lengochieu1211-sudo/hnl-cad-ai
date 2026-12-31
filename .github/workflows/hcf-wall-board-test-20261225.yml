@@ -1,4 +1,4 @@
-name: HCF Double Wall Deep Audit TEST 0babf26 Universal 2019-2027 Matrix
+name: HCF Block Layer and Liquid Glass TEST 5f1d16f Universal 2019-2027 Matrix
 
 on:
   push:
@@ -29,9 +29,9 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          git merge-base --is-ancestor "0babf263d2788f43f6fd874c6dfbcdd4793ccdad" HEAD
+          git merge-base --is-ancestor "5f1d16f198c896b09b4bbb438bf8f1af80433a58" HEAD
           if ($LASTEXITCODE -ne 0) { throw "Unexpected reviewed source ancestry" }
-          git diff --exit-code "0babf263d2788f43f6fd874c6dfbcdd4793ccdad" HEAD -- incubator/hnl-vxt-pro
+          git diff --exit-code "5f1d16f198c896b09b4bbb438bf8f1af80433a58" HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
         with:
@@ -41,7 +41,7 @@ jobs:
       - name: Exact review source contracts
         shell: pwsh
         run: |
-          foreach ($script in @('deep_audit_ui_transaction_contract.py','boundary_snapshot_source_contract.py','full_feature_ui_source_contract.py','region_overlap_pointpick_contract.py','ocs_boundary_contract.py','vietnamese_prompt_contract.py','selection_feedback_contract.py','direction_cancel_contract.py','language_reset_stop_contract.py','shared_settings_theme_contract.py')) {
+          foreach ($script in @('deep_audit_ui_transaction_contract.py','boundary_snapshot_source_contract.py','full_feature_ui_source_contract.py','region_overlap_pointpick_contract.py','ocs_boundary_contract.py','vietnamese_prompt_contract.py','selection_feedback_contract.py','direction_cancel_contract.py','language_reset_stop_contract.py','shared_settings_theme_contract.py','block_source_layer_contract.py')) {
             python (Join-Path "$env:VXT_ROOT/tests" $script)
             if ($LASTEXITCODE -ne 0) { throw "$script failed" }
           }
@@ -409,7 +409,7 @@ jobs:
         run: dotnet run --project "$env:VXT_ROOT\tests\HNL.VXT.UI.Smoke\HNL.VXT.UI.Smoke.csproj" -c Release -- "$env:VXT_ROOT\ci-ui-preview"
       - uses: actions/upload-artifact@v4
         with:
-          name: HNL-HCF-0babf26-WPF-SETTINGS-SCREENSHOTS
+          name: HNL-HCF-5f1d16f-WPF-SETTINGS-SCREENSHOTS
           path: ${{ env.VXT_ROOT }}/ci-ui-preview/*.png
           if-no-files-found: error
 
@@ -472,9 +472,9 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          git merge-base --is-ancestor "0babf263d2788f43f6fd874c6dfbcdd4793ccdad" HEAD
+          git merge-base --is-ancestor "5f1d16f198c896b09b4bbb438bf8f1af80433a58" HEAD
           if ($LASTEXITCODE -ne 0) { throw "Unexpected reviewed source ancestry" }
-          git diff --exit-code "0babf263d2788f43f6fd874c6dfbcdd4793ccdad" HEAD -- incubator/hnl-vxt-pro
+          git diff --exit-code "5f1d16f198c896b09b4bbb438bf8f1af80433a58" HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - uses: actions/setup-dotnet@v4
         with:
@@ -534,9 +534,9 @@ jobs:
       - name: Verify exact reviewed HCF source
         shell: pwsh
         run: |
-          git merge-base --is-ancestor "0babf263d2788f43f6fd874c6dfbcdd4793ccdad" HEAD
+          git merge-base --is-ancestor "5f1d16f198c896b09b4bbb438bf8f1af80433a58" HEAD
           if ($LASTEXITCODE -ne 0) { throw "Unexpected reviewed source ancestry" }
-          git diff --exit-code "0babf263d2788f43f6fd874c6dfbcdd4793ccdad" HEAD -- incubator/hnl-vxt-pro
+          git diff --exit-code "5f1d16f198c896b09b4bbb438bf8f1af80433a58" HEAD -- incubator/hnl-vxt-pro
           if ($LASTEXITCODE -ne 0) { throw "HCF source differs from reviewed TEST" }
       - name: Download all certified bridge artifacts
         uses: actions/download-artifact@v4
@@ -594,7 +594,7 @@ jobs:
           Get-Content $sha
       - uses: actions/upload-artifact@v4
         with:
-          name: HNL-HCF-0babf26-Universal-TEST-AutoCAD2019-2027
+          name: HNL-HCF-5f1d16f-Universal-TEST-AutoCAD2019-2027
           path: |
             ${{ env.VXT_ROOT }}/artifacts/universal-installer/HNL_Ceiling_Framing_Pro_Universal_Setup_7.0.0-beta.1.exe
             ${{ env.VXT_ROOT }}/artifacts/universal-installer/HNL_Ceiling_Framing_Pro_Universal_Setup_7.0.0-beta.1.exe.sha256.txt
