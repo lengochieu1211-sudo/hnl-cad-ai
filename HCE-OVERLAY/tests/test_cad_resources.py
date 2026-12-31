@@ -16,7 +16,7 @@ checks=[
 ("no database current-style write",all(x not in cad for x in ('database.Clayer=','database.Textstyle=','database.Tablestyle=','SetSystemVariable','Erase('))),
 ("new output layer validation",all(x in cad for x in ('layer.IsDependent','layer.IsLocked','layer.IsFrozen','layer.IsOff'))),
 ("selected layer snapshot and outdated",all(x in ui for x in ('candidate.LabelLayer=','candidate.TableLayer=','profile.LabelLayer=candidate.LabelLayer','profile.TableLayer=candidate.TableLayer','settings.LabelLayer','settings.TableLayer','settings.TableTextStyle','settings.CadTableStyle'))),
-("no resource creation on UI readback", 'private void RefreshOutputLayers' in ui and 'CommandButton("Tạo tài nguyên HNL","HCESTYLE",false)' in ui and 'CommandMethod("HCESTYLE", CommandFlags.Modal)' in cmd),
+("no resource creation on UI readback", 'private void RefreshOutputLayers' in ui and 'CommandButton("Tạo tài nguyên HNL","HCESTYLE",false)' not in ui and 'CommandMethod("HCESTYLE", CommandFlags.Modal)' in cmd),
 ]
 for n,passed in checks:print(("PASS" if passed else "FAIL")+" "+n)
 assert all(p for _,p in checks)

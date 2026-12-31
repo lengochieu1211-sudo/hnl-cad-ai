@@ -611,7 +611,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             new System.Collections.Generic.KeyValuePair<string,string>("Đọc Hatch: ", "Reading Hatch: "),
             new System.Collections.Generic.KeyValuePair<string,string>("Phân tích Hatch: ", "Analyzing Hatch: "),
             new System.Collections.Generic.KeyValuePair<string,string>("Cao chữ bảng: 0 = theo TableStyle. Dùng số dương để đặt chiều cao chữ (mm) cho bảng CAD mới. Chiều rộng cột và chiều cao hàng tự khớp MTEXT; bảng CAD cũ không tự cập nhật.", "Table text height: 0 uses TableStyle; a positive value sets text height (mm) for the new CAD table. Rows and columns fit MTEXT; existing tables are unchanged."),
-            new System.Collections.Generic.KeyValuePair<string,string>("Tạo các mục còn thiếu: HNL_HCE_LABEL, HNL_HCE_TABLE, HNL_TEXT, HNL_TABLE từ lựa chọn hiện tại. Có xác nhận; không ghi đè tên trùng, không đổi kiểu đang dùng.", "Creates missing HNL_HCE_LABEL, HNL_HCE_TABLE, HNL_TEXT, HNL_TABLE from current choices. Confirmation required; existing names and active styles are unchanged."),
+
             new System.Collections.Generic.KeyValuePair<string,string>("Module khung trần chìm thuộc HNL Ceiling Framing Pro (HCF). Chức năng tính tấm trong HCE không thay thế thuật toán xương trần.", "Concealed framing belongs to HNL Ceiling Framing Pro (HCF). HCE panel calculation does not replace framing."),
             new System.Collections.Generic.KeyValuePair<string,string>("Theo Layer hiện hành nếu không chọn. Chỉ áp dụng cho đối tượng mới; Layer cũ không đổi.", "Uses current layer if unspecified. Applies only to new objects; existing layers are unchanged."),
             new System.Collections.Generic.KeyValuePair<string,string>("Chế độ liệt kê mảnh cắt chỉ áp dụng cho bảng mới. Bảng CAD đã tạo không tự cập nhật.", "Cut-piece list mode applies only to new tables. Existing tables do not update automatically."),
@@ -669,7 +669,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             new System.Collections.Generic.KeyValuePair<string,string>("HNL Tool - Tắt HCE", "HNL Tool - Close HCE"),
             new System.Collections.Generic.KeyValuePair<string,string>("Tấm ngắn làm chính", "Short panels first"),
             new System.Collections.Generic.KeyValuePair<string,string>("Dung sai (0-10 mm)", "Tolerance (0–10 mm)"),
-            new System.Collections.Generic.KeyValuePair<string,string>("Tạo tài nguyên HNL", "Create HNL resources"),
+
             new System.Collections.Generic.KeyValuePair<string,string>("Tấm dài làm chính", "Long panels first"),
             new System.Collections.Generic.KeyValuePair<string,string>("Cao chữ bảng (mm)", "Table text height (mm)"),
             new System.Collections.Generic.KeyValuePair<string,string>("Liệt kê mảnh biên", "List border pieces"),
@@ -1377,9 +1377,8 @@ namespace HNL.CeilingEstimator.AutoCAD
             Grid.SetColumn(_legacyTableStyle, 1);
             styleRow.Children.Add(_legacyTableStyle);
             sizes.Children.Add(styleRow);
-            var makeResources=CommandButton("Tạo tài nguyên HNL","HCESTYLE",false);
-            makeResources.ToolTip="Tạo các mục còn thiếu: HNL_HCE_LABEL, HNL_HCE_TABLE, HNL_TEXT, HNL_TABLE từ lựa chọn hiện tại. Có xác nhận; không ghi đè tên trùng, không đổi kiểu đang dùng.";
-            resources.Children.Add(makeResources);
+
+            // Resource creation remains the explicit HCESTYLE CAD command, not a palette button.
             // HCE creates text/table output, not Dimension entities. Do not invent DimStyle
             // controls or explanatory notes; supported settings remain separated by purpose.
 

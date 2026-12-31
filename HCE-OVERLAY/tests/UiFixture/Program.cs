@@ -98,8 +98,8 @@ internal static class Program {
             gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
             Check("actual calculator preserved "+skin,mode.IsVisible&&mode.SelectedIndex==1&&profile.Module=="D");
             Save(window,view,dest,i.ToString("00")+"-calculator");
-            var resourceButton=Walk((DependencyObject)layerGroup.Content).OfType<Button>().Single();
-            resourceButton.BringIntoView();Flush(view);Save(window,view,dest,i.ToString("00")+"-layer-size-settings");
+            Check("layer card has selectors only; no resource command button "+skin,!Walk((DependencyObject)layerGroup.Content).OfType<Button>().Any());
+            tableLayer.BringIntoView();Flush(view);Save(window,view,dest,i.ToString("00")+"-layer-size-settings");
             Check("resource controls readable "+skin,tableHeight.ActualHeight>=27&&labelLayer.ActualHeight>=27&&tableStyle.ActualWidth>30&&layerGroup.IsExpanded&&sizeGroup.IsExpanded);
             VerifyScrollMotion(window,view,mode,skin+" dark",skin=="Liquid Glass"||skin=="Liquid Glass Premium");
             mode.IsDropDownOpen=true;Flush(view);Check("native WPF dropdown opens "+skin,mode.IsDropDownOpen);
@@ -133,9 +133,7 @@ internal static class Program {
         labelHeight.BringIntoView();Flush(view);Save(window,view,dest,"07-narrow-size-settings");
         tableLayer.BringIntoView();Flush(view);Save(window,view,dest,"07-narrow-layer-settings");
         Check("appearance changes do not overwrite new split group data",profile.CadTableStyle=="User_Table"&&profile.TableTextStyle=="User_Text"&&Math.Abs(profile.TableTextHeight-125)<1e-9&&Math.Abs(profile.LabelTextHeight-150)<1e-9);
-        var createResources=Walk(view).OfType<Button>().Single(x=>string.Equals(x.Content as string,"Tạo tài nguyên HNL",StringComparison.Ordinal));
-        createResources.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check("explicit resource command route only",Host.DocumentManager.MdiActiveDocument.Commands.SequenceEqual(new[]{"HCESTYLE\n"}));
+        Check("palette has no resource creation button or implicit command",!Walk(view).OfType<Button>().Any(x=>Equals(x.Content,"Tạo tài nguyên HNL")||Equals(x.Content,"Create HNL resources"))&&Host.DocumentManager.MdiActiveDocument.Commands.Count==0);
         var stage=Walk(view).OfType<TextBlock>().Single(x=>x.Name=="hceStatusStage");
         var percent=Walk(view).OfType<TextBlock>().Single(x=>x.Name=="hceStatusPercent");
         var bar=Walk(view).OfType<ProgressBar>().Single(x=>x.Name=="hceStatusProgress");
