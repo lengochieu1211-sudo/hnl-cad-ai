@@ -145,6 +145,60 @@ namespace HNL.VXT.UI.Smoke
                     Require(ReferenceEquals(skin, Find<ComboBox>(view, c => Equals(c.Tag, "Kiểu giao diện"))), "same settings instance retained");
                 }
 
+                // Exercise real ScrollViewer movement in both Liquid Glass variants/modes.
+                // The hold changes only inherited hover paint state, not templates or resources.
+                var scrollTheme = Find<ComboBox>(view, c => Equals(c.Tag, "Chế độ màu"));
+                Require(scrollTheme!=null,"live color-mode selector");
+                var oldSkin = skin.SelectedItem;
+                var oldMode = scrollTheme.SelectedItem;
+                window.Height=420;Drain(view);
+                foreach(var choice in choices)
+                {
+                    bool liquid=choice=="Liquid Glass"||choice=="Liquid Glass Premium";
+                    foreach(var mode in liquid?new[]{"Sáng","Tối"}:new[]{"Tối"})
+                    {
+                        if(!view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}
+                        skin.SelectedItem=choice;Drain(view);
+                        scrollTheme.SelectedItem=mode;Drain(view);
+                        gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
+                        var scroll=Find<ScrollViewer>(view,v=>v.IsVisible&&v.Content is StackPanel&&v.ScrollableHeight>40);
+                        Require(scroll!=null,"concealed form is genuinely scrollable");
+                        var button=Find<Button>(scroll,v=>v.IsVisible);
+                        Require(button!=null,"scrollable form contains actual button");
+                        scroll.ScrollToTop();Drain(view);
+                        WaitScrollIdle(view);
+                        var originalBrush=view.Resources["InputBackground"];
+                        var originalTemplate=button.Template;
+                        bool downObserved=false,upObserved=false;
+                        ScrollChangedEventHandler observe=(sender,args)=>
+                        {
+                            if(!ReferenceEquals(args.OriginalSource,scroll)||args.VerticalChange==0)return;
+                            Require(VxtPaletteView.GetSuppressScrollHover(view)==liquid&&
+                                VxtPaletteView.GetSuppressScrollHover(button)==liquid,"hover hold inherited only in Liquid Glass");
+                            if(args.VerticalChange>0)downObserved=true;else upObserved=true;
+                        };
+                        view.AddHandler(ScrollViewer.ScrollChangedEvent,observe,true);
+                        try
+                        {
+                            scroll.ScrollToVerticalOffset(Math.Min(100,scroll.ScrollableHeight));Drain(view);
+                            Require(scroll.VerticalOffset>0&&downObserved,"real downward scroll");
+                            scroll.ScrollToTop();Drain(view);
+                            Require(scroll.VerticalOffset<0.1&&upObserved,"real upward scroll");
+                        }
+                        finally {view.RemoveHandler(ScrollViewer.ScrollChangedEvent,observe);}
+                        Require(ReferenceEquals(originalBrush,view.Resources["InputBackground"])&&
+                            ReferenceEquals(originalTemplate,button.Template),"scroll does not recreate glass brush or template");
+                        WaitScrollIdle(view);
+                        Require(!VxtPaletteView.GetSuppressScrollHover(view)&&!VxtPaletteView.GetSuppressScrollHover(button),"normal hover restored after idle");
+                    }
+                }
+                window.Height=740;Drain(view);
+                if(!view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}
+                skin.SelectedItem=oldSkin;Drain(view);
+                scrollTheme.SelectedItem=oldMode;Drain(view);
+                Require(host.PreviewCalls == callsBefore, "glass scrolling does not request CAD preview");
+                Console.WriteLine("PASS real WPF scroll: 2 Liquid Glass skins × light/dark with temporary hover hold, other 3 unchanged, stable template/brush, normal hover restored.");
+                
                 // A tab change closes the overlay. The same page can be reopened from lay-in.
                 view.ViewModel.SelectedCeilingTabIndex = 1;
                 Require(!host.LastDraftClearErase,"lay-in switch reuses shared native clear");
@@ -505,6 +559,17 @@ namespace HNL.VXT.UI.Smoke
 
         private static void Require(bool condition, string what)
         { if (!condition) throw new InvalidOperationException("WPF test failed: " + what); }
+
+        private static void WaitScrollIdle(FrameworkElement view)
+        {
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer(DispatcherPriority.Background)
+                { Interval = TimeSpan.FromMilliseconds(350) };
+            timer.Tick += (sender,args) => { timer.Stop(); frame.Continue=false; };
+            timer.Start();
+            Dispatcher.PushFrame(frame);
+            Drain(view);
+        }
 
         private static void Drain(FrameworkElement view)
         {

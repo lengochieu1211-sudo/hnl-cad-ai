@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -10,11 +11,71 @@ namespace HNL.VXT.UI.Views
     public partial class VxtPaletteView
     {
         private static ControlTemplate _hnlComboTemplate;
+        private DispatcherTimer _scrollHoverRestoreTimer;
+
+        // Inherit a single paint-only state through the palette, not a resource
+        // rewrite or tree walk on every scroll event. Real clicks, keyboard focus,
+        // selected/disabled state and the existing rounded gradient materials remain.
+        public static readonly DependencyProperty SuppressScrollHoverProperty =
+            DependencyProperty.RegisterAttached("SuppressScrollHover", typeof(bool),
+                typeof(VxtPaletteView), new FrameworkPropertyMetadata(false,
+                    FrameworkPropertyMetadataOptions.Inherits));
+
+        public static bool GetSuppressScrollHover(DependencyObject target)
+            => (bool)target.GetValue(SuppressScrollHoverProperty);
+
+        public static void SetSuppressScrollHover(DependencyObject target, bool value)
+            => target.SetValue(SuppressScrollHoverProperty, value);
+
+        private void HoldScrollHover()
+        {
+            if (!(TryFindResource("LiquidGlassScrollStable") is bool enabled) || !enabled)
+                return;
+            if (!GetSuppressScrollHover(this))
+                SetSuppressScrollHover(this, true);
+            // Restart only the idle timer on subsequent scroll steps; the inherited
+            // state has already changed and is not reissued for every wheel notch.
+            if (_scrollHoverRestoreTimer == null)
+            {
+                _scrollHoverRestoreTimer = new DispatcherTimer(DispatcherPriority.Background)
+                    { Interval = TimeSpan.FromMilliseconds(180) };
+                _scrollHoverRestoreTimer.Tick += (sender, args) => ResetScrollHover();
+            }
+            _scrollHoverRestoreTimer.Stop();
+            _scrollHoverRestoreTimer.Start();
+        }
+
+        private void ResetScrollHover()
+        {
+            _scrollHoverRestoreTimer?.Stop();
+            if (GetSuppressScrollHover(this))
+                SetSuppressScrollHover(this, false);
+        }
+
+        private void OnPalettePreviewMouseWheel(object sender, MouseWheelEventArgs args)
+        {
+            // Suppress the gradient-to-hover exchange before mouse-wheel layout moves
+            // a succession of buttons underneath a stationary pointer. Do not consume input.
+            HoldScrollHover();
+        }
+
+        private void OnPaletteScrollChanged(object sender, ScrollChangedEventArgs args)
+        {
+            // Include ScrollBar dragging, keyboard and programmatic scrolling, but not
+            // pure extent/viewport changes caused by opening sections or resizing.
+            if (args.VerticalChange != 0 || args.HorizontalChange != 0)
+                HoldScrollHover();
+        }
 
         protected override void OnInitialized(EventArgs e)
         {
             base.OnInitialized(e);
             Loaded += OnBetaLoaded;
+            AddHandler(UIElement.PreviewMouseWheelEvent,
+                new MouseWheelEventHandler(OnPalettePreviewMouseWheel), true);
+            AddHandler(ScrollViewer.ScrollChangedEvent,
+                new ScrollChangedEventHandler(OnPaletteScrollChanged), true);
+            Unloaded += (sender, args) => ResetScrollHover();
         }
 
         private void OnBetaLoaded(object sender, RoutedEventArgs e)
@@ -170,6 +231,7 @@ namespace HNL.VXT.UI.Views
             const string xaml = @"
 <ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
                  xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+                 xmlns:local='clr-namespace:HNL.VXT.UI.Views;assembly=HNL.VXT.UI'
                  TargetType='{x:Type ComboBox}'>
   <Grid SnapsToDevicePixels='True' ClipToBounds='True'>
     <ToggleButton x:Name='DropDownToggle'
@@ -206,10 +268,14 @@ namespace HNL.VXT.UI.Views
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property='IsMouseOver' Value='True'>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property='IsMouseOver' Value='True'/>
+                <Condition Property='local:VxtPaletteView.SuppressScrollHover' Value='False'/>
+              </MultiTrigger.Conditions>
               <Setter TargetName='Chrome' Property='BorderBrush' Value='{DynamicResource AccentStrong}'/>
               <Setter TargetName='Chrome' Property='Background' Value='{DynamicResource HoverBackground}'/>
-            </Trigger>
+            </MultiTrigger>
             <Trigger Property='IsChecked' Value='True'>
               <Setter TargetName='Chrome' Property='BorderBrush' Value='{DynamicResource AccentStrong}'/>
             </Trigger>

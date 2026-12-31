@@ -62,6 +62,10 @@ namespace HNL.VXT.UI.Appearance
             view.Resources["RailCornerRadius"] = new CornerRadius(material?.RailRadius ?? 5);
             view.Resources["PrimaryActionBackground"] = Solid(accent);
             view.Resources["GlassMaterialActive"] = material != null;
+            var stableScroll = kind == "Liquid Glass" || kind == "Liquid Glass Premium";
+            view.Resources["LiquidGlassScrollStable"] = stableScroll;
+            if (!stableScroll && HNL.VXT.UI.Views.VxtPaletteView.GetSuppressScrollHover(view))
+                HNL.VXT.UI.Views.VxtPaletteView.SetSuppressScrollHover(view, false);
             view.Resources["GlassScrollTrack"] = Solid(dark ? "#202932" : "#D9E6EF");
             view.Resources["GlassScrollThumb"] = Solid(dark ? "#72889B" : "#819BAF");
             if (material == null)

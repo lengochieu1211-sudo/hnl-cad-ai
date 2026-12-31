@@ -53,6 +53,7 @@ namespace HNL.VXT.UI.Views
             const string xaml = @"
 <ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
                  xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+                 xmlns:local='clr-namespace:HNL.VXT.UI.Views;assembly=HNL.VXT.UI'
                  TargetType='{x:Type CheckBox}'>
   <Grid Width='28' Height='16' SnapsToDevicePixels='True'>
     <Border x:Name='Track'
@@ -70,9 +71,13 @@ namespace HNL.VXT.UI.Views
       <Setter TargetName='Track' Property='Background' Value='{DynamicResource AccentStrong}'/>
       <Setter TargetName='Knob' Property='HorizontalAlignment' Value='Right'/>
     </Trigger>
-    <Trigger Property='IsMouseOver' Value='True'>
+    <MultiTrigger>
+      <MultiTrigger.Conditions>
+        <Condition Property='IsMouseOver' Value='True'/>
+        <Condition Property='local:VxtPaletteView.SuppressScrollHover' Value='False'/>
+      </MultiTrigger.Conditions>
       <Setter TargetName='Track' Property='Opacity' Value='0.92'/>
-    </Trigger>
+    </MultiTrigger>
     <Trigger Property='IsEnabled' Value='False'>
       <Setter Property='Opacity' Value='0.45'/>
     </Trigger>

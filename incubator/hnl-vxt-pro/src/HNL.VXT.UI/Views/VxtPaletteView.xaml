@@ -107,9 +107,13 @@
                                                     <Setter TargetName="MainChevron" Property="Height" Value="6"/>
                                                     <Setter TargetName="MainChevron" Property="Stroke" Value="{DynamicResource AccentStrong}"/>
                                                 </Trigger>
-                                                <Trigger Property="IsMouseOver" Value="True">
+                                                <MultiTrigger>
+                                                    <MultiTrigger.Conditions>
+                                                        <Condition Property="IsMouseOver" Value="True"/>
+                                                        <Condition Property="local:VxtPaletteView.SuppressScrollHover" Value="False"/>
+                                                    </MultiTrigger.Conditions>
                                                     <Setter TargetName="MainChevron" Property="Stroke" Value="{DynamicResource AccentStrong}"/>
-                                                </Trigger>
+                                                </MultiTrigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
                                     </ToggleButton.Template>
@@ -180,9 +184,13 @@
                                                     <Setter TargetName="Chevron" Property="Height" Value="6"/>
                                                     <Setter TargetName="Chevron" Property="Fill" Value="{DynamicResource AccentStrong}"/>
                                                 </Trigger>
-                                                <Trigger Property="IsMouseOver" Value="True">
+                                                <MultiTrigger>
+                                                    <MultiTrigger.Conditions>
+                                                        <Condition Property="IsMouseOver" Value="True"/>
+                                                        <Condition Property="local:VxtPaletteView.SuppressScrollHover" Value="False"/>
+                                                    </MultiTrigger.Conditions>
                                                     <Setter TargetName="Chevron" Property="Fill" Value="{DynamicResource AccentStrong}"/>
-                                                </Trigger>
+                                                </MultiTrigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
                                     </ToggleButton.Template>
@@ -308,9 +316,13 @@
                                               RecognizesAccessKey="True"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="local:VxtPaletteView.SuppressScrollHover" Value="False"/>
+                                </MultiTrigger.Conditions>
                                 <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource HoverBackground}"/>
-                            </Trigger>
+                            </MultiTrigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource AccentSoft}"/>
                             </Trigger>
@@ -406,9 +418,13 @@
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="LayerChrome" Property="BorderBrush" Value="{DynamicResource AccentStrong}"/>
                             </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="local:VxtPaletteView.SuppressScrollHover" Value="False"/>
+                                </MultiTrigger.Conditions>
                                 <Setter TargetName="LayerChrome" Property="BorderBrush" Value="{DynamicResource AccentStrong}"/>
-                            </Trigger>
+                            </MultiTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -440,10 +456,14 @@
                                               RecognizesAccessKey="True"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="local:VxtPaletteView.SuppressScrollHover" Value="False"/>
+                                </MultiTrigger.Conditions>
                                 <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource HoverBackground}"/>
                                 <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource AccentStrong}"/>
-                            </Trigger>
+                            </MultiTrigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.78"/>
                             </Trigger>
@@ -466,9 +486,13 @@
             <Setter Property="Height" Value="27"/>
             <Style.Triggers>
                 <!-- Base template switches the background to HoverBackground. -->
-                <Trigger Property="IsMouseOver" Value="True">
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsMouseOver" Value="True"/>
+                        <Condition Property="local:VxtPaletteView.SuppressScrollHover" Value="False"/>
+                    </MultiTrigger.Conditions>
                     <Setter Property="Foreground" Value="{DynamicResource PrimaryHoverText}"/>
-                </Trigger>
+                </MultiTrigger>
             </Style.Triggers>
         </Style>
 
@@ -495,10 +519,14 @@
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="local:VxtPaletteView.SuppressScrollHover" Value="False"/>
+                                </MultiTrigger.Conditions>
                                 <Setter TargetName="StopChrome" Property="Background" Value="#D34B57"/>
                                 <Setter TargetName="StopChrome" Property="BorderBrush" Value="#F08490"/>
-                            </Trigger>
+                            </MultiTrigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="StopChrome" Property="BorderBrush" Value="White"/>
                                 <Setter TargetName="StopChrome" Property="BorderThickness" Value="2"/>
@@ -542,10 +570,14 @@
                 </Grid>
             </Border>
             <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsMouseOver" Value="True"/>
+                        <Condition Property="local:VxtPaletteView.SuppressScrollHover" Value="False"/>
+                    </MultiTrigger.Conditions>
                     <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource HoverBackground}"/>
                     <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource AccentStrong}"/>
-                </Trigger>
+                </MultiTrigger>
                 <Trigger Property="IsPressed" Value="True">
                     <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.78"/>
                 </Trigger>
@@ -572,10 +604,14 @@
                                   RecognizesAccessKey="True"/>
             </Border>
             <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsMouseOver" Value="True"/>
+                        <Condition Property="local:VxtPaletteView.SuppressScrollHover" Value="False"/>
+                    </MultiTrigger.Conditions>
                     <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource HoverBackground}"/>
                     <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource AccentStrong}"/>
-                </Trigger>
+                </MultiTrigger>
                 <Trigger Property="IsPressed" Value="True">
                     <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.78"/>
                 </Trigger>
@@ -784,10 +820,14 @@
                             </ContentPresenter>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="local:VxtPaletteView.SuppressScrollHover" Value="False"/>
+                                </MultiTrigger.Conditions>
                                 <Setter TargetName="ModeSegment" Property="Background"
                                         Value="{DynamicResource AccentSoft}"/>
-                            </Trigger>
+                            </MultiTrigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="ModeSegment" Property="Background"
                                         Value="{DynamicResource AccentSoft}"/>
@@ -800,6 +840,7 @@
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
                                     <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="local:VxtPaletteView.SuppressScrollHover" Value="False"/>
                                     <Condition Property="IsSelected" Value="True"/>
                                 </MultiTrigger.Conditions>
                                 <Setter TargetName="ModeSegment" Property="Background"
