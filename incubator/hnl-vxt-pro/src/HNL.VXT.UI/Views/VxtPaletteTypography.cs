@@ -239,7 +239,8 @@ namespace HNL.VXT.UI.Views
             // separators, and multiline explanatory/diagnostic content stay flexible.
             // The switch glyph itself stays compact; its line matches an editor line.
             var rowHeight = editorHeight + 2.0;
-            var labelWidth = preferences.ColumnSpacing == "Thoáng" ? 154.0 : preferences.ColumnSpacing == "Gọn" ? 130.0 : 142.0;
+            var labelWidth = preferences.ColumnSpacing == "Thoáng" ? 142.0 : preferences.ColumnSpacing == "Gọn" ? 118.0 : 130.0;
+            var valueInset = preferences.ColumnSpacing == "Thoáng" ? 2.0 : preferences.ColumnSpacing == "Gọn" ? 0.0 : 1.0;
             var primaryCreateStyle = view.TryFindResource("PrimaryCreateButton") as Style;
             var primaryToggleStyle = view.TryFindResource("ToggleSwitch") as Style;
             foreach (var node in Walk(view))
@@ -254,17 +255,27 @@ namespace HNL.VXT.UI.Views
                 if (element is Grid grid && grid.RowDefinitions.Count <= 1 &&
                     grid.ColumnDefinitions.Count >= 2)
                 {
-                    bool hasHeading = false;
-                    foreach (UIElement child in grid.Children)
+                    // A numbered title can itself own a real editor (e.g. Cấu hình
+                    // preset above Chế độ tối ưu). It must use exactly the same value
+                    // column and inset as the ordinary sibling, not its old XAML width.
+                    bool hasHeading = grid.Children.OfType<FrameworkElement>().Any(child=>HasSectionHeading(child,sectionStyle,sectionNumberStyle));
+                    if (hasHeading)
                     {
-                        if (child is TextBlock header && (ReferenceEquals(header.Style, sectionStyle) ||
-                            ReferenceEquals(header.Style, sectionNumberStyle))) hasHeading = true;
-                        if (child is StackPanel headerPanel)
-                            foreach (UIElement part in headerPanel.Children)
-                                if (part is TextBlock title && (ReferenceEquals(title.Style, sectionStyle) ||
-                                    ReferenceEquals(title.Style, sectionNumberStyle))) hasHeading = true;
+                        var headerEditor=grid.Children.OfType<FrameworkElement>().FirstOrDefault(child=>
+                            Grid.GetColumn(child)>0&&(child is ComboBox||child is TextBox||child is HnlNumericBox));
+                        if(headerEditor!=null && grid.Children.OfType<FrameworkElement>()
+                            .Any(child=>Grid.GetColumn(child)==0&&HasSectionHeading(child,sectionStyle,sectionNumberStyle)))
+                        {
+                            grid.MinHeight=rowHeight;
+                            grid.Margin=new Thickness(grid.Margin.Left,0,grid.Margin.Right,rowGap);
+                            AlignPropertyColumns(grid,0,labelWidth);
+                            foreach(var editor in grid.Children.OfType<FrameworkElement>()
+                                .Where(child=>child is ComboBox||child is TextBox||child is HnlNumericBox))
+                                AlignValueEditor(editor,valueInset);
+                            MarkStandardFormRow(grid);
+                        }
+                        continue;
                     }
-                    if (hasHeading) continue;
 
                     TextBlock label = null;
                     int labelColumn = -1;
@@ -323,6 +334,7 @@ namespace HNL.VXT.UI.Views
                             var cell=(FrameworkElement)child;
                             cell.VerticalAlignment=VerticalAlignment.Center;
                             cell.Margin=new Thickness(cell.Margin.Left,0,cell.Margin.Right,0);
+                            if(child is ComboBox||child is TextBox||child is HnlNumericBox) AlignValueEditor(cell,valueInset);
                             if(child is CheckBox trailing && Grid.GetColumn(trailing)==grid.ColumnDefinitions.Count-1 &&
                                 (trailing.Content==null||string.IsNullOrEmpty(trailing.Content as string)) && trailing.Width<=34)
                             {
@@ -373,6 +385,23 @@ namespace HNL.VXT.UI.Views
                 }
             }
             AlignSectionHeaders(view,sectionStyle,sectionNumberStyle);
+        }
+
+        private static bool HasSectionHeading(FrameworkElement element,Style sectionStyle,Style numberStyle)
+        {
+            if(element is TextBlock title)
+                return ReferenceEquals(title.Style,sectionStyle)||ReferenceEquals(title.Style,numberStyle);
+            if(element is Panel panel)
+                return panel.Children.OfType<FrameworkElement>().Any(child=>HasSectionHeading(child,sectionStyle,numberStyle));
+            if(element is Border border&&border.Child is FrameworkElement childElement)
+                return HasSectionHeading(childElement,sectionStyle,numberStyle);
+            return false;
+        }
+        private static void AlignValueEditor(FrameworkElement editor,double inset)
+        {
+            editor.HorizontalAlignment=HorizontalAlignment.Stretch;
+            editor.VerticalAlignment=VerticalAlignment.Center;
+            editor.Margin=new Thickness(inset,0,0,0);
         }
 
         // Responsive common label boundary: text and value columns line up across

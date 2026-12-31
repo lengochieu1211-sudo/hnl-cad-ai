@@ -627,6 +627,7 @@ namespace HNL.VXT.UI.Smoke
                         view.ViewModel.SelectedCeilingTabIndex=tab;Drain(view);
                         geometryChecks+=VerifyRhythm(view,choice+" mode "+tab+" 100",27,4);
                         Save(view,outDir,"spacing-"+Array.IndexOf(choices,choice)+"-mode-"+tab+"-100.png",96);
+                        if(tab==0){SavePresetCrop(view,outDir,"skin-"+Array.IndexOf(choices,choice)+"-100");VerifyDirectionText(view,choice+" 100");}
                     }
                 }
                 if(!view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}
@@ -646,6 +647,7 @@ namespace HNL.VXT.UI.Smoke
                         view.ViewModel.SelectedCeilingTabIndex=tab;Drain(view);
                         geometryChecks+=VerifyRhythm(view,"narrow mode "+tab+" "+spaced,35,rowGap);
                         Save(view,outDir,"spacing-narrow-"+tab+"-"+rowGap+".png",96);
+                        if(tab==0){SavePresetCrop(view,outDir,"narrow-120-gap-"+rowGap);VerifyDirectionText(view,"narrow 120 "+spaced);}
                     }
                     gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);
                 }
@@ -658,6 +660,46 @@ namespace HNL.VXT.UI.Smoke
             finally { window.Close(); app.Shutdown(); }
         }
 
+        private static ComboBox BoundCombo(VxtPaletteView view,string member)
+            =>Find<ComboBox>(view,x=>x.IsVisible&&x.GetBindingExpression(ComboBox.SelectedItemProperty)?.ParentBinding.Path.Path==member);
+        private static int VerifyPresetPair(VxtPaletteView view,string context)
+        {
+            var preset=BoundCombo(view,"SelectedPreset");var optimize=BoundCombo(view,"SelectedOptimizationMode");
+            if(preset==null||optimize==null)return 0;
+            if(!(preset.Parent is Grid first)||!(optimize.Parent is Grid second)||!ReferenceEquals(first.Parent,second.Parent))return 0;
+            var parent=(FrameworkElement)first.Parent;
+            Rect B(FrameworkElement e)=>e.TransformToAncestor(parent).TransformBounds(new Rect(0,0,e.ActualWidth,e.ActualHeight));
+            var p=B(preset);var o=B(optimize);
+            Require(Math.Abs(p.Left-o.Left)<=.5&&Math.Abs(p.Right-o.Right)<=.5,
+                context+" actual Cấu hình / Chế độ tối ưu same dropdown edges: "+p.Left+".."+p.Right+" vs "+o.Left+".."+o.Right);
+            Require(VxtPaletteTypography.IsStandardFormRow(first)&&VxtPaletteTypography.IsStandardFormRow(second)&&
+                Math.Abs(first.ActualHeight-second.ActualHeight)<=1.5,context+" preset special editor row shares actual line rhythm");
+            Console.WriteLine("PRESET "+context+": left="+p.Left.ToString("0.0")+", right="+p.Right.ToString("0.0"));
+            return 2;
+        }
+        private static void SavePresetCrop(VxtPaletteView view,string folder,string suffix)
+        {
+            var preset=BoundCombo(view,"SelectedPreset");var optimize=BoundCombo(view,"SelectedOptimizationMode");
+            if(preset?.Parent is Grid first&&optimize?.Parent is Grid second&&ReferenceEquals(first.Parent,second.Parent)&&first.Parent is FrameworkElement panel)
+            {
+                preset.BringIntoView();Drain(view);VerifyPresetPair(view,"crop "+suffix);
+                var card=panel.Parent as Border;Save(card??panel,folder,"config-aligned-"+suffix+".png",144);
+            }
+        }
+        private static void VerifyDirectionText(VxtPaletteView view,string context)
+        {
+            var direction=BoundCombo(view,"SelectedMainDirection");
+            if(direction==null)return;
+            var previous=direction.SelectedItem;
+            direction.SelectedItem="Theo phương ngang";Drain(view);direction.BringIntoView();Drain(view);
+            var selected=Find<TextBlock>(direction,x=>x.IsVisible&&x.Text=="Theo phương ngang");
+            Require(selected!=null,context+" actual selected direction text exists");
+            var required=new FormattedText(selected.Text,System.Globalization.CultureInfo.CurrentCulture,FlowDirection.LeftToRight,
+                new Typeface(selected.FontFamily,selected.FontStyle,selected.FontWeight,selected.FontStretch),selected.FontSize,Brushes.Black,VisualTreeHelper.GetDpi(selected).PixelsPerDip);
+            if(direction.ActualWidth-32>=required.WidthIncludingTrailingWhitespace+1)
+                Require(selected.ActualWidth+1>=required.WidthIncludingTrailingWhitespace,context+" direction text is readable when room permits");
+            direction.SelectedItem=previous;Drain(view);
+        }
         private static int VerifyHeaderAlignment(VxtPaletteView view,string context,IEnumerable<DependencyObject> nodes)
         {
             int checks=0;var sectionStyle=view.Resources["SectionTitle"] as Style;
@@ -719,7 +761,7 @@ namespace HNL.VXT.UI.Smoke
                 if(d is Visual)for(int i=0;i<VisualTreeHelper.GetChildrenCount(d);i++)pending.Enqueue(VisualTreeHelper.GetChild(d,i));
                 if(d is FrameworkElement||d is FrameworkContentElement)foreach(var child in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>())pending.Enqueue(child);
             }
-            int checks=VerifyHeaderAlignment(view,context,all),inputs=0,nonInputs=0,mixedPairs=0;
+            int checks=VerifyHeaderAlignment(view,context,all)+VerifyPresetPair(view,context),inputs=0,nonInputs=0,mixedPairs=0;
             double rowHeight=editorHeight+2;
             var fieldStyle=view.Resources["FieldLabel"] as Style;
             var secondaryStyle=view.Resources["SecondaryToggleSwitch"] as Style;
@@ -748,7 +790,7 @@ namespace HNL.VXT.UI.Smoke
                         {
                             int labelCol=Grid.GetColumn(labels[0]);
                             var columnChoice=Find<ComboBox>(view,c=>Equals(c.Tag,"Khoảng cách cột"));
-                            double cap=columnChoice?.SelectedItem as string=="Thoáng"?154:columnChoice?.SelectedItem as string=="Gọn"?130:142;
+                            double cap=columnChoice?.SelectedItem as string=="Thoáng"?142:columnChoice?.SelectedItem as string=="Gọn"?118:130;
                             double expected=Math.Floor(Math.Min(cap,Math.Max(90,grid.ActualWidth*.42)));
                             double actual=grid.ColumnDefinitions.Take(labelCol+1).Sum(c=>c.ActualWidth);
                             Require(Math.Abs(actual-expected)<=1.5,context+" common responsive property boundary "+name);checks++;
