@@ -499,7 +499,10 @@ if (-not $typographyUi.Contains('var tabs = current as TabControl;') -or
     -not $typographyUi.Contains('var badgeStyle = view.TryFindResource("DomainBadgeText") as Style;') -or
     -not $typographyUi.Contains('combo.Height = editorHeight;') -or
     -not $typographyUi.Contains('EditorHeightForFont(BodySize * scale)') -or
-    -not $typographyUi.Contains('grid.MinHeight = 29.0;') -or
+    -not $typographyUi.Contains('grid.MinHeight = editorHeight + 2.0;') -or
+    -not $typographyUi.Contains('grid.Margin = new Thickness(grid.Margin.Left, 0, grid.Margin.Right, rowGap);') -or
+    -not $typographyUi.Contains('grid.Parent is StackPanel stack') -or
+    -not $typographyUi.Contains('grid.ColumnDefinitions.Count < 2') -or
     -not $typographyUi.Contains('preferences.RowSpacing == "Tiêu chuẩn"') -or
     -not $typographyUi.Contains('preferences.CardSpacing == "Tiêu chuẩn"')) {
     throw 'HCF UI: typography, row metrics or inactive ceiling tab normalization regressed.'
