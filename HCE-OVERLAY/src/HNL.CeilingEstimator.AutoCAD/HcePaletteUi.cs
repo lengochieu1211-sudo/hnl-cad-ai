@@ -215,7 +215,6 @@ namespace HNL.CeilingEstimator.AutoCAD
         private TextBox? _legacyLabelHeight;
         private CheckBox? _legacyCutList;
         private ComboBox? _legacyCutMode;
-        private WpfText? _legacyStatus;
         private WpfText? _legacyValidation;
         private WpfText? _workStage;
         private WpfText? _workPercent;
@@ -223,7 +222,7 @@ namespace HNL.CeilingEstimator.AutoCAD
         private ProgressBar? _workProgress;
         private WpfButton? _stopHceButton;
         private StackPanel? _legacySettingsEditor;
-        private WpfText? _nextCalculationHint;
+        private WpfButton? _nextCalculationButton;
         private HceLegacyProfile? _calculationSnapshot;
         private HceLegacyProfile? _lastCompletedSnapshot;
         private IntPtr _calculationNativeDb;
@@ -358,6 +357,61 @@ namespace HNL.CeilingEstimator.AutoCAD
             selected.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("AccentSoft")));
             popupStyle.Triggers.Add(selected);
             Resources[typeof(ComboBoxItem)] = popupStyle;
+
+            // Compact output sections use HCF's right-hand chevron and existing themed
+            // palette brushes. Only these resource groups collapse; no CAD state changes.
+            const string outputExpanderXaml = @"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+                xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='{x:Type Expander}'>
+              <Setter Property='Foreground' Value='{DynamicResource PrimaryText}'/>
+              <Setter Property='HorizontalContentAlignment' Value='Stretch'/>
+              <Setter Property='Template'><Setter.Value>
+                <ControlTemplate TargetType='{x:Type Expander}'>
+                  <Grid SnapsToDevicePixels='True'>
+                    <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
+                    <ToggleButton x:Name='ResourceHeaderToggle' Grid.Row='0' MinHeight='24'
+                      IsChecked='{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}'
+                      Content='{TemplateBinding Header}' HorizontalContentAlignment='Stretch'>
+                      <ToggleButton.Template>
+                        <ControlTemplate TargetType='{x:Type ToggleButton}'>
+                          <Grid Background='Transparent'>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width='*'/><ColumnDefinition Width='24'/></Grid.ColumnDefinitions>
+                            <ContentPresenter Grid.Column='0' VerticalAlignment='Center' HorizontalAlignment='Stretch'
+                               ContentSource='Content' Margin='0,0,5,0'/>
+                            <Path x:Name='ResourceChevron' Grid.Column='1' Width='6' Height='10' Stretch='Fill'
+                                HorizontalAlignment='Center' VerticalAlignment='Center' Stroke='{DynamicResource SecondaryText}'
+                                StrokeThickness='1.5' StrokeStartLineCap='Round' StrokeEndLineCap='Round'
+                                StrokeLineJoin='Round' Data='M 0 0 L 5 5 L 0 10'/>
+                          </Grid>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property='IsChecked' Value='True'>
+                              <Setter TargetName='ResourceChevron' Property='Data' Value='M 0 0 L 5 5 L 10 0'/>
+                              <Setter TargetName='ResourceChevron' Property='Width' Value='10'/>
+                              <Setter TargetName='ResourceChevron' Property='Height' Value='6'/>
+                              <Setter TargetName='ResourceChevron' Property='Stroke' Value='{DynamicResource AccentStrong}'/>
+                            </Trigger>
+                            <MultiTrigger>
+                              <MultiTrigger.Conditions><Condition Property='IsMouseOver' Value='True'/>
+                                <Condition Property='hce:HceScrollInteraction.SuppressHover' Value='False'/></MultiTrigger.Conditions>
+                              <Setter TargetName='ResourceChevron' Property='Stroke' Value='{DynamicResource AccentStrong}'/>
+                            </MultiTrigger>
+                            <Trigger Property='IsKeyboardFocused' Value='True'>
+                              <Setter TargetName='ResourceChevron' Property='Stroke' Value='{DynamicResource AccentStrong}'/>
+                            </Trigger>
+                            <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.55'/></Trigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </ToggleButton.Template>
+                    </ToggleButton>
+                    <ContentPresenter x:Name='ResourceExpandSite' Grid.Row='1' ContentSource='Content'
+                       HorizontalAlignment='Stretch' Visibility='Collapsed'/>
+                  </Grid>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property='IsExpanded' Value='True'><Setter TargetName='ResourceExpandSite' Property='Visibility' Value='Visible'/></Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value></Setter>
+            </Style>";
+            Resources["HceOutputExpanderStyle"]=(Style)HceScrollInteraction.Parse(outputExpanderXaml);
 
             // AutoCAD can apply host/Windows chrome that leaves a white ComboBox
             // surface/arrow over light text. Own the non-editable ComboBox visuals.
@@ -639,7 +693,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                 _appearance.Reset();ApplyAppearance();_appearance.Save();
             };
             fields.Children.Add(reset);
-            fields.Children.Add(Text("Chỉ thay đổi giao diện HCE. Giữ nguyên thông số DWG, bảng và kết quả. Ngôn ngữ hiện tại: Vi.",HintTextSize,_muted,FontWeights.Normal));
+            reset.ToolTip="Chỉ đổi giao diện HCE (Tiếng Việt), không đổi cấu hình DWG, bảng hoặc kết quả.";// No permanent explanatory footer.
             stack.Children.Add(Card(fields));
             var overlay = new WpfBorder { Background=_background, Child=Scroll(stack), Visibility=System.Windows.Visibility.Collapsed };
             return overlay;
@@ -1009,27 +1063,22 @@ namespace HNL.CeilingEstimator.AutoCAD
 
             var selection = Section("01  Chọn Hatch", "#2497FF");
             var calculateButton = CommandButton("Chọn Hatch và tạo bảng", "HCECALC", true);
+            _nextCalculationButton=calculateButton;
             calculateButton.ToolTip =
                 "Chọn Hatch, tính lại và đặt bảng CAD mới. Nhấn Esc để hủy đặt bảng. " +
-                "Đổi loại tấm không tự cập nhật bảng CAD cũ.";
+                "Kết quả trên dòng lệnh AutoCAD; chưa hỗ trợ xem trước hình học.";
             selection.Children.Add(calculateButton);
-            _nextCalculationHint = Text("", 11, _primary, FontWeights.SemiBold);
-            selection.Children.Add(_nextCalculationHint);
             content.Children.Add(Card(selection));
 
             content.Children.Add(Card(BuildLegacySettingsPanel()));
 
-            var result = Section("03  Kết quả", "#F59E0B");
-            result.ToolTip =
-                "Kết quả tính hiển thị trên dòng lệnh AutoCAD. " +
-                "Hatch chưa rõ lưới hoặc đơn vị sẽ được yêu cầu xác nhận.";
-            var previewNotice=Text("Chưa hỗ trợ xem trước hình học bố trí tấm.",10,Brush("#E5A84E"),FontWeights.SemiBold);
-            previewNotice.SetResourceReference(TextBlock.ForegroundProperty,"HceWarningText");result.Children.Add(previewNotice);
-            content.Children.Add(Card(result));
-            var check = Section("04  Kiểm tra", "#A78BFA");
-            check.Children.Add(CommandButton("Kiểm tra Hatch (HCEQA)", "HCEQA", false));
-            check.Children.Add(CommandButton("Đối chiếu Golden (HCEGOLDEN)", "HCEGOLDEN", false));
-            check.Children.Add(Text("Chỉ kiểm tra, không sửa DWG.", 10, _muted, FontWeights.Normal));
+            // The existing progress strip and CAD command log show actual results.
+            // Do not keep an empty "Kết quả" card solely to advertise a missing feature.
+            var check = Section("03  Kiểm tra", "#A78BFA");
+            var hatchCheck=CommandButton("Kiểm tra Hatch (HCEQA)", "HCEQA", false);
+            hatchCheck.ToolTip="Chỉ kiểm tra, không sửa DWG.";check.Children.Add(hatchCheck);
+            var goldenCheck=CommandButton("Đối chiếu Golden (HCEGOLDEN)", "HCEGOLDEN", false);
+            goldenCheck.ToolTip="Chỉ kiểm tra, không sửa DWG.";check.Children.Add(goldenCheck);
             content.Children.Add(Card(check));
 
             return Scroll(content);
@@ -1084,14 +1133,15 @@ namespace HNL.CeilingEstimator.AutoCAD
             wrapped.Children.Add(Card(config));
             wrapped.Children.Add(Card(gridSection));
             var table = Section("Bảng CAD", "#A78BFA");
-            var resources=Section("Layer & kiểu CAD","#38BDF8");
-            _legacyLabelLayer=AddLayerChoice(resources,"Layer mã ô N/G/L","hceLabelLayer",true);
-            _legacyTableLayer=AddLayerChoice(resources,"Layer bảng CAD","hceTableLayer",false);
+            var resources=new StackPanel{Margin=new Thickness(0,8,0,0)};
+            var sizes=new StackPanel{Margin=new Thickness(0,8,0,0)};
+            _legacyLabelLayer=AddLayerChoice(resources,"Layer mã ô","hceLabelLayer",true);
+            _legacyTableLayer=AddLayerChoice(resources,"Layer bảng","hceTableLayer",false);
             var cadStyleRow = new Grid { Margin = new Thickness(0, 0, 0, RowSpacing) };
             cadStyleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
             cadStyleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             cadStyleRow.Children.Add(Text("Kiểu bảng CAD", BodyTextSize, _muted, FontWeights.Normal));
-            _legacyCadTableStyle = new ComboBox { MinHeight = ControlMinHeight, Foreground = _primary };
+            _legacyCadTableStyle = new ComboBox { MinHeight = ControlMinHeight, Foreground = _primary, Name="hceCadTableStyle" };
             _legacyCadTableStyle.SelectionChanged += (sender, args) =>
             {
                 if (_loadingLegacyControls || _legacyCadTableStyle.SelectedIndex < 0) return;
@@ -1103,14 +1153,14 @@ namespace HNL.CeilingEstimator.AutoCAD
             };
             Grid.SetColumn(_legacyCadTableStyle, 1);
             cadStyleRow.Children.Add(_legacyCadTableStyle);
-            resources.Children.Add(cadStyleRow);
+            sizes.Children.Add(cadStyleRow);
             var styleRow = new Grid { Margin = new Thickness(0, 0, 0, RowSpacing) };
             styleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
             styleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             styleRow.Children.Add(Text("Kiểu chữ CAD", BodyTextSize, _muted, FontWeights.Normal));
             _legacyTableStyle = new ComboBox
             {
-                MinHeight = ControlMinHeight, Foreground = _primary
+                MinHeight = ControlMinHeight, Foreground = _primary, Name="hceCadTextStyle"
             };
             _legacyTableStyle.SelectionChanged += (sender, args) =>
             {
@@ -1123,12 +1173,12 @@ namespace HNL.CeilingEstimator.AutoCAD
             };
             Grid.SetColumn(_legacyTableStyle, 1);
             styleRow.Children.Add(_legacyTableStyle);
-            resources.Children.Add(styleRow);
+            sizes.Children.Add(styleRow);
             var makeResources=CommandButton("Tạo tài nguyên HNL","HCESTYLE",false);
             makeResources.ToolTip="Tạo các mục còn thiếu: HNL_HCE_LABEL, HNL_HCE_TABLE, HNL_TEXT, HNL_TABLE từ lựa chọn hiện tại. Có xác nhận; không ghi đè tên trùng, không đổi kiểu đang dùng.";
             resources.Children.Add(makeResources);
-            resources.Children.Add(Text("HCE không vẽ Dim; không thêm DimStyle dư.",HintTextSize,_muted,FontWeights.Normal));
-            wrapped.Children.Add(Card(resources));
+            // HCE creates text/table output, not Dimension entities. Do not invent DimStyle
+            // controls or explanatory notes; supported settings remain separated by purpose.
 
             var heightRow = new Grid { Margin = new Thickness(0, 0, 0, RowSpacing) };
             heightRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
@@ -1136,6 +1186,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             heightRow.Children.Add(Text("Cao chữ bảng (mm)", BodyTextSize, _muted, FontWeights.Normal));
             _legacyTableHeight = new TextBox
             {
+                Name="hceTableTextHeight",
                 MinHeight = ControlMinHeight, HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 Foreground = _primary, Background = (Brush)Resources["InputBackground"],
@@ -1148,13 +1199,14 @@ namespace HNL.CeilingEstimator.AutoCAD
             _legacyTableHeight.LostFocus += (sender, args) => SaveLegacyTableHeight();
             Grid.SetColumn(_legacyTableHeight, 1);
             heightRow.Children.Add(_legacyTableHeight);
-            table.Children.Add(heightRow);
+            sizes.Children.Add(heightRow);
             var labelHeightRow = new Grid { Margin = new Thickness(0, 0, 0, RowSpacing) };
             labelHeightRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
             labelHeightRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             labelHeightRow.Children.Add(Text("Cao mã ô (mm)", BodyTextSize, _muted, FontWeights.Normal));
             _legacyLabelHeight = new TextBox
             {
+                Name="hceLabelTextHeight",
                 MinHeight = ControlMinHeight, HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 Foreground = _primary, Background = (Brush)Resources["InputBackground"],
@@ -1165,7 +1217,9 @@ namespace HNL.CeilingEstimator.AutoCAD
             _legacyLabelHeight.LostFocus += (sender, args) => SaveLegacyLabelHeight();
             Grid.SetColumn(_legacyLabelHeight, 1);
             labelHeightRow.Children.Add(_legacyLabelHeight);
-            table.Children.Add(labelHeightRow);
+            sizes.Children.Add(labelHeightRow);
+            wrapped.Children.Add(OutputSettingsCard("Kích thước & kiểu chữ","hceSizeSettings",sizes));
+            wrapped.Children.Add(OutputSettingsCard("Lớp và hiển thị","hceLayerSettings",resources));
             var cutListRow = new Grid { Margin = new Thickness(0, 0, 0, RowSpacing) };
             cutListRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
             cutListRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1220,16 +1274,16 @@ namespace HNL.CeilingEstimator.AutoCAD
             cutModeRow.Children.Add(_legacyCutMode);
             table.Children.Add(cutModeRow);
             wrapped.Children.Add(Card(table));
-            var current = Section("Cấu hình hiện tại", "#F59E0B");
-            _legacyStatus = Text("", 11, _primary, FontWeights.SemiBold);
             _legacyValidation = Text("", 10, Brush("#F87171"), FontWeights.SemiBold);
+            _legacyValidation.Name="hceSettingsValidation";_legacyValidation.Margin=new Thickness(3,0,3,4);
             _legacyValidation.SetResourceReference(TextBlock.ForegroundProperty,"HceErrorText");
-            current.Children.Add(_legacyStatus);
-            current.Children.Add(_legacyValidation);
-            current.ToolTip =
-                "Mỗi DWG giữ cấu hình riêng trong phiên làm việc. " +
-                "Runtime Golden trên AutoCAD chưa được xác nhận đầy đủ cho mọi chế độ.";
-            wrapped.Children.Add(Card(current));
+            // An empty validation message must not occupy a row; real errors stay visible.
+            var validationStyle=new Style(typeof(TextBlock));
+            var emptyValidation=new Trigger{Property=TextBlock.TextProperty,Value=""};
+            emptyValidation.Setters.Add(new Setter(UIElement.VisibilityProperty,System.Windows.Visibility.Collapsed));
+            validationStyle.Triggers.Add(emptyValidation);_legacyValidation.Style=validationStyle;
+            // Validation is a real status, not a repeated permanent configuration card.
+            wrapped.Children.Add(_legacyValidation);
             var root = Section("02  Cài đặt tính tấm", "#22C55E");
             root.Children.Add(wrapped);
             return root;
@@ -1643,9 +1697,12 @@ namespace HNL.CeilingEstimator.AutoCAD
 
         private void UpdateNextCalculationHint(HceLegacyProfile profile)
         {
-            if (_nextCalculationHint == null) return;
+            if (_nextCalculationButton == null) return;
             var typedHeight = _legacyTableHeight?.Text;
-            _nextCalculationHint.Text = "Cấu hình lần tính tiếp theo: " + ModeText(profile) +
+            _nextCalculationButton.ToolTip = "Chọn Hatch, tính và đặt bảng CAD mới. Esc để hủy. " +
+                "Kết quả trên dòng lệnh AutoCAD; chưa hỗ trợ xem trước hình học. " +
+                "Bảng CAD cũ giữ nguyên. Hatch chưa rõ lưới hoặc đơn vị cần xác nhận.\n" +
+                "Cấu hình lần tính tiếp theo: " + ModeText(profile) +
                 " | Cao chữ bảng=" +
                 (string.IsNullOrWhiteSpace(typedHeight)
                     ? profile.TableTextHeight.ToString("0.###", CultureInfo.InvariantCulture)
@@ -1758,12 +1815,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             }
             if (_legacyCutMode != null) _legacyCutMode.IsEnabled = true;
             UpdateNextCalculationHint(profile);
-            if (_legacyStatus != null)
-                _legacyStatus.Text = profile.Summary() +
-                    "\nKiểu bảng: " + (string.IsNullOrEmpty(profile.CadTableStyle)
-                        ? "Theo DWG" : profile.CadTableStyle) +
-                    " | Liệt kê: " + (profile.CutListEnabled ? "BẬT" : "TẮT") +
-                    " | Chế độ: " + (profile.CutListMode == "D" ? "Chi tiết" : "Tổng hợp");
+
         }
 
         internal void ForgetDatabase(IntPtr key)
@@ -1869,6 +1921,16 @@ namespace HNL.CeilingEstimator.AutoCAD
             row.Children.Add(Text(title, BodyTextSize, _primary, FontWeights.SemiBold));
             panel.Children.Add(row);
             return panel;
+        }
+
+        private WpfBorder OutputSettingsCard(string title,string id,StackPanel content)
+        {
+            var expander=new Expander{
+                Name=id,Header=Text(title,BodyTextSize,_primary,FontWeights.SemiBold),
+                Style=(Style)Resources["HceOutputExpanderStyle"],IsExpanded=false,
+                HorizontalContentAlignment=HorizontalAlignment.Stretch,Content=content};
+            System.Windows.Automation.AutomationProperties.SetName(expander,title);
+            var panel=new StackPanel();panel.Children.Add(expander);return Card(panel);
         }
 
         private WpfBorder Card(StackPanel content)

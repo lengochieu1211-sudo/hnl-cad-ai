@@ -31,8 +31,46 @@ internal static class Program {
         var labelLayer=Walk(view).OfType<ComboBox>().Single(x=>x.Name=="hceLabelLayer");
         var tableLayer=Walk(view).OfType<ComboBox>().Single(x=>x.Name=="hceTableLayer");
         Check("default layer behavior unchanged",labelLayer.SelectedIndex==0&&tableLayer.SelectedIndex==0&&profile.LabelLayer==""&&profile.TableLayer=="");
-        labelLayer.SelectedItem="USER_LAYER";tableLayer.SelectedItem="HNL_HCE_TABLE";Flush(view);
+        var layerGroup=Walk(view).OfType<Expander>().Single(x=>x.Name=="hceLayerSettings");
+        var sizeGroup=Walk(view).OfType<Expander>().Single(x=>x.Name=="hceSizeSettings");
+        var tableStyle=Walk(view).OfType<ComboBox>().Single(x=>x.Name=="hceCadTableStyle");
+        var textStyle=Walk(view).OfType<ComboBox>().Single(x=>x.Name=="hceCadTextStyle");
+        var tableHeight=Walk(view).OfType<TextBox>().Single(x=>x.Name=="hceTableTextHeight");
+        var labelHeight=Walk(view).OfType<TextBox>().Single(x=>x.Name=="hceLabelTextHeight");
+        Check("HCF-style output cards initially collapsed and independent",!layerGroup.IsExpanded&&!sizeGroup.IsExpanded&&ReferenceEquals(layerGroup.Style,sizeGroup.Style));
+        Check("layer card owns both real DWG layer selectors only",Walk((DependencyObject)layerGroup.Content).OfType<ComboBox>().SequenceEqual(new[]{labelLayer,tableLayer}));
+        Check("size/style card owns both real styles and numeric heights",Walk((DependencyObject)sizeGroup.Content).OfType<ComboBox>().SequenceEqual(new[]{tableStyle,textStyle})&&Walk((DependencyObject)sizeGroup.Content).OfType<TextBox>().SequenceEqual(new[]{tableHeight,labelHeight}));
+        Check("four unwanted persistent explanations removed",!Walk(view).OfType<TextBlock>().Any(t=>
+            t.Text.Contains("HCE không vẽ Dim")||t.Text.Contains("Ngôn ngữ hiện tại: Vi.")||
+            t.Text.Contains("Cấu hình lần tính tiếp theo:")||t.Text.Contains("Cấu hình hiện tại")||
+            t.Text.Contains("03  Kết quả")||t.Text.Contains("Chưa hỗ trợ xem trước hình học bố trí tấm.")));
+        var calcButton=Walk(view).OfType<Button>().Single(t=>Equals(t.Content,"Chọn Hatch và tạo bảng"));
+        Check("calculation provenance and preview limitation remain only in tooltip",
+            calcButton.ToolTip is string hint&&hint.Contains("Cấu hình lần tính tiếp theo:")&&hint.Contains("chưa hỗ trợ xem trước"));
+        var validation=Walk(view).OfType<TextBlock>().Single(t=>t.Name=="hceSettingsValidation");
+        Check("no blank error footer for valid profile",validation.Visibility==Visibility.Collapsed);
+        void ExpandCollapse(Expander group,bool expand){
+            var peer=new System.Windows.Automation.Peers.ExpanderAutomationPeer(group);
+            var provider=(System.Windows.Automation.Provider.IExpandCollapseProvider?)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.ExpandCollapse);
+            if(provider==null)throw new InvalidOperationException("Missing real expander automation pattern");
+            if(expand)provider.Expand();else provider.Collapse();Flush(view);
+        }
+        ExpandCollapse(layerGroup,true);Check("actual layer expand reveals both selectors",layerGroup.IsExpanded&&labelLayer.IsVisible&&tableLayer.IsVisible&&!sizeGroup.IsExpanded);
+        ExpandCollapse(sizeGroup,true);Check("actual size expand reveals real styles and heights",sizeGroup.IsExpanded&&tableStyle.IsVisible&&textStyle.IsVisible&&tableHeight.IsVisible&&labelHeight.IsVisible);
+        labelLayer.SelectedItem="USER_LAYER";tableLayer.SelectedItem="HNL_HCE_TABLE";
+        tableStyle.SelectedItem="User_Table";textStyle.SelectedItem="User_Text";
+        tableHeight.Text="125";tableHeight.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Flush(view);
+        labelHeight.Text="150";labelHeight.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Flush(view);
         Check("independent layer choice and actual profile binding",profile.LabelLayer=="USER_LAYER"&&profile.TableLayer=="HNL_HCE_TABLE");
+        Check("independent styles and dimensions preserve actual profile binding",profile.CadTableStyle=="User_Table"&&profile.TableTextStyle=="User_Text"&&Math.Abs(profile.TableTextHeight-125)<1e-9&&Math.Abs(profile.LabelTextHeight-150)<1e-9);
+        tableHeight.Text="-1";tableHeight.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Flush(view);
+        Check("real invalid numeric setting still shows actual validation",validation.Visibility==Visibility.Visible&&validation.Text.Contains("Cao chữ bảng")&&Math.Abs(profile.TableTextHeight-125)<1e-9);
+        tableHeight.Text="125";tableHeight.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Flush(view);
+        Check("corrected input removes error footer",validation.Visibility==Visibility.Collapsed);
+        ExpandCollapse(sizeGroup,false);ExpandCollapse(layerGroup,false);
+        Check("collapse hides options without clearing settings or invoking CAD",!tableStyle.IsVisible&&!labelLayer.IsVisible&&profile.CadTableStyle=="User_Table"&&profile.LabelLayer=="USER_LAYER"&&Host.DocumentManager.MdiActiveDocument.Commands.Count==0);
+        ExpandCollapse(sizeGroup,true);ExpandCollapse(layerGroup,true);
+        Check("reopen retains selected resource names and size fields",Equals(tableStyle.SelectedItem,"User_Table")&&Equals(textStyle.SelectedItem,"User_Text")&&Equals(labelLayer.SelectedItem,"USER_LAYER")&&tableHeight.Text=="125");
         var gear=Walk(view).OfType<Button>().Single(x=>x.Name=="hceAppearanceGear");
         gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
         var choices=Walk(view).OfType<ComboBox>().Where(x=>x.Name.StartsWith("appearance")).ToDictionary(x=>x.Name);
@@ -49,6 +87,9 @@ internal static class Program {
             gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
             Check("actual calculator preserved "+skin,mode.IsVisible&&mode.SelectedIndex==1&&profile.Module=="D");
             Save(window,view,dest,i.ToString("00")+"-calculator");
+            var resourceButton=Walk((DependencyObject)layerGroup.Content).OfType<Button>().Single();
+            resourceButton.BringIntoView();Flush(view);Save(window,view,dest,i.ToString("00")+"-layer-size-settings");
+            Check("resource controls readable "+skin,tableHeight.ActualHeight>=27&&labelLayer.ActualHeight>=27&&tableStyle.ActualWidth>30&&layerGroup.IsExpanded&&sizeGroup.IsExpanded);
             VerifyScrollMotion(window,view,mode,skin+" dark",skin=="Liquid Glass"||skin=="Liquid Glass Premium");
             mode.IsDropDownOpen=true;Flush(view);Check("native WPF dropdown opens "+skin,mode.IsDropDownOpen);
             mode.IsDropDownOpen=false;Flush(view);
@@ -70,9 +111,17 @@ internal static class Program {
         gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
         Check("never changed user CAD calculation profile",mode.SelectedIndex==1&&profile.Module=="D"&&profile.LabelLayer=="USER_LAYER"&&profile.TableLayer=="HNL_HCE_TABLE"&&Host.DocumentManager.MdiActiveDocument.Commands.Count==0);
         Save(window,view,dest,"06-calculator-120");
+        labelHeight.BringIntoView();Flush(view);Save(window,view,dest,"06-size-settings-120");
+        tableLayer.BringIntoView();Flush(view);Save(window,view,dest,"06-layer-settings-120");
         window.Width=360;window.Height=535;Flush(view);
         Check("narrow actual client not clipped",view.ActualWidth<=window.ActualWidth&&gear.PointToScreen(new Point(gear.ActualWidth,0)).X<=view.PointToScreen(new Point(view.ActualWidth,0)).X+.5);
         Save(window,view,dest,"07-narrow-calculator");
+        var sizeBounds=tableHeight.TransformToAncestor(sizeGroup).TransformBounds(new Rect(0,0,tableHeight.ActualWidth,tableHeight.ActualHeight));
+        var layerBounds=tableLayer.TransformToAncestor(layerGroup).TransformBounds(new Rect(0,0,tableLayer.ActualWidth,tableLayer.ActualHeight));
+        Check("resource fields fit 360 DIP and 120 percent",sizeBounds.Right<=sizeGroup.ActualWidth+1&&layerBounds.Right<=layerGroup.ActualWidth+1&&tableHeight.ActualHeight>=32&&tableLayer.ActualHeight>=32);
+        labelHeight.BringIntoView();Flush(view);Save(window,view,dest,"07-narrow-size-settings");
+        tableLayer.BringIntoView();Flush(view);Save(window,view,dest,"07-narrow-layer-settings");
+        Check("appearance changes do not overwrite new split group data",profile.CadTableStyle=="User_Table"&&profile.TableTextStyle=="User_Text"&&Math.Abs(profile.TableTextHeight-125)<1e-9&&Math.Abs(profile.LabelTextHeight-150)<1e-9);
         var createResources=Walk(view).OfType<Button>().Single(x=>string.Equals(x.Content as string,"Tạo tài nguyên HNL",StringComparison.Ordinal));
         createResources.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check("explicit resource command route only",Host.DocumentManager.MdiActiveDocument.Commands.SequenceEqual(new[]{"HCESTYLE\n"}));
