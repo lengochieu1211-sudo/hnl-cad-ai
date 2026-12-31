@@ -33,12 +33,12 @@ namespace HNL.VXT.AutoCAD
             LayerTable layerTable,
             DimStyleTable dimStyleTable,
             VxtSession session,
-            VxtSettings settings, ObjectId resolvedDimStyle)
+            VxtSettings settings, ObjectId resolvedDimStyle,ObjectId resolvedHangerLayer=default(ObjectId))
         {
             var counts = new Counts();
 
             if (!settings.DrawMain && settings.DrawHangers && session.ManualMainIds.Length > 0)
-                counts.Hangers += AppendManualHangers(db, tr, modelSpace, blockTable, layerTable, session, settings);
+                counts.Hangers += AppendManualHangers(db, tr, modelSpace, blockTable, layerTable, session, settings,resolvedHangerLayer);
 
             if (settings.AutoDimension && (session.HasBoundary ||
                 VxtWorkflowEligibility.IsManualDimensionOnlyStart(settings)))
@@ -55,13 +55,13 @@ namespace HNL.VXT.AutoCAD
             BlockTable blockTable,
             LayerTable layerTable,
             VxtSession session,
-            VxtSettings settings)
+            VxtSettings settings,ObjectId resolvedHangerLayer)
         {
             if (string.IsNullOrWhiteSpace(settings.HangerBlockName) || !blockTable.Has(settings.HangerBlockName))
                 throw new InvalidOperationException("Không tìm thấy Block Ty treo '" + settings.HangerBlockName + "'. Hãy chọn Block Ty trước khi tạo.");
 
             var hangerBlockId = blockTable[settings.HangerBlockName];
-            var hangerLayerId = layerTable[settings.HangerLayer];
+            var hangerLayerId = resolvedHangerLayer.IsNull?layerTable[settings.HangerLayer]:resolvedHangerLayer;
             var obstacles = new List<Box2>();
             if (settings.UseAvoidance)
             {
@@ -106,7 +106,7 @@ namespace HNL.VXT.AutoCAD
                             : resolved.AngleRadians
                     };
                     br.SetDatabaseDefaults(db);
-                    VxtCadResources.ApplyByLayer(br, hangerLayerId);
+                    VxtCadResources.ApplyBlockLayer(db,tr,br,hangerLayerId);
                     modelSpace.AppendEntity(br);
                     tr.AddNewlyCreatedDBObject(br, true);
                     count++;

@@ -183,14 +183,27 @@ namespace HNL.VXT.AutoCAD
                             return;
                         }
 
-                        RenderStructuralLines(plan, settings, db, layerTable, linetypeTable);
+                        // Keep configured settings unchanged for non-block geometry and presets.
+                        var renderSettings=settings.Clone();
+                        void UseSample(string role,string name,Action<string> apply)
+                        {
+                            var id=VxtCadResources.ResolveNamedBlockSourceLayer(db,tr,session,role,name);
+                            if(!id.IsNull)apply(((LayerTableRecord)tr.GetObject(id,OpenMode.ForRead)).Name);
+                        }
+                        if(settings.DrawMain&&settings.UseDynamicMainBlock&&plan.Lines.Any(x=>x.Kind==PreviewLineKind.Main))UseSample("Main",settings.MainBlockName,
+                            n=>{renderSettings.MainLayer=n;renderSettings.MainColorIndex=256;renderSettings.MainLinetype="ByLayer";renderSettings.MainLineweight="-1";});
+                        if(settings.DrawFurring&&settings.UseDynamicFurringBlock&&plan.Lines.Any(x=>x.Kind==PreviewLineKind.Furring))UseSample("Furring",settings.FurringBlockName,
+                            n=>{renderSettings.FurringLayer=n;renderSettings.FurringColorIndex=256;renderSettings.FurringLinetype="ByLayer";renderSettings.FurringLineweight="-1";});
+                        if(settings.DrawHangers&&plan.HangerPoints.Count>0)UseSample("Hanger",settings.HangerBlockName,
+                            n=>{renderSettings.HangerLayer=n;renderSettings.HangerColorIndex=256;renderSettings.HangerLinetype="ByLayer";renderSettings.HangerLineweight="-1";});
+                        RenderStructuralLines(plan, renderSettings, db, layerTable, linetypeTable);
 
                         // Dim is the highest-priority overlay after XC/XP. Render it before Ty/guides
                         // so a large hanger population cannot unnecessarily hide WYSIWYG dimensions.
                         if (renderDecision.RenderDimensions)
                             RenderDimensions(plan, settings, db, dimStyleTable, layerTable, linetypeTable);
                         if (renderDecision.RenderHangers)
-                            RenderHangers(plan, settings, db, layerTable, linetypeTable);
+                            RenderHangers(plan, renderSettings, db, layerTable, linetypeTable);
                         if (renderDecision.RenderGuides)
                             RenderGuides(plan, db);
 
@@ -329,8 +342,8 @@ namespace HNL.VXT.AutoCAD
                         {
                             CheckContext();
                             var shape=shapes[i];shapes[i]=null; // ownership transferred
-                            try{Style(shape,settings.Layer(path.OutputKind,path.LayerIndex,path.FrameRow),DraftCadRuntime.ColorIndex(path.OutputKind));}
-                            catch{DisposeDrawable(shape);throw;}
+                            // Exploded preview primitives already carry their evaluated block layer/style.
+                            // Do not overwrite them with the configured non-block output layer.
                             AddDrawable(shape);expected++;
                         }
                         continue;

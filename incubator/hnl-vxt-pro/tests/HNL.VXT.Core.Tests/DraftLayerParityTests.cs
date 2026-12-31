@@ -34,6 +34,18 @@ namespace HNL.VXT.Core.Tests
             Assert.AreEqual(1,plan.Paths.Count);
         }
         [TestMethod]
+        public void DynamicElevationPathsIgnoreConfiguredLayerCollisionButPolylinesDoNot()
+        {
+            var s=new DraftSettings{Mode=DraftMode.WallElevation,DrawDimensions=false,
+                StudLayer="HNL_TEST",TrackLayer="hnl_test",UseDynamicStudBlock=true,UseDynamicTrackBlock=true};
+            var plan=WallDraftPlanner.BuildElevation(4800,3000,Array.Empty<OpenRect>(),s);
+            Assert.IsTrue(plan.Paths.Any(p=>s.DynamicRole(p)==DraftMemberRole.VerticalStud));
+            Assert.IsTrue(plan.Paths.Any(p=>s.DynamicRole(p)==DraftMemberRole.HorizontalTrack));
+            s.ValidateOutputLayers(plan);
+            s.UseDynamicStudBlock=false;s.UseDynamicTrackBlock=false;
+            Assert.ThrowsException<InvalidOperationException>(()=>s.ValidateOutputLayers(plan));
+        }
+        [TestMethod]
         public void ActualDimensionLayerCannotAliasBoardLayer()
         {
             var s=new DraftSettings{Mode=DraftMode.ConcealedSheets,SheetWidth=1220,SheetLength=2440,

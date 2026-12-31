@@ -142,15 +142,12 @@ namespace HNL.VXT.AutoCAD
                         {
                             var model=(BlockTableRecord)trial.GetObject(space,OpenMode.ForWrite);
                             var ltypes=(LinetypeTable)trial.GetObject(doc.Database.LinetypeTableId,OpenMode.ForRead);
-                            var layers=(LayerTable)trial.GetObject(doc.Database.LayerTableId,OpenMode.ForRead);
                             int count=0;
                             foreach(var path in plan.Paths)
                             {
                                 if(!selectedSamples.TryGetValue(s.DynamicRole(path),out var sample))continue;
                                 RequireCurrent(session,ticket);
-                                var layerName=s.Layer(path.OutputKind,path.LayerIndex,path.FrameRow);
-                                var layer=layers.Has(layerName)?layers[layerName]:ObjectId.Null;
-                                var br=DraftWallDynamicBlock.Append(path,sample,model,trial,doc.Database,layer,ltypes["ByLayer"]);
+                                var br=DraftWallDynamicBlock.Append(path,sample,model,trial,doc.Database,ltypes["ByLayer"]);
                                 var curves=DraftWallDynamicBlock.Describe(br,path,trial,out var signature);
                                 dynamicPreview.Add(path,curves);
                                 dynamicMembers.Add(path,new DraftWallBlockMember{Sample=sample,Signature=signature});
@@ -267,17 +264,16 @@ namespace HNL.VXT.AutoCAD
                     }
                     foreach(var path in paths)
                     {
-                        var layer=Layer(path.OutputKind,path.LayerIndex,path.FrameRow);
                         if(request.DynamicRole(path)!=DraftMemberRole.None)
                         {
                             if(cache.WallBlocks==null||!cache.WallBlocks.TryGetValue(path,out var member))
                                 throw Invalid("Thiếu Block động đã xác minh; xem trước lại.");
-                            var block=DraftWallDynamicBlock.Append(path,member.Sample,ms,tr,db,layer,byLayerType);
+                            var block=DraftWallDynamicBlock.Append(path,member.Sample,ms,tr,db,byLayerType);
                             var curves=DraftWallDynamicBlock.Describe(block,path,tr,out var actual);
                             foreach(var e in curves)e.Dispose();
                             if(actual!=member.Signature)throw Invalid("Hình học Block động khác Preview; hoàn tác toàn bộ.");
                         }
-                        else AppendOnLayer(PathEntity(path,db),layer,ms,tr,byLayerType);
+                        else AppendOnLayer(PathEntity(path,db),Layer(path.OutputKind,path.LayerIndex,path.FrameRow),ms,tr,byLayerType);
                     }
                     foreach(var dim in dims)
                     {
@@ -403,7 +399,7 @@ namespace HNL.VXT.AutoCAD
             s.ValidateOutputLayers(plan);
             var dimStyle=plan.Dimensions.Count>0?DimStyle(db,tr,s.DimStyle):ObjectId.Null;
             var layers=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);
-            var names=plan.Paths.Select(p=>s.Layer(p.OutputKind,p.LayerIndex,p.FrameRow))
+            var names=plan.Paths.Where(p=>s.DynamicRole(p)==DraftMemberRole.None).Select(p=>s.Layer(p.OutputKind,p.LayerIndex,p.FrameRow))
                 .Concat(plan.Dimensions.Select(d=>s.Layer(DraftKind.Dimension,0,d.FrameRow))).Distinct(StringComparer.OrdinalIgnoreCase);
             foreach(var name in names)
             {

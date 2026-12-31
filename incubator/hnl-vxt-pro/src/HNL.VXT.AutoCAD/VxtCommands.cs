@@ -1205,6 +1205,7 @@ namespace HNL.VXT.AutoCAD
                 var blockName = btr?.Name ?? string.Empty;
                 if (string.IsNullOrWhiteSpace(blockName)) return;
 
+                VxtSession.Current.RememberBlockLayerSample(target.ToString(),blockId,br.ObjectId);
                 var settings = VxtSession.Current.Settings;
                 switch (target)
                 {

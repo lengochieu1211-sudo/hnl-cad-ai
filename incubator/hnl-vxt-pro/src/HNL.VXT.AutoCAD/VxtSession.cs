@@ -54,6 +54,14 @@ namespace HNL.VXT.AutoCAD
         internal HNL.VXT.Core.Drafting.DraftRequestGate<HNL.VXT.Core.Drafting.DraftSettings> DraftGate { get; } =
             new HNL.VXT.Core.Drafting.DraftRequestGate<HNL.VXT.Core.Drafting.DraftSettings>();
         internal Dictionary<HNL.VXT.Core.Drafting.DraftMemberRole,ObjectId> WallBlockSamples { get; } = new Dictionary<HNL.VXT.Core.Drafting.DraftMemberRole,ObjectId>();
+        // Sample identities are drawing-local, not persisted across DWGs/presets.
+        private readonly Dictionary<string,System.Tuple<ObjectId,ObjectId>> _blockLayerSamples =
+            new Dictionary<string,System.Tuple<ObjectId,ObjectId>>();
+        internal void RememberBlockLayerSample(string role,ObjectId definition,ObjectId sample)
+            => _blockLayerSamples[role]=System.Tuple.Create(definition,sample);
+        internal ObjectId GetBlockLayerSample(string role,ObjectId definition)
+            => _blockLayerSamples.TryGetValue(role,out var entry)&&entry.Item1==definition
+                ?entry.Item2:ObjectId.Null;
         private DraftPreviewCache _draftCache;
         internal DraftPreviewCache DraftCache
         {
@@ -67,7 +75,7 @@ namespace HNL.VXT.AutoCAD
 
         private void ClearDrawingState()
         {
-            DraftGate.Cancel(); DraftCache=null; WallBlockSamples.Clear();
+            DraftGate.Cancel(); DraftCache=null; WallBlockSamples.Clear(); _blockLayerSamples.Clear();
             ViewModel?.WallDraft?.SetStatus("Đổi bản vẽ; chọn lại nguồn.", false);
             ViewModel?.CeilingDraft?.SetStatus("Đổi bản vẽ; chọn lại nguồn.", false);
             LastDirectionGuidePoints.Clear();

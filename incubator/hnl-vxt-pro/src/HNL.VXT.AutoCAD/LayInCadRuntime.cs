@@ -137,12 +137,17 @@ namespace HNL.VXT.AutoCAD
                 var markerPreviewColor = PreviewLayerAci(db,
                     session.LayInSettings.StartMarkerLayer, session.LayInSettings.StartMarkerColorIndex);
                 ObjectId previewHangerBlock;
+                ObjectId previewHangerSourceLayer=ObjectId.Null,previewMarkerSourceLayer=ObjectId.Null;
                 using (var readTr = db.TransactionManager.StartTransaction())
                 {
                     var blockTable = (BlockTable)readTr.GetObject(db.BlockTableId, OpenMode.ForRead);
                     previewHangerBlock = session.LayInSettings.DrawHangers
                         ? ResolveHangerBlock(blockTable, session.LayInSettings.HangerBlockName)
                         : ObjectId.Null;
+                    if(!previewHangerBlock.IsNull)
+                        previewHangerSourceLayer=VxtCadResources.ResolveNamedBlockSourceLayer(db,readTr,session,"LayInHanger",session.LayInSettings.HangerBlockName);
+                    if(session.LayInSettings.DrawStartTileBlock&&!string.IsNullOrWhiteSpace(session.LayInSettings.StartMarkerBlockName))
+                        previewMarkerSourceLayer=VxtCadResources.ResolveNamedBlockSourceLayer(db,readTr,session,"LayInMarker",session.LayInSettings.StartMarkerBlockName);
                 }
                 foreach (var item in plans)
                 {
@@ -162,7 +167,9 @@ namespace HNL.VXT.AutoCAD
                             ? (Entity)new Circle(ToCad(hanger), Vector3d.ZAxis, 18.0)
                             : new BlockReference(ToCad(hanger), previewHangerBlock);
                         marker.SetDatabaseDefaults(db);
-                        marker.ColorIndex = hangerPreviewColor;
+                        if(!previewHangerSourceLayer.IsNull&&marker is BlockReference)
+                            VxtCadResources.ApplyByLayer(marker,previewHangerSourceLayer);
+                        else marker.ColorIndex = hangerPreviewColor;
                         AddTransient(marker);
                     }
                     if (showDimensions)
@@ -177,7 +184,7 @@ namespace HNL.VXT.AutoCAD
                     }
                     if (showHangersAndMarker && session.LayInSettings.DrawStartTileBlock &&
                         item.Plan.FirstTileOrigin.HasValue)
-                        PreviewStartTile(db, item.Plan, session.LayInSettings, markerPreviewColor);
+                        PreviewStartTile(db, item.Plan, session.LayInSettings, markerPreviewColor,previewMarkerSourceLayer);
                 }
                 if(dimensionCount>0&&HcfDimStyleChoice.IsCreate(session.LayInSettings.DimensionStyle))
                     dimStyleStamp=new HcfDimStyles.PreviewStamp(db,session.LayInSettings.DimensionStyle,dimStyleId);
@@ -261,13 +268,17 @@ namespace HNL.VXT.AutoCAD
                     var model = VxtSelectedBoundaryGuard.RequireModelSpace(db,tr);
                     var ms = (BlockTableRecord)tr.GetObject(model, OpenMode.ForWrite);
                     var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                    var hangerSourceLayer=settings.DrawHangers
+                        ?VxtCadResources.ResolveNamedBlockSourceLayer(db,tr,session,"LayInHanger",settings.HangerBlockName):ObjectId.Null;
+                    var markerSourceLayer=settings.DrawStartTileBlock&&!string.IsNullOrWhiteSpace(settings.StartMarkerBlockName)
+                        ?VxtCadResources.ResolveNamedBlockSourceLayer(db,tr,session,"LayInMarker",settings.StartMarkerBlockName):ObjectId.Null;
                     var hatchLayer = settings.DrawHatch
                         ? VxtCadResources.EnsureLayInLayer(db, tr, settings.HatchLayer, settings.HatchColorIndex,
                             settings.HatchLinetype, settings.HatchLineweight)
                         : ObjectId.Null;
                     var hangerLayer = settings.DrawHangers
-                        ? VxtCadResources.EnsureLayInLayer(db, tr, settings.HangerLayer, settings.HangerColorIndex,
-                            settings.HangerLinetype, settings.HangerLineweight)
+                        ? (!hangerSourceLayer.IsNull?hangerSourceLayer:VxtCadResources.EnsureLayInLayer(db, tr, settings.HangerLayer, settings.HangerColorIndex,
+                            settings.HangerLinetype, settings.HangerLineweight))
                         : ObjectId.Null;
                     var dimLayer = settings.DrawDimensions &&
                                    settings.DimensionMode != LayInDimensionMode.Off
@@ -275,8 +286,8 @@ namespace HNL.VXT.AutoCAD
                             settings.DimensionLinetype, settings.DimensionLineweight)
                         : ObjectId.Null;
                     var markerLayer = settings.DrawStartTileBlock
-                        ? VxtCadResources.EnsureLayInLayer(db, tr, settings.StartMarkerLayer, settings.StartMarkerColorIndex,
-                            settings.StartMarkerLinetype, settings.StartMarkerLineweight)
+                        ? (!markerSourceLayer.IsNull?markerSourceLayer:VxtCadResources.EnsureLayInLayer(db, tr, settings.StartMarkerLayer, settings.StartMarkerColorIndex,
+                            settings.StartMarkerLinetype, settings.StartMarkerLineweight))
                         : ObjectId.Null;
                     var hangerBlock = settings.DrawHangers
                         ? ResolveHangerBlock(bt, settings.HangerBlockName) : ObjectId.Null;
@@ -555,7 +566,7 @@ namespace HNL.VXT.AutoCAD
         }
 
         private static void PreviewStartTile(
-            Database db, LayInCeilingPlan plan, LayInCeilingSettings settings, short previewColor)
+            Database db, LayInCeilingPlan plan, LayInCeilingSettings settings, short previewColor,ObjectId sourceLayer)
         {
             if (!string.IsNullOrWhiteSpace(settings.StartMarkerBlockName))
             {
@@ -567,7 +578,8 @@ namespace HNL.VXT.AutoCAD
                     var id = ResolveBlock(bt, settings.StartMarkerBlockName);
                     var marker = MakeStartTileReference(db, tr, plan, id, false);
                     marker.SetDatabaseDefaults(db);
-                    marker.ColorIndex = previewColor;
+                    if(!sourceLayer.IsNull)VxtCadResources.ApplyBlockLayer(db,tr,marker,sourceLayer);
+                    else marker.ColorIndex = previewColor;
                     AddTransient(marker);
                 }
                 return;
@@ -670,6 +682,7 @@ namespace HNL.VXT.AutoCAD
                                 existing.LinetypeObjectId != lineTypeId)
                                 throw new InvalidOperationException("Lay-in changed existing DWG layer styling.");
 
+                            if(grid==gridSystems[0]&&scenario==0)VxtCadResources.VerifyBlockLayerFixture(db,tr);
                             var hatch = CreateHatch(db, tr, ms, item, db.Clayer);
                             if (hatch.IsErased || hatch.NumberOfLoops != 1 + holes.Count)
                                 throw new InvalidOperationException("Hatch missing or wrong number of boundary loops.");
@@ -827,7 +840,8 @@ namespace HNL.VXT.AutoCAD
             var dimStyle=dimension==null?ObjectId.Null:dimension.DimensionStyle;
             entity.SetDatabaseDefaults(db);
             if(dimension!=null)dimension.DimensionStyle=dimStyle;
-            VxtCadResources.ApplyByLayer(entity, layer);
+            if(entity is BlockReference block)VxtCadResources.ApplyBlockLayer(db,tr,block,layer);
+            else VxtCadResources.ApplyByLayer(entity, layer);
             ms.AppendEntity(entity);
             tr.AddNewlyCreatedDBObject(entity, true);
         }
@@ -1145,6 +1159,7 @@ namespace HNL.VXT.AutoCAD
                     (br.IsDynamicBlock ? br.DynamicBlockTableRecord : br.BlockTableRecord);
                 var definition = tr.GetObject(id, OpenMode.ForRead) as BlockTableRecord;
                 if (definition == null || string.IsNullOrWhiteSpace(definition.Name)) return;
+                VxtSession.Current.RememberBlockLayerSample(startMarker?"LayInMarker":"LayInHanger",id,br.ObjectId);
                 if (startMarker)
                 {
                     VxtSession.Current.LayInSettings.StartMarkerBlockName = definition.Name;

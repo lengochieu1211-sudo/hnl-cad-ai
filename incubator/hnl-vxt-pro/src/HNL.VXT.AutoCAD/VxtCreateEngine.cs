@@ -125,16 +125,22 @@ namespace HNL.VXT.AutoCAD
                     }
 
                     ValidateRequiredResources(settings, plan, session, db, tr);
-                    VxtCadResources.EnsureAll(db, tr, settings);
+                    var mainSourceLayer=settings.DrawMain&&settings.UseDynamicMainBlock&&plan.Lines.Any(x=>x.Kind==PreviewLineKind.Main)
+                        ?VxtCadResources.ResolveNamedBlockSourceLayer(db,tr,session,"Main",settings.MainBlockName):ObjectId.Null;
+                    var furringSourceLayer=settings.DrawFurring&&settings.UseDynamicFurringBlock&&plan.Lines.Any(x=>x.Kind==PreviewLineKind.Furring)
+                        ?VxtCadResources.ResolveNamedBlockSourceLayer(db,tr,session,"Furring",settings.FurringBlockName):ObjectId.Null;
+                    var hangerSourceLayer=settings.DrawHangers&&(plan.HangerPoints.Count>0||(!settings.DrawMain&&session.ManualMainIds.Length>0))
+                        ?VxtCadResources.ResolveNamedBlockSourceLayer(db,tr,session,"Hanger",settings.HangerBlockName):ObjectId.Null;
+                    VxtCadResources.EnsureAll(db,tr,settings,!mainSourceLayer.IsNull,!furringSourceLayer.IsNull,!hangerSourceLayer.IsNull);
 
                     var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
                     var ms = (BlockTableRecord)tr.GetObject(modelSpace, OpenMode.ForWrite);
                     var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
                     var dst = (DimStyleTable)tr.GetObject(db.DimStyleTableId, OpenMode.ForRead);
 
-                    var mainLayer = settings.DrawMain ? lt[settings.MainLayer] : ObjectId.Null;
-                    var furringLayer = settings.DrawFurring ? lt[settings.FurringLayer] : ObjectId.Null;
-                    var hangerLayer = settings.DrawHangers ? lt[settings.HangerLayer] : ObjectId.Null;
+                    var mainLayer = settings.DrawMain ? (!mainSourceLayer.IsNull?mainSourceLayer:lt[settings.MainLayer]) : ObjectId.Null;
+                    var furringLayer = settings.DrawFurring ? (!furringSourceLayer.IsNull?furringSourceLayer:lt[settings.FurringLayer]) : ObjectId.Null;
+                    var hangerLayer = settings.DrawHangers ? (!hangerSourceLayer.IsNull?hangerSourceLayer:lt[settings.HangerLayer]) : ObjectId.Null;
                     var dimLayer = VxtCadResources.NeedsDimensionResources(settings)
                         ? lt[settings.DimensionLayer]
                         : ObjectId.Null;
@@ -195,7 +201,7 @@ namespace HNL.VXT.AutoCAD
                                 Rotation = ResolveHangerRotation(plan, point)
                             };
                             br.SetDatabaseDefaults(db);
-                            VxtCadResources.ApplyByLayer(br, hangerLayer);
+                            VxtCadResources.ApplyBlockLayer(db,tr,br,hangerLayer);
                             ms.AppendEntity(br);
                             tr.AddNewlyCreatedDBObject(br, true);
                             counts.Hangers++;
@@ -227,7 +233,7 @@ namespace HNL.VXT.AutoCAD
                     ValidatePlanMaterializationParity(settings, plan, counts);
 
                     var manualCounts = VxtManualExistingEngine.Append(
-                        db, tr, ms, bt, lt, dst, session, settings,dimStyleId);
+                        db, tr, ms, bt, lt, dst, session, settings,dimStyleId,hangerLayer);
                     counts.Hangers += manualCounts.Hangers;
                     counts.Dimensions += manualCounts.Dimensions;
 
@@ -412,7 +418,7 @@ namespace HNL.VXT.AutoCAD
                 Rotation = Math.Atan2(vector.Y, vector.X)
             };
             br.SetDatabaseDefaults(db);
-            VxtCadResources.ApplyByLayer(br, layerId);
+            VxtCadResources.ApplyBlockLayer(db,tr,br,layerId);
             ms.AppendEntity(br);
             tr.AddNewlyCreatedDBObject(br, true);
 

@@ -78,19 +78,24 @@ namespace HNL.VXT.AutoCAD
             return doc == null ? Array.Empty<string>() : ReadSymbolNames(doc.Database, doc.Database.DimStyleTableId);
         }
 
-        // Optional UI parity hook. VxtCommands already stores the source BlockReference layer
-        // in session settings; the compact palette reads it after SetBlock raises PropertyChanged.
+        // Read the actual sample layer, never the non-block output preference.
         public string GetSelectedBlockLayer(BlockTarget target)
         {
-            var settings = VxtSession.Current.Settings;
-            if (settings == null) return string.Empty;
-            switch (target)
+            var doc=Application.DocumentManager.MdiActiveDocument;
+            if(doc==null)return string.Empty;
+            var session=VxtSession.Current;
+            var settings=session.Settings;
+            var name=target==BlockTarget.Main?settings.MainBlockName:
+                target==BlockTarget.Furring?settings.FurringBlockName:settings.HangerBlockName;
+            try
             {
-                case BlockTarget.Main: return settings.MainLayer ?? string.Empty;
-                case BlockTarget.Furring: return settings.FurringLayer ?? string.Empty;
-                case BlockTarget.Hanger: return settings.HangerLayer ?? string.Empty;
-                default: return string.Empty;
+                using(var tr=doc.Database.TransactionManager.StartTransaction())
+                {
+                    var id=VxtCadResources.ResolveNamedBlockSourceLayer(doc.Database,tr,session,target.ToString(),name);
+                    return id.IsNull?string.Empty:((LayerTableRecord)tr.GetObject(id,OpenMode.ForRead)).Name;
+                }
             }
+            catch{return string.Empty;}
         }
 
         public void SelectBoundary()

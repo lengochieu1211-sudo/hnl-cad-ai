@@ -165,7 +165,8 @@ namespace HNL.VXT.Core.Drafting
                 }
                 roles.Add(layer,(kind,index,row));
             }
-            foreach(var path in plan.Paths)Register(path.OutputKind,path.LayerIndex,path.FrameRow);
+            foreach(var path in plan.Paths)
+                if(DynamicRole(path)==DraftMemberRole.None)Register(path.OutputKind,path.LayerIndex,path.FrameRow);
             foreach(var dim in plan.Dimensions)Register(DraftKind.Dimension,0,dim.FrameRow);
         }
         public string Fingerprint()
@@ -225,8 +226,8 @@ namespace HNL.VXT.Core.Drafting
                 if(Mode==DraftMode.WallPlan||DrawSheets){Layers(FaceA);Layers(FaceB);}
                 if(DrawSheets&&FaceA.Length+FaceB.Length==0)
                     throw new InvalidOperationException("Chọn ít nhất một lớp tấm vách.");
-                if(DrawStuds)LayerName(StudLayer);
-                if(DrawTracks)LayerName(TrackLayer);
+                if(DrawStuds&&(Mode!=DraftMode.WallElevation||!UseDynamicStudBlock))LayerName(StudLayer);
+                if(DrawTracks&&(Mode!=DraftMode.WallElevation||!UseDynamicTrackBlock))LayerName(TrackLayer);
                 Range(OpeningSetback,0,500,"Lùi xương từ mép hoàn thiện");
                 if(DrawSheets&&FaceA.Length>0)LayerName(SheetLayerA);
                 if(DrawSheets&&FaceB.Length>0)LayerName(SheetLayerB);

@@ -17,7 +17,7 @@ namespace HNL.VXT.AutoCAD
     // only detached primitive curves. Create must reproduce that exact evaluation.
     internal sealed class DraftWallBlockSample
     {
-        public ObjectId SampleId, DefinitionId;
+        public ObjectId SampleId, DefinitionId, LayerId;
         public string Name;
         public Dictionary<string,object> Values;
     }
@@ -59,7 +59,7 @@ namespace HNL.VXT.AutoCAD
             var def=tr.GetObject(br.DynamicBlockTableRecord,OpenMode.ForRead,false) as BlockTableRecord;
             if(def==null||def.IsDependent||def.IsFromExternalReference||def.IsLayout)
                 throw Error("Block mẫu thuộc xref hoặc không phải định nghĩa cục bộ.","The sample block is an Xref or not a local definition.");
-            return new DraftWallBlockSample{SampleId=id,DefinitionId=br.DynamicBlockTableRecord,Name=def.Name,Values=ReadValues(br)};
+            return new DraftWallBlockSample{SampleId=id,DefinitionId=br.DynamicBlockTableRecord,Name=def.Name,LayerId=VxtCadResources.RequireSourceLayer(tr,br.LayerId),Values=ReadValues(br)};
         }
         private static Dictionary<string,object> ReadValues(BlockReference br)
         {
@@ -77,12 +77,12 @@ namespace HNL.VXT.AutoCAD
         internal static void RequireUnchanged(DraftWallBlockSample sample,Transaction tr,ObjectId space)
         {
             var now=Read(sample.SampleId,tr,space);
-            if(now.DefinitionId!=sample.DefinitionId||now.Name!=sample.Name||now.Values.Count!=sample.Values.Count||
+            if(now.DefinitionId!=sample.DefinitionId||now.LayerId!=sample.LayerId||now.Name!=sample.Name||now.Values.Count!=sample.Values.Count||
                 sample.Values.Any(kv=>!now.Values.TryGetValue(kv.Key,out var value)||!Equals(kv.Value,value)))
                 throw Error("Block mẫu đã đổi. Xem trước lại.","The sample block changed. Preview again.");
         }
         internal static BlockReference Append(DraftPath path,DraftWallBlockSample sample,BlockTableRecord ms,Transaction tr,
-            Database db,ObjectId layer,ObjectId byLayerType)
+            Database db,ObjectId byLayerType)
         {
             var board=path.IsBoardRectangle;
             if(!path.Closed||path.Points.Count!=4||(!board&&path.MemberRole==DraftMemberRole.None))
@@ -97,7 +97,7 @@ namespace HNL.VXT.AutoCAD
             try
             {
                 block.SetDatabaseDefaults(db);
-                if(!layer.IsNull)DraftCadRuntime.ApplyDraftStyle(block,layer,byLayerType,0);
+                DraftCadRuntime.ApplyDraftStyle(block,VxtCadResources.RequireSourceLayer(tr,sample.LayerId),byLayerType,0);
                 ms.AppendEntity(block);tr.AddNewlyCreatedDBObject(block,true);
                 if(!block.IsDynamicBlock)throw Error("Định nghĩa không tạo được Block động.","The definition did not create a dynamic block.");
                 var props=block.DynamicBlockReferencePropertyCollection.Cast<DynamicBlockReferenceProperty>()
