@@ -423,8 +423,11 @@ namespace HNL.VXT.UI.Views
                 return border;
             }
             if(part is StackPanel panel && panel.Orientation==Orientation.Horizontal &&
-                panel.Children.OfType<TextBlock>().Any(x=>ReferenceEquals(x.Style,sectionStyle)) &&
-                panel.Children.Cast<UIElement>().All(x=>x is TextBlock||x is Border||x is System.Windows.Shapes.Shape||x is HnlIcon) &&
+                panel.Children.OfType<FrameworkElement>().Any(x=>
+                    x is TextBlock t&&ReferenceEquals(t.Style,sectionStyle)||
+                    x is StackPanel group&&group.Orientation==Orientation.Vertical&&group.Children.OfType<TextBlock>().Any(t=>ReferenceEquals(t.Style,sectionStyle))) &&
+                panel.Children.Cast<UIElement>().All(x=>x is TextBlock||x is Border||x is System.Windows.Shapes.Shape||x is HnlIcon||
+                    x is StackPanel group&&group.Orientation==Orientation.Vertical&&group.Children.OfType<TextBlock>().Any(t=>ReferenceEquals(t.Style,sectionStyle))) &&
                 panel.ReadLocalValue(FrameworkElement.DataContextProperty)==DependencyProperty.UnsetValue)
             {
                 var items=panel.Children.OfType<FrameworkElement>().ToArray();
@@ -436,11 +439,13 @@ namespace HNL.VXT.UI.Views
                 for(int i=0;i<items.Length;i++)
                 {
                     var item=items[i];
-                    bool title=item is TextBlock titleText&&ReferenceEquals(titleText.Style,sectionStyle);
+                    bool title=item is TextBlock titleText&&ReferenceEquals(titleText.Style,sectionStyle)||
+                        item is StackPanel titleGroup&&titleGroup.Orientation==Orientation.Vertical&&titleGroup.Children.OfType<TextBlock>().Any(t=>ReferenceEquals(t.Style,sectionStyle));
                     flex.ColumnDefinitions.Add(new ColumnDefinition{Width=title?new GridLength(1,GridUnitType.Star):GridLength.Auto});
                     item.VerticalAlignment=VerticalAlignment.Center;
                     item.Margin=new Thickness(item.Margin.Left,0,item.Margin.Right,0);
                     if(item is TextBlock label){label.TextWrapping=title?TextWrapping.Wrap:TextWrapping.NoWrap;label.TextAlignment=TextAlignment.Left;}
+                    if(title&&item is StackPanel multiline)foreach(var line in multiline.Children.OfType<TextBlock>()){line.TextWrapping=TextWrapping.Wrap;line.TextAlignment=TextAlignment.Left;}
                     Grid.SetColumn(item,i);flex.Children.Add(item);
                 }
                 return flex;

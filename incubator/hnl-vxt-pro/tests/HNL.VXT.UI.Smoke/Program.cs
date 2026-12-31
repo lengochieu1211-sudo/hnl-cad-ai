@@ -680,8 +680,11 @@ namespace HNL.VXT.UI.Smoke
                     var title=Find<TextBlock>(visual,t=>t.IsVisible&&ReferenceEquals(t.Style,sectionStyle));
                     if(title!=null)
                     {
-                        var b=B(title,row);
-                        Require(Math.Abs(b.Top+b.Height/2-c.Top-c.Height/2)<=1.5&&b.Right<=c.Left+1.5,context+" title and chevron aligned "+title.Text);checks++;
+                        // Composite diagnostic captions display a real summary beneath
+                        // the title: the entire text block, not its first line, is centered.
+                        FrameworkElement caption=title.Parent is StackPanel multi&&multi.Orientation==Orientation.Vertical&&multi.Children.OfType<TextBlock>().Count()>1?multi:title;
+                        var b=B(caption,row);
+                        Require(Math.Abs(b.Top+b.Height/2-c.Top-c.Height/2)<=1.5&&b.Right<=c.Left+1.5,context+" title/caption and chevron aligned "+title.Text+" y="+(b.Top+b.Height/2)+"/"+(c.Top+c.Height/2));checks++;
                     }
                     var toggle=Find<CheckBox>(visual,t=>t.IsVisible);
                     if(toggle!=null&&toggle.Parent is Grid g)
