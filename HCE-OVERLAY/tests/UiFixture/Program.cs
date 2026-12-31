@@ -140,17 +140,30 @@ internal static class Program {
         var footer=Walk(view).OfType<Border>().Single(x=>x.Name=="hceStatusFooter");
         view.UpdateWorkProgress(0,"Sẵn sàng tính tấm.",false);Flush(view);
         Check("idle footer only status, no dash or empty stripe",stage.Text=="Sẵn sàng tính tấm."&&percent.Visibility==Visibility.Collapsed&&bar.Visibility==Visibility.Collapsed&&footer.ActualHeight<42);
+        Rect Bounds(FrameworkElement x)=>x.TransformToAncestor(view).TransformBounds(new Rect(0,0,x.ActualWidth,x.ActualHeight));
+        void VerifyFooterAlignment(string label){
+            var stageRect=Bounds(stage); var gearRect=Bounds(gear); var footerRect=Bounds(footer);
+            Check(label+" stage and gear centered vertically",Math.Abs(stageRect.Y+stageRect.Height/2-gearRect.Y-gearRect.Height/2)<=1.0);
+            Check(label+" footer extends behind gear without gap",footerRect.Contains(gearRect)&&Math.Abs(footerRect.Right-view.ActualWidth)<=1.0);
+            Check(label+" no horizontal overlap",stageRect.Right<=gearRect.Left+1);
+            var bodyScroll=Walk(view).OfType<ScrollViewer>().Where(x=>x.IsVisible&&x.ScrollableHeight>20).OrderByDescending(x=>x.ScrollableHeight).FirstOrDefault();
+            Check(label+" scrolling area above footer",bodyScroll==null||Bounds(bodyScroll).Bottom<=footerRect.Top+1);
+        }
+        VerifyFooterAlignment("idle");
         Save(window,view,dest,"09-footer-idle");
         view.UpdateWorkProgress(35,"Phân tích Hatch",false);Flush(view);
         Check("actual real progress displayed",bar.Value==35&&bar.IsVisible&&percent.Text=="35%"&&percent.IsVisible);
+        VerifyFooterAlignment("busy");
         Save(window,view,dest,"09-footer-busy-35");
         view.UpdateWorkProgress(0,"Phân tích Hatch",true);Flush(view);
         Check("unknown work shows no fake percentage",bar.IsVisible&&bar.IsIndeterminate&&percent.Visibility==Visibility.Collapsed);
         view.UpdateWorkProgress(100,"Hoàn tất bảng S",false);Flush(view);
         Check("completed shows real 100 but no empty stripe",percent.IsVisible&&percent.Text=="100%"&&bar.Visibility==Visibility.Collapsed);
+        VerifyFooterAlignment("completed");
         Save(window,view,dest,"09-footer-completed");
         view.UpdateWorkProgress(0,"Đã đổi cấu hình - cần chọn Hatch và tính lại (bảng CAD cũ giữ nguyên)",false);Flush(view);
         Check("stale result shows warning without fake percentage",percent.Visibility==Visibility.Collapsed&&bar.Visibility==Visibility.Collapsed&&stage.Text.StartsWith("Đã đổi cấu hình"));
+        VerifyFooterAlignment("stale");
         Save(window,view,dest,"09-footer-stale");
         File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),$"PASS {checks} checks; {desktopCount} actual foreground desktop captures; fake host ONLY, not AutoCAD runtime.");
         Console.WriteLine($"HCE UI FIXTURE PASS {checks}/{checks}; desktop={desktopCount}");

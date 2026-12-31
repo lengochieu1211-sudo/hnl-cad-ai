@@ -1074,11 +1074,12 @@ namespace HNL.CeilingEstimator.AutoCAD
             var strip = new Grid();
             strip.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             strip.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var top = new Grid { MinHeight = 26 };
+            var top = new Grid { Name = "hceFooterRow", MinHeight = 34 };
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
 
-            var stageRow = new Grid { VerticalAlignment = VerticalAlignment.Center };
+            var stageRow = new Grid { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             stageRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             stageRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             _workIndicator = new WpfBorder
@@ -1101,7 +1102,7 @@ namespace HNL.CeilingEstimator.AutoCAD
             _workPercent = Text("", BodyTextSize, _accent, FontWeights.SemiBold);
             _workPercent.Name = "hceStatusPercent";
             _workPercent.VerticalAlignment = VerticalAlignment.Center;
-            _workPercent.Margin = new Thickness(9, 0, 0, 0);
+            _workPercent.Margin = new Thickness(9, 0, 6, 0);
             _workPercent.Visibility = System.Windows.Visibility.Collapsed;
             Grid.SetColumn(_workPercent, 1);
             top.Children.Add(_workPercent);
@@ -1114,7 +1115,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                 IsIndeterminate = false,
                 Foreground = _accent, Background = _border,
                 BorderThickness = new Thickness(0),
-                Margin = new Thickness(0, 4, 0, 0),
+                Margin = new Thickness(10, 4, 40, 0),
                 ToolTip = "Phần trăm HCE theo từng giai đoạn: đọc Hatch, phân tích, ghép tấm, lập bảng."
             };
             Grid.SetRow(_workProgress, 1);
@@ -1124,9 +1125,10 @@ namespace HNL.CeilingEstimator.AutoCAD
             {
                 Background = _surface, BorderBrush = _border,
                 BorderThickness = new Thickness(0, 1, 0, 0),
-                Name = "hceStatusFooter", Padding = new Thickness(10, 4, 10, 4), Child = strip
+                Name = "hceStatusFooter", Padding = new Thickness(0, 2, 0, 2), Child = strip
             };
             Grid.SetRow(progressFooter, 1);
+            Grid.SetColumnSpan(progressFooter, 2);
             root.Children.Add(progressFooter);
 
             // Match HCF's independent right-hand 40px navigation rail.
@@ -1194,12 +1196,12 @@ namespace HNL.CeilingEstimator.AutoCAD
             var gearIcon=new System.Windows.Shapes.Path { Data=Geometry.Parse("M10 3 L14 3 L14.7 6.2 L16.2 7.1 L19.3 6.2 L21.3 9.7 L19 12 L19 13 L21.3 15.3 L19.3 18.8 L16.2 17.9 L14.7 18.8 L14 22 L10 22 L9.3 18.8 L7.8 17.9 L4.7 18.8 L2.7 15.3 L5 13 L5 12 L2.7 9.7 L4.7 6.2 L7.8 7.1 L9.3 6.2 Z M9 12.5 A3 3 0 1 0 15 12.5 A3 3 0 1 0 9 12.5"), Width=19, Height=19, Stretch=Stretch.Uniform, StrokeThickness=1.7 };
             gearIcon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,"SecondaryText");
             _appearanceGear=new WpfButton { Content=gearIcon, Width=34, Height=34, Padding=new Thickness(0),
-                VerticalAlignment=VerticalAlignment.Bottom, Margin=new Thickness(3,5,3,5), ToolTip="Cài đặt giao diện HCE", Name="hceAppearanceGear" };
+                VerticalAlignment=VerticalAlignment.Center, HorizontalAlignment=HorizontalAlignment.Center, Margin=new Thickness(0), ToolTip="Cài đặt giao diện HCE", Name="hceAppearanceGear" };
             System.Windows.Automation.AutomationProperties.SetName(_appearanceGear,"Cài đặt giao diện HCE");
             _appearanceGear.Click+=(o,e)=>ShowAppearance(_appearancePanel?.Visibility!=System.Windows.Visibility.Visible);
-            Grid.SetRow(_appearanceGear,1);rightRail.Children.Add(_appearanceGear);
+            Grid.SetColumn(_appearanceGear,2);top.Children.Add(_appearanceGear);
             Grid.SetColumn(rightRail, 1);
-            Grid.SetRowSpan(rightRail, 2);
+            Grid.SetRow(rightRail, 0);
             root.Children.Add(rightRail);
             return root;
         }

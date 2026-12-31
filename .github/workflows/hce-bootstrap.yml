@@ -311,7 +311,7 @@ jobs:
           $ui = Get-Content "$root/HcePaletteUi.cs" -Raw -Encoding utf8
           $commands = Get-Content "$root/Commands.cs" -Raw -Encoding utf8
           foreach ($required in @(
-            'var top = new Grid { MinHeight = 26 }',
+            'var top = new Grid { Name = "hceFooterRow", MinHeight = 34 }',
             'Name = "hceStatusPercent"',
             'Name = "hceStatusFooter"',
             '_workPercent.Visibility = System.Windows.Visibility.Collapsed;',
@@ -449,7 +449,8 @@ jobs:
               '_palette.Name = PaletteCaption;',
               'Grid.SetRow(body, 0);',
               'Grid.SetRow(progressFooter, 1);',
-              'Grid.SetRowSpan(rightRail, 2);',
+              'Grid.SetColumnSpan(progressFooter, 2);',
+              'Grid.SetColumn(_appearanceGear,2);top.Children.Add(_appearanceGear);',
               'Grid.SetColumn(rightRail, 1);',
               'Width = 40, Background = _surface',
               "CornerRadius='5'",
