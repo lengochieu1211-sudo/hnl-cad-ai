@@ -40,7 +40,8 @@ internal static class Program {
         Check("settings close aligned with title",Walk(view).OfType<Button>().Any(x=>x.Name=="hceCloseAppearance"&&x.IsVisible&&x.ActualHeight>0));
         int i=0;
         foreach(var skin in HceUiPreferences.AppearanceKinds){
-            choices["appearanceAppearanceKind"].SelectedItem=skin;Flush(view);
+            choices["appearanceAppearanceKind"].SelectedItem=skin;
+            choices["appearanceThemeMode"].SelectedItem="Tối";Flush(view);
             Check("HCF material "+skin,(view.Resources["AppBackground"] is LinearGradientBrush)==(skin!="Cổ điển"));
             choices["appearanceTextScale"].SelectedItem="100%";Flush(view);
             Check("settings 12 DIP field "+skin,Math.Abs(choices["appearanceAppearanceKind"].FontSize-12)<.01&&choices["appearanceAppearanceKind"].ActualHeight>=27);
@@ -48,8 +49,16 @@ internal static class Program {
             gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
             Check("actual calculator preserved "+skin,mode.IsVisible&&mode.SelectedIndex==1&&profile.Module=="D");
             Save(window,view,dest,i.ToString("00")+"-calculator");
+            VerifyScrollMotion(window,view,mode,skin+" dark",skin=="Liquid Glass"||skin=="Liquid Glass Premium");
             mode.IsDropDownOpen=true;Flush(view);Check("native WPF dropdown opens "+skin,mode.IsDropDownOpen);
             mode.IsDropDownOpen=false;Flush(view);
+            gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
+        }
+        foreach(var glass in new[]{"Liquid Glass","Liquid Glass Premium"}){
+            choices["appearanceAppearanceKind"].SelectedItem=glass;
+            choices["appearanceThemeMode"].SelectedItem="Sáng";Flush(view);
+            gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
+            VerifyScrollMotion(window,view,mode,glass+" light",true);
             gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Flush(view);
         }
         choices["appearanceAppearanceKind"].SelectedItem="Liquid Glass";
@@ -72,6 +81,26 @@ internal static class Program {
         File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),$"PASS {checks} checks; {desktopCount} actual foreground desktop captures; fake host ONLY, not AutoCAD runtime.");
         Console.WriteLine($"HCE UI FIXTURE PASS {checks}/{checks}; desktop={desktopCount}");
         window.Close();app.Shutdown();
+    }
+    private static void VerifyScrollMotion(Window win,HcePaletteView view,ComboBox mode,string label,bool glass)
+    {
+        double oldHeight=win.Height;
+        win.Height=420;Flush(view);
+        var scroll=Walk(view).OfType<ScrollViewer>().Where(x=>x.IsVisible&&x.ScrollableHeight>20)
+            .OrderByDescending(x=>x.ScrollableHeight).FirstOrDefault();
+        Check(label+" real calculator scroll surface",scroll!=null);
+        scroll.ScrollToTop();Flush(view);Thread.Sleep(260);Flush(view);
+        var brush=view.Resources["AppBackground"];var template=mode.Template;
+        var target=Math.Min(90,scroll.ScrollableHeight);
+        scroll.ScrollToVerticalOffset(target);Flush(view);
+        Check(label+" scroll down offset",scroll.VerticalOffset>0);
+        Check(label+" inherited hover policy down",HceScrollInteraction.GetSuppressHover(view)==glass&&HceScrollInteraction.GetSuppressHover(mode)==glass);
+        Check(label+" stable resources and template",ReferenceEquals(brush,view.Resources["AppBackground"])&&ReferenceEquals(template,mode.Template));
+        scroll.ScrollToTop();Flush(view);
+        Check(label+" scroll up offset and policy",scroll.VerticalOffset<.01&&HceScrollInteraction.GetSuppressHover(view)==glass);
+        Thread.Sleep(260);Flush(view);
+        Check(label+" idle restores hover",!HceScrollInteraction.GetSuppressHover(view)&&!HceScrollInteraction.GetSuppressHover(mode));
+        win.Height=oldHeight;Flush(view);
     }
     private static IEnumerable<DependencyObject> Walk(DependencyObject d){yield return d;foreach(var x in LogicalTreeHelper.GetChildren(d))if(x is DependencyObject child)foreach(var e in Walk(child))yield return e;}
     private static void Check(string label,bool pass){if(!pass)throw new InvalidOperationException("FAIL "+label);checks++;Console.WriteLine("PASS "+label);}

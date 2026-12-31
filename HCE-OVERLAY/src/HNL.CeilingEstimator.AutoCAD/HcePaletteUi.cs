@@ -8,6 +8,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Markup;
+using System.Windows.Input;
+using System.Windows.Threading;
 using Autodesk.AutoCAD.Runtime;
 using Autodesk.AutoCAD.Windows;
 using CadApplication = Autodesk.AutoCAD.ApplicationServices.Application;
@@ -162,6 +164,27 @@ namespace HNL.CeilingEstimator.AutoCAD
         }
     }
 
+    // Inherited paint-only input state. The public owner is also resolvable by
+    // runtime-parsed XAML in each AutoCAD bridge and the isolated WPF fixture.
+    public static class HceScrollInteraction
+    {
+        public static readonly DependencyProperty SuppressHoverProperty =
+            DependencyProperty.RegisterAttached("SuppressHover",typeof(bool),typeof(HceScrollInteraction),
+                new FrameworkPropertyMetadata(false,FrameworkPropertyMetadataOptions.Inherits));
+        public static bool GetSuppressHover(DependencyObject target) =>
+            (bool)target.GetValue(SuppressHoverProperty);
+        public static void SetSuppressHover(DependencyObject target,bool value) =>
+            target.SetValue(SuppressHoverProperty,value);
+
+        internal static object Parse(string xaml)
+        {
+            const string xmlns="xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'";
+            var local="xmlns:hce='clr-namespace:HNL.CeilingEstimator.AutoCAD;assembly="+
+                typeof(HceScrollInteraction).Assembly.GetName().Name+"'";
+            return XamlReader.Parse(xaml.Replace(xmlns,xmlns+" "+local));
+        }
+    }
+
     internal sealed class HcePaletteView : UserControl
     {
         // Match HCF Segoe UI typography and standard spacing without touching CAD units.
@@ -214,6 +237,41 @@ namespace HNL.CeilingEstimator.AutoCAD
         private UIElement? _mainBody;
         private WpfButton? _appearanceGear;
         private bool _loadingAppearance;
+        private DispatcherTimer _scrollHoverRestoreTimer;
+        private bool IsLiquidGlass =>
+            _appearance!=null&&(_appearance.AppearanceKind=="Liquid Glass"||_appearance.AppearanceKind=="Liquid Glass Premium");
+
+        private void HoldScrollHover()
+        {
+            if(!IsLiquidGlass)return;
+            if(!HceScrollInteraction.GetSuppressHover(this))HceScrollInteraction.SetSuppressHover(this,true);
+            // Subsequent wheel/drag steps only restart the idle timer. No visual
+            // tree walk, brush/template allocation, relayout or input capture.
+            if(_scrollHoverRestoreTimer==null)
+            {
+                _scrollHoverRestoreTimer=new DispatcherTimer(DispatcherPriority.Background)
+                    {Interval=TimeSpan.FromMilliseconds(180)};
+                _scrollHoverRestoreTimer.Tick+=(sender,args)=>ResetScrollHover();
+            }
+            _scrollHoverRestoreTimer.Stop();
+            _scrollHoverRestoreTimer.Start();
+        }
+
+        private void ResetScrollHover()
+        {
+            _scrollHoverRestoreTimer?.Stop();
+            if(HceScrollInteraction.GetSuppressHover(this))HceScrollInteraction.SetSuppressHover(this,false);
+        }
+
+        private void OnPalettePreviewMouseWheel(object sender,MouseWheelEventArgs args)
+            => HoldScrollHover();
+
+        private void OnPaletteScrollChanged(object sender,ScrollChangedEventArgs args)
+        {
+            // Ignore pure extent/viewport changes; handle actual offsets from
+            // mouse wheel, scrollbar drag, keyboard and programmatic scrolling.
+            if(args.VerticalChange!=0||args.HorizontalChange!=0)HoldScrollHover();
+        }
         private readonly System.Collections.Generic.Dictionary<ComboBox, string> _appearanceChoices =
             new System.Collections.Generic.Dictionary<ComboBox, string>();
         private readonly System.Collections.Generic.Dictionary<TextBlock, double> _baseTextSizes =
@@ -250,6 +308,9 @@ namespace HNL.CeilingEstimator.AutoCAD
             ApplyAppearance();
             Loaded += (o,e) => { HcePaletteMaterials.RefreshScrollBars(this); ScheduleFieldWidths(); };
             SizeChanged += (o,e)=>ScheduleFieldWidths();
+            AddHandler(UIElement.PreviewMouseWheelEvent,new MouseWheelEventHandler(OnPalettePreviewMouseWheel),true);
+            AddHandler(ScrollViewer.ScrollChangedEvent,new ScrollChangedEventHandler(OnPaletteScrollChanged),true);
+            Unloaded += (o,e)=>ResetScrollHover();
             RefreshLegacyControls();
         }
 
@@ -286,7 +347,9 @@ namespace HNL.CeilingEstimator.AutoCAD
             popupStyle.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("InputBackground")));
             popupStyle.Setters.Add(new Setter(Control.BorderBrushProperty, new DynamicResourceExtension("InputBorder")));
             popupStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 5, 8, 5)));
-            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            var hover = new MultiTrigger();
+            hover.Conditions.Add(new System.Windows.Condition(UIElement.IsMouseOverProperty,true));
+            hover.Conditions.Add(new System.Windows.Condition(HceScrollInteraction.SuppressHoverProperty,false));
             hover.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("PrimaryText")));
             hover.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("HoverBackground")));
             popupStyle.Triggers.Add(hover);
@@ -351,10 +414,10 @@ namespace HNL.CeilingEstimator.AutoCAD
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property='IsMouseOver' Value='True'>
+            <MultiTrigger><MultiTrigger.Conditions><Condition Property='IsMouseOver' Value='True'/><Condition Property='hce:HceScrollInteraction.SuppressHover' Value='False'/></MultiTrigger.Conditions>
               <Setter TargetName='Chrome' Property='BorderBrush' Value='{DynamicResource AccentStrong}'/>
               <Setter TargetName='Chrome' Property='Background' Value='{DynamicResource HoverBackground}'/>
-            </Trigger>
+            </MultiTrigger>
             <Trigger Property='IsChecked' Value='True'>
               <Setter TargetName='Chrome' Property='BorderBrush' Value='{DynamicResource AccentStrong}'/>
             </Trigger>
@@ -391,7 +454,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                     </Setter.Value>
                 </Setter>
             </Style>";
-            Resources[typeof(ComboBox)] = (Style)XamlReader.Parse(comboXaml);
+            Resources[typeof(ComboBox)] = (Style)HceScrollInteraction.Parse(comboXaml);
             InstallCommonStyles();
             HcePaletteAppearance.ApplyTheme(this, _appearance, _hostDark);
             Resources["HceBodySize"] = 12.0;
@@ -441,7 +504,7 @@ namespace HNL.CeilingEstimator.AutoCAD
   <Border x:Name='ButtonChrome' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='{DynamicResource ControlCornerRadius}'>
    <ContentPresenter HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}' VerticalAlignment='Center' Margin='{TemplateBinding Padding}'/>
   </Border><ControlTemplate.Triggers>
-   <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='ButtonChrome' Property='Background' Value='{DynamicResource HoverBackground}'/><Setter TargetName='ButtonChrome' Property='BorderBrush' Value='{DynamicResource AccentStrong}'/><Setter Property='Foreground' Value='{DynamicResource PrimaryHoverText}'/></Trigger>
+   <MultiTrigger><MultiTrigger.Conditions><Condition Property='IsMouseOver' Value='True'/><Condition Property='hce:HceScrollInteraction.SuppressHover' Value='False'/></MultiTrigger.Conditions><Setter TargetName='ButtonChrome' Property='Background' Value='{DynamicResource HoverBackground}'/><Setter TargetName='ButtonChrome' Property='BorderBrush' Value='{DynamicResource AccentStrong}'/><Setter Property='Foreground' Value='{DynamicResource PrimaryHoverText}'/></MultiTrigger>
    <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='ButtonChrome' Property='BorderBrush' Value='{DynamicResource AccentStrong}'/></Trigger>
    <Trigger Property='IsPressed' Value='True'><Setter TargetName='ButtonChrome' Property='Opacity' Value='0.85'/></Trigger>
    <Trigger Property='IsEnabled' Value='False'><Setter TargetName='ButtonChrome' Property='Opacity' Value='0.55'/></Trigger>
@@ -463,7 +526,7 @@ namespace HNL.CeilingEstimator.AutoCAD
 </Style>
 <Style TargetType='{x:Type CheckBox}'><Setter Property='FontFamily' Value='Segoe UI'/><Setter Property='FontSize' Value='{DynamicResource HceBodySize}'/><Setter Property='Foreground' Value='{DynamicResource PrimaryText}'/><Setter Property='MinHeight' Value='27'/><Setter Property='VerticalContentAlignment' Value='Center'/></Style>
 </ResourceDictionary>";
-            Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(common));
+            Resources.MergedDictionaries.Add((ResourceDictionary)HceScrollInteraction.Parse(common));
         }
 
         // Match by original object identity, not by arbitrary color. Existing local
@@ -512,6 +575,7 @@ namespace HNL.CeilingEstimator.AutoCAD
         private void ApplyAppearance()
         {
             HcePaletteAppearance.ApplyTheme(this,_appearance,_hostDark);
+            if(!IsLiquidGlass)ResetScrollHover();
             var scale = _appearance.TextScale=="90%"?.9 : _appearance.TextScale=="110%"?1.1 : _appearance.TextScale=="120%"?1.2 : 1.0;
             Resources["HceBodySize"]=BodyTextSize*scale;
             FontSize=BodyTextSize*scale;
@@ -684,11 +748,11 @@ namespace HNL.CeilingEstimator.AutoCAD
                                 </ContentPresenter>
                             </Border>
                             <ControlTemplate.Triggers>
-                                <Trigger Property='IsMouseOver' Value='True'>
+                                <MultiTrigger><MultiTrigger.Conditions><Condition Property='IsMouseOver' Value='True'/><Condition Property='hce:HceScrollInteraction.SuppressHover' Value='False'/></MultiTrigger.Conditions>
                                     <Setter TargetName='ModeSegment' Property='Background'
                                             Value='{DynamicResource AccentSoft}'/>
                                     <Setter Property='Foreground' Value='{DynamicResource PrimaryText}'/>
-                                </Trigger>
+                                </MultiTrigger>
                                 <Trigger Property='IsSelected' Value='True'>
                                     <Setter TargetName='ModeSegment' Property='Background'
                                             Value='{DynamicResource AccentStrong}'/>
@@ -705,7 +769,7 @@ namespace HNL.CeilingEstimator.AutoCAD
                     </Setter.Value>
                 </Setter>
             </Style>";
-            return (Style)XamlReader.Parse(xaml);
+            return (Style)HceScrollInteraction.Parse(xaml);
         }
 
         private UIElement BuildFramingModule()
