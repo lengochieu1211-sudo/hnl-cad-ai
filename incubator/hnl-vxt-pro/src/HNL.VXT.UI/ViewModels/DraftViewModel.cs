@@ -19,6 +19,7 @@ namespace HNL.VXT.UI.ViewModels
         public string SelectedDimStyle { get => string.IsNullOrWhiteSpace(DimStyle)?HcfDimStyleChoice.Current:DimStyle; set => DimStyle=HcfDimStyleChoice.BaseName(value)==string.Empty&&!HcfDimStyleChoice.IsCreate(value)?string.Empty:value; }
         public bool IsCeiling { get; }
         public bool Available => host!=null;
+        public bool CanRequestDraft => Available&&(!IsCeiling||DrawSheets);
         private string status="Chưa xem trước. TEST hình học 2D.";
         private bool ready;
         private bool busy;
@@ -59,13 +60,13 @@ namespace HNL.VXT.UI.ViewModels
         public string Row2StudFlange{get=>_dualRow2StudFlange;set=>Assign(ref _dualRow2StudFlange,value,nameof(Row2StudFlange));}
         private string _dualRow2StudLip="8";
         public string Row2StudLip{get=>_dualRow2StudLip;set=>Assign(ref _dualRow2StudLip,value,nameof(Row2StudLip));}
-        private string _dualRow2StudGauge="0,55";
+        private string _dualRow2StudGauge="0.55";
         public string Row2StudGauge{get=>_dualRow2StudGauge;set=>Assign(ref _dualRow2StudGauge,value,nameof(Row2StudGauge));}
         private string _dualRow2TrackWidth="76";
         public string Row2TrackWidth{get=>_dualRow2TrackWidth;set=>Assign(ref _dualRow2TrackWidth,value,nameof(Row2TrackWidth));}
         private string _dualRow2TrackFlange="35";
         public string Row2TrackFlange{get=>_dualRow2TrackFlange;set=>Assign(ref _dualRow2TrackFlange,value,nameof(Row2TrackFlange));}
-        private string _dualRow2TrackGauge="0,55";
+        private string _dualRow2TrackGauge="0.55";
         public string Row2TrackGauge{get=>_dualRow2TrackGauge;set=>Assign(ref _dualRow2TrackGauge,value,nameof(Row2TrackGauge));}
         private string _dualRow2StudSpacing="610";
         public string Row2StudSpacing{get=>_dualRow2StudSpacing;set=>Assign(ref _dualRow2StudSpacing,value,nameof(Row2StudSpacing));}
@@ -79,18 +80,30 @@ namespace HNL.VXT.UI.ViewModels
         public string StudFlange{get=>_draftStudFlange;set=>Assign(ref _draftStudFlange,value,nameof(StudFlange));}
         private string _draftStudLip="8";
         public string StudLip{get=>_draftStudLip;set=>Assign(ref _draftStudLip,value,nameof(StudLip));}
-        private string _draftStudGauge="0,55";
+        private string _draftStudGauge="0.55";
         public string StudGauge{get=>_draftStudGauge;set=>Assign(ref _draftStudGauge,value,nameof(StudGauge));}
         private string _draftTrackWidth="76";
         public string TrackWidth{get=>_draftTrackWidth;set=>Assign(ref _draftTrackWidth,value,nameof(TrackWidth));}
         private string _draftTrackFlange="35";
         public string TrackFlange{get=>_draftTrackFlange;set=>Assign(ref _draftTrackFlange,value,nameof(TrackFlange));}
-        private string _draftTrackGauge="0,55";
+        private string _draftTrackGauge="0.55";
         public string TrackGauge{get=>_draftTrackGauge;set=>Assign(ref _draftTrackGauge,value,nameof(TrackGauge));}
         private string _draftStudSpacing="610";
         public string StudSpacing{get=>_draftStudSpacing;set=>Assign(ref _draftStudSpacing,value,nameof(StudSpacing));}
         private string _draftMaxXpGap="1220/3";
         public string MaxXpGap{get=>_draftMaxXpGap;set=>Assign(ref _draftMaxXpGap,value,nameof(MaxXpGap));}
+        // Preserve the exact expression (1220/3 by default) and expose a numeric adapter
+        // to the same CAD-localized HnlNumericBox used by FurringSpacing.
+        public double MaxXpGapNumeric
+        {
+            get=>NumericExpressionEvaluator.TryEvaluate(MaxXpGap,out var n)?n:1220.0/3.0;
+            set
+            {
+                if(!NumericExpressionEvaluator.IsFinite(value)||value<=0)return;
+                if(NumericExpressionEvaluator.TryEvaluate(MaxXpGap,out var previous)&&previous==value)return;
+                MaxXpGap=value.ToString("R",System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
         private string _draftStartOffset="0";
         public string StartOffset{get=>_draftStartOffset;set=>Assign(ref _draftStartOffset,value,nameof(StartOffset));}
         private int studDirectionIndex;
@@ -135,9 +148,9 @@ namespace HNL.VXT.UI.ViewModels
         public string MinimumStagger{get=>_draftMinimumStagger;set=>Assign(ref _draftMinimumStagger,value,nameof(MinimumStagger));}
         private string _draftKerf="0";
         public string Kerf{get=>_draftKerf;set=>Assign(ref _draftKerf,value,nameof(Kerf));}
-        private string _draftFaceA="12,7";
+        private string _draftFaceA="12.7";
         public string FaceA{get=>_draftFaceA;set=>Assign(ref _draftFaceA,value,nameof(FaceA));}
-        private string _draftFaceB="12,7";
+        private string _draftFaceB="12.7";
         public string FaceB{get=>_draftFaceB;set=>Assign(ref _draftFaceB,value,nameof(FaceB));}
         private string _draftCeilingLayers="9";
         public string CeilingLayers{get=>_draftCeilingLayers;set=>Assign(ref _draftCeilingLayers,value,nameof(CeilingLayers));}
@@ -212,8 +225,8 @@ namespace HNL.VXT.UI.ViewModels
             if(ceiling)status=string.Empty;
             _draftDimLayer=ceiling?HcfLayerNames.TcSheetDim:HcfLayerNames.WallDim;
             Directions=ceiling?new[]{"Song song XP","Vuông góc XP","Tự động kết hợp"}:new[]{"Tấm đứng","Tấm ngang","Tự động kết hợp"};direction=Directions[0];
-            PreviewCommand=new RelayCommand(()=>Request(false),()=>Available&&!busy);
-            CreateCommand=new RelayCommand(()=>Request(true),()=>Available&&ready&&!busy);
+            PreviewCommand=new RelayCommand(()=>Request(false),()=>CanRequestDraft&&!busy);
+            CreateCommand=new RelayCommand(()=>Request(true),()=>CanRequestDraft&&ready&&!busy);
             HideCommand=new RelayCommand(()=>{pendingFingerprint=null;host?.ClearDraft();SetStatus("Đã ẩn xem trước.",false);},()=>Available);
         }
         public void NotifyLanguageChanged()
@@ -332,6 +345,14 @@ namespace HNL.VXT.UI.ViewModels
             if(EqualityComparer<T>.Default.Equals(backing,value))return;
             backing=value;
             PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(property));
+            if(property==nameof(MaxXpGap))
+                PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(MaxXpGapNumeric)));
+            if(property==nameof(DrawSheets))
+            {
+                PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(CanRequestDraft)));
+                (PreviewCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                (CreateCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            }
             if(property==nameof(WallMode)||property==nameof(DrawSheets))
             {
                 PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(IsWallElevation)));

@@ -55,7 +55,7 @@ namespace HNL.VXT.UI.Smoke
             Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.DataBind, new Action(() => { }));
             return text.Text;
         }
-        internal static void RunWallNarrow(VxtPaletteView view, Window window, string outDir)
+        internal static void RunWallNarrow(VxtPaletteView view, Window window, string outDir,Action<string> setCadSeparator)
         {
             var gear=Nodes(view).OfType<Button>().Single(b=>b.Name=="SharedSettingsButton");
             Action open=()=>{if(!view.IsSettingsOpen){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Drain(view);}};
@@ -70,6 +70,8 @@ namespace HNL.VXT.UI.Smoke
             var wall=view.ViewModel.WallDraft;
             var oldWallMode=wall.WallMode; var oldSheets=wall.DrawSheets;var oldDim=wall.DrawDimensions;
             var oldDimStyle=wall.DimStyle;var oldDirection=wall.Direction;
+            var oldGauge=wall.StudGauge;var oldFaceA=wall.FaceA;var oldFaceB=wall.FaceB;
+            int decimalChecks=0;
             const string longStyle="HNL_TEST_DIMSTYLE_LONG_NAME_2026_WITHOUT_SPACES_FOR_NARROW_PALETTE";
             int openings=0;int languageOpenings=0;
             try
@@ -104,6 +106,23 @@ namespace HNL.VXT.UI.Smoke
                     var host=Nodes(view).OfType<ContentControl>().Single(c=>c.Name=="WallDraftHost");
                     foreach(var e in Nodes(host).OfType<Expander>()) e.IsExpanded=true;
                     Drain(view);
+                    if(width==470.0&&theme=="Sáng")
+                    {
+                        wall.StudGauge="0.55";wall.FaceA="9;12.7";wall.FaceB="15.9;15.9";
+                        TextBox Field(string name)=>Nodes(host).OfType<TextBox>().Single(t=>
+                            System.Windows.Data.BindingOperations.GetBinding(t,TextBox.TextProperty)?.Path?.Path==name);
+                        foreach(var separator in new[]{",","."})
+                        {
+                            setCadSeparator(separator);Drain(view);
+                            var gauge=Field("StudGauge");var faceA=Field("FaceA");var faceB=Field("FaceB");
+                            Assert(gauge.Text=="0"+separator+"55"&&faceA.Text=="9;12"+separator+"7"&&
+                                faceB.Text=="15"+separator+"9;15"+separator+"9","wall rendered decimal and semicolon layer format "+lang+"/"+separator);
+                            var snapshot=wall.Snapshot();
+                            Assert(Math.Abs(snapshot.StudGauge-0.55)<1e-9&&snapshot.FaceA.SequenceEqual(new[]{9.0,12.7})&&
+                                snapshot.FaceB.SequenceEqual(new[]{15.9,15.9}),"wall CAD separator changes presentation only");
+                            decimalChecks++;
+                        }
+                    }
                     var combos=Nodes(host).OfType<ComboBox>().Where(c=>new[]{"WallModes","Directions","DimStyleOptions"}.Contains(Source(c))).ToArray();
                     Assert(combos.Length==3,"all three wall selectors");
                     foreach(var combo in combos)
@@ -137,11 +156,14 @@ namespace HNL.VXT.UI.Smoke
                 }
                 Console.WriteLine("PASS language autonyms: "+languageOpenings+" actual selector popups, 360/470 DIP, light/dark Vi/En, canonical preference keys retained.");
                 Console.WriteLine("PASS wall responsive: "+openings+" actual selector popups, 360/470 DIP, dark/light, Vi/En, 120%, long CAD style preserved.");
+                Assert(decimalChecks==4,"both CAD separators in both UI languages tested");
+                Console.WriteLine("PASS wall CAD decimal: "+decimalChecks+" actual field displays preserve semicolon layers and exact numeric snapshots in Vi/En.");
             }
             finally
             {
                 wall.WallMode=oldWallMode;wall.DrawSheets=oldSheets;wall.DrawDimensions=oldDim;
                 wall.DimStyle=oldDimStyle;wall.Direction=oldDirection;
+                wall.StudGauge=oldGauge;wall.FaceA=oldFaceA;wall.FaceB=oldFaceB;setCadSeparator(".");
                 window.Width=oldWidth;window.Height=oldHeight;open();mode.SelectedItem=oldMode;font.SelectedItem=oldFont;
                 language.SelectedItem=oldLanguage;Drain(view);close();view.ViewModel.SelectedCeilingTabIndex=oldTab;Drain(view);
             }

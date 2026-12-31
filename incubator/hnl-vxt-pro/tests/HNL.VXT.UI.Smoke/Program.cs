@@ -366,13 +366,64 @@ namespace HNL.VXT.UI.Smoke
                 Require(sheetHost!=null,"concealed advanced host present");
                 var sheetExpander=Find<Expander>(sheetHost,e=>true);
                 Require(sheetExpander!=null&&!sheetExpander.IsExpanded&&!view.ViewModel.CeilingDraft.DrawSheets,"board advanced off/collapsed");
-                sheetExpander.IsExpanded=true;
-                view.ViewModel.CeilingDraft.DrawSheets=true;
-                view.ViewModel.CeilingDraft.Direction="Tự động kết hợp";
+                var boardVm=view.ViewModel.CeilingDraft;
+                var boardToggle=Find<CheckBox>((DependencyObject)sheetExpander.Header,t=>
+                    System.Windows.Data.BindingOperations.GetBinding(t,System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)?.Path?.Path=="DrawSheets");
+                var mainToggle=Find<CheckBox>(view,t=>
+                    System.Windows.Data.BindingOperations.GetBinding(t,System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)?.Path?.Path=="DrawMain");
+                Require(boardToggle!=null&&mainToggle!=null&&ReferenceEquals(boardToggle.Style,mainToggle.Style)&&
+                    boardToggle.Width==mainToggle.Width&&boardToggle.Height==mainToggle.Height,"board header uses primary framing switch style and size");
+                Require(Find<CheckBox>((DependencyObject)sheetExpander.Content,t=>
+                    System.Windows.Data.BindingOperations.GetBinding(t,System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)?.Path?.Path=="DrawSheets")==null,"no duplicate secondary board switch");
+                Require(boardToggle.IsChecked==false&&boardToggle.IsEnabled&&!boardVm.PreviewCommand.CanExecute(null)&&
+                    !boardVm.CreateCommand.CanExecute(null),"board default OFF blocks preview/create");
+                boardToggle.BringIntoView();Drain(view);
+                Save(view,outDir,"ceiling-sheet-switch-off-collapsed.png",144);
+                sheetExpander.IsExpanded=true;Drain(view);
+                Require(!((FrameworkElement)sheetExpander.Content).IsEnabled&&boardToggle.IsEnabled,"OFF disables body but not header switch");
+                boardToggle.BringIntoView();Drain(view);
+                Save(view,outDir,"ceiling-sheet-switch-off-expanded.png",144);
+                var togglePeer=new System.Windows.Automation.Peers.CheckBoxAutomationPeer(boardToggle);
+                var toggleProvider=togglePeer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle) as System.Windows.Automation.Provider.IToggleProvider;
+                Require(toggleProvider!=null,"actual WPF board header automation toggle");
+                toggleProvider.Toggle();Drain(view);
+                Require(boardVm.DrawSheets&&boardToggle.IsChecked==true&&((FrameworkElement)sheetExpander.Content).IsEnabled&&boardVm.PreviewCommand.CanExecute(null),"real board switch enables body/preview");
+                var boardMax=Find<HNL.VXT.UI.Controls.HnlNumericBox>(sheetHost,n=>
+                    n.GetBindingExpression(HNL.VXT.UI.Controls.HnlNumericBox.ValueProperty)?.ParentBinding.Path?.Path=="MaxXpGapNumeric");
+                var boardMaxText=boardMax==null?null:Find<TextBox>(boardMax,t=>t.Name=="ValueTextBox");
+                Require(boardMaxText!=null&&boardMax.Step==numeric.Step&&boardMax.Minimum==numeric.Minimum&&Math.Abs(boardMax.Value-1220.0/3)<1e-9,"board XP uses same numeric control/default as furring");
+                host.DecimalSeparator=",";view.RefreshCadDecimal(true);Drain(view);
+                Require(boardMaxText.Text=="406,67"&&Math.Abs(boardVm.Snapshot().MaxXpGap-1220.0/3)<1e-9,"board XP CAD comma display preserves exact 1220/3");
+                boardMaxText.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Drain(view);
+                Require(Math.Abs(boardVm.Snapshot().MaxXpGap-1220.0/3)<1e-9,"board untouched rounded display cannot round source");
+                boardToggle.BringIntoView();Drain(view);Save(view,outDir,"ceiling-sheet-switch-on-xp-comma.png",144);
+                host.DecimalSeparator=".";view.RefreshCadDecimal(true);Drain(view);
+                Require(boardMaxText.Text=="406.67"&&Math.Abs(boardVm.Snapshot().MaxXpGap-1220.0/3)<1e-9,"board XP CAD dot display preserves exact 1220/3");
+                boardMaxText.Text="600+25";boardMaxText.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Drain(view);
+                Require(boardMaxText.Text=="625"&&Math.Abs(boardVm.Snapshot().MaxXpGap-625)<1e-9,"board XP formula commits exact value");
+                boardMaxText.Text="1220/3";boardMaxText.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));Drain(view);
+                Require(boardMaxText.Text=="406.67"&&Math.Abs(boardVm.Snapshot().MaxXpGap-1220.0/3)<1e-9,"board XP restored exact formula");
+                boardVm.Direction="Tự động kết hợp";
                 Drain(view);
                 Require(Find<ComboBox>(sheetHost,c=>Equals(c.SelectedItem,"Tự động kết hợp"))!=null && Find<ComboBox>(sheetHost,c=>Equals(c.SelectedItem,"Tự động chọn"))!=null,"board dropdowns have visible selected values");
                 ClickDraftPreview(view,view.ViewModel.CeilingDraft.PreviewCommand);
-                Require(host.LastDraft.Mode==DraftMode.ConcealedSheets&&host.LastDraft.SheetDirection==SheetDirection.Mixed,"concealed board command reads mode");
+                Require(host.LastDraft.Mode==DraftMode.ConcealedSheets&&host.LastDraft.SheetDirection==SheetDirection.Mixed&&
+                    Math.Abs(host.LastDraft.MaxXpGap-1220.0/3)<1e-9,"concealed board command reads exact XP and mode");
+                boardVm.SetStatus("TEST preview",true);Drain(view);
+                Require(boardVm.CreateCommand.CanExecute(null),"board fresh preview enables Create");
+                int boardClearCount=host.DraftClearCount;
+                toggleProvider.Toggle();Drain(view);
+                Require(!boardVm.DrawSheets&&!boardVm.PreviewCommand.CanExecute(null)&&!boardVm.CreateCommand.CanExecute(null)&&
+                    host.DraftClearCount>boardClearCount,"OFF clears old board preview and disarms output");
+                boardVm.SetStatus("Late TEST preview callback",true);Drain(view);
+                Require(!boardVm.CreateCommand.CanExecute(null),"OFF rejects stale preview callback");
+                toggleProvider.Toggle();Drain(view);
+                Require(boardVm.DrawSheets&&boardVm.PreviewCommand.CanExecute(null)&&!boardVm.CreateCommand.CanExecute(null)&&
+                    boardVm.Direction=="Tự động kết hợp"&&Math.Abs(boardVm.Snapshot().MaxXpGap-1220.0/3)<1e-9,"ON restores settings but requires fresh preview");
+                boardToggle.BringIntoView();Drain(view);Save(view,outDir,"ceiling-sheet-switch-on-xp-dot.png",144);
+                ClickDraftPreview(view,boardVm.PreviewCommand);
+                Require(host.LastDraft.Mode==DraftMode.ConcealedSheets&&host.LastDraft.DrawSheets,"board new preview after re-enable");
+                Console.WriteLine("PASS concealed board primary header OFF/ON automation, stale-preview disarm, exact XP formula and CAD decimal display, settings retained.");
                 var concealedScroll=Find<ScrollViewer>(view,v=>v.Content is StackPanel panel&&panel.Children.Contains(sheetHost));
                 concealedScroll?.ScrollToBottom();
                 Drain(view);
@@ -444,7 +495,7 @@ namespace HNL.VXT.UI.Smoke
                 Console.WriteLine("PASS drafting UI: separate wall tab, formula, disabled fields, stale-preview guard and preview/create bridge (fake host).");
                 Console.WriteLine("PASS actual WPF shared settings: 5 skins, Vi/En, both tabs, no accidental geometry or preview calls, rendering at 96/120/144 DPI.");
                 LightContrastSmoke.Run(view,window,outDir);
-                HcfLocaleSmoke.RunWallNarrow(view,window,outDir);
+                HcfLocaleSmoke.RunWallNarrow(view,window,outDir,separator=>{host.DecimalSeparator=separator;view.RefreshCadDecimal(true);});
                 // Actual board toggle rows: full-width label, reserved switch, normal size at both text scales.
                 var ceilingDraft=view.ViewModel.CeilingDraft;
                 ceilingDraft.ReuseOffcuts=false;
@@ -473,12 +524,20 @@ namespace HNL.VXT.UI.Smoke
                 var dimField=Find<TextBox>(boardDimHost,t=>System.Windows.Data.BindingOperations.GetBinding(t,TextBox.TextProperty)?.Path?.Path=="DimLayer");
                 var dimStyle=Find<ComboBox>(boardDimHost,t=>System.Windows.Data.BindingOperations.GetBinding(t,ComboBox.SelectedItemProperty)?.Path?.Path=="SelectedDimStyle");
                 Require(dimField!=null&&dimStyle!=null&&dimField.IsEnabled&&dimStyle.IsEnabled,"board DIM independent of main framing DIM setting");
+                ceilingDraft.DrawSheets=false;Drain(view);
+                Require(!dimField.IsEnabled&&!dimStyle.IsEnabled,"OFF disables board-specific DIM settings");
+                ceilingDraft.DrawSheets=true;Drain(view);
+                Require(dimField.IsEnabled&&dimStyle.IsEnabled,"ON restores board-specific DIM settings");
                 dimField.Text="HNL_TEST_SHEET_DIM";dimStyle.SelectedItem="Standard";Drain(view);
                 Require(ceilingDraft.Snapshot().DimLayer=="HNL_TEST_SHEET_DIM"&&ceilingDraft.Snapshot().DimStyle=="Standard","moved DIM controls update board snapshot");
                 var layerPanel=Find<Expander>(view,e=>Equals(e.Tag,"HNL_CEILING_SHEET_LAYER"));
                 Require(layerPanel!=null,"board layer moved into common Layer & display");
                 var sheetLayer=Find<TextBox>(layerPanel,t=>System.Windows.Data.BindingOperations.GetBinding(t,TextBox.TextProperty)?.Path?.Path=="CeilingSheetLayer");
                 Require(sheetLayer!=null,"moved board layer retains binding");
+                ceilingDraft.DrawSheets=false;Drain(view);
+                Require(!sheetLayer.IsEnabled,"OFF disables board-specific layer setting");
+                ceilingDraft.DrawSheets=true;Drain(view);
+                Require(sheetLayer.IsEnabled,"ON restores board-specific layer setting");
                 sheetLayer.Text="HNL_TEST_SHEET";Drain(view);
                 Require(ceilingDraft.Snapshot().CeilingSheetLayer=="HNL_TEST_SHEET","moved layer updates board snapshot");
                 ceilingDraft.DimLayer=HcfLayerNames.TcSheetDim;ceilingDraft.DimStyle="";ceilingDraft.CeilingSheetLayer=HcfLayerNames.TcSheet;

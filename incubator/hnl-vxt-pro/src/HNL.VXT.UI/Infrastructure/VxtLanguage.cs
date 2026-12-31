@@ -136,6 +136,8 @@ namespace HNL.VXT.UI.Infrastructure
             { "Mặt bằng: chọn hai điểm trên tim tuyến. Mặt đứng: chọn 2 góc cửa/ô mở. Enter kết thúc.", "Plan: pick two points on the centreline. Elevation: pick two opening corners. Enter to finish." },
             { "Vẽ từ biên kín và tim XP thật (LINE/Polyline thẳng hoặc Block XP mẫu HCF có AP_TC_TRUC). Không đổi xương.", "Draw from a closed boundary and actual furring centrelines (LINE/straight polyline or HCF furring block with AP_TC_TRUC). Framing stays unchanged." },
             { "Dày từng lớp: 9;12,7.", "Layer thicknesses: 9;12,7." },
+            { "Dày từng lớp, cách nhau bằng dấu ; (ví dụ: 9;12). Số thập phân theo CAD.", "Separate layer thicknesses with ; (e.g. 9;12). Decimal separator follows CAD." },
+            { "Dày từng lớp, cách nhau bằng dấu ; (ví dụ: 9;12). Số thập phân theo CAD. Nhập 0 để bỏ một mặt vách.", "Separate thicknesses with ; (e.g. 9;12). Decimal separator follows CAD. Use 0 to omit one wall face." },
             { "Đã đối chiếu cấu tạo hãng cho tấm và mối nối", "Manufacturer board and joint assembly checked" },
             { "Tắt HCF: dừng xem trước và đóng giao diện; AutoCAD vẫn mở", "Stop preview and close HCF; AutoCAD stays open" },
             { "Vách", "Partition" },

@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using HNL.VXT.UI.Controls;
 using HNL.VXT.UI.ViewModels;
 
 namespace HNL.VXT.UI.Views
@@ -38,7 +39,16 @@ namespace HNL.VXT.UI.Views
                     var headerGrid=new Grid();
                     headerGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
                     headerGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-                    var caption=new TextBlock{Text=title,Style=(Style)Resources["SectionTitle"],
+                    FrameworkElement caption;
+                    if(number!=null)
+                    {
+                        var pair=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,
+                            Margin=new Thickness(0,0,7,0)};
+                        pair.Children.Add(new TextBlock{Text=number,Style=(Style)Resources["SectionNumber"]});
+                        pair.Children.Add(new TextBlock{Text=title,Style=(Style)Resources["SectionTitle"]});
+                        caption=pair;
+                    }
+                    else caption=new TextBlock{Text=title,Style=(Style)Resources["SectionTitle"],
                         TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,
                         Margin=new Thickness(0,0,7,0)};
                     var toggle=new CheckBox{Style=(Style)Resources["ToggleSwitch"],
@@ -65,7 +75,15 @@ namespace HNL.VXT.UI.Views
             {
                 var g=Row(p,title);var tb=new TextBox{MinWidth=0,ToolTip=tip};
                 tb.SetBinding(TextBox.TextProperty,new Binding(property){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged});
+                if(!ceiling)tb.LostKeyboardFocus+=(sender,args)=>RefreshCadDecimal(true);
                 Grid.SetColumn(tb,1);g.Children.Add(tb);
+            }
+            void NumericInput(Panel p,string title,string property,double step,double minimum)
+            {
+                var g=Row(p,title);
+                var box=new HnlNumericBox{MinWidth=0,Step=step,Minimum=minimum};
+                box.SetBinding(HnlNumericBox.ValueProperty,new Binding(property){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged});
+                Grid.SetColumn(box,1);g.Children.Add(box);
             }
             void Combo(Panel p,string title,string options,string selected)
             {
@@ -142,20 +160,22 @@ namespace HNL.VXT.UI.Views
                 Input(holes,"Lùi xương (mm)",nameof(vm.OpeningSetback),"Từ mép hoàn thiện: cửa đi 3 cạnh, cửa sổ 4 cạnh. Nhập 0 nếu không lùi.");
                 Check(holes,"Gia cố C đôi hai bên",nameof(vm.DoubleJamb),"Mặt bằng: chọn hai điểm tim tuyến. Mặt đứng: chọn Polyline kín lỗ mở. Enter kết thúc.");
             }
-            var sheets=ceiling?Card("Tấm trần",false,"6."):Card("5. Tấm thạch cao",true,toggleProperty:nameof(vm.DrawSheets),toggleLabel:"Vẽ tấm");
+            var sheets=ceiling?Card("Tấm trần",false,"6.",toggleProperty:nameof(vm.DrawSheets),toggleLabel:"Vẽ tấm"):Card("5. Tấm thạch cao",true,toggleProperty:nameof(vm.DrawSheets),toggleLabel:"Vẽ tấm");
             var layout=new StackPanel();
             if(ceiling)
             {
-                Check(sheets,"Vẽ tấm",nameof(vm.DrawSheets),"Vẽ từ biên kín và tim XP thật (LINE/Polyline thẳng hoặc Block XP mẫu HCF có AP_TC_TRUC). Không đổi xương.");
+                // Same header switch and disabled-body behaviour as Xương chính / Xương phụ.
+                // Keep the separate preview/create workflow and all values unchanged when OFF.
+                sheets.SetBinding(IsEnabledProperty,new Binding(nameof(vm.DrawSheets)));
                 Combo(layout,"Hướng tấm",nameof(vm.Directions),nameof(vm.Direction));
                 Combo(layout,"Điểm bắt đầu",nameof(vm.SheetStarts),nameof(vm.SheetStart));
-                Input(layout,"Bước XP max",nameof(vm.MaxXpGap));
-                Input(layout,"Dày từng lớp",nameof(vm.CeilingLayers),"Dày từng lớp: 9;12,7.");
+                NumericInput(layout,"Bước XP max",nameof(vm.MaxXpGapNumeric),10,1);
+                Input(layout,"Dày từng lớp",nameof(vm.CeilingLayers),"Dày từng lớp, cách nhau bằng dấu ; (ví dụ: 9;12). Số thập phân theo CAD.");
             }
             else
             {
-                Input(sheets,"Mặt A – các lớp",nameof(vm.FaceA),"Dày từng lớp: 9;12,7. Nhập 0 để bỏ một mặt vách.");
-                Input(sheets,"Mặt B – các lớp",nameof(vm.FaceB),"Dày từng lớp: 9;12,7. Nhập 0 để bỏ một mặt vách.");
+                Input(sheets,"Mặt A – các lớp",nameof(vm.FaceA),"Dày từng lớp, cách nhau bằng dấu ; (ví dụ: 9;12). Số thập phân theo CAD. Nhập 0 để bỏ một mặt vách.");
+                Input(sheets,"Mặt B – các lớp",nameof(vm.FaceB),"Dày từng lớp, cách nhau bằng dấu ; (ví dụ: 9;12). Số thập phân theo CAD. Nhập 0 để bỏ một mặt vách.");
                 var dynamicBoard=new StackPanel();
                 dynamicBoard.SetBinding(VisibilityProperty,new Binding(nameof(vm.IsWallElevation)){Converter=new BooleanToVisibilityConverter()});
                 dynamicBoard.SetBinding(IsEnabledProperty,new Binding(nameof(vm.DrawSheets)));
@@ -194,8 +214,10 @@ namespace HNL.VXT.UI.Views
             else
             {
                 CeilingSheetLayerPanel=new StackPanel{DataContext=vm,IsEnabled=vm.Available,Margin=new Thickness(0,5,0,3)};
+                CeilingSheetLayerPanel.SetBinding(IsEnabledProperty,new Binding(nameof(vm.CanRequestDraft)));
                 Input(CeilingSheetLayerPanel,"Layer tấm",nameof(vm.CeilingSheetLayer));
                 var boardDimPanel=new StackPanel{DataContext=vm,IsEnabled=vm.Available,Margin=new Thickness(0,7,0,0)};
+                boardDimPanel.SetBinding(IsEnabledProperty,new Binding(nameof(vm.CanRequestDraft)));
                 Check(boardDimPanel,"Vẽ DIM tấm",nameof(vm.DrawDimensions));
                 Input(dimInputs,"Layer DIM tấm",nameof(vm.DimLayer));
                 Combo(dimInputs,"DimStyle tấm",nameof(vm.DimStyleOptions),nameof(vm.SelectedDimStyle));
