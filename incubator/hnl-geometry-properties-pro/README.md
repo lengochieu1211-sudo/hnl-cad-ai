@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.25 TEST
+# HNL Geometry Properties Pro — 0.1.26 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
@@ -61,3 +61,5 @@ Native OFT supports a deliberately restricted verified direct-leaf path: local D
 0.1.24 TEST: exact original resource name prefixes with collision avoidance, Block annotation hidden custom sort inputs, explicit second point for rotated UCS Table selection and user-confirmed outer-instance TAG for nested shared ATT; OFT typed `FieldCodeWithChildren` for parent-direct compound text with direct token and child ID readback. Unknown/unproven graphs still reject. References: Autodesk [Field.GetFieldCodeWithChildren](https://help.autodesk.com/cloudhelp/2026/ENU/OARX-ManagedRefGuide/files/OARX-ManagedRefGuide-Autodesk_AutoCAD_DatabaseServices_Field_GetFieldCodeWithChildren_FieldCodeFlags.html), [Field.SetFieldCodeWithChildren](https://help.autodesk.com/cloudhelp/2024/ENU/OARX-ManagedRefGuide/files/OARX-ManagedRefGuide-Autodesk_AutoCAD_DatabaseServices_Field_SetFieldCodeWithChildren_FieldCodeFlags_FieldCodeWithChildren.html), [TableStyleDictionaryId](https://help.autodesk.com/cloudhelp/2024/ENU/OARX-ManagedRefGuide/files/OARX-ManagedRefGuide-Autodesk_AutoCAD_DatabaseServices_Database_TableStyleDictionaryId.html).
 
 0.1.25 TEST restores source highlighting during AF/LF/BF destination selection and clears it on success/cancel/error, with a practical physical CAD/Excel acceptance checklist.
+
+0.1.26 TEST: compact HCF-style typography (13 pt labels/control, 15 totals), aligned 30 px input and button rows, rounded TextBox template, concise status/tooltips instead of persistent explanatory paragraphs. Restored original TKT/BTBL sort labels tracking renamed custom columns while preserving sort indices. Important warnings remain contextual. Private audit confirmed 18 entry points from all 5 user-provided sources; host acceptance remains pending.
