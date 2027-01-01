@@ -41,7 +41,7 @@ jobs:
           $p = Start-Process -FilePath '.\dist\HNL-PDF-Manager.exe' -ArgumentList "--self-test `"$log`"" -Wait -PassThru
           if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath $log)) { throw "Frozen smoke failed: $($p.ExitCode)" }
           $r = Get-Content -Raw -LiteralPath $log | ConvertFrom-Json
-          if ($r.status -ne 'PASS' -or !$r.frozen -or !$r.merge -or !$r.split) { throw 'Frozen proof invalid' }
+          if ($r.status -ne 'PASS' -or !$r.frozen -or !$r.merge -or !$r.split -or !$r.background_import -or !$r.background_export -or !$r.narrow_ui) { throw 'Frozen proof invalid' }
       - name: Build separate companion setup
         shell: pwsh
         run: |
@@ -67,7 +67,7 @@ jobs:
           $p = Start-Process -FilePath $installed -ArgumentList "--self-test `"$log`"" -PassThru -Wait
           if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath $log)) { throw 'Installed smoke failed' }
           $r = Get-Content -Raw -LiteralPath $log | ConvertFrom-Json
-          if ($r.status -ne 'PASS' -or !$r.frozen -or !$r.merge -or !$r.split) { throw 'Installed proof invalid' }
+          if ($r.status -ne 'PASS' -or !$r.frozen -or !$r.merge -or !$r.split -or !$r.background_import -or !$r.background_export -or !$r.narrow_ui) { throw 'Installed proof invalid' }
       - uses: actions/upload-artifact@v4
         with:
           name: HNL-PDF-Manager-Windows-x64-TEST

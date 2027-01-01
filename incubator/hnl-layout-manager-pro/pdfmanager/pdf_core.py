@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from contextlib import ExitStack
-import os, uuid
+import math, os, uuid
 from pypdf import PdfReader, PdfWriter
 
 MAX_FILE = 128 * 1024 * 1024
@@ -23,16 +23,19 @@ class Session:
         self.temp = TemporaryDirectory(prefix="HNL-PDF-")
         self.pages = []
         self.size = 0
+        self._sizes = {}
         self.closed = False
     def close(self):
         if not self.closed:
             self.temp.cleanup()
+            self.pages.clear(); self._sizes.clear(); self.size = 0
             self.closed = True
     def __enter__(self): return self
     def __exit__(self, *args): self.close()
     def add(self, paths):
         if self.closed: raise ValueError("Phiên đã đóng.")
         staged, entries, size = [], [], 0
+        staged_sizes = {}
         try:
             for value in paths:
                 src = Path(value).resolve(strict=True)
@@ -61,8 +64,8 @@ class Session:
                     if not count or len(self.pages) + len(entries) + count > MAX_PAGES:
                         raise ValueError("PDF không có trang hoặc vượt 2.000 trang.")
                     entries.extend(Page(dest, src, i, f"{src.stem} – Trang {i+1}") for i in range(count))
-                size += copied
-            self.pages.extend(entries); self.size += size
+                size += copied; staged_sizes[dest] = copied
+            self.pages.extend(entries); self._sizes.update(staged_sizes); self.size += size
         except Exception:
             for path in staged: path.unlink(missing_ok=True)
             raise
@@ -78,12 +81,30 @@ class Session:
         title = title.strip()
         if not title or len(title)>250: raise ValueError("Tiêu đề phải từ 1 đến 250 ký tự.")
         self.pages[index] = replace(self.pages[index], title=title)
-    def delete(self,index): self.pages.pop(index)
+    def delete(self,index):
+        page = self.pages[index]
+        # Release the owned snapshot only when its last page leaves the session.
+        # Deletion failures leave the page and accounting intact.
+        if sum(p.snapshot == page.snapshot for p in self.pages) == 1:
+            page.snapshot.unlink(missing_ok=True)
+            self.size -= self._sizes.pop(page.snapshot)
+        self.pages.pop(index)
+
+def _geometry(page):
+    boxes = tuple(float(x) for box in (page.mediabox, page.cropbox) for x in box)
+    rotation = int(page.rotation) % 360
+    unit = float(page.user_unit)
+    if (not all(math.isfinite(x) for x in boxes) or
+            any(boxes[i+2] <= boxes[i] or boxes[i+3] <= boxes[i+1] for i in (0,4)) or
+            rotation not in (0,90,180,270) or not math.isfinite(unit) or unit <= 0):
+        raise ValueError("Khổ giấy hoặc góc xoay PDF không hợp lệ.")
+    return boxes, rotation, unit
 
 def _write_pdf(pages, path):
     if not pages: raise ValueError("Chưa có trang PDF.")
     with ExitStack() as stack:
-        sources, writer = {}, PdfWriter()
+        sources, writer, expected = {}, PdfWriter(), []
+        stack.callback(writer.close)
         for i, entry in enumerate(pages):
             if entry.rotation not in (0,90,180,270): raise ValueError("Góc xoay sai.")
             if entry.snapshot not in sources:
@@ -93,20 +114,29 @@ def _write_pdf(pages, path):
                 sources[entry.snapshot] = r
             r = sources[entry.snapshot]
             if not 0 <= entry.index < len(r.pages): raise ValueError("Trang nguồn không hợp lệ.")
-            # Independent copy; don't mutate original pages. Reset translation so repeated
-            # pages can have distinct rotations/metadata.
-            writer.reset_translation(r)
-            page = writer.add_page(r.pages[entry.index])
-            if entry.rotation: page.rotate(entry.rotation)
+            # pypdf add_page clones the page dictionary, while retaining shared
+            # resource translations (images/fonts/content) from the same source.
+            source_page = r.pages[entry.index]
+            boxes, rotation, unit = _geometry(source_page)
+            page = writer.add_page(source_page)
+            if entry.rotation: page.rotation=(rotation+entry.rotation)%360
             writer.add_outline_item(entry.title, i)
+            expected.append((boxes,(rotation+entry.rotation)%360,unit,entry.title))
         writer.add_metadata({"/Title":"HNL PDF Manager","/Creator":"HNL Tool"})
         with path.open("xb") as out:
             writer.write(out); out.flush(); os.fsync(out.fileno())
-        writer.close()
     with path.open("rb") as inp:
         result = PdfReader(inp, strict=True)
         if len(result.pages) != len(pages) or len(result.outline) != len(pages):
             raise ValueError("Kiểm chứng số trang/bookmark đầu ra không đạt.")
+        outlines = result.outline
+        for i, (boxes, rotation, unit, title) in enumerate(expected):
+            got, actual_rotation, actual_unit = _geometry(result.pages[i])
+            outline = outlines[i]
+            if (any(not math.isclose(a,b,rel_tol=1e-9,abs_tol=1e-6) for a,b in zip(got,boxes)) or
+                    actual_rotation != rotation or not math.isclose(actual_unit,unit) or
+                    outline.title != title or result.get_destination_page_number(outline) != i):
+                raise ValueError(f"Kiểm chứng khổ giấy/góc xoay/bookmark trang {i+1} không đạt.")
 
 def _publish(staged, target):
     # Windows rename does not replace existing destination; POSIX link is also create-only.

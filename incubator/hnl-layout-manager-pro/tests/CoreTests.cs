@@ -136,6 +136,16 @@ namespace HnlLayout {
             pdfOpts.Device="AutoCAD PDF (High Quality Print).pc3";Check(pdfOpts.Overrides,"PDF selected PC3 is job-local override");
             Check(orderedPdf[0].Device=="DWG To PDF.pc3","PDF options do not mutate Sheet metadata");
             foreach(var bad in new[]{"../bad","CON","LPT1.txt","A:B","",new string('x',61)}){bool rejected=false;try{pdfOpts.Name=bad;pdfOpts.Stem(Row(1,p),0);}catch(InvalidDataException){rejected=true;}Check(rejected,"reject invalid PDF name: "+bad);}
+            var handoffDir=Path.Combine(Path.GetTempPath(),"HNL PDF – "+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(handoffDir);
+            try{
+                var a=Path.Combine(handoffDir,"Mặt bằng.pdf");var b=Path.Combine(handoffDir,"Chi tiết.PDF");File.WriteAllText(a,"fixture");File.WriteAllText(b,"fixture");
+                Check(Core.PdfManagerArguments(new[]{a,b})=="--import \""+a+"\" \""+b+"\"","PDF handoff quotes Unicode file paths in order");
+                foreach(var bad in new[]{new string[0],new[]{"relative.pdf"},new[]{Path.Combine(handoffDir,"missing.pdf")},new[]{a+"\" --self-test"}}){
+                    bool denied=false;try{Core.PdfManagerArguments(bad);}catch(InvalidDataException){denied=true;}Check(denied,"PDF handoff rejects empty/invalid/missing input");
+                }
+                bool oversized=false;try{Core.PdfManagerArguments(Enumerable.Repeat(a,2000));}catch(InvalidDataException){oversized=true;}
+                Check(oversized,"PDF handoff never truncates command line");
+            }finally{Directory.Delete(handoffDir,true);}
             var expectedPaper=Core.ExpectedMediaPoints("ISO_A3_(297.00_x_420.00_MM)","Degrees090");
             Check(Core.SamePdfSize(Tuple.Create(1191.0,842.0),expectedPaper),"PDF A3 landscape matches points");
             Check(!Core.SamePdfSize(Tuple.Create(842.0,1191.0),expectedPaper),"PDF A3 wrong orientation detected");

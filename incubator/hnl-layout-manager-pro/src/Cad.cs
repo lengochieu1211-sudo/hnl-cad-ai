@@ -254,7 +254,8 @@ namespace HnlLayout {
             }
             return result;
         }
-        internal static string Publish(List<Sheet> rows,string folder,bool split,PdfOptions options=null) {
+        internal static string Publish(List<Sheet> rows,string folder,bool split,PdfOptions options,out string[] completed) {
+            completed=null;var verifiedFiles=new List<string>();
             options=options??new PdfOptions{Separate=split};split=options.Separate;rows=options.Order(rows);var live=Active;string livePath=DocPath(live);
             if(!Directory.Exists(folder))throw new DirectoryNotFoundException("Thư mục PDF không tồn tại.");
             foreach(var row in rows)options.Stem(row,0);
@@ -298,9 +299,10 @@ namespace HnlLayout {
                     foreach(var path in batch.Select(x=>x.Path).Distinct(Core.Cmp))if(SourceStamp(path)!=stamps[path])throw new IOException("DWG đã đổi trong khi in: "+path);
                     if(!ReferenceEquals(Active,live)||!Core.Cmp.Equals(DocPath(live),livePath)||(stamps.ContainsKey(livePath)&&Convert.ToInt32(A.GetSystemVariable("DBMOD"))!=0))throw new InvalidOperationException("DWG đang mở đã thay đổi; không báo thành công.");
                     if(!File.Exists(log)||new FileInfo(log).Length==0)throw new IOException("PDF có đủ trang nhưng chưa có log Publish: "+log);
-                    done++;
+                    verifiedFiles.Add(target);done++;
                 }
                 }
+                completed=verifiedFiles.ToArray();
                 return "Đã xác minh cấu trúc xref/số trang "+done+" PDF; khổ/hướng giấy "+verifiedPaper+" trang, chưa xác minh "+unknownPaper+" trang; cần đối chiếu nội dung/log: "+job;
             } catch(System.Exception ex) {throw new InvalidOperationException("Đã có "+done+" PDF; job chưa hoàn tất: "+job+" | "+ex.Message,ex);}
             finally { try {foreach(var item in owned)try{if(File.Exists(item))File.Delete(item);}catch(IOException){}catch(UnauthorizedAccessException){}try{if(Directory.Exists(temp))Directory.Delete(temp,false);}catch(IOException){if(Active!=null)Active.Editor.WriteMessage("\nThư mục Page Setup tạm chưa dọn hết: "+temp);}catch(UnauthorizedAccessException){if(Active!=null)Active.Editor.WriteMessage("\nKhông dọn được Page Setup tạm: "+temp);} }finally{ try { if(!Core.Cmp.Equals(PlotConfigManager.CurrentConfig.DeviceName,oldDevice))using(var restored=PlotConfigManager.SetCurrentConfig(oldDevice)){if(restored==null||!Core.Cmp.Equals(restored.DeviceName,oldDevice))throw new InvalidOperationException("Không khôi phục được máy in hiện hành.");} }finally{ A.SetSystemVariable("BACKGROUNDPLOT",old); } } }

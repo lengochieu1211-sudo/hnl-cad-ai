@@ -58,6 +58,9 @@ namespace HnlLayout {
         private Action pending, publishPending;
         private Document publishDoc;
         private string publishPath, queuedPath, publishTicket;
+        private string[] lastPublished;
+        private Document lastPublishedDoc;
+        private string lastPublishedPath;
         private DateTime publishDeadline;
         private readonly LegacyCommandGate legacyGate=new LegacyCommandGate();
         private Document legacyRefreshDoc;
@@ -143,13 +146,20 @@ namespace HnlLayout {
         }
         internal void Start(){if(!started){started=true;A.Idle+=Idle;} if(!busy&&!projectMode&&bound!=Cad.Active)Queue(()=>LoadCurrent(true));}
         internal void Shutdown(){if(started)A.Idle-=Idle;pending=null;publishPending=null;publishDoc=null;legacyGate.Clear();legacyRefreshDoc=null;started=false;}
-        internal void DocumentClosing(Document d){if(bound==d)bound=null;if(queuedDoc==d){pending=null;queuedDoc=null;SetBusy(false);Say("DWG đã đóng; hủy thao tác chờ.");} if(publishDoc==d)CancelPublish("DWG đã đóng; hủy xuất PDF.");if(legacyGate.IsFor(d))CancelLegacy("DWG đã đóng; hủy thao tác Layout.");if(legacyRefreshDoc==d)legacyRefreshDoc=null;}
+        internal void DocumentClosing(Document d){if(lastPublishedDoc==d)ClearPdfHandoff();if(bound==d)bound=null;if(queuedDoc==d){pending=null;queuedDoc=null;SetBusy(false);Say("DWG đã đóng; hủy thao tác chờ.");} if(publishDoc==d)CancelPublish("DWG đã đóng; hủy xuất PDF.");if(legacyGate.IsFor(d))CancelLegacy("DWG đã đóng; hủy thao tác Layout.");if(legacyRefreshDoc==d)legacyRefreshDoc=null;}
         private void SetBusy(bool value){busy=value;foreach(var b in buttons)b.Enabled=!value;grid.Enabled=!value;filter.Enabled=!value;warning.Enabled=!value;}
         private void Say(string message){ShowStatus(message);}
+        private void ClearPdfHandoff(){lastPublished=null;lastPublishedDoc=null;lastPublishedPath=null;}
         private void OpenPdfManager(){
             var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"HNL Tool","PDF Manager TEST","HNL-PDF-Manager.exe");
             if(!File.Exists(path)){Say("Chưa cài HNL PDF Manager TEST. Cài bộ companion riêng trước.");return;}
-            using(var process=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo{FileName=path,UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(path)})){
+            string args="";
+            if(lastPublished!=null&&ReferenceEquals(lastPublishedDoc,Cad.Active)&&Core.Cmp.Equals(lastPublishedPath,Cad.DocPath(lastPublishedDoc))){
+                var choice=MessageBox.Show(this,"Nhập "+lastPublished.Length+" PDF đã xuất hoàn tất vào PDF Manager?\nChọn Không để mở phiên trống.","HNL Tool",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button1);
+                if(choice==DialogResult.Cancel)return;
+                if(choice==DialogResult.Yes)args=Core.PdfManagerArguments(lastPublished);
+            }
+            using(var process=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo{FileName=path,Arguments=args,UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(path)})){
                 if(process==null)throw new InvalidOperationException("Không mở được HNL PDF Manager.");
             }
             Say("Đã mở HNL PDF Manager.");
@@ -247,7 +257,13 @@ namespace HnlLayout {
                     if(A.ShowModalDialog(f)!=DialogResult.OK)return;
                     var options=f.Result;string dest=f.Destination;
                     if(options==null||string.IsNullOrWhiteSpace(dest))return;
-                    Say(Cad.Publish(sel,dest,options.Separate,options));
+                    ClearPdfHandoff();
+                    var owner=Cad.Active;var ownerPath=Cad.DocPath(owner);string[] completed;
+                    var message=Cad.Publish(sel,dest,options.Separate,options,out completed);
+                    // Only a fully completed publish, including printer restoration,
+                    // may be handed off. Canceled/failed batches leave no pending import.
+                    if(completed!=null&&completed.Length>0){lastPublished=completed;lastPublishedDoc=owner;lastPublishedPath=ownerPath;}
+                    Say(message);
                 }
             });
         }

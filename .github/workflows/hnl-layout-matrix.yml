@@ -1,4 +1,4 @@
-name: HNL Layout TEST matrix (HCF native tab stripe parity) · Administrator startup + PDF preflight TEST
+name: HNL Layout TEST matrix · verified PDF handoff / 2015–2027 SDK build
 on:
   workflow_dispatch:
   # Branch-only trigger for explicit workflow changes; no routine source pushes.

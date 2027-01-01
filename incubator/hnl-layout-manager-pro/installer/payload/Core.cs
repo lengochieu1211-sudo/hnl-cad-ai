@@ -60,6 +60,24 @@ namespace HnlLayout {
     }
     internal static class Core {
         internal static readonly StringComparer Cmp = StringComparer.OrdinalIgnoreCase;
+        // Build only an explicit import argument list for the fixed companion EXE.
+        // Existing absolute PDF names end in .pdf (no trailing slash/quote ambiguity).
+        // Never truncate: oversized jobs are imported manually instead.
+        internal static string PdfManagerArguments(IEnumerable<string> files){
+            var args=new StringBuilder("--import");
+            int count=0;
+            foreach(var path in files){
+                if(string.IsNullOrEmpty(path)||!Path.IsPathRooted(path)||path.Any(c=>c=='"'||char.IsControl(c))||
+                    !string.Equals(Path.GetExtension(path),".pdf",StringComparison.OrdinalIgnoreCase)||!File.Exists(path))
+                    throw new InvalidDataException("PDF đã xuất không còn hợp lệ; hãy nhập thủ công.");
+                var full=Path.GetFullPath(path);
+                if(!Cmp.Equals(path,full))throw new InvalidDataException("Đường dẫn PDF chưa được chuẩn hóa.");
+                if(++count>2000||args.Length+full.Length+3>28000)throw new InvalidDataException("Danh sách PDF quá dài; mở PDF Manager và nhập thủ công.");
+                args.Append(" \"").Append(full).Append("\"");
+            }
+            if(count==0)throw new InvalidDataException("Không có PDF đã xuất.");
+            return args.ToString();
+        }
         internal static List<Sheet> Merge(IEnumerable<Sheet> old, IEnumerable<Sheet> fresh) {
             var all = fresh.ToDictionary(x => x.Key, Cmp); var result = new List<Sheet>();
             foreach (var s in old) {
