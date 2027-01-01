@@ -103,6 +103,7 @@ namespace HnlLayout {
                     case "load": Load();break;
                     case "dsd": SaveDsd();break;
                     case "publish": Queue(()=>Cad.Active.SendStringToExecute("_.PUBLISH\n",true,false,false));break;
+                    case "pdfManager": OpenPdfManager();break;
                     case "legacyRnl": QueueLegacy("HNL_LMP_RNL\n");break;
                     case "legacyTkl": QueueLegacy("HNL_LMP_TKL\n");break;
                     case "legacyClm": QueueLegacy("HNL_LMP_CLM\n");break;
@@ -145,6 +146,14 @@ namespace HnlLayout {
         internal void DocumentClosing(Document d){if(bound==d)bound=null;if(queuedDoc==d){pending=null;queuedDoc=null;SetBusy(false);Say("DWG đã đóng; hủy thao tác chờ.");} if(publishDoc==d)CancelPublish("DWG đã đóng; hủy xuất PDF.");if(legacyGate.IsFor(d))CancelLegacy("DWG đã đóng; hủy thao tác Layout.");if(legacyRefreshDoc==d)legacyRefreshDoc=null;}
         private void SetBusy(bool value){busy=value;foreach(var b in buttons)b.Enabled=!value;grid.Enabled=!value;filter.Enabled=!value;warning.Enabled=!value;}
         private void Say(string message){ShowStatus(message);}
+        private void OpenPdfManager(){
+            var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"HNL Tool","PDF Manager TEST","HNL-PDF-Manager.exe");
+            if(!File.Exists(path)){Say("Chưa cài HNL PDF Manager TEST. Cài bộ companion riêng trước.");return;}
+            using(var process=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo{FileName=path,UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(path)})){
+                if(process==null)throw new InvalidOperationException("Không mở được HNL PDF Manager.");
+            }
+            Say("Đã mở HNL PDF Manager.");
+        }
         private void OpenSheetSetPlan(){
             using(var dst=new OpenFileDialog{Filter="Sheet Set (*.dst)|*.dst",CheckFileExists=true})
             using(var csv=new OpenFileDialog{Filter="Danh sách sheet UTF-8 (*.csv)|*.csv",CheckFileExists=true,Title="Chọn CSV: Id,Subset,Number,Title,DWG,Layout,Custom:tên"}){
@@ -474,7 +483,7 @@ namespace HnlLayout {
             AddAction(0,"current","DWG hiện tại");AddAction(0,"add","Thêm DWG",true);AddAction(0,"refresh","Làm mới");AddAction(0,"count","Đếm VP");AddAction(0,"open","Mở Layout");AddAction(0,"model","Model");
             AddAction(0,"all","Chọn tất cả");AddAction(0,"visibleYes","Chọn lọc");AddAction(0,"visibleNo","Bỏ chọn lọc");AddAction(0,"none","Bỏ tất cả");AddAction(0,"up","Lên");AddAction(0,"down","Xuống");AddAction(0,"order","Theo tab");AddAction(0,"hideSheets","Ẩn Layout");AddAction(0,"restoreSheets","Hiện lại Layout");AddAction(0,"remove","Loại khỏi danh sách xuất");
             AddAction(1,"balanced","Cân bằng",true);AddAction(1,"fast","Nhanh");AddAction(1,"lowRam","Ít RAM");AddAction(1,"display","Tắt nét in màn hình");AddAction(1,"suspendVp","Tạm tắt viewport");AddAction(1,"restoreVp","Khôi phục viewport");AddAction(1,"restore","Khôi phục");AddAction(1,"benchmark","Đo tốc độ");AddAction(1,"audit","Audit");
-            AddAction(2,"merge","Gộp PDF",true);AddAction(2,"split","Tách PDF");AddAction(2,"save","Lưu hồ sơ");AddAction(2,"load","Mở hồ sơ");AddAction(2,"dsd","Lưu DSD");AddAction(2,"publish","Publish gốc");
+            AddAction(2,"merge","Gộp PDF",true);AddAction(2,"split","Tách PDF");AddAction(2,"save","Lưu hồ sơ");AddAction(2,"load","Mở hồ sơ");AddAction(2,"dsd","Lưu DSD");AddAction(2,"publish","Publish gốc");AddAction(2,"pdfManager","Quản lý PDF",true);
             AddAction(3,"legacyRnl","Đổi tên Layout");
             AddAction(3,"legacyTkl","Tạo Layout từ khung",true);
             AddAction(3,"splitDwg","Tách Layout sang DWG");

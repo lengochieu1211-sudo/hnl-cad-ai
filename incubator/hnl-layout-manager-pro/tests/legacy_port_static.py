@@ -11,7 +11,7 @@ assert set(re.findall(r'QueueLegacy\("HNL_LMP_([A-Z0-9]+)\\n"\)',panel))==native
 assert set(re.findall(r'=>Run\("HNL_LMP_([A-Z0-9]+)",d=>\{',source))==native
 actions=re.findall(r'AddAction\(\d+,"([^"]+)"',panel)
 cases=re.findall(r'case "([^"]+)":',panel[:panel.index('internal class LayoutSurface')])
-assert len(actions)==62 and sorted(actions)==sorted(cases)
+assert len(actions)==63 and sorted(actions)==sorted(cases)
 assert (root/'src/Panel.cs').read_bytes()==(root/'installer/payload/Panel.cs').read_bytes()
 assert (root/'src/LegacyCommands.cs').read_bytes()==(root/'installer/payload/LegacyCommands.cs').read_bytes()
 assert 'LegacyCommands.cs' in (root/'scripts/Pack-Offline.py').read_text(encoding="utf-8")
@@ -44,7 +44,7 @@ def transform(x,y,scale,vpx,vpy,targetx,targety,cx,cy):
     return (vpx+scale*(x-targetx-cx),vpy+scale*(y-targety-cy))
 assert transform(1100,2100,.1,100,80,1000,2000,100,100)==(100,80)
 assert transform(1200,2300,.1,100,80,1000,2000,100,100)==(110,100)
-print('PASS: 31 legacy command routes, 62 total actions, payload/source stamp and preflight patterns, 5 numerical model assertions. Native compilation and CAD runtime NOT tested.')
+print('PASS: 31 legacy command routes, 63 total actions, payload/source stamp and preflight patterns, 5 numerical model assertions. Native compilation and CAD runtime NOT tested.')
 
 # New read-only/CSV paths: source inspection, file identity and mutation guards.
 assert 'DMBVCSV' in native and 'CLMCHECK' in native and 'TCDCHECK' in native

@@ -37,18 +37,18 @@ internal static class UiSmoke {
             Console.WriteLine("UI smoke: control constructor complete");
             form.Controls.Add(view);form.Show();view.Seed();Flush(form);
             Console.WriteLine("UI smoke: host shown and grid seeded");
-            var ids=new[]{"current","add","refresh","count","open","model","all","visibleYes","visibleNo","none","up","down","order","remove","balanced","fast","lowRam","display","restore","benchmark","audit","merge","split","save","load","dsd","publish","legacyRnl","legacyTkl","legacyClm","legacySap","legacyPsl","legacyApt","legacyCreateVp","legacyCaptureVp","legacyApplyVp","legacyMs2ps","legacyDmbv","legacyDmbvCsv","legacyClmCheck","legacyTcdCheck","hideSheets","restoreSheets","splitDwg","suspendVp","restoreVp","sheetSetPlan","sheetSetProbe","layerCreate","layerColor","layerByLayer","layerFind","fieldAudit","fieldSources","fieldMissing","fieldSum","blockStats","blockMatch","blockCopy","textFind","textReplace","textStyle"};
+            var ids=new[]{"current","add","refresh","count","open","model","all","visibleYes","visibleNo","none","up","down","order","remove","balanced","fast","lowRam","display","restore","benchmark","audit","merge","split","save","load","dsd","publish","pdfManager","legacyRnl","legacyTkl","legacyClm","legacySap","legacyPsl","legacyApt","legacyCreateVp","legacyCaptureVp","legacyApplyVp","legacyMs2ps","legacyDmbv","legacyDmbvCsv","legacyClmCheck","legacyTcdCheck","hideSheets","restoreSheets","splitDwg","suspendVp","restoreVp","sheetSetPlan","sheetSetProbe","layerCreate","layerColor","layerByLayer","layerFind","fieldAudit","fieldSources","fieldMissing","fieldSum","blockStats","blockMatch","blockCopy","textFind","textReplace","textStyle"};
             for(int i=0;i<11;i++){
                 var railButton=Button(view,"rail"+i);((ScrollableControl)railButton.Parent.Parent).ScrollControlIntoView(railButton);railButton.PerformClick();Flush(form);
                 foreach(var id in ids){var b=Button(view,"action_"+id);if(!b.Visible)continue;b.PerformClick();}
             }
-            Check("all 62 action buttons route exactly once",invoked.SetEquals(ids)&&clicks==62);
+            Check("all 63 action buttons route exactly once",invoked.SetEquals(ids)&&clicks==63);
             ((ScrollableControl)Button(view,"rail0").Parent.Parent).ScrollControlIntoView(Button(view,"rail0"));Button(view,"rail0").PerformClick();Flush(form);
             var rowCount=view.Grid.Rows.Count;
             var selectedCell=view.Grid.CurrentCell;
             view.Filter.Text="vách";view.Warning.Checked=true;
             Button(view,"appearance").PerformClick();Flush(form);
-            Check("settings overlay hides dashboard without executing commands",Combo(view,"pref1").Visible&&!view.Grid.Visible&&clicks==62);
+            Check("settings overlay hides dashboard without executing commands",Combo(view,"pref1").Visible&&!view.Grid.Visible&&clicks==63);
             Check("HCF settings controls present",new[]{1,2,3,4,5,6,7,8}.All(i=>Combo(view,"pref"+i).Items.Count>=3));
             Combo(view,"pref4").SelectedIndex=2;Flush(form);Check("HCF light mode changes shared palette",view.AppearanceForDialogs.Theme.Light);
             Combo(view,"pref5").SelectedIndex=4;Flush(form);Check("HCF accent selector updates theme",view.AppearanceForDialogs.Theme.Accent==ColorTranslator.FromHtml("#F97316"));
@@ -62,7 +62,7 @@ internal static class UiSmoke {
                 Check("HCF 27 DIP field + popup metric "+i,Math.Abs(Combo(view,"pref1").Height-27)<=2&&Combo(view,"pref1").ItemHeight==26);
                 Check("theme "+i+" settings readable and owner-drawn",Combo(view,"pref1").Width>=110&&Combo(view,"pref1").Height>=18&&Combo(view,"pref1").DrawMode==DrawMode.OwnerDrawFixed);
                 Button(view,"closeAppearance").PerformClick();Flush(form);
-                Check("theme "+i+" preserves rows/checkbox/filter/current cell",view.Grid.Rows.Count==rowCount&&Equals(view.Grid.CurrentCell,selectedCell)&&view.Filter.Text=="vách"&&view.Warning.Checked&&(bool)view.Grid.Rows[0].Cells[0].Value&&clicks==62);
+                Check("theme "+i+" preserves rows/checkbox/filter/current cell",view.Grid.Rows.Count==rowCount&&Equals(view.Grid.CurrentCell,selectedCell)&&view.Filter.Text=="vách"&&view.Warning.Checked&&(bool)view.Grid.Rows[0].Cells[0].Value&&clicks==63);
                 view.Filter.Text="";view.Warning.Checked=false;Flush(form);
                 Save(view,dest,"layout_"+i);
                 view.Filter.Text="vách";view.Warning.Checked=true;
@@ -86,7 +86,7 @@ internal static class UiSmoke {
             view.Filter.Text="";view.Warning.Checked=false;Flush(form);
             Save(view,dest,"compact_500x700");
             for(int i=1;i<=10;i++){var railButton=Button(view,"rail"+i);((ScrollableControl)railButton.Parent.Parent).ScrollControlIntoView(railButton);railButton.PerformClick();Flush(form);Save(view,dest,"module_"+i);}
-            Check("UI preferences did not mutate fixture data/actions",view.Grid.Rows.Count==8&&clicks==62);
+            Check("UI preferences did not mutate fixture data/actions",view.Grid.Rows.Count==8&&clicks==63);
             // Buttons are fully visible at standard 620x760 when space permits.
             form.ClientSize=new Size(620,760);((ScrollableControl)Button(view,"rail0").Parent.Parent).ScrollControlIntoView(Button(view,"rail0"));Button(view,"rail0").PerformClick();Flush(form);
             var last=Button(view,"action_remove");var host=last.Parent.Parent;
@@ -212,7 +212,7 @@ internal static class UiSmoke {
             Save(view,dest,"sheetset_narrow_fixture");
             form.Close();
         }
-        File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),"PASS: "+checks+" real WinForms checks; five skins, settings, 62 action dispatches, narrow layout, collapse; fixture host only, not AutoCAD runtime.");
+        File.WriteAllText(Path.Combine(dest,"SMOKE.txt"),"PASS: "+checks+" real WinForms checks; five skins, settings, 63 action dispatches, narrow layout, collapse; fixture host only, not AutoCAD runtime.");
         Console.WriteLine("PASS "+checks+"/"+checks+" native WinForms shell checks. AutoCAD runtime NOT tested.");
     }
     private static IEnumerable<Control> AllControls(Control root){foreach(Control c in root.Controls){yield return c;foreach(var item in AllControls(c))yield return item;}}

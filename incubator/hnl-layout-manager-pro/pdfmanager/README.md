@@ -1,0 +1,8 @@
+# HNL Tool – PDF Manager TEST
+Independent offline companion for Layout & PDF Manager on the isolated legacy TEST branch. No HcPdfPrinter code, MSI, driver or proprietary UI is reused. The existing CAD Publish/plot/export behavior is unchanged.
+
+Import PDFs, preview real pages using PDFium, reorder, rotate, rename bookmarks, remove pages from the session, merge or split to new files. Source files are copied into a temporary session; originals are never written. Merged output uses a create-only publish step; split creates a new unique folder. Password-protected files are not supported. Limits: 128 MiB/file, 512 MiB/session, 2,000 pages. This is assembly, not PDF sanitization: do not import untrusted PDFs; document signatures, forms, original bookmarks, tag structures and PDF/A compliance are not guaranteed to survive. No printer driver or automatic spool capture. No AutoCAD SDK needed for the companion.
+
+Windows x64 test: use the portable executable alone or install the separate companion setup to the fixed Program Files directory, then the new “Quản lý PDF” LTO button can launch it. It does not replace or modify the existing HNL Layout installer, HCF/HCE/TKL or system printer. Test with real CAD PDFs before production. No claims of AutoCAD runtime or Golden.
+
+Developer test: `python -m pip install -r requirements.txt`, `python -m unittest -v test_pdf_core`, `python hnl_pdf_manager.py --self-test smoke.json` on a GUI host. Windows workflow builds the actual frozen exe and separate installer; checks require real preview/load in the frozen exe. Third-party license notices are collected from installed packages and included with distributions.
