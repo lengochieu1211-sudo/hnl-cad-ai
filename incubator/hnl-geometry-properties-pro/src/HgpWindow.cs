@@ -83,9 +83,9 @@ namespace HNL.HGP
             b.Content=new Path{Data=MediaGeometry.Parse(data),Width=19,Height=19,Stretch=Stretch.Uniform,Stroke=warning?Brushes.White:Muted,StrokeThickness=2,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};return b;
         }
         public bool TestSettingsOpen{get{return settingsScroll.Visibility==Visibility.Visible;}}
-        public void TestToggleSettings(){gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}
-        public void TestClickTkt(){legacy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}
-        public void TestClickCommand(string name){routes.Single(b=>(string)b.Tag==name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}
+        public void TestToggleSettings(){gear.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));}
+        public void TestClickTkt(){legacy.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));}
+        public void TestClickCommand(string name){routes.Single(b=>(string)b.Tag==name).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));}
         public void TestNativeTrial(bool on){nativeTrial.IsChecked=on;}
         public bool TestNativeMode{get{return preferences.NativeTrial;}}
         public void TestTheme(bool dark){if(dark)darkMode.IsChecked=true;else lightMode.IsChecked=true;}
