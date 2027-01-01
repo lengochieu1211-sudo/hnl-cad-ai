@@ -17,14 +17,14 @@ namespace HNL.HGP
         [CommandMethod("HGP",CommandFlags.Modal|CommandFlags.UsePickSet)]
         public void Open(){
             var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;var db=doc.Database;var ed=doc.Editor;
-            var ids=new HashSet<ObjectId>();double scale=0.001;
+            var ids=new HashSet<ObjectId>();double scale=0.001;var prefs=new HgpPreferences();try{var d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
             try{
                 var initial=ed.SelectImplied();if(initial.Status==PromptStatus.OK&&initial.Value!=null)foreach(var id in initial.Value.GetObjectIds())ids.Add(id);
                 string resource=Resources();
                 while(true){
                     var rows=ReadRows(db,ids);string exec=null,error="";
                     try{foreach(var m in Payload.Modules)exec=Payload.VerifyInstalled(resource,m.Commands[0]);}catch(System.Exception ex){exec=null;error=ex.Message;}
-                    var window=new HgpWindow(rows,scale,exec!=null,error);
+                    var window=new HgpWindow(rows,scale,exec!=null,error,prefs);
                     CadApp.ShowModalWindow(window);if(window.Current!=null)scale=window.Scale;
                     if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument))return;
                     if(window.Action==HgpAction.Close)return;
