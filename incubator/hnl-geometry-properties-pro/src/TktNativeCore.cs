@@ -93,13 +93,15 @@ namespace HNL.HGP {
         static TktCell Quantity(TktSource row,string prop,double? value,double scale,bool link){if(!value.HasValue)return new TktCell("");string text=Num(value.Value*scale);if(!link)return new TktCell(text);string fld=Ref(row.ObjectId,prop);return new TktCell(text,fld.Substring(0,fld.Length-2)+" \\f \"%lu2%ct8["+Factor(scale)+"]\">%");}
         static FormulaAttribute Find(TktSource r,string tag){return r.Attributes.FirstOrDefault(a=>string.Equals(a.Tag,tag.Trim(),StringComparison.OrdinalIgnoreCase));}
         static TktCell Custom(TktSource r,TktColumn c,bool link){if(c.Formula){var v=TktFormula.Compute(c.Custom,r.Attributes,link);return new TktCell(Num(v.Value),v.Field);}if(c.Tag.Length==0)return new TktCell(c.Custom);var a=Find(r,c.Tag);return a==null?new TktCell(""):new TktCell(a.Text,link?Ref(a.ObjectId,"TextString"):null);}
-        public static TktTablePlan Build(IEnumerable<TktSource> source,IEnumerable<TktColumn> columns,double k,int start,string prefix,string suffix,bool groupLayer,IEnumerable<TktSortKey> keys,bool linked){
+        public static TktTablePlan Build(IEnumerable<TktSource> source,IEnumerable<TktColumn> columns,double k,int start,string prefix,string suffix,bool groupLayer,IEnumerable<TktSortKey> keys,bool linked,IEnumerable<TktColumn> fullColumns=null){
             if(start<1||double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException("Hệ số và số bắt đầu phải dương.");
             var cols=columns.ToArray();if(cols.Length==0||cols.Length>11||cols.Any(c=>!ColumnIds.Contains(c.Id)||string.IsNullOrWhiteSpace(c.Header))||cols.Select(c=>c.Id).Distinct().Count()!=cols.Length)throw new ArgumentException("Cột không hợp lệ hoặc trùng.");
             var src=source.GroupBy(r=>r.Key,StringComparer.Ordinal).Select(g=>g.First()).ToArray();if(src.Length==0)throw new ArgumentException("Chưa chọn đối tượng.");
             if(src.Length>10000||linked&&src.Length*cols.Length>15000)throw new ArgumentException("Quá nhiều ô Field; chia phạm vi để tránh treo CAD.");
             double sk=k*k,vk=k*k*k;Factor(k);Factor(sk);Factor(vk);
-            var indexed=src.ToDictionary(r=>r.Key,StringComparer.Ordinal);var sort=TktSort.Sort(src.Select(r=>new TktSortRow(r.Key,r.Layer,r.X,r.Y,new object[]{r.Name,r.Area,r.Length,r.Volume,r.X,r.Y,r.Layer})),keys,groupLayer);
+            var indexed=src.ToDictionary(r=>r.Key,StringComparer.Ordinal);var allCols=(fullColumns??cols).ToArray();
+            var sortKeys=keys.ToArray();var needed=new HashSet<int>(sortKeys.Select(s=>s.Index));
+            var sort=TktSort.Sort(src.Select(r=>{var vals=new List<object>{r.Name,r.Area,r.Length,r.Volume};for(int c=0;c<5;c++){var col=allCols.FirstOrDefault(x=>x.Id=="CUST"+(c+1));object v="";if(col!=null&&needed.Contains(c+4)){if(col.Formula)v=TktFormula.Compute(col.Custom,r.Attributes,false).Value;else v=Custom(r,col,false).Text;}vals.Add(v);}vals.Add(r.X);vals.Add(r.Y);vals.Add(r.Layer);return new TktSortRow(r.Key,r.Layer,r.X,r.Y,vals.ToArray());}),sortKeys,groupLayer);
             var result=new List<TktCell[]>();double[] totals=new double[cols.Length];
             for(int i=0;i<sort.Length;i++){var r=indexed[sort[i].Key];var cells=new List<TktCell>();
                 for(int j=0;j<cols.Length;j++){var c=cols[j];switch(c.Id){

@@ -97,6 +97,7 @@ namespace HNL.HGP
         [CommandMethod("HGP_NATIVE_CFS",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeCFS(){NativeAudit("CFS");}
         [CommandMethod("HGP_NATIVE_OFT",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeOFT(){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{NativeOftCad.Run(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP OFT C# TEST: "+ex.Message);}}
         [CommandMethod("HGP_NATIVE_CFE_PREVIEW",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeCFEPreview(){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{NativeRepairPreviewCad.Run(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP CFE C# TEST: "+ex.Message);}}
+        [CommandMethod("HGP_NATIVE_EXCEL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeExcel(){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{NativeExcelCad.Run(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP Excel C# TEST: "+ex.Message);}}
         internal static List<MeasureRow> ReadRows(Database db,IEnumerable<ObjectId> ids){
             var list=new List<MeasureRow>();
             using(var tr=db.TransactionManager.StartOpenCloseTransaction()){

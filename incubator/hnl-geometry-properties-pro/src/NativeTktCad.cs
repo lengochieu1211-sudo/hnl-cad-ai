@@ -21,7 +21,7 @@ namespace HNL.HGP {
                     var attrs=new List<FormulaAttribute>();var br=e as BlockReference;if(br!=null)foreach(ObjectId aid in br.AttributeCollection){var at=tr.GetObject(aid,OpenMode.ForRead,false) as AttributeReference;if(at!=null)attrs.Add(new FormulaAttribute(at.Tag,at.TextString,unchecked((ulong)aid.OldIdPtr.ToInt64())));}
                     src.Add(new TktSource(unchecked((ulong)id.OldIdPtr.ToInt64()),m.Handle,name,e.Layer,center.X,center.Y,m.Area,m.Length,m.Volume,lp,attrs));
                 }tr.Commit();}
-            var w=new TktNativeWindow(src,dark);CadApp.ShowModalWindow(w);if(!w.Confirmed||w.Plan==null)return;
+            var w=new TktNativeWindow(src,dark);CadApp.ShowModalWindow(w);if(w.ExcelRequested){NativeExcelCad.Run(doc);return;}if(!w.Confirmed||w.Plan==null)return;
             var pos=ed.GetPoint("\nChọn vị trí bảng: ");if(pos.Status!=PromptStatus.OK)return;
             var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);var plan=w.Plan;
             // The transaction owns all new table/field objects. No original source objects are written.
