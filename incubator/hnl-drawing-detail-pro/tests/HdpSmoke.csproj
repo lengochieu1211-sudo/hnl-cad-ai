@@ -1,9 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><OutputType>Exe</OutputType>
+    <HdpBuildStamp Condition="'$(HdpBuildStamp)'==''">$([System.DateTime]::UtcNow.AddHours(7).ToString('dd/MM/yyyy HH:mm'))</HdpBuildStamp>
+    <Description>HDP_BUILD:$(HdpBuildStamp)</Description>
+    <TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><OutputType>Exe</OutputType>
     <LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup><Compile Include="Program.cs;..\src\HdpCore.cs;..\src\HdpWindow.cs" />
-    <EmbeddedResource Include="..\assets\HNL-HCF-Logo.png" LogicalName="HNL.HDP.Logo.png" />
+    
   </ItemGroup>
 </Project>

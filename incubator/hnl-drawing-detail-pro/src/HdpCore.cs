@@ -25,7 +25,7 @@ namespace HNL.HDP
     public sealed class Options
     {
         public string Code="HDP", Title="Mặt bằng thi công", Note="";
-        public bool Section, Index=true, Dimensions=true;
+        public bool Section, Index=true, Dimensions=true, Slash=true;
         public int Paper=3, Denominator=50, Columns=0, Rows=0;
         public double MillimetersPerUnit=0, OverlapMm=0;
     }
@@ -121,7 +121,7 @@ namespace HNL.HDP
                 var src=new Rect(l,b,r,t); string id=(o.Section?"CT":"K")+(row*nx+col+1).ToString("00");
                 sheets.Add(new Sheet(Name(o.Code+"-"+id,names),id,src,Frame(src,scale,w,h),scale,o.Denominator,row+1,col+1,false));
             }
-            var copy=new Options{Code=o.Code,Title=o.Title,Note=o.Note,Section=o.Section,Index=o.Index,Dimensions=o.Dimensions,Paper=o.Paper,Denominator=o.Denominator,Columns=o.Columns,Rows=o.Rows,MillimetersPerUnit=o.MillimetersPerUnit,OverlapMm=o.OverlapMm};
+            var copy=new Options{Code=o.Code,Title=o.Title,Note=o.Note,Section=o.Section,Index=o.Index,Dimensions=o.Dimensions,Slash=o.Slash,Paper=o.Paper,Denominator=o.Denominator,Columns=o.Columns,Rows=o.Rows,MillimetersPerUnit=o.MillimetersPerUnit,OverlapMm=o.OverlapMm};
             return new Plan(region,w,h,nx,ny,sheets,copy);
         }
     }

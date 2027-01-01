@@ -114,7 +114,7 @@ namespace HNL.HDP
                 ObjectId styleId=st.Add(style);tr.AddNewlyCreatedDBObject(style,true);
                 var dt=(DimStyleTable)tr.GetObject(db.DimStyleTableId,OpenMode.ForWrite);
                 string dn="HDP_DIM";for(int i=2;dt.Has(dn);i++)dn="HDP_DIM_"+i;
-                var ds=new DimStyleTableRecord{Name=dn,Dimtxsty=styleId,Dimtxt=2.5,Dimasz=2,Dimdec=1,Dimlunit=2,Dimalt=false,Dimtol=false,Dimlim=false};
+                var ds=new DimStyleTableRecord{Name=dn,Dimtxsty=styleId,Dimtxt=2.5,Dimasz=2,Dimdec=1,Dimlunit=2,Dimtsz=p.Settings.Slash?2.5:0,Dimalt=false,Dimtol=false,Dimlim=false};
                 ObjectId dimStyleId=dt.Add(ds);tr.AddNewlyCreatedDBObject(ds,true);
                 int nextPaper=0;
                 foreach(var sh in p.Sheets){
@@ -175,11 +175,11 @@ namespace HNL.HDP
             var text=new DBText();text.SetDatabaseDefaults(db);text.Position=Pt(x,y);text.Height=height;text.TextStyleId=style;text.TextString=value;
             Add(tr,ps,text,layer);
         }
-        static void Dim(Database db,Transaction tr,BlockTableRecord ps,Point3d a,Point3d b,Point3d line,int den,ObjectId layer,ObjectId dimStyle)
+        static void Dim(Database db,Transaction tr,BlockTableRecord ps,Point3d a,Point3d b,Point3d line,int den,bool slash,ObjectId layer,ObjectId dimStyle)
         {
             var dim=new AlignedDimension(a,b,line,"<> (mm)",dimStyle);
             dim.SetDatabaseDefaults(db);dim.DimensionStyle=dimStyle;dim.Dimlfac=den;dim.Dimscale=1;dim.Dimtxt=2.5;dim.Dimasz=2;
-            dim.Dimdec=1;dim.Dimlunit=2;dim.Dimtfill=0;
+            dim.Dimdec=1;dim.Dimlunit=2;dim.Dimtfill=0;dim.Dimtsz=slash?2.5:0;
             Add(tr,ps,dim,layer);
         }
         static void DrawSheet(Database db,Transaction tr,BlockTableRecord ps,Plan p,Sheet s,ObjectId frame,ObjectId note,ObjectId style,ObjectId dimStyle)
@@ -197,8 +197,8 @@ namespace HNL.HDP
             Rect f=s.PaperViewport;
             if(p.Settings.Dimensions&&!s.Index){
                 Text(db,tr,ps,12,48,2.3,"DIM: KÍCH THƯỚC PHẠM VI, KHÔNG PHẢI KÍCH THƯỚC CẤU KIỆN",note,style);
-                Dim(db,tr,ps,Pt(f.L,f.B),Pt(f.R,f.B),Pt(f.X,f.B-8),s.Denominator,note,dimStyle);
-                Dim(db,tr,ps,Pt(f.L,f.B),Pt(f.L,f.T),Pt(f.L-8,f.Y),s.Denominator,note,dimStyle);
+                Dim(db,tr,ps,Pt(f.L,f.B),Pt(f.R,f.B),Pt(f.X,f.B-8),s.Denominator,p.Settings.Slash,note,dimStyle);
+                Dim(db,tr,ps,Pt(f.L,f.B),Pt(f.L,f.T),Pt(f.L-8,f.Y),s.Denominator,p.Settings.Slash,note,dimStyle);
             }
             if(s.Index){
                 foreach(var detail in p.Sheets.Where(x=>!x.Index)){

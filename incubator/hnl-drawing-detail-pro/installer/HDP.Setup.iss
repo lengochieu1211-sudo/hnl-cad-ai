@@ -1,12 +1,15 @@
 #define AppTitle "HNL Drawing Detail Pro TEST"
-#define AppVer "0.1.0"
+#define AppVer "0.1.1"
+#ifndef BuildStamp
+#define BuildStamp "--/--/---- --:--"
+#endif
 [Setup]
 AppId={{251EA12E-7904-4910-B9B2-CCA15050507B}
 AppName={#AppTitle}
 AppVersion={#AppVer}
 AppPublisher=HNL Tool
-VersionInfoVersion=0.1.0.0
-VersionInfoDescription=HNL Drawing Detail Pro TEST
+VersionInfoVersion=0.1.1.0
+VersionInfoDescription=HNL Drawing Detail Pro TEST • {#BuildStamp}
 DefaultDirName={commonpf}\Autodesk\ApplicationPlugins\HNL.DrawingDetailPro.bundle
 DisableDirPage=yes
 UsePreviousAppDir=no
@@ -16,7 +19,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=..\artifacts\installer
-OutputBaseFilename=HNL_Drawing_Detail_Pro_0.1.0_TEST_Setup_x64
+OutputBaseFilename=HNL_Drawing_Detail_Pro_0.1.1_TEST_Setup_x64
 SetupIconFile=..\artifacts\installer-assets\HNL-HDP.ico
 WizardSmallImageFile=..\artifacts\installer-assets\HNL-HDP-Small.bmp
 WizardStyle=modern
@@ -39,6 +42,7 @@ Source: "..\artifacts\manifests\PackageContents-10-8.xml"; DestDir: "{app}"; Des
 Source: "..\artifacts\manifests\PackageContents-8-10.xml"; DestDir: "{app}"; DestName: "PackageContents.xml"; Flags: ignoreversion; Check: Is810
 Source: "..\artifacts\manifests\PackageContents-10-10.xml"; DestDir: "{app}"; DestName: "PackageContents.xml"; Flags: ignoreversion; Check: Is1010
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\artifacts\BUILD.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Code]
 function Is88: Boolean;

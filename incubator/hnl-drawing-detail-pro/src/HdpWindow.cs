@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Windows;
@@ -9,11 +8,26 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
 namespace HNL.HDP
 {
+    public static class HdpBuildInfo
+    {
+        public const string Version="v0.1.1 TEST";
+        public static readonly string BuildText=ReadBuildText();
+        public static string WindowTitle {get{return "HNL Drawing Detail Pro • "+BuildText;}}
+        public static string VersionLabel {get{return Version+" • Cập nhật "+BuildText;}}
+        static string ReadBuildText(){
+            var a=typeof(HdpBuildInfo).Assembly.GetCustomAttributes(typeof(AssemblyDescriptionAttribute),false);
+            foreach(AssemblyDescriptionAttribute x in a){
+                string s=x.Description??"";DateTime parsed;
+                if(s.StartsWith("HDP_BUILD:",StringComparison.Ordinal)&&DateTime.TryParseExact(s.Substring(10),"dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out parsed))
+                    return parsed.ToString("dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture);
+            }
+            return "--/--/---- --:--";
+        }
+    }
     public sealed class DetailWindow : Window
     {
         static readonly Brush Bg=Brush("#101B2A"),Card=Brush("#1B2B40"),Field=Brush("#25364B"),Fg=Brush("#EFF5FC"),Muted=Brush("#B8CBE0"),Accent=Brush("#4ACDF4");
@@ -21,7 +35,7 @@ namespace HNL.HDP
         readonly Rect _source; readonly string[] _existing;
         readonly TextBox code,title,note,den,overlap,cols,rows;
         readonly ComboBox mode,paper,units;
-        readonly CheckBox index,dims;
+        readonly CheckBox index,dims,slash;
         readonly Canvas diagram=new Canvas{Height=240,ClipToBounds=true,Background=Brush("#14253A")};
         readonly ListBox list=new ListBox{Background=Field,Foreground=Fg,BorderThickness=new Thickness(0),Height=150,FontSize=13};
         readonly TextBlock status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Muted,FontSize=12,Margin=new Thickness(0,5,0,0)};
@@ -34,20 +48,11 @@ namespace HNL.HDP
         public DetailWindow(Rect source,IEnumerable<string> existing,int knownInsUnits)
         {
             _source=source;_existing=(existing??new string[0]).ToArray();
-            Title="HNL Tool – Drawing Detail Pro | 0.1.0 TEST";
+            Title=HdpBuildInfo.WindowTitle;
             Width=940;Height=650;MinWidth=760;MinHeight=480;WindowStartupLocation=WindowStartupLocation.CenterScreen;
             Background=Bg;Foreground=Fg;FontFamily=new FontFamily("Segoe UI");FontSize=13;UseLayoutRounding=true;
             var root=new DockPanel{LastChildFill=true};
             surface=new Border{Background=Bg,Padding=new Thickness(12),Child=root};
-            var top=new Grid{Margin=new Thickness(0,0,0,12)};top.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(54)});top.ColumnDefinitions.Add(new ColumnDefinition());
-            var logo=new Image{Width=44,Height=44,Stretch=Stretch.Uniform};
-            try{using(Stream stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("HNL.HDP.Logo.png")){
-                if(stream!=null){var bitmap=new BitmapImage();bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;bitmap.StreamSource=stream;bitmap.EndInit();bitmap.Freeze();logo.Source=bitmap;}
-            }}catch{}
-            top.Children.Add(logo);
-            var header=new StackPanel();header.Children.Add(new TextBlock{Text="Drawing Detail Pro",FontSize=22,FontWeight=FontWeights.SemiBold,Foreground=Fg});
-            header.Children.Add(new TextBlock{Text="HNL Tool  •  Chia mặt bằng / trích chi tiết từ bản vẽ 2D",Foreground=Muted,FontSize=12});Grid.SetColumn(header,1);top.Children.Add(header);
-            DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
             var footer=new DockPanel{LastChildFill=true,Margin=new Thickness(0,12,0,0)};
             var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
             cancel=Button("Hủy",false);cancel.Width=95;cancel.IsCancel=true;cancel.Click+=(s,e)=>Close();
@@ -55,7 +60,7 @@ namespace HNL.HDP
             create=Button("Tạo layout",true);create.Width=132;create.IsEnabled=false;create.Click+=(s,e)=>{if(_preview!=null){Result=_preview;DialogResult=true;}};
             buttons.Children.Add(cancel);buttons.Children.Add(preview);buttons.Children.Add(create);
             DockPanel.SetDock(buttons,Dock.Right);footer.Children.Add(buttons);
-            footer.Children.Add(new TextBlock{Text="TEST · Giữ bản vẽ nguồn",Foreground=Muted,VerticalAlignment=VerticalAlignment.Center,FontSize=12,TextTrimming=TextTrimming.CharacterEllipsis});
+            footer.Children.Add(new TextBlock{Text=HdpBuildInfo.VersionLabel,ToolTip=HdpBuildInfo.VersionLabel,Foreground=Muted,VerticalAlignment=VerticalAlignment.Center,FontSize=10,TextTrimming=TextTrimming.CharacterEllipsis});
             DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
             var area=new Grid();area.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(310)});area.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(12)});area.ColumnDefinitions.Add(new ColumnDefinition());
             root.Children.Add(area);
@@ -73,6 +78,8 @@ namespace HNL.HDP
             note=Box("");Row(left,"Ghi chú",note);
             index=Check("Tạo bản tổng / chỉ mục",true);left.Children.Add(index);
             dims=Check("DIM kích thước phạm vi (mm)",true);left.Children.Add(dims);
+            slash=Check("DIM dấu gạch chéo (/)",true);left.Children.Add(slash);
+            dims.Checked+=(s,e)=>slash.IsEnabled=true;dims.Unchecked+=(s,e)=>slash.IsEnabled=false;
             left.Children.Add(new TextBlock{Text="Chia theo khổ và tỷ lệ; mặt cắt phải có sẵn.",TextWrapping=TextWrapping.Wrap,Foreground=Muted,FontSize=12,Margin=new Thickness(0,8,0,0)});
             var sc=new ScrollViewer{Content=left,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             Grid.SetColumn(sc,0);area.Children.Add(Wrap(sc));
@@ -86,7 +93,7 @@ namespace HNL.HDP
             // All inputs invalidate the approved preview. Changes never silently arm create.
             foreach(var t in new[]{code,title,note,den,overlap,cols,rows})t.TextChanged+=(s,e)=>InvalidatePreview();
             foreach(var c in new[]{mode,paper,units})c.SelectionChanged+=(s,e)=>InvalidatePreview();
-            foreach(var c in new[]{index,dims}){c.Checked+=(s,e)=>InvalidatePreview();c.Unchecked+=(s,e)=>InvalidatePreview();}
+            foreach(var c in new[]{index,dims,slash}){c.Checked+=(s,e)=>InvalidatePreview();c.Unchecked+=(s,e)=>InvalidatePreview();}
             diagram.SizeChanged+=(s,e)=>Draw();
             Content=surface;
             InvalidatePreview();
@@ -132,7 +139,7 @@ namespace HNL.HDP
             InvalidatePreview();
             try{
                 double[] unitsMm={0,1,10,1000,25.4,304.8};
-                _preview=Planner.Build(_source,new Options{Section=mode.SelectedIndex==1,Code=code.Text.Trim(),Title=title.Text.Trim(),Note=note.Text.Trim(),Paper=3-paper.SelectedIndex,MillimetersPerUnit=unitsMm[units.SelectedIndex],Denominator=Integer(den),OverlapMm=Number(overlap),Columns=Integer(cols),Rows=Integer(rows),Index=index.IsChecked==true,Dimensions=dims.IsChecked==true},_existing);
+                _preview=Planner.Build(_source,new Options{Section=mode.SelectedIndex==1,Code=code.Text.Trim(),Title=title.Text.Trim(),Note=note.Text.Trim(),Paper=3-paper.SelectedIndex,MillimetersPerUnit=unitsMm[units.SelectedIndex],Denominator=Integer(den),OverlapMm=Number(overlap),Columns=Integer(cols),Rows=Integer(rows),Index=index.IsChecked==true,Dimensions=dims.IsChecked==true,Slash=slash.IsChecked==true},_existing);
                 foreach(var sheet in _preview.Sheets)list.Items.Add(sheet);
                 status.Text=string.Format("{0} cột × {1} hàng · {2} layout. Kiểm tra khổ, tỷ lệ và tên; các DIM chỉ đo biên phạm vi được chọn.",_preview.Columns,_preview.Rows,_preview.Sheets.Count);
                 Draw();create.IsEnabled=true;return true;
@@ -153,6 +160,11 @@ namespace HNL.HDP
         // Native test harness calls the actual UI, never a generated mockup.
         public void TestSetMode(bool section){mode.SelectedIndex=section?1:0;den.Text=section?"20":"50";title.Text=section?"Chi tiết mặt cắt có sẵn":"Mặt bằng tổng";}
         public bool CreateArmed {get{return create.IsEnabled;}}
+        public bool SlashChecked {get{return slash.IsChecked==true;}}
+        public bool BuildUsesSlash {get{return _preview!=null&&_preview.Settings.Slash;}}
+        public void TestSlash(bool value){slash.IsChecked=value;}
+        public bool HeaderHasLogo {get{return FindImage(surface);}}
+        static bool FindImage(DependencyObject node){if(node is Image)return true;for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)if(FindImage(VisualTreeHelper.GetChild(node,i)))return true;return false;}
         public bool FooterVisible(){foreach(var b in new[]{cancel,preview,create}){var r=b.TransformToAncestor(surface).TransformBounds(new System.Windows.Rect(0,0,b.ActualWidth,b.ActualHeight));if(b.ActualHeight<35||r.Top<0||r.Left<0||r.Right>surface.ActualWidth+0.5||r.Bottom>surface.ActualHeight+0.5)return false;}return true;}
         public void TestInvalidScale(){den.Text="0";}
     }
