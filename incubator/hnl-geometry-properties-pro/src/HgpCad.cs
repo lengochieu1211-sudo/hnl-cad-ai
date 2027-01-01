@@ -28,6 +28,9 @@ namespace HNL.HGP
                     CadApp.ShowModalWindow(window);if(window.Current!=null)scale=window.Scale;
                     if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument))return;
                     if(window.Action==HgpAction.Close)return;
+                    if(window.Action==HgpAction.Native){
+                        switch(window.LegacyCommand){case "AF":NativeFieldCad.Run(doc,FieldMeasure.AreaConverted);break;case "AFM":NativeFieldCad.Run(doc,FieldMeasure.AreaRaw);break;case "LF":NativeFieldCad.Run(doc,FieldMeasure.LengthConverted);break;case "LFM":NativeFieldCad.Run(doc,FieldMeasure.LengthRaw);break;case "BF":NativeFieldCad.Run(doc,FieldMeasure.BlockCount);break;case "BAS":NativeBasCad.Run(doc,false);break;case "BASD":NativeBasCad.Run(doc,true);break;default:throw new InvalidOperationException("Native TEST chưa hỗ trợ.");}return;
+                    }
                     if(window.Action==HgpAction.Legacy){
                         if(window.LegacyCommand=="TKT"){
                             var eligible=new HashSet<string>(rows.Where(x=>x.Included).Select(x=>x.Handle));
@@ -72,6 +75,17 @@ namespace HNL.HGP
         [CommandMethod("HGP_AF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunAF(){Direct("AF");}
         [CommandMethod("HGP_BF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunBF(){Direct("BF");}
         [CommandMethod("HGP_OFT",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunOFT(){Direct("OFT");}
+        static void NativeMeasure(FieldMeasure mode){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{NativeFieldCad.Run(doc,mode);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP C# TEST: "+ex.Message);}}
+        static void NativeSelect(bool diag){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{NativeBasCad.Run(doc,diag);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP C# TEST: "+ex.Message);}}
+        [CommandMethod("HGP_NATIVE_AF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeAF(){NativeMeasure(FieldMeasure.AreaConverted);}
+        [CommandMethod("HGP_NATIVE_AFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeAFM(){NativeMeasure(FieldMeasure.AreaRaw);}
+        [CommandMethod("HGP_NATIVE_LF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeLF(){NativeMeasure(FieldMeasure.LengthConverted);}
+        [CommandMethod("HGP_NATIVE_LFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeLFM(){NativeMeasure(FieldMeasure.LengthRaw);}
+        [CommandMethod("HGP_NATIVE_BF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeBF(){NativeMeasure(FieldMeasure.BlockCount);}
+        [CommandMethod("HGP_NATIVE_BAS",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeBAS(){NativeSelect(false);}
+        [CommandMethod("HGP_NATIVE_HNLATTSEL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeHNLATTSEL(){NativeSelect(false);}
+        [CommandMethod("HGP_NATIVE_HNLSEL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeHNLSEL(){NativeSelect(false);}
+        [CommandMethod("HGP_NATIVE_BASD",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeBASD(){NativeSelect(true);}
         static List<MeasureRow> ReadRows(Database db,IEnumerable<ObjectId> ids){
             var list=new List<MeasureRow>();
             using(var tr=db.TransactionManager.StartOpenCloseTransaction()){

@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
+using CadApp=Autodesk.AutoCAD.ApplicationServices.Application;
+namespace HNL.HGP {
+    internal static class NativeBasCad {
+        sealed class Scan {
+            public readonly Dictionary<ulong,ObjectId> Ids=new Dictionary<ulong,ObjectId>();
+            public readonly Dictionary<string,ObjectId> Handles=new Dictionary<string,ObjectId>(StringComparer.OrdinalIgnoreCase);
+            public readonly Dictionary<ObjectId,ObjectId> Parent=new Dictionary<ObjectId,ObjectId>();
+            public readonly HashSet<ObjectId> Active=new HashSet<ObjectId>();
+            public void Add(DBObject e,ObjectId parent,bool active){ulong token=unchecked((ulong)e.ObjectId.OldIdPtr.ToInt64());if(token!=0)Ids[token]=e.ObjectId;Handles[e.Handle.ToString()]=e.ObjectId;Parent[e.ObjectId]=parent;if(active)Active.Add(parent);}
+        }
+        sealed class References {
+            public readonly HashSet<ObjectId> Ids=new HashSet<ObjectId>();public int Missing,Failures;public bool HasNative;
+        }
+        static Scan Index(Database db,Transaction tr){
+            var x=new Scan();var bt=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForRead);
+            foreach(ObjectId bid in bt){var btr=(BlockTableRecord)tr.GetObject(bid,OpenMode.ForRead);if(!btr.IsLayout)continue;bool active=bid==db.CurrentSpaceId;
+                foreach(ObjectId id in btr){
+                    var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;if(e==null||e is AttributeDefinition||e is Vertex||e is SequenceEnd)continue;
+                    x.Add(e,id,active);
+                    var block=e as BlockReference;if(block!=null)foreach(ObjectId aid in block.AttributeCollection){var att=tr.GetObject(aid,OpenMode.ForRead,false) as AttributeReference;if(att!=null)x.Add(att,id,active);}
+                }
+            }return x;
+        }
+        static References Read(DBObject owner,Scan x,Transaction tr){
+            var r=new References();var q=new Queue<ObjectId>();var seen=new HashSet<ObjectId>();
+            try{
+                if(!owner.ExtensionDictionary.IsNull){var dict=tr.GetObject(owner.ExtensionDictionary,OpenMode.ForRead) as DBDictionary;if(dict!=null&&dict.Contains("ACAD_FIELD")){q.Enqueue(dict.GetAt("ACAD_FIELD"));r.HasNative=true;}}
+                if(!r.HasNative){var root=owner.GetField();if(!root.IsNull){q.Enqueue(root);r.HasNative=true;}}
+            }catch{r.Failures++;r.HasNative=true;}
+            while(q.Count>0){
+                var id=q.Dequeue();if(!seen.Add(id))continue;
+                try{
+                    var obj=tr.GetObject(id,OpenMode.ForRead,false);var dict=obj as DBDictionary;if(dict!=null){foreach(DBDictionaryEntry entry in dict)q.Enqueue(entry.Value);continue;}
+                    var field=obj as Field;if(field==null){r.Failures++;continue;}
+                    string code=field.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);
+                    foreach(ulong token in NativeFields.ObjectTokens(code)){ObjectId source;if(x.Ids.TryGetValue(token,out source))r.Ids.Add(source);else r.Missing++;}
+                    Field[] children=field.GetChildren();if(children!=null)foreach(var child in children)using(child){if(!child.ObjectId.IsNull)q.Enqueue(child.ObjectId);else r.Failures++;}
+                }catch{r.Failures++;}
+            }
+            if(!r.HasNative){
+                try{using(var xd=owner.GetXDataForApplication("HNL_ATT_LINK_V1"))if(xd!=null)foreach(TypedValue t in xd){if(t.TypeCode!=(int)DxfCode.ExtendedDataHandle)continue;ObjectId id;if(x.Handles.TryGetValue(Convert.ToString(t.Value,CultureInfo.InvariantCulture),out id))r.Ids.Add(id);else r.Missing++;}}catch{r.Failures++;}
+            }return r;
+        }
+        internal static void Run(Document doc,bool diagnostics){
+            var db=doc.Database;var ed=doc.Editor;var implied=ed.SelectImplied();ObjectId[] prior=implied.Status==PromptStatus.OK&&implied.Value!=null?implied.Value.GetObjectIds():new ObjectId[0];bool applied=false;
+            try{
+                ObjectId[] targets=prior.Where(id=>id.ObjectClass.DxfName=="INSERT").Distinct().ToArray();
+                if(targets.Length==0){var opt=new PromptSelectionOptions{MessageForAdding="\nChọn Block ATT: "};var sel=ed.GetSelection(opt,new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"INSERT")}));if(sel.Status!=PromptStatus.OK||sel.Value==null)return;targets=sel.Value.GetObjectIds();}
+                string tag=null;if(!diagnostics){var opt=new PromptKeywordOptions("\nLọc theo [All/Tag] <All>: "){AllowNone=true};opt.Keywords.Add("All");opt.Keywords.Add("Tag");opt.Keywords.Default="All";var c=ed.GetKeywords(opt);if(c.Status==PromptStatus.Cancel||c.Status==PromptStatus.Error)return;if(c.StringResult=="Tag"){var t=ed.GetString(new PromptStringOptions("\nTên TAG: "){AllowSpaces=true});if(t.Status!=PromptStatus.OK)return;tag=t.StringResult;}}
+                var output=new HashSet<ObjectId>();var outside=new HashSet<ObjectId>();int miss=0,fail=0,rejected=0,match=0,linked=0,blockFields=0,valid=0;
+                using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
+                    var ix=Index(db,tr);
+                    foreach(var id in targets.Distinct()){
+                        var b=tr.GetObject(id,OpenMode.ForRead,false) as BlockReference;if(b==null||!ix.Active.Contains(id))continue;
+                        var atts=b.AttributeCollection.Cast<ObjectId>().ToArray();if(atts.Length==0&&!diagnostics)continue;
+                        output.Add(id);valid++;
+                        if(diagnostics)ed.WriteMessage("\nBLOCK "+b.Name+" #"+b.Handle+" ATT="+atts.Length);
+                        var scan=atts.ToList();if(tag==null)scan.Insert(0,id);
+                        foreach(var aid in scan){var owner=tr.GetObject(aid,OpenMode.ForRead,false);var att=owner as AttributeReference;
+                            if(tag!=null&&(att==null||!string.Equals(att.Tag,tag,StringComparison.OrdinalIgnoreCase)))continue;
+                            if(att!=null)match++;var refs=Read(owner,ix,tr);if(att!=null&&refs.Ids.Count>0)linked++;if(att==null&&refs.HasNative)blockFields++;
+                            miss+=refs.Missing;fail+=refs.Failures;
+                            if(diagnostics)ed.WriteMessage("\n  "+(att==null?"INSERT":att.Tag)+" Field="+refs.HasNative+" refs="+refs.Ids.Count+" unresolved="+refs.Missing+" failures="+refs.Failures);
+                            foreach(var source in refs.Ids){ObjectId parent;if(!ix.Parent.TryGetValue(source,out parent)){rejected++;continue;}if(ix.Active.Contains(parent))output.Add(parent);else outside.Add(parent);}
+                        }
+                    }tr.Commit();
+                }
+                if(!diagnostics&&valid>0){ed.SetImpliedSelection(output.ToArray());applied=true;}
+                ed.WriteMessage("\nHGP BAS C# TEST: Block "+valid+"; đối tượng "+output.Count+"; ATT "+match+"; ATT có link "+linked+"; Field INSERT "+blockFields+"; khác layout "+outside.Count+"; unresolved "+miss+"; lỗi "+fail+"; loại "+rejected+".");
+                ed.WriteMessage("\nC# TEST đọc Field code và XData đã xác định; chưa chứng minh đủ mọi con trỏ DXF 331/97. Dùng BASD gốc để đối chiếu.");
+            }finally{
+                if(!applied)try{ed.SetImpliedSelection(prior.Where(id=>!id.IsNull&&id.IsValid&&!id.IsErased&&id.Database==db).ToArray());}catch{ed.WriteMessage("\nKhông khôi phục được lựa chọn ban đầu.");}
+            }
+        }
+    }
+}

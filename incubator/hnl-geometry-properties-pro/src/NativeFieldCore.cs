@@ -1,0 +1,48 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+namespace HNL.HGP
+{
+    public enum FieldMeasure { AreaConverted,AreaRaw,LengthConverted,LengthRaw,BlockCount }
+    public sealed class FieldTerm {
+        public readonly ulong Id;public readonly string Property;
+        public FieldTerm(ulong id,string property){if(id==0)throw new ArgumentException("Object ID is zero.");if(!new[]{"Area","Length","ArcLength","Circumference","XScaleFactor"}.Contains(property))throw new ArgumentException("Unsupported Field property.");Id=id;Property=property;}
+    }
+    public static class NativeFields {
+        public static bool AllowsSubtract(FieldMeasure mode){return mode==FieldMeasure.AreaRaw||mode==FieldMeasure.LengthRaw;}
+        public static string Format(FieldMeasure mode){switch(mode){case FieldMeasure.AreaConverted:return "%lu6%qf1%ct8[1e-6]";case FieldMeasure.AreaRaw:return "%lu6%qf1";case FieldMeasure.LengthConverted:return "%lu6%ct8[0.001]";case FieldMeasure.LengthRaw:return "%lu6";case FieldMeasure.BlockCount:return "%lu2%pr0";default:throw new ArgumentException("Unknown Field mode");}}
+        static string ObjectField(FieldTerm term){return "%<\\AcObjProp Object(%<\\_ObjId "+term.Id.ToString(CultureInfo.InvariantCulture)+">%)."+term.Property+">%";}
+        static FieldTerm[] Unique(IEnumerable<FieldTerm> list,FieldMeasure mode){
+            var a=list.GroupBy(t=>t.Id).Select(g=>{if(g.Select(t=>t.Property).Distinct().Count()!=1)throw new ArgumentException("Conflicting object property.");return g.First();}).ToArray();
+            foreach(var t in a){bool ok=mode==FieldMeasure.BlockCount?t.Property=="XScaleFactor":mode==FieldMeasure.AreaConverted||mode==FieldMeasure.AreaRaw?t.Property=="Area":new[]{"Length","ArcLength","Circumference"}.Contains(t.Property);if(!ok)throw new ArgumentException("Incompatible object property.");}
+            return a;
+        }
+        public static string Build(FieldMeasure mode,IEnumerable<FieldTerm> add,IEnumerable<FieldTerm> subtract){
+            var a=Unique(add,mode);var b=Unique(subtract,mode);if(a.Length==0)throw new ArgumentException("Select at least one source.");if(b.Length>0&&!AllowsSubtract(mode))throw new ArgumentException("Subtraction unavailable in this mode.");
+            string fmt=" \\f \""+Format(mode)+"\">%";
+            if(a.Length==1&&b.Length==0&&mode!=FieldMeasure.BlockCount){string v=ObjectField(a[0]);return v.Substring(0,v.Length-2)+fmt;}
+            var parts=a.Select(t=>(mode==FieldMeasure.BlockCount?"1+0*":"")+ObjectField(t));
+            string expr=string.Join(" + ",parts);foreach(var t in b)expr+=" - "+ObjectField(t);
+            return "%<\\AcExpr "+expr+fmt;
+        }
+        // Only exact ObjectId field tokens, never digit substrings or formatting percentages.
+        static readonly Regex IdToken=new Regex(@"%<\\_ObjId\s+([0-9]+)>%",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        public static ulong[] ObjectTokens(string field){return IdToken.Matches(field??"").Cast<Match>().Select(m=>{ulong n;if(!ulong.TryParse(m.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out n)||n==0)throw new ArgumentException("Invalid ObjectId token.");return n;}).Distinct().ToArray();}
+        public static string ReplaceObjectToken(string field,ulong oldId,ulong newId){if(oldId==0||newId==0)throw new ArgumentException("Invalid ObjectId.");return IdToken.Replace(field??"",m=>{ulong n;if(ulong.TryParse(m.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out n)&&n==oldId)return "%<\\_ObjId "+newId.ToString(CultureInfo.InvariantCulture)+">%";return m.Value;});}
+    }
+    // Selection planning independent from CAD. Sources are already proven by the reader.
+    public sealed class LinkedSelection {
+        public readonly string[] Selected;public readonly int Outside,Rejected,Missing;
+        public LinkedSelection(string[] selected,int outside,int rejected,int missing){Selected=selected;Outside=outside;Rejected=rejected;Missing=missing;}
+    }
+    public static class LinkedSelectionPlanner {
+        public static LinkedSelection Build(IEnumerable<string> targetBlocks,IEnumerable<string> refs,IDictionary<string,string> selectableOwners,ISet<string> active,ISet<string> knownButOutside){
+            var result=new HashSet<string>(targetBlocks,StringComparer.Ordinal);if(result.Any(id=>!active.Contains(id)))throw new ArgumentException("Target outside active layout.");
+            var outside=new HashSet<string>(StringComparer.Ordinal);int rejected=0,missing=0;
+            foreach(var id in refs){string owner;if(!selectableOwners.TryGetValue(id,out owner)){missing++;continue;}if(owner==null){rejected++;continue;}if(active.Contains(owner))result.Add(owner);else if(knownButOutside.Contains(owner))outside.Add(owner);else rejected++;}
+            return new LinkedSelection(result.OrderBy(x=>x,StringComparer.Ordinal).ToArray(),outside.Count,rejected,missing);
+        }
+    }
+}

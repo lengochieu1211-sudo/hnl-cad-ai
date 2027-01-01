@@ -1,7 +1,7 @@
 #define AppTitle "HNL Geometry Properties Pro TEST"
-#define AppVer "0.1.1"
+#define AppVer "0.1.2"
 #ifndef SetupOutput
-#define SetupOutput "HNL_Geometry_Properties_Pro_0.1.1_TEST_Setup_x64"
+#define SetupOutput "HNL_Geometry_Properties_Pro_0.1.2_TEST_Setup_x64"
 #endif
 #ifndef BuildStamp
 #define BuildStamp "--/--/---- --:--"
@@ -11,7 +11,7 @@ AppId={{BB12D193-AB77-458B-8C97-EA30C01C5DA6}
 AppName={#AppTitle}
 AppVersion={#AppVer}
 AppPublisher=HNL Tool
-VersionInfoVersion=0.1.1.0
+VersionInfoVersion=0.1.2.0
 VersionInfoDescription=HNL Geometry Properties Pro TEST • {#BuildStamp}
 DefaultDirName={commonpf}\Autodesk\ApplicationPlugins\HNL.GeometryPropertiesPro.bundle
 DisableDirPage=yes
@@ -45,6 +45,7 @@ Source: "..\artifacts\manifests\PackageContents-10-8.xml"; DestDir: "{app}"; Des
 Source: "..\artifacts\manifests\PackageContents-8-10.xml"; DestDir: "{app}"; DestName: "PackageContents.xml"; Flags: ignoreversion; Check: Is810
 Source: "..\artifacts\manifests\PackageContents-10-10.xml"; DestDir: "{app}"; DestName: "PackageContents.xml"; Flags: ignoreversion; Check: Is1010
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\NATIVE-PARITY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\artifacts\BUILD.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 Source: "{src}\HGP_TKT_V101_ORIGINAL.lsp"; DestDir: "{app}\Resources"; Flags: external ignoreversion
