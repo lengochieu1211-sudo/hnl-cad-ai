@@ -14,7 +14,7 @@ namespace HNL.HDP
 {
     public static class HdpBuildInfo
     {
-        public const string Version="v0.1.3 TEST";
+        public const string Version="v0.1.4 TEST";
         public static readonly string BuildText=ReadBuildText();
         public static string WindowTitle {get{return "HNL Drawing Detail Pro • "+BuildText;}}
         public static string VersionLabel {get{return Version+" • Cập nhật "+BuildText;}}
@@ -61,7 +61,7 @@ namespace HNL.HDP
             var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
             cancel=Button("Hủy",false);cancel.Width=95;cancel.IsCancel=true;cancel.Click+=(s,e)=>Close();
             preview=Button("Xem trước",false);preview.Width=126;preview.Click+=(s,e)=>Build();
-            create=Button("Tạo layout",true);create.Width=132;create.IsEnabled=false;create.Click+=(s,e)=>{if(_preview!=null&&create.IsEnabled){Result=SelectionPlanner.Filter(_preview,_excluded);DialogResult=true;}};
+            create=Button("Tạo layout",true);create.Width=132;create.IsEnabled=false;create.Click+=(s,e)=>{if(_preview!=null&&create.IsEnabled){Result=ApprovedPlan();DialogResult=true;}};
             buttons.Children.Add(cancel);buttons.Children.Add(preview);buttons.Children.Add(create);
             DockPanel.SetDock(buttons,Dock.Right);footer.Children.Add(buttons);
             footer.Children.Add(new TextBlock{Text=HdpBuildInfo.VersionLabel,ToolTip=HdpBuildInfo.VersionLabel,Foreground=Muted,VerticalAlignment=VerticalAlignment.Center,FontSize=10,TextTrimming=TextTrimming.CharacterEllipsis});
@@ -177,6 +177,7 @@ namespace HNL.HDP
         // Native test harness calls the actual UI, never a generated mockup.
         public void TestSetMode(bool section){mode.SelectedIndex=section?1:0;den.Text=section?"20":"50";title.Text=section?"Chi tiết mặt cắt có sẵn":"Mặt bằng tổng";}
         public bool CreateArmed {get{return create.IsEnabled;}}
+        public Plan ApprovedPlan(){if(!create.IsEnabled||_preview==null)throw new InvalidOperationException("Chưa có phương án được duyệt.");return SelectionPlanner.Filter(_preview,_excluded);}
         public bool SlashChecked {get{return slash.IsChecked==true;}}
         public bool BuildUsesSlash {get{return _preview!=null&&_preview.Settings.Slash;}}
         public int IncludedCount {get{return _preview==null?0:_preview.Sheets.Count(x=>!x.Index)-_excluded.Count;}}

@@ -1,4 +1,4 @@
-# HNL Tool – Drawing Detail Pro 0.1.3 TEST
+# HNL Tool – Drawing Detail Pro 0.1.4 TEST
 Mục tiêu AutoCAD 2013–2027 (Windows x64). Lệnh riêng HDP. **Chưa GOLDEN/PROD**. Không nhúng/thay đổi CAD AI, HCF, HCE hoặc LMP.
 
 ## Luồng dùng thử
@@ -20,3 +20,10 @@ Mục tiêu AutoCAD 2013–2027 (Windows x64). Lệnh riêng HDP. **Chưa GOLDEN
 - Cài/gỡ riêng bundle HNL.DrawingDetailPro.bundle. Icon lấy đúng byte HCF gốc, không ghi đè HCF.
 - Tham chiếu chính thức: https://help.autodesk.com/cloudhelp/2027/ENU/AutoCAD-Customization/files/GUID-A6C680F2-DE2E-418A-A182-E4884073338A.htm ; https://help.autodesk.com/view/ACD/2025/ENU/index.html?guid=GUID-A6C680F2-DE2E-418A-A182-E4884073338A ; https://help.autodesk.com/cloudhelp/2026/ENU/AutoCAD-Customization/files/GUID-A6C680F2-DE2E-418A-A182-E4884073338A.htm ; https://help.autodesk.com/cloudhelp/2026/ENU/OARX-DevGuide-Managed/files/GUID-61C22902-F63B-4204-86EC-FA37312D1B6E.htm .
 - Title native duy nhất theo HCF, hiển thị timestamp build dùng chung 11 bridge và installer, giờ Việt Nam (UTC+7), không dùng thời gian mở phần mềm. Logo chỉ sử dụng ở bộ cài. Logo HCF từ commit 75f1b61c6c86b06e4f89d406805724e01cecf0f7, blob e1ac66d7f1c5b3721605713d3663f9fdab6aeaa5. Autodesk SDK chỉ làm compile reference, không đóng vào bộ cài.
+
+## Checklist thử trên AutoCAD thật (bản sao DWG)
+1. Đóng CAD; cài TEST. Nếu 2025 Update 1.4+ / 2026 Update 1.2+ tích đúng .NET10, bản cũ để mặc định. Không ép SECURELOAD hoặc đổi PGP.
+2. Mở bản sao DWG, gõ HDP → Vung. UCS World, TOP, hai điểm cùng Z=0. Đơn vị INSUNITS phải đúng, nếu không chọn lại. Chọn A3/1:50 và xem trước. Đổi tỷ lệ hoặc bỏ hết khu thì nút tạo phải tắt. Bỏ 1 khu, kiểm bản chỉ mục riêng chỉ còn các khu được chọn.
+3. Tạo: đúng số tab mới đã duyệt, khung tên/ghi chú, viewport khóa tỷ lệ, các DIM thực tính mm, DIM dấu / nếu chọn. Kiểm Plot Preview khổ đúng, text không cắt. Kiểm model không mất đối tượng, UNDO một lệnh phải hoàn tác trọn nhóm layout.
+4. HDP → MatCat: chọn tuyến A–A cắt các Line/Polyline thẳng, phía nhìn, chọn đoạn nguồn. Nhập cao độ sàn và trần. Xem trước giao tuyến, cảnh báo đối tượng bỏ qua, tạo layout sơ đồ riêng. Đo lại chiều dài tuyến/chiều cao, đối chiếu đúng hướng A–B; không dùng như mặt cắt kết cấu chưa kiểm tra.
+5. Thử DWG có block động/hatch/Xref: chỉ mục báo hình bao hoặc chưa kết luận, không tự bỏ khu. Nếu lỗi, giữ bản sao DWG và log AutoCAD, UNDO/kiểm layout/styling. Không chạy trên DWG sản xuất trước nghiệm thu.

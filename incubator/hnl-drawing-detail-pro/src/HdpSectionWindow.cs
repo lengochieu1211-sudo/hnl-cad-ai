@@ -16,6 +16,7 @@ namespace HNL.HDP
         SectionResult preview;
         public SectionResult Result{get;private set;}
         public bool CreateArmed{get{return create.IsEnabled;}}
+        public SectionResult ApprovedSection(){if(!create.IsEnabled||preview==null)throw new InvalidOperationException("Chưa có mặt cắt được duyệt.");return preview;}
         public SectionWindow(P2 a,P2 b,P2 look,IEnumerable<TraceSegment> segments,int unsupported,int knownUnits,IEnumerable<string> existing)
         {
             this.a=a;this.b=b;this.look=look;this.segments=segments.ToArray();this.unsupported=unsupported;this.existing=existing.ToArray();
@@ -25,7 +26,7 @@ namespace HNL.HDP
             var footer=new DockPanel{LastChildFill=true,Margin=new Thickness(0,12,0,0)};var buttons=new StackPanel{Orientation=Orientation.Horizontal};
             var cancel=DetailWindow.Button("Hủy",false);cancel.Width=95;cancel.Click+=(s,e)=>Close();buttons.Children.Add(cancel);
             var show=DetailWindow.Button("Xem trước",false);show.Width=126;show.Click+=(s,e)=>Build();buttons.Children.Add(show);
-            create=DetailWindow.Button("Tạo mặt cắt",true);create.Width=132;create.IsEnabled=false;create.Click+=(s,e)=>{if(preview!=null&&create.IsEnabled){Result=preview;DialogResult=true;}};buttons.Children.Add(create);DockPanel.SetDock(buttons,Dock.Right);footer.Children.Add(buttons);
+            create=DetailWindow.Button("Tạo mặt cắt",true);create.Width=132;create.IsEnabled=false;create.Click+=(s,e)=>{if(preview!=null&&create.IsEnabled){Result=ApprovedSection();DialogResult=true;}};buttons.Children.Add(create);DockPanel.SetDock(buttons,Dock.Right);footer.Children.Add(buttons);
             footer.Children.Add(new TextBlock{Text=HdpBuildInfo.VersionLabel,Foreground=DetailWindow.Muted,FontSize=10,VerticalAlignment=VerticalAlignment.Center});
             DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
             var area=new Grid();area.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(310)});area.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(12)});area.ColumnDefinitions.Add(new ColumnDefinition());root.Children.Add(area);
