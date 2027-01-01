@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.22 TEST
+# HNL Geometry Properties Pro — 0.1.23 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
@@ -55,3 +55,5 @@ Native OFT supports a deliberately restricted verified direct-leaf path: local D
 0.1.21 TEST includes a separate native-only setup. This binary excludes LISP payload and invocation at compile time, and contains all 18 namespaced C# entry points. Transition setup remains separate/private. Native installer refuses old transition resource directories, must uninstall old HGP first; no other bundle changed. See NATIVE-READ-ME.md and NATIVE-PARITY.md; no actual CAD host acceptance yet.
 
 0.1.22 TEST: TKT now groups by layer when the layer export column is enabled, preserves geometric length for sorting separately from Field property values, treats absent sort quantities as zero; BTBL retains hidden-column sort mappings and original layer grouping. 
+
+0.1.23 TEST restores original TKT linked aggregate using Table range Sum and original display conversion; releases acquired CAD COM object reference after measurement; hidden-sort test uses actual rendered STT rather than absent BT row-key metadata. CAD runtime still unverified.

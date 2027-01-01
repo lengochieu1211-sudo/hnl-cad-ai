@@ -118,8 +118,8 @@ namespace HNL.HGP {
                 }}result.Add(cells.ToArray());}
             var total=new TktCell[cols.Length];
             for(int j=0;j<cols.Length;j++){var c=cols[j];double factor=c.Id=="DT"?sk:c.Id=="CD"?k:c.Id=="TT"?vk:0;
-                // Total expressions use original raw sources and one conversion only; never sum already scaled cells with a second conversion.
-                if(factor>0){string value=Num(totals[j]*factor);string field=null;if(linked){var terms=sort.Select(x=>indexed[x.Key]).Where(r=>c.Id=="DT"?r.Area.HasValue:c.Id=="CD"?r.Length.HasValue:r.Volume.HasValue).Select(r=>Ref(r.ObjectId,c.Id=="DT"?"Area":c.Id=="CD"?r.LengthProperty:"Volume")).ToArray();if(terms.Length>0)field="%<\\AcExpr "+string.Join(" + ",terms)+" \\f \"%lu2%ct8["+Factor(factor)+"]\">%";}total[j]=new TktCell(value,field);}
+                // Original TKT table total is a range field; cell values are raw geometry with display conversion.
+                if(factor>0){string value=Num(totals[j]*factor);string field=null;if(linked){string letter=((char)('A'+j)).ToString();field="%<\\AcExpr (Sum("+letter+"3:"+letter+(result.Count+2).ToString(CultureInfo.InvariantCulture)+")) \\f \"%lu2%ct8["+Factor(factor)+"]\">%";}total[j]=new TktCell(value,field);}
                 else total[j]=new TktCell(c.Id=="TEN"?"TỔNG CỘNG":"");}
             return new TktTablePlan(cols,result.ToArray(),total,hasTotal:cols.Any(c=>c.Id=="DT"||c.Id=="CD"||c.Id=="TT"),rowKeys:sort.Select(x=>x.Key).ToArray(),names:names.ToArray(),linkNames:linked);
         }

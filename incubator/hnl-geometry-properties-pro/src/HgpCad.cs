@@ -128,8 +128,8 @@ namespace HNL.HGP
                         var curve=e as Curve;
                         if(curve!=null){try{double end=curve.EndParam;curveExists=true;length=curve.GetDistanceAtParameter(end);}catch{}}
                         try{com=e.AcadObject;}catch{}
-                        if(com!=null)foreach(var p in new[]{"Length","Circumference","ArcLength","Perimeter"}){fieldLength=Number(com,p);if(fieldLength.HasValue){lengthProperty=p;break;}}if(!length.HasValue)length=fieldLength;
-                        if(com!=null){area=Number(com,"Area");volume=Number(com,"Volume");}
+                        try{if(com!=null)foreach(var p in new[]{"Length","Circumference","ArcLength","Perimeter"}){fieldLength=Number(com,p);if(fieldLength.HasValue){lengthProperty=p;break;}}if(!length.HasValue)length=fieldLength;
+                        if(com!=null){area=Number(com,"Area");volume=Number(com,"Volume");}}finally{if(com!=null&&System.Runtime.InteropServices.Marshal.IsComObject(com))try{System.Runtime.InteropServices.Marshal.ReleaseComObject(com);}catch{}}
                         bool include=curveExists||area.HasValue||volume.HasValue||new[]{"HATCH","REGION","TEXT","MTEXT","INSERT"}.Contains(kind,StringComparer.OrdinalIgnoreCase);
                         list.Add(new MeasureRow(handle,kind,area,length,volume,include,fieldLength,lengthProperty,true));
                     }catch{try{list.Add(new MeasureRow(id.Handle.ToString(),"?",null,null,null,false));}catch{}}
