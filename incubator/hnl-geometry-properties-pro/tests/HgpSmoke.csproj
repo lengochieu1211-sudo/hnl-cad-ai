@@ -5,7 +5,7 @@
     <TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><OutputType>Exe</OutputType>
     <LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
-  <ItemGroup><Compile Include="Program.cs;..\src\HgpCore.cs;..\src\HgpWindow.cs;..\src\NativeFieldCore.cs;..\src\TktNativeCore.cs;..\src\TktNativeWindow.cs;..\src\FieldAuditCore.cs;..\src\FieldAuditWindow.cs" />
+  <ItemGroup><Compile Include="Program.cs;..\src\HgpCore.cs;..\src\HgpWindow.cs;..\src\NativeFieldCore.cs;..\src\TktNativeCore.cs;..\src\TktNativeWindow.cs;..\src\FieldAuditCore.cs;..\src\FieldAuditWindow.cs;..\src\DxfFieldGraph.cs;..\src\RestrictedRepairCore.cs" />
     
   </ItemGroup>
 </Project>

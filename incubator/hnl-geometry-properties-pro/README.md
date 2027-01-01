@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.4 TEST
+# HNL Geometry Properties Pro — 0.1.5 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
@@ -23,3 +23,5 @@ In Settings, explicitly enable the experimental native paths for AF/AFM/LF/LFM/B
 Native TKT preview/table subset is now available via HGP_NATIVE_TKT (or explicit C# mode). It is not full TKT parity: tag generation, exact block templates, advanced style/column order, Excel/TXT remain in original route.
 
 Native read-only Field manager available via HGP_NATIVE_CFM/APFIELD and CFE/CFA/CFL/CFB/CFS prefixed native routes. Repair, refresh and complete DXF reference proof remain in inherited commands; native path does not write drawing.
+
+Native OFT supports a deliberately restricted verified direct-leaf path: local DXF evidence, single offset curve, exact Field code relink, transactional erase. Complex FIELDS, dependency/XData and multiple branches remain legacy. CFE native repair preview only, never writes. Deep DXF option exports local temporary snapshot and deletes it; no network.

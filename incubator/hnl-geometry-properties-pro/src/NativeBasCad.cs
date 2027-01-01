@@ -28,7 +28,7 @@ namespace HNL.HGP {
                 }
             }return x;
         }
-        internal static References Read(DBObject owner,Scan x,Transaction tr,IEnumerable<ObjectId> extra=null,bool xdata=true){
+        internal static References Read(DBObject owner,Scan x,Transaction tr,IEnumerable<ObjectId> extra=null,bool xdata=true,DxfFieldGraph graph=null){
             var r=new References();var q=new Queue<ObjectId>();var seen=new HashSet<ObjectId>();
             try{
                 if(!owner.ExtensionDictionary.IsNull){var dict=tr.GetObject(owner.ExtensionDictionary,OpenMode.ForRead) as DBDictionary;if(dict!=null&&dict.Contains("ACAD_FIELD")){q.Enqueue(dict.GetAt("ACAD_FIELD"));r.HasNative=true;}}
@@ -46,6 +46,11 @@ namespace HNL.HGP {
                     Field[] children=field.GetChildren();if(children!=null)foreach(var child in children)using(child){if(!child.ObjectId.IsNull)q.Enqueue(child.ObjectId);else r.Failures++;}
                 }catch{r.Failures++;}
             }
+            if(graph!=null){var evidence=graph.FromOwner(owner.Handle.ToString());if(evidence.Native||evidence.Missing>0||extra!=null&&extra.Any()){
+                var evs=new List<DxfFieldEvidence>{evidence};if(extra!=null)foreach(var id in extra)if(!id.IsNull)evs.Add(graph.Walk(id.Handle.ToString()));
+                r.Ids.Clear();r.RawIds.Clear();r.HasNative=evs.Any(e=>e.Native);r.Missing=evs.Sum(e=>e.Missing);
+                foreach(string handle in evs.SelectMany(e=>e.References)){ObjectId obj;if(x.Handles.TryGetValue(handle,out obj)){r.Ids.Add(obj);r.RawIds.Add(obj);}else r.Missing++;}
+            }}
             if(!r.HasNative&&xdata){
                 try{using(var xd=owner.GetXDataForApplication("HNL_ATT_LINK_V1"))if(xd!=null)foreach(TypedValue t in xd){if(t.TypeCode!=(int)DxfCode.ExtendedDataHandle)continue;ObjectId id;if(x.Handles.TryGetValue(Convert.ToString(t.Value,CultureInfo.InvariantCulture),out id)){r.Ids.Add(id);r.RawIds.Add(id);}else r.Missing++;}}catch{r.Failures++;}
             }return r;
@@ -56,6 +61,7 @@ namespace HNL.HGP {
                 ObjectId[] targets=prior.Where(id=>id.ObjectClass.DxfName=="INSERT").Distinct().ToArray();
                 if(targets.Length==0){var opt=new PromptSelectionOptions{MessageForAdding="\nChọn Block ATT: "};var sel=ed.GetSelection(opt,new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"INSERT")}));if(sel.Status!=PromptStatus.OK||sel.Value==null)return;targets=sel.Value.GetObjectIds();}
                 string tag=null;if(!diagnostics){var opt=new PromptKeywordOptions("\nLọc theo [All/Tag] <All>: "){AllowNone=true};opt.Keywords.Add("All");opt.Keywords.Add("Tag");opt.Keywords.Default="All";var c=ed.GetKeywords(opt);if(c.Status==PromptStatus.Cancel||c.Status==PromptStatus.Error)return;if(c.StringResult=="Tag"){var t=ed.GetString(new PromptStringOptions("\nTên TAG: "){AllowSpaces=true});if(t.Status!=PromptStatus.OK)return;tag=t.StringResult;}}
+                DxfFieldGraph graph=null;if(System.Windows.MessageBox.Show("Kiểm tra sâu con trỏ DXF bằng bản sao tạm cục bộ, không gửi mạng và tự xóa sau khi đọc?","BAS C# TEST",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No)==System.Windows.MessageBoxResult.Yes)graph=NativeDxfSnapshot.Read(doc);
                 var output=new HashSet<ObjectId>();var outside=new HashSet<ObjectId>();int miss=0,fail=0,rejected=0,match=0,linked=0,blockFields=0,valid=0;
                 using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
                     var ix=Index(db,tr);
@@ -67,7 +73,7 @@ namespace HNL.HGP {
                         var scan=atts.ToList();if(tag==null)scan.Insert(0,id);
                         foreach(var aid in scan){var owner=tr.GetObject(aid,OpenMode.ForRead,false);var att=owner as AttributeReference;
                             if(tag!=null&&(att==null||!string.Equals(att.Tag,tag,StringComparison.OrdinalIgnoreCase)))continue;
-                            if(att!=null)match++;var refs=Read(owner,ix,tr);if(att!=null&&refs.Ids.Count>0)linked++;if(att==null&&refs.HasNative)blockFields++;
+                            if(att!=null)match++;var refs=Read(owner,ix,tr,null,true,graph);if(att!=null&&refs.Ids.Count>0)linked++;if(att==null&&refs.HasNative)blockFields++;
                             miss+=refs.Missing;fail+=refs.Failures;
                             if(diagnostics)ed.WriteMessage("\n  "+(att==null?"INSERT":att.Tag)+" Field="+refs.HasNative+" refs="+refs.Ids.Count+" unresolved="+refs.Missing+" failures="+refs.Failures);
                             foreach(var source in refs.Ids){ObjectId parent;if(!ix.Parent.TryGetValue(source,out parent)){rejected++;continue;}if(ix.Active.Contains(parent))output.Add(parent);else outside.Add(parent);}
@@ -76,7 +82,7 @@ namespace HNL.HGP {
                 }
                 if(!diagnostics&&valid>0){ed.SetImpliedSelection(output.ToArray());applied=true;}
                 ed.WriteMessage("\nHGP BAS C# TEST: Block "+valid+"; đối tượng "+output.Count+"; ATT "+match+"; ATT có link "+linked+"; Field INSERT "+blockFields+"; khác layout "+outside.Count+"; unresolved "+miss+"; lỗi "+fail+"; loại "+rejected+".");
-                ed.WriteMessage("\nC# TEST đọc Field code và XData đã xác định; chưa chứng minh đủ mọi con trỏ DXF 331/97. Dùng BASD gốc để đối chiếu.");
+                ed.WriteMessage(graph==null?"\nC# TEST đọc Field code và XData; chưa chứng minh đủ mọi con trỏ DXF 331/97.":"\nĐã đọc bằng bản sao DXF tạm, kiểm tra đếm con trỏ 331/97 và Field con. Chưa nghiệm thu AutoCAD thực tế.");
             }finally{
                 if(!applied)try{ed.SetImpliedSelection(prior.Where(id=>!id.IsNull&&id.IsValid&&!id.IsErased&&id.Database==db).ToArray());}catch{ed.WriteMessage("\nKhông khôi phục được lựa chọn ban đầu.");}
             }

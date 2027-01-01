@@ -1,0 +1,62 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+namespace HNL.HGP {
+    public sealed class DxfObjectRecord {
+        public string Handle,Type,Owner,Extension;public int? DeclaredReferences,DeclaredChildren;
+        public readonly List<string> References=new List<string>(),Children=new List<string>();
+        public readonly Dictionary<string,string> Entries=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        public bool IsField{get{return Type=="FIELD"||Type=="ACAD_FIELD";}}
+        public bool IsDictionary{get{return Type=="DICTIONARY"||Type=="ACDBDICTIONARYWDFLT";}}
+    }
+    public sealed class DxfFieldEvidence {
+        public readonly string[] References,Fields;public readonly int Missing;public readonly bool Native;
+        public DxfFieldEvidence(IEnumerable<string> refs,IEnumerable<string> fields,int missing,bool native){References=refs.ToArray();Fields=fields.ToArray();Missing=missing;Native=native;}
+    }
+    public sealed class DxfFieldGraph {
+        readonly Dictionary<string,DxfObjectRecord> records;
+        DxfFieldGraph(Dictionary<string,DxfObjectRecord> rows){records=rows;}
+        public int Count{get{return records.Count;}}
+        public IEnumerable<DxfObjectRecord> Fields{get{return records.Values.Where(r=>r.IsField);}}
+        public DxfObjectRecord Get(string handle){DxfObjectRecord r;return records.TryGetValue(handle??"",out r)?r:null;}
+        static bool HandleOk(string v){ulong x;return !string.IsNullOrEmpty(v)&&ulong.TryParse(v,NumberStyles.HexNumber,CultureInfo.InvariantCulture,out x)&&x!=0;}
+        static string Key(string v){return string.IsNullOrWhiteSpace(v)?"":v.Trim().ToUpperInvariant();}
+        public static DxfFieldGraph Parse(TextReader reader,int maxRecords=1000000,int maxPairs=12000000){
+            var d=new Dictionary<string,DxfObjectRecord>(StringComparer.OrdinalIgnoreCase);DxfObjectRecord rec=null;var control=new Stack<string>();string dictKey=null;int pairs=0;bool eof=false;
+            Action save=()=>{if(rec==null)return;if(!HandleOk(rec.Handle)){if(rec.IsField||rec.IsDictionary)throw new FormatException("DXF Field/dictionary missing handle.");return;}if(d.ContainsKey(rec.Handle))throw new FormatException("Duplicate DXF handle "+rec.Handle);if(d.Count>=maxRecords)throw new FormatException("DXF record limit.");d.Add(rec.Handle,rec);};
+            while(true){string code=reader.ReadLine();if(code==null)break;string v=reader.ReadLine();if(v==null)throw new FormatException("Truncated DXF pair.");int c;if(!int.TryParse(code.Trim(),NumberStyles.Integer,CultureInfo.InvariantCulture,out c))throw new FormatException("Invalid DXF code.");if(++pairs>maxPairs)throw new FormatException("DXF pair limit.");
+                if(eof)throw new FormatException("Trailing DXF after EOF.");if(c==0){save();if(control.Count>0)throw new FormatException("Unbalanced DXF control group.");string t=Key(v);if(t=="EOF"){eof=true;rec=null;continue;}rec=t=="SECTION"||t=="ENDSEC"||t=="ENDTAB"?null:new DxfObjectRecord{Type=t};control.Clear();dictKey=null;continue;}
+                if(eof)throw new FormatException("Trailing DXF after EOF.");if(rec==null)continue;
+                if(c==102){string s=v.Trim();if(s.StartsWith("{",StringComparison.Ordinal))control.Push(Key(s.Substring(1)));else if(s=="}"){if(control.Count==0)throw new FormatException("Unexpected DXF control close.");control.Pop();}continue;}
+                if(control.Count>0){if(c==360&&control.Peek()=="ACAD_XDICTIONARY")rec.Extension=Key(v);continue;}
+                if((c==5||c==105)&&rec.Handle==null){rec.Handle=Key(v);continue;}
+                if(c==330&&rec.Owner==null){rec.Owner=Key(v);continue;}
+                if(rec.IsField){
+                    if(c==97&&!rec.DeclaredReferences.HasValue){int n;if(!int.TryParse(v.Trim(),out n)||n<0)throw new FormatException("Invalid Field reference count.");rec.DeclaredReferences=n;}
+                    else if(c==90&&!rec.DeclaredChildren.HasValue){int n;if(!int.TryParse(v.Trim(),out n)||n<0)throw new FormatException("Invalid Field child count.");rec.DeclaredChildren=n;}
+                    else if(c==331)rec.References.Add(Key(v));else if(c==360)rec.Children.Add(Key(v));
+                }else if(rec.IsDictionary){if(c==3)dictKey=v.Trim();else if((c==350||c==360)&&dictKey!=null){if(rec.Entries.ContainsKey(dictKey))throw new FormatException("Duplicate dictionary key.");rec.Entries.Add(dictKey,Key(v));dictKey=null;}}
+            }
+            if(!eof||rec!=null||control.Count!=0)throw new FormatException("Incomplete DXF.");
+            return new DxfFieldGraph(d);
+        }
+        public DxfFieldEvidence FromOwner(string owner){var obj=Get(owner);if(obj==null)return new DxfFieldEvidence(new string[0],new string[0],1,false);if(string.IsNullOrEmpty(obj.Extension))return new DxfFieldEvidence(new string[0],new string[0],0,false);
+            var ext=Get(obj.Extension);if(ext==null||!ext.IsDictionary)return new DxfFieldEvidence(new string[0],new string[0],1,false);string field;if(!ext.Entries.TryGetValue("ACAD_FIELD",out field))return new DxfFieldEvidence(new string[0],new string[0],0,false);return Walk(field);
+        }
+        public DxfFieldEvidence Walk(string root){
+            var refs=new List<string>();var fields=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var todo=new Queue<string>();todo.Enqueue(root);int missing=0;
+            while(todo.Count>0){string id=todo.Dequeue();if(!seen.Add(id))continue;var r=Get(id);if(r==null){missing++;continue;}
+                if(r.IsDictionary){foreach(var child in r.Entries.Values)todo.Enqueue(child);continue;}
+                if(!r.IsField){missing++;continue;}fields.Add(id);
+                if(r.DeclaredReferences.HasValue&&r.DeclaredReferences.Value>r.References.Count)missing+=r.DeclaredReferences.Value-r.References.Count;
+                if(r.DeclaredChildren.HasValue&&r.DeclaredChildren.Value>r.Children.Count)missing+=r.DeclaredChildren.Value-r.Children.Count;
+                foreach(string link in r.References.Distinct(StringComparer.OrdinalIgnoreCase)){if(Get(link)==null)missing++;else refs.Add(link);}
+                foreach(string child in r.Children)todo.Enqueue(child);
+            }
+            return new DxfFieldEvidence(refs,fields,missing,true);
+        }
+        public DxfObjectRecord[] DirectReferences(string handle){return Fields.Where(r=>r.References.Contains(handle,StringComparer.OrdinalIgnoreCase)).ToArray();}
+    }
+}

@@ -13,7 +13,7 @@ namespace HNL.HGP
 {
     public static class BuildInfo
     {
-        public const string Version="v0.1.4 TEST";
+        public const string Version="v0.1.5 TEST";
         public static readonly string Stamp=Read();
         static string Read(){foreach(AssemblyDescriptionAttribute a in typeof(BuildInfo).Assembly.GetCustomAttributes(typeof(AssemblyDescriptionAttribute),false)){string s=a.Description??"";DateTime d;if(s.StartsWith("HGP_BUILD:",StringComparison.Ordinal)&&DateTime.TryParseExact(s.Substring(10),"dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out d))return d.ToString("dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture);}return "--/--/---- --:--";}
         public static string Title{get{return "HNL Geometry Properties Pro • "+Stamp;}}
@@ -53,7 +53,7 @@ namespace HNL.HGP
             darkMode=new RadioButton{Content="Tối",GroupName="HgpTheme",IsChecked=preferences.Dark,Foreground=Fg,Margin=new Thickness(0,4,0,4)};
             lightMode=new RadioButton{Content="Sáng",GroupName="HgpTheme",IsChecked=!preferences.Dark,Foreground=Fg,Margin=new Thickness(0,4,0,4)};
             appearance.Item2.Children.Add(darkMode);appearance.Item2.Children.Add(lightMode);settingsStatus=new TextBlock{Foreground=Muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5,4,5,5)};settingsBody.Children.Add(settingsStatus);
-            var trialPanel=Panel("Chuyển đổi C#");settingsBody.Children.Add(trialPanel.Item1);nativeTrial=new CheckBox{Content="Thử TKT / Tạo Field / BAS / Quản lý Field bằng C#",IsChecked=preferences.NativeTrial,Foreground=Fg,Margin=new Thickness(0,5,0,5)};trialPanel.Item2.Children.Add(nativeTrial);trialPanel.Item2.Children.Add(new TextBlock{Text="TEST: TKT bảng/công thức cơ bản, quản lý Field chỉ đọc. Chưa đủ V101, sửa Field hoặc đích nâng cao. Tắt để dùng lệnh gốc. Không tự chuyển ngầm.",Foreground=Muted,TextWrapping=TextWrapping.Wrap,FontSize=11});nativeTrial.Checked+=(s,e)=>Update();nativeTrial.Unchecked+=(s,e)=>Update();
+            var trialPanel=Panel("Chuyển đổi C#");settingsBody.Children.Add(trialPanel.Item1);nativeTrial=new CheckBox{Content="Thử các lệnh đang chuyển đổi sang C#",IsChecked=preferences.NativeTrial,Foreground=Fg,Margin=new Thickness(0,5,0,5)};trialPanel.Item2.Children.Add(nativeTrial);trialPanel.Item2.Children.Add(new TextBlock{Text="TEST: TKT bảng cơ bản, CFE xem trước sửa, OFT giới hạn đối chiếu DXF. Chưa đủ toàn bộ lệnh gốc. Tắt để dùng lệnh gốc. Không tự chuyển ngầm.",Foreground=Muted,TextWrapping=TextWrapping.Wrap,FontSize=11});nativeTrial.Checked+=(s,e)=>Update();nativeTrial.Unchecked+=(s,e)=>Update();
             var returnButton=Button("Quay lại",false);returnButton.Height=30;returnButton.Width=110;returnButton.Click+=(s,e)=>ToggleSettings();settingsBody.Children.Add(returnButton);
             var full=Panel("Bảng và cấu hình");body.Children.Add(full.Item1);
             legacy=Button("TKT · Bảng và cấu hình V101",true);legacy.Width=240;legacy.ToolTip="Mở bản gốc đã xác minh trong DCL: bảng, Block Attribute, Field, Excel, cấu hình TXT.";
@@ -69,7 +69,7 @@ namespace HNL.HGP
             var g=Panel(title);body.Children.Add(g.Item1);var row=new WrapPanel();g.Item2.Children.Add(row);
             foreach(string item in items){var pair=item.Split('|');string command=pair[0];var b=Button(command+" · "+pair[1],false);b.Padding=new Thickness(8,0,8,0);b.MinWidth=120;b.Margin=new Thickness(3,2,3,2);b.Tag=command;b.ToolTip="Lệnh gốc: "+command+(command=="CFM"?", APFIELD":command=="BAS"?", HNLATTSEL, HNLSEL":"")+" · Lối tắt an toàn: HGP_"+command;b.Click+=(s,e)=>Choose(command);routes.Add(b);row.Children.Add(b);}
         }
-        static bool CanNative(string command){return new[]{"TKT","AF","AFM","LF","LFM","BF","BAS","BASD","CFM","CFA","CFE","CFL","CFB","CFS"}.Contains(command);}
+        static bool CanNative(string command){return new[]{"TKT","AF","AFM","LF","LFM","BF","BAS","BASD","CFM","CFA","CFE","CFL","CFB","CFS","OFT"}.Contains(command);}
         void Choose(string command){LegacyCommand=command;if(preferences.NativeTrial&&CanNative(command)){Exit(HgpAction.Native);return;}if(!PayloadReady)return;Exit(HgpAction.Legacy);}
         public bool PayloadReady{get;private set;}public bool LegacyEnabled{get{return legacy.IsEnabled;}}
         string Number(double value){return value.ToString("F"+preferences.Precision,CultureInfo.InvariantCulture).Replace('.',preferences.Decimal);}
