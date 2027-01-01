@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -26,10 +28,21 @@ static class Program {
         foreach(var module in Payload.Modules)foreach(var cmd in module.Commands){Require(Payload.Resolve(cmd)==module&&module.Call(cmd).Length>0,"route and namespace");}
         Reject(()=>Payload.VerifyInstalled(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString()),"OFT"),"missing module payload refused");
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};var dest=args.Length>0?args[0]:"evidence";Directory.CreateDirectory(dest);
-        var w=new HgpWindow(rows,0.001,true,"");w.Show();Drain(w);Require(w.Title==BuildInfo.Title&&BuildInfo.Stamp==Environment.GetEnvironmentVariable("HGP_EXPECTED_STAMP"),"build title");Require(w.Current!=null&&w.LegacyEnabled,"native preview valid");Save(w,Path.Combine(dest,"HGP-native-totals.png"));
+        var w=new HgpWindow(rows,0.001,true,"");w.Show();Drain(w);Require(w.Title==BuildInfo.Title&&BuildInfo.Stamp==Environment.GetEnvironmentVariable("HGP_EXPECTED_STAMP"),"build title");Require(w.Current!=null&&w.LegacyEnabled,"native preview valid");Save(w,Path.Combine(dest,"HGP-native-totals.png"));Require(!w.TestAreaLabel.EndsWith("m²"),"do not guess drawing units");w.TestUnits(true);Drain(w);Require(w.TestAreaLabel.EndsWith("m²"),"explicit mm units");SaveNativeWindow(w,Path.Combine(dest,"HGP-native-window.png"));w.TestScrollEnd();Drain(w);Save(w,Path.Combine(dest,"HGP-native-extension-groups.png"));SaveNativeWindow(w,Path.Combine(dest,"HGP-native-extension-window.png"));
         w.TestScale("0");Drain(w);Require(w.Current==null&&!w.LegacyEnabled,"invalid scale gates");Save(w,Path.Combine(dest,"HGP-invalid-scale.png"));w.Close();
         var missing=new HgpWindow(rows,0.001,false,"Thiếu dữ liệu V101 đã xác minh.");missing.Show();Drain(missing);Require(!missing.LegacyEnabled&&missing.Current!=null,"missing payload gates original but native totals usable");Save(missing,Path.Combine(dest,"HGP-payload-missing.png"));missing.Close();app.Shutdown();
         Console.WriteLine("HGP core + native WPF "+checks+"/"+checks+" PASS");Console.WriteLine(BuildInfo.Title);return 0;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct WinRect {public int Left,Top,Right,Bottom;}
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd,out WinRect r);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd,StringBuilder text,int count);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd,IntPtr hdc,uint flags);
+    static void SaveNativeWindow(Window w,string file){
+        IntPtr hwnd=new WindowInteropHelper(w).Handle;var title=new StringBuilder(200);GetWindowText(hwnd,title,title.Capacity);
+        Require(title.ToString()==BuildInfo.Title,"HWND native title");
+        WinRect r;if(!GetWindowRect(hwnd,out r))throw new Exception("Window bounds unavailable");
+        using(var bmp=new System.Drawing.Bitmap(r.Right-r.Left,r.Bottom-r.Top))
+        using(var g=System.Drawing.Graphics.FromImage(bmp)){var hdc=g.GetHdc();bool ok=false;try{ok=PrintWindow(hwnd,hdc,2);}finally{g.ReleaseHdc(hdc);}if(ok)bmp.Save(file,System.Drawing.Imaging.ImageFormat.Png);}
     }
     static void Drain(Window w){w.UpdateLayout();w.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));}
     static void Save(Window w,string file){var target=(FrameworkElement)w.Content;var bmp=new RenderTargetBitmap((int)Math.Ceiling(target.ActualWidth),(int)Math.Ceiling(target.ActualHeight),96,96,PixelFormats.Pbgra32);bmp.Render(target);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));using(var f=File.Create(file))enc.Save(f);}
