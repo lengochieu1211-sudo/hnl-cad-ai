@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.18 TEST
+# HNL Geometry Properties Pro — 0.1.19 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
@@ -49,3 +49,5 @@ Native OFT supports a deliberately restricted verified direct-leaf path: local D
 0.1.18 TEST: native CFE original four modes, independent CFL/CFB scopes/source selection, error propagation through linked Field graph, valid nonselectable definition IDs, F2 detail/ref stats, optional Demand refresh, selected-source no-reference result suppression; exact picked Table cell/content, explicit zero-ID Table repair (zero only with proof), same-format/sibling identity and post-recompute Field checks. Native host acceptance still required; non-additive unknown expressions rejected, not rewritten.
 
 0.1.18 TEST extends native OFT: verified leaf-only relinking for compound nested text, explicit branch selection for multiple offset curves, passive nested Xrecord and XData copy/readback; unsupported dependent objects still fail closed. Real host acceptance remains mandatory.
+
+0.1.19 TEST: original TKT compact/expanded toggle and saved state, BTBL explicit 4-column preview pages plus all-column option (does not limit exported columns), Excel attach to running instance or create a new one while never quitting existing Excel on errors. Actual Excel/AutoCAD host acceptance still pending.
