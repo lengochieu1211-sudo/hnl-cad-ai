@@ -1,0 +1,79 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+namespace HNL.HGP
+{
+    public sealed class MeasureRow
+    {
+        public readonly string Handle,Kind;
+        public readonly double? Area,Length,Volume;
+        public readonly bool Included;
+        public MeasureRow(string handle,string kind,double? area,double? length,double? volume,bool included){Handle=handle;Kind=kind;Area=Valid(area);Length=Valid(length);Volume=Valid(volume);Included=included;}
+        static double? Valid(double? x){return x.HasValue&&!double.IsNaN(x.Value)&&!double.IsInfinity(x.Value)?x:null;}
+    }
+    public sealed class Totals
+    {
+        public readonly int Count,WithoutNumbers,Skipped;public readonly double S,L,V;
+        public Totals(int n,int without,int skipped,double s,double l,double v){Count=n;WithoutNumbers=without;Skipped=skipped;S=s;L=l;V=v;}
+    }
+    public static class Geometry
+    {
+        public static Totals Calculate(IEnumerable<MeasureRow> rows,double k){
+            if(double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException("Hệ số phải dương.");
+            double area=0,len=0,vol=0;int count=0,none=0,skip=0;
+            foreach(var r in rows.GroupBy(x=>x.Handle).Select(x=>x.First())){
+                if(!r.Included){skip++;continue;}count++;if(!r.Area.HasValue&&!r.Length.HasValue&&!r.Volume.HasValue)none++;
+                area+=r.Area??0;len+=r.Length??0;vol+=r.Volume??0;
+            }
+            double s=area*k*k,l=len*k,v=vol*k*k*k;
+            if(double.IsNaN(s)||double.IsInfinity(s)||double.IsNaN(l)||double.IsInfinity(l)||double.IsNaN(v)||double.IsInfinity(v))throw new ArgumentException("Kết quả ngoài phạm vi số.");
+            return new Totals(count,none,skip,s,l,v);
+        }
+        public static double ParseScale(string value){double k;string s=(value??"").Trim();if(s.Contains(".")&&s.Contains(","))throw new ArgumentException("Không dùng dấu hàng nghìn.");if(!double.TryParse(s.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out k)||double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException("Hệ số phải dương.");return k;}
+        public static string Display(double x){return x.ToString("F4",CultureInfo.InvariantCulture);}
+    }
+    public static class Payload
+    {
+        public const string OriginalSha="3bfc0008b138aeff573285a133918f60bb977b22a9e1d5feae2db58003a063bf";
+        public const string OriginalName="HGP_TKT_V101_ORIGINAL.lsp";
+        public const string ExecName="HGP_TKT_V101_EXEC.lsp";
+        public const string Entry="HGP_V101_RUN_3BFC0008";
+        public const string OldDeclaration="(defun c:TKT (";
+        public const string NewDeclaration="(defun HGP_V101_BODY_3BFC0008 (";
+        public const string Scope="\r\n;; HGP isolated invocation - no definition of c:TKT.\r\n(defun HGP_V101_RUN_3BFC0008 (scale / hgp:key hgp:pair hgp:vars d_chr d_str d_text *AP_SETTINGSLIST* *AP_SORTCONTEXT* *AP_SORTRETURNSTATE* *BLKCUSTCOLCOUNT* *BLKCUSTLBLLIST* *BLKCUSTTAGLIST* *BLKCUSTVALLIST* *BLKDISABLEDCUSTOM* *BLKHDRCD* *BLKHDRDT* *BLKHDRSTT* *BLKHDRTEN* *BLKHDRTT* *BLKROWORDER* *BLKSELECTEDORDERIDX* *BLKSHOWCD* *BLKSHOWDT* *BLKSHOWSTT* *BLKSHOWTEN* *BLKSHOWTT* *BLKTAGCD* *BLKTAGDT* *BLKTAGSTT* *BLKTAGTEN* *BLKTAGTT* *BLKTEMPLATENAME* *BTAVAILABLEIDX* *BTAVAILABLETAGS* *BTAVAILABLEVALS* *BTCUSTCOLCOUNT* *BTCUSTEXPRLIST* *BTCUSTLBLLIST* *BTCUSTMODELIST* *BTCUSTTAGLIST* *BTDISABLEDCUSTOM* *BTEXPRATTRS* *BTEXPRPOS* *BTEXPRTEXT* *BTFORMULAERROR* *BTHDRCD* *BTHDRDT* *BTHDRSTT* *BTHDRTEN* *BTHDRTT* *BTMAPTARGETIDX* *BTPREVIEWCOLCOUNT* *BTPREVIEWERRORCOUNT* *BTPREVIEWFIRSTERROR* *BTPREVIEWHIDDENROWS* *BTPREVIEWLINES* *BTPREVIEWMAXROWS* *BTPREVIEWPAGE* *BTPREVIEWSUMMARY* *BTROWORDER* *BTSELECTEDORDERIDX* *BTSHOWCD* *BTSHOWDT* *BTSHOWSTT* *BTSHOWTEN* *BTSHOWTT* *BTSORTK1* *BTSORTK2* *BTSORTK3* *BTSORTO1* *BTSORTO2* *BTSORTO3* *BTSTARTNUM* *BTTAGCD* *BTTAGDT* *BTTAGSTT* *BTTAGTEN* *BTTAGTT* *BTTEMPLATENAME* *BTUSEEXACTBLOCK* *CD* *CHIEUDAI* *CHIEU_DAI* *CUST* *CUSTCOLCOUNT* *DIENTICH* *DIEN_TICH* *DISABLEDCUSTOM* *DT* *GEOMSCALEFACTOR* *GRPLAYER* *ISEXPANDED* *LAYASCOLUMN* *LAYASPREFIX* *LINKDATATOTBL* *MODELIST* *OBJTEXTHEIGHT* *PREFIXSTR* *ROWORDER* *SHOW* *SORTK1* *SORTK2* *SORTK3* *SORTO1* *SORTO2* *SORTO3* *STARTNUM* *STT* *SUFFIXSTR* *TBLCUSTCOLCOUNT* *TBLCUSTLBLLIST* *TBLCUSTVALLIST* *TBLDISABLEDCUSTOM* *TBLHDRCD* *TBLHDRDT* *TBLHDRSTT* *TBLHDRTEN* *TBLHDRTT* *TBLROWORDER* *TBLSELECTEDORDERIDX* *TBLSHOWCD* *TBLSHOWDT* *TBLSHOWSTT* *TBLSHOWTEN* *TBLSHOWTT* *TBLTEXTHEIGHT* *TEN* *TEXTSTYLEIDX* *THETICH* *THE_TICH* *TT* *USEBLOCKATT* *USEEXACTBLOCK*)\r\n  (setq hgp:vars '(*AP_SETTINGSLIST* *AP_SORTCONTEXT* *AP_SORTRETURNSTATE* *BLKCUSTCOLCOUNT* *BLKCUSTLBLLIST* *BLKCUSTTAGLIST* *BLKCUSTVALLIST* *BLKDISABLEDCUSTOM* *BLKHDRCD* *BLKHDRDT* *BLKHDRSTT* *BLKHDRTEN* *BLKHDRTT* *BLKROWORDER* *BLKSELECTEDORDERIDX* *BLKSHOWCD* *BLKSHOWDT* *BLKSHOWSTT* *BLKSHOWTEN* *BLKSHOWTT* *BLKTAGCD* *BLKTAGDT* *BLKTAGSTT* *BLKTAGTEN* *BLKTAGTT* *BLKTEMPLATENAME* *BTAVAILABLEIDX* *BTAVAILABLETAGS* *BTAVAILABLEVALS* *BTCUSTCOLCOUNT* *BTCUSTEXPRLIST* *BTCUSTLBLLIST* *BTCUSTMODELIST* *BTCUSTTAGLIST* *BTDISABLEDCUSTOM* *BTEXPRATTRS* *BTEXPRPOS* *BTEXPRTEXT* *BTFORMULAERROR* *BTHDRCD* *BTHDRDT* *BTHDRSTT* *BTHDRTEN* *BTHDRTT* *BTMAPTARGETIDX* *BTPREVIEWCOLCOUNT* *BTPREVIEWERRORCOUNT* *BTPREVIEWFIRSTERROR* *BTPREVIEWHIDDENROWS* *BTPREVIEWLINES* *BTPREVIEWMAXROWS* *BTPREVIEWPAGE* *BTPREVIEWSUMMARY* *BTROWORDER* *BTSELECTEDORDERIDX* *BTSHOWCD* *BTSHOWDT* *BTSHOWSTT* *BTSHOWTEN* *BTSHOWTT* *BTSORTK1* *BTSORTK2* *BTSORTK3* *BTSORTO1* *BTSORTO2* *BTSORTO3* *BTSTARTNUM* *BTTAGCD* *BTTAGDT* *BTTAGSTT* *BTTAGTEN* *BTTAGTT* *BTTEMPLATENAME* *BTUSEEXACTBLOCK* *CD* *CHIEUDAI* *CHIEU_DAI* *CUST* *CUSTCOLCOUNT* *DIENTICH* *DIEN_TICH* *DISABLEDCUSTOM* *DT* *GEOMSCALEFACTOR* *GRPLAYER* *ISEXPANDED* *LAYASCOLUMN* *LAYASPREFIX* *LINKDATATOTBL* *MODELIST* *OBJTEXTHEIGHT* *PREFIXSTR* *ROWORDER* *SHOW* *SORTK1* *SORTK2* *SORTK3* *SORTO1* *SORTO2* *SORTO3* *STARTNUM* *STT* *SUFFIXSTR* *TBLCUSTCOLCOUNT* *TBLCUSTLBLLIST* *TBLCUSTVALLIST* *TBLDISABLEDCUSTOM* *TBLHDRCD* *TBLHDRDT* *TBLHDRSTT* *TBLHDRTEN* *TBLHDRTT* *TBLROWORDER* *TBLSELECTEDORDERIDX* *TBLSHOWCD* *TBLSHOWDT* *TBLSHOWSTT* *TBLSHOWTEN* *TBLSHOWTT* *TBLTEXTHEIGHT* *TEN* *TEXTSTYLEIDX* *THETICH* *THE_TICH* *TT* *USEBLOCKATT* *USEEXACTBLOCK*))\r\n  (if (boundp '*HGP_V101_STATE_3BFC0008*) (foreach hgp:pair *HGP_V101_STATE_3BFC0008* (set (car hgp:pair) (cdr hgp:pair))))\r\n  (setq *GeomScaleFactor* scale *IsExpanded* T)\r\n  (HGP_V101_BODY_3BFC0008)\r\n  (setq *HGP_V101_STATE_3BFC0008* (mapcar '(lambda (hgp:key) (cons hgp:key (eval hgp:key))) hgp:vars))\r\n  (princ))\r\n";
+        public static string Sha(byte[] bytes){using(var s=SHA256.Create())return BitConverter.ToString(s.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();}
+        public static byte[] Transform(byte[] source,string expectedSha){
+            if(!string.Equals(Sha(source),expectedSha,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("LISP gốc sai SHA256. Không thực thi.");
+            var utf=new UTF8Encoding(false,true);string t=utf.GetString(source);
+            int i=t.IndexOf(OldDeclaration,StringComparison.Ordinal);
+            if(i<0||i!=t.LastIndexOf(OldDeclaration,StringComparison.Ordinal))throw new InvalidOperationException("Điểm vào TKT không đúng bản đã duyệt.");
+            return utf.GetBytes(t.Substring(0,i)+NewDeclaration+t.Substring(i+OldDeclaration.Length)+Scope);
+        }
+        public sealed class Module
+        {
+            public readonly string Key,OriginalSha,ExecSha,Namespace;public readonly string[] Commands;
+            public Module(string key,string origin,string exec,string ns,string[] commands){Key=key;OriginalSha=origin;ExecSha=exec;Namespace=ns;Commands=commands;}
+            public string OriginalFile{get{return "HGP_"+Key+"_ORIGINAL.lsp";}}
+            public string ExecFile{get{return "HGP_"+Key+"_EXEC.lsp";}}
+            public string Call(string command){if(!Commands.Contains(command,StringComparer.Ordinal))throw new ArgumentException("Lệnh không hợp lệ.");return Key=="TKT_V101"?Namespace:Namespace+":CMD_"+command;}
+        }
+        public static readonly Module[] Modules={
+            new Module("TKT_V101","3bfc0008b138aeff573285a133918f60bb977b22a9e1d5feae2db58003a063bf","13a36629edb4d99965e8c1a3b3a348163db51cc94c2d5449ce9fe3d7ff0a530a","HGP_V101_RUN_3BFC0008",new[]{"TKT"}),
+            new Module("FM","ec8275383c29db25e8f47527fcb720df1640cb59a312358ac1e23474b1edb7f5","4a5e38f54f730c956a23e9de652f835071aa201627f1daa43be4250e5546d4a5","HGPFM",new[]{"CFE","CFA","CFL","CFB","CFS","CFM","APFIELD"}),
+            new Module("BAS","829dc850da8ca87dd06cf303002ae29f4c93840bf41646e9555341a6fdf31d04","b51007c157a34554ec8f2f660c73f5d389d959ce44c18ccf7ccc68c7a6b42aaf","HGPAS",new[]{"HNLATTSEL","BASD","BAS","HNLSEL"}),
+            new Module("LA","56e9788c54b5373aba1ad39b655ce7c9ab35feb30d09a45a9cc99acce790e766","e07044d8c5b908ce06b8c4bcbc5a06e518fd49ca9b0f69306a4567e647b455d4","HGPLA",new[]{"LFM","LF","AFM","AF","BF"}),
+            new Module("OFT","10d5bb70000c865496d15e8a740d66ad345b68ab9229334519a3177ae2b6946d","1b403667b4a1d3d60d4e78ba9aaa0a145d24404edb2c3fb1ae453f67aab8d5db","HGPOFT",new[]{"OFT"}),
+        };
+        public static Module Resolve(string command){return Modules.Single(m=>m.Commands.Contains(command,StringComparer.Ordinal));}
+        public static string VerifyInstalled(string resources,string command="TKT"){
+            Module m=Resolve(command);var source=Path.Combine(resources,m.OriginalFile);var exec=Path.Combine(resources,m.ExecFile);
+            if(!File.Exists(source)||!File.Exists(exec))throw new InvalidOperationException("Thiếu payload "+m.Key+"; cài lại từ ZIP riêng đã xác minh.");
+            if(Sha(File.ReadAllBytes(source))!=m.OriginalSha||Sha(File.ReadAllBytes(exec))!=m.ExecSha)throw new InvalidOperationException("Payload "+m.Key+" sai SHA256. Không thực thi.");
+            return exec;
+        }
+    }
+}

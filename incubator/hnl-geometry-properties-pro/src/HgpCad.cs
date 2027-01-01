@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Runtime;
+using CadApp=Autodesk.AutoCAD.ApplicationServices.Application;
+[assembly:CommandClass(typeof(HNL.HGP.Commands))]
+namespace HNL.HGP
+{
+    public sealed class Commands
+    {
+        [CommandMethod("HGP",CommandFlags.Modal|CommandFlags.UsePickSet)]
+        public void Open(){
+            var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;var db=doc.Database;var ed=doc.Editor;
+            var ids=new HashSet<ObjectId>();double scale=0.001;
+            try{
+                var initial=ed.SelectImplied();if(initial.Status==PromptStatus.OK&&initial.Value!=null)foreach(var id in initial.Value.GetObjectIds())ids.Add(id);
+                string resource=Resources();
+                while(true){
+                    var rows=ReadRows(db,ids);string exec=null,error="";
+                    try{foreach(var m in Payload.Modules)exec=Payload.VerifyInstalled(resource,m.Commands[0]);}catch(System.Exception ex){exec=null;error=ex.Message;}
+                    var window=new HgpWindow(rows,scale,exec!=null,error);
+                    CadApp.ShowModalWindow(window);if(window.Current!=null)scale=window.Scale;
+                    if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument))return;
+                    if(window.Action==HgpAction.Close)return;
+                    if(window.Action==HgpAction.Legacy){
+                        if(window.LegacyCommand=="TKT"){
+                            var eligible=new HashSet<string>(rows.Where(x=>x.Included).Select(x=>x.Handle));
+                            ed.SetImpliedSelection(ids.Where(x=>eligible.Contains(x.Handle.ToString())).ToArray());
+                        }
+                        Route(doc,window.LegacyCommand,scale);
+                        return;
+                    }
+                    var pick=ed.GetSelection();if(pick.Status!=PromptStatus.OK||pick.Value==null)continue;
+                    foreach(var id in pick.Value.GetObjectIds())if(window.Action==HgpAction.Add)ids.Add(id);else ids.Remove(id);
+                }
+            }catch(System.Exception ex){ed.WriteMessage("\nHGP: "+ex.Message);}
+        }
+        static string Resources(){return Path.Combine(Directory.GetParent(Path.GetDirectoryName(typeof(Commands).Assembly.Location)).Parent.FullName,"Resources");}
+        static void Route(Document doc,string command,double scale){
+            var module=Payload.Resolve(command);var exe=Payload.VerifyInstalled(Resources(),command);
+            if(module.Key!="BAS"){
+                int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);
+                if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException("Cần UNDO đầy đủ; kết thúc nhóm UNDO hiện tại trước.");
+            }
+            if(command=="OFT"&&System.Windows.MessageBox.Show("OFT tạo đối tượng offset, cập nhật Field và xóa đối tượng gốc. Kiểm tra bản sao DWG trước. Tiếp tục?","HGP – Xác nhận",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Warning,System.Windows.MessageBoxResult.No)!=System.Windows.MessageBoxResult.Yes)return;
+            string lp=exe.Replace('\\','/').Replace("\"","\\\"");
+            string argument=command=="TKT"?" "+scale.ToString("G17",CultureInfo.InvariantCulture):"";
+            doc.SendStringToExecute("(progn (load \""+lp+"\") ("+module.Call(command)+argument+")) ",true,false,false);
+        }
+        static void Direct(string command){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{Route(doc,command,0.001);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}}
+        [CommandMethod("HGP_TKT",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunTKT(){Direct("TKT");}
+        [CommandMethod("HGP_CFE",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFE(){Direct("CFE");}
+        [CommandMethod("HGP_CFA",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFA(){Direct("CFA");}
+        [CommandMethod("HGP_CFL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFL(){Direct("CFL");}
+        [CommandMethod("HGP_CFB",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFB(){Direct("CFB");}
+        [CommandMethod("HGP_CFS",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFS(){Direct("CFS");}
+        [CommandMethod("HGP_CFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFM(){Direct("CFM");}
+        [CommandMethod("HGP_APFIELD",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunAPFIELD(){Direct("APFIELD");}
+        [CommandMethod("HGP_HNLATTSEL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunHNLATTSEL(){Direct("HNLATTSEL");}
+        [CommandMethod("HGP_BASD",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunBASD(){Direct("BASD");}
+        [CommandMethod("HGP_BAS",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunBAS(){Direct("BAS");}
+        [CommandMethod("HGP_HNLSEL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunHNLSEL(){Direct("HNLSEL");}
+        [CommandMethod("HGP_LFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunLFM(){Direct("LFM");}
+        [CommandMethod("HGP_LF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunLF(){Direct("LF");}
+        [CommandMethod("HGP_AFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunAFM(){Direct("AFM");}
+        [CommandMethod("HGP_AF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunAF(){Direct("AF");}
+        [CommandMethod("HGP_BF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunBF(){Direct("BF");}
+        [CommandMethod("HGP_OFT",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunOFT(){Direct("OFT");}
+        static List<MeasureRow> ReadRows(Database db,IEnumerable<ObjectId> ids){
+            var list=new List<MeasureRow>();
+            using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
+                foreach(var id in ids){
+                    try{
+                        var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;if(e==null)continue;
+                        string kind=e.GetRXClass().DxfName??e.GetType().Name;string handle=id.Handle.ToString();
+                        double? length=null,area=null,volume=null;bool curveExists=false;object com=null;
+                        var curve=e as Curve;
+                        if(curve!=null){try{double end=curve.EndParam;curveExists=true;length=curve.GetDistanceAtParameter(end);}catch{}}
+                        try{com=e.AcadObject;}catch{}
+                        if(!length.HasValue&&com!=null)foreach(var p in new[]{"Length","Circumference","ArcLength","Perimeter"}){length=Number(com,p);if(length.HasValue)break;}
+                        if(com!=null){area=Number(com,"Area");volume=Number(com,"Volume");}
+                        bool include=curveExists||area.HasValue||volume.HasValue||new[]{"HATCH","REGION","TEXT","MTEXT","INSERT"}.Contains(kind,StringComparer.OrdinalIgnoreCase);
+                        list.Add(new MeasureRow(handle,kind,area,length,volume,include));
+                    }catch{try{list.Add(new MeasureRow(id.Handle.ToString(),"?",null,null,null,false));}catch{}}
+                }
+                tr.Commit();
+            }return list;
+        }
+        static double? Number(object o,string name){
+            try{
+                var v=o.GetType().InvokeMember(name,BindingFlags.GetProperty,null,o,null,CultureInfo.InvariantCulture);
+                if(v is double||v is float||v is decimal||v is int||v is long||v is short){double d=Convert.ToDouble(v,CultureInfo.InvariantCulture);if(!double.IsNaN(d)&&!double.IsInfinity(d))return d;}
+            }catch{}return null;
+        }
+    }
+}

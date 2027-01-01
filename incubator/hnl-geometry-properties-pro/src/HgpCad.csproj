@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <HgpBuildStamp Condition="'$(HgpBuildStamp)'==''">$([System.DateTime]::UtcNow.AddHours(7).ToString('dd/MM/yyyy HH:mm'))</HgpBuildStamp>
+    <Description>HGP_BUILD:$(HgpBuildStamp)</Description>
+    <TargetFramework>$(HgpFramework)</TargetFramework>
+    <AssemblyName>HNL.HGP.AutoCAD</AssemblyName>
+    <RootNamespace>HNL.HGP</RootNamespace>
+    <Version>0.1.0</Version><AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion><UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="HgpCore.cs;HgpWindow.cs;HgpCad.cs" />
+    
+  </ItemGroup>
+  <ItemGroup Condition="'$(HgpFramework)'=='net40' Or '$(HgpFramework)'=='net45' Or '$(HgpFramework)'=='net46' Or '$(HgpFramework)'=='net47' Or '$(HgpFramework)'=='net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(HgpSdk)'!='legacy2013'">
+    <PackageReference Include="AutoCAD.NET" Version="$(HgpSdk)" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(HgpSdk)'=='legacy2013'">
+    <Reference Include="AcMgd"><HintPath>$(LegacySdkDir)\AcMgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AcDbMgd"><HintPath>$(LegacySdkDir)\AcDbMgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AcCoreMgd"><HintPath>$(LegacySdkDir)\AcCoreMgd.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
