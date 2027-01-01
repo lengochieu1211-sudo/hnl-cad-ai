@@ -17,8 +17,8 @@ namespace HNL.HGP {
             var result=doc.Editor.GetSelection(new PromptSelectionOptions{MessageForAdding=prompt});if(result.Status!=PromptStatus.OK||result.Value==null)return null;
             return new HashSet<string>(result.Value.GetObjectIds().Where(id=>!id.IsNull&&id.IsValid).Select(H).Where(allowed.Contains),StringComparer.Ordinal);
         }
-        internal static void Run(Document doc,string entry){
-            var db=doc.Database;var ed=doc.Editor;var w=new FieldAuditWindow(entry);CadApp.ShowModalWindow(w);if(!w.Confirmed||w.Options==null)return;
+        internal static void Run(Document doc,string entry,bool dark=true){
+            var db=doc.Database;var ed=doc.Editor;var w=new FieldAuditWindow(entry,dark);CadApp.ShowModalWindow(w);if(!w.Confirmed||w.Options==null)return;
             if(w.PreviewRepair){NativeRepairPreviewCad.Run(doc);return;}
             var o=w.Options;if(!(o.Error||o.Duplicate||o.MissingGeometry||o.MissingBlock||o.Filter)){ed.WriteMessage("\nChưa chọn kiểm tra.");return;}
             DxfFieldGraph graph=w.DeepDxf?NativeDxfSnapshot.Read(doc):null;NativeBasCad.Scan ix;var rows=new List<FieldOwnerRow>();var sourceNames=new HashSet<string>(StringComparer.Ordinal);var geomNames=new HashSet<string>(StringComparer.Ordinal);var blocks=new HashSet<string>(StringComparer.Ordinal);

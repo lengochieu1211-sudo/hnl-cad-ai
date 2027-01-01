@@ -9,7 +9,7 @@ using Autodesk.AutoCAD.Geometry;
 using CadApp=Autodesk.AutoCAD.ApplicationServices.Application;
 namespace HNL.HGP {
     internal static class NativeTktCad {
-        internal static void Run(Document doc){
+        internal static void Run(Document doc,bool dark=true){
             var db=doc.Database;var ed=doc.Editor;int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException("Cần UNDO đầy đủ, không có nhóm UNDO đang mở.");
             var implied=ed.SelectImplied();var sel=implied.Status==PromptStatus.OK?implied:ed.GetSelection();if(sel.Status!=PromptStatus.OK||sel.Value==null)return;var ids=sel.Value.GetObjectIds().Distinct().ToArray();
             var measures=Commands.ReadRows(db,ids).Where(x=>x.Included).ToDictionary(x=>x.Handle,StringComparer.Ordinal);var src=new List<TktSource>();
@@ -21,7 +21,7 @@ namespace HNL.HGP {
                     var attrs=new List<FormulaAttribute>();var br=e as BlockReference;if(br!=null)foreach(ObjectId aid in br.AttributeCollection){var at=tr.GetObject(aid,OpenMode.ForRead,false) as AttributeReference;if(at!=null)attrs.Add(new FormulaAttribute(at.Tag,at.TextString,unchecked((ulong)aid.OldIdPtr.ToInt64())));}
                     src.Add(new TktSource(unchecked((ulong)id.OldIdPtr.ToInt64()),m.Handle,name,e.Layer,center.X,center.Y,m.Area,m.Length,m.Volume,lp,attrs));
                 }tr.Commit();}
-            var w=new TktNativeWindow(src);CadApp.ShowModalWindow(w);if(!w.Confirmed||w.Plan==null)return;
+            var w=new TktNativeWindow(src,dark);CadApp.ShowModalWindow(w);if(!w.Confirmed||w.Plan==null)return;
             var pos=ed.GetPoint("\nChọn vị trí bảng: ");if(pos.Status!=PromptStatus.OK)return;
             var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);var plan=w.Plan;
             // The transaction owns all new table/field objects. No original source objects are written.

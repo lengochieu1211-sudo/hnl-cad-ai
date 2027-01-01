@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.5 TEST
+# HNL Geometry Properties Pro — 0.1.6 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
