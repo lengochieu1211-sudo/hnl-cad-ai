@@ -41,8 +41,8 @@ namespace HNL.HGP {
         void Move(Edit e,int delta){int i=edits.IndexOf(e),j=i+delta;if(j<0||j>=edits.Count)return;edits.RemoveAt(i);edits.Insert(j,e);Draw();}
         public bool Build(){try{
             AnnotationColumns=BlockAnnotation.Validate(edits.Where(e=>e.Enabled.IsChecked==true).Select(e=>new TktColumn(e.Id,e.Header.Text,e.Value.Text,false,e.Tag.Text)),sample);
-            var cols=BlockAnnotation.TableColumns(AnnotationColumns);Plan=TktTable.Build(source,cols,globals.ScaleValue,globals.StartValue,globals.PrefixValue,globals.SuffixValue,globals.GroupValue,globals.SortValues,globals.LinkValue,cols,globals.LayerPrefixValue);
-            FieldPlan=TktTable.Build(source,cols,globals.ScaleValue,globals.StartValue,globals.PrefixValue,globals.SuffixValue,globals.GroupValue,globals.SortValues,true,cols,globals.LayerPrefixValue);
+            var cols=BlockAnnotation.TableColumns(AnnotationColumns);var allSort=edits.Select(e=>new TktColumn(e.Id,e.Header.Text,e.Value.Text)).ToArray();Plan=TktTable.Build(source,cols,globals.ScaleValue,globals.StartValue,globals.PrefixValue,globals.SuffixValue,globals.GroupValue,globals.SortValues,globals.LinkValue,allSort,globals.LayerPrefixValue);
+            FieldPlan=TktTable.Build(source,cols,globals.ScaleValue,globals.StartValue,globals.PrefixValue,globals.SuffixValue,globals.GroupValue,globals.SortValues,true,allSort,globals.LayerPrefixValue);
             if(!Plan.RowKeys.SequenceEqual(FieldPlan.RowKeys))throw new InvalidOperationException("Thứ tự nguồn không khớp.");
             grid.Columns.Clear();for(int i=0;i<Plan.Columns.Length;i++)grid.Columns.Add(new DataGridTextColumn{Header=Plan.Columns[i].Header,Binding=new Binding("["+i+"]"),Width=new DataGridLength(1,DataGridLengthUnitType.Star),MinWidth=Math.Max(84,Math.Min(320,Plan.Columns[i].Header.Length*9+26))});
             var display=Plan.Rows.Select(r=>r.Select(c=>c.Text).ToArray());if(Plan.HasTotal)display=display.Concat(new[]{Plan.Total.Select(c=>c.Text).ToArray()});grid.ItemsSource=display.ToArray();

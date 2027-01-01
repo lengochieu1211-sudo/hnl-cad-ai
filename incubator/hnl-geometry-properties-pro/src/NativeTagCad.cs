@@ -22,7 +22,7 @@ namespace HNL.HGP {
         static void Line(BlockTableRecord def,Transaction tr,Point3d a,Point3d b){using(var l=new Line(a,b)){l.Layer="0";l.ColorIndex=0;def.AppendEntity(l);tr.AddNewlyCreatedDBObject(l,true);}}
         static ObjectId NewDefinition(Database db,Transaction tr,TktColumn[] columns,TktTablePlan plan,double h,ObjectId style){
             var blockTable=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForWrite);using(var def=new BlockTableRecord()){
-                def.Name="HGP_TKT_TAG_"+Guid.NewGuid().ToString("N");def.Origin=Point3d.Origin;blockTable.Add(def);tr.AddNewlyCreatedDBObject(def,true);
+                def.Name=TktResourceNames.Next(TktResourceNames.BlockPrefix(columns.Select(c=>c.Id)),name=>blockTable.Has(name));def.Origin=Point3d.Origin;blockTable.Add(def);tr.AddNewlyCreatedDBObject(def,true);
                 var tagColumns=columns.Where(c=>c.Id!="LAYER").ToArray();double left=h*5.5,right=h*8.5;
                 foreach(var c in tagColumns){int idx=Array.FindIndex(plan.Columns,x=>x.Id==c.Id);left=Math.Max(left,NativeTktCad.TextWidth(db,c.Header,h,style)+h*1.6);foreach(var row in plan.Rows)right=Math.Max(right,NativeTktCad.TextWidth(db,row[idx].Text,h,style)+h*1.6);}
                 double width=left+right,rowHeight=2*h,top=tagColumns.Length*rowHeight/2,x=-width/2,y=top;

@@ -38,6 +38,10 @@ namespace HNL.HGP {
         public readonly string Key,Layer;public readonly double X,Y;public readonly object[] Values;
         public TktSortRow(string key,string layer,double x,double y,object[] values){if(double.IsNaN(x)||double.IsNaN(y)||double.IsInfinity(x)||double.IsInfinity(y))throw new ArgumentException("Invalid coordinates.");Key=key;Layer=layer??"";X=x;Y=y;Values=values;}
     }
+    public static class TktResourceNames {
+        public static string Next(string prefix,Func<string,bool> exists){if(string.IsNullOrWhiteSpace(prefix)||exists==null)throw new ArgumentException("Tiền tố tài nguyên không hợp lệ.");for(int i=1;i<=1000000;i++){string name=prefix+i.ToString(CultureInfo.InvariantCulture);if(!exists(name))return name;}throw new InvalidOperationException("Không tìm được tên tài nguyên trống.");}
+        public static string BlockPrefix(IEnumerable<string> ids){var a=ids.Where(x=>x!="LAYER").ToArray();if(a.Length==0||a.Any(x=>!TktTable.ColumnIds.Contains(x))||a.Distinct().Count()!=a.Length)throw new ArgumentException("Cột ký hiệu không hợp lệ.");return "AP_BLK_V101_"+string.Concat(a)+"_";}
+    }
     public sealed class TktSortKey {public readonly int Index;public readonly bool Descending;public TktSortKey(int i,bool down){Index=i;Descending=down;}}
     public static class TktSort {
         static bool Digit(char c){return c>='0'&&c<='9';}
