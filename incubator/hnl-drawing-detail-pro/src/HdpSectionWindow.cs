@@ -12,6 +12,7 @@ namespace HNL.HDP
         readonly P2 a,b,look;readonly TraceSegment[] segments;readonly int unsupported;readonly string[] existing;
         readonly TextBox floor,ceiling,den,code,title,note;readonly ComboBox units,paper;
         readonly CheckBox slash,architectural,confirm,allowUncertain,wall,floorOn,ceilingOn,suspended,structure;readonly TextBox wc,pa,pb,ff,fs,fc,cp,cb,cv,cc,openings;readonly Button create;readonly TextBlock status;
+        readonly ScrollViewer leftScroll;
         readonly Canvas diagram=new Canvas{Height=310,Background=DetailWindow.Bg,ClipToBounds=true};
         SectionResult preview;
         public SectionResult Result{get;private set;}
@@ -48,7 +49,7 @@ namespace HNL.HDP
             ceilingOn=DetailWindow.Check("Cấu tạo trần",true);advanced.Children.Add(ceilingOn);suspended=DetailWindow.Check("Trần treo",true);advanced.Children.Add(suspended);
             cp=DetailWindow.Box("15");DetailWindow.Row(advanced,"Tô trần",cp);cb=DetailWindow.Box("12.5");DetailWindow.Row(advanced,"Tấm trần",cb);cv=DetailWindow.Box("250");DetailWindow.Row(advanced,"Khoang treo",cv);cc=DetailWindow.Box("150");DetailWindow.Row(advanced,"Bê tông trần",cc);
             structure=DetailWindow.Check("Tường tới trần kết cấu",true);advanced.Children.Add(structure);
-            openings=DetailWindow.Box("");DetailWindow.Row(advanced,"Lỗ mở (tâm;đáy;đỉnh)",openings);openings.ToolTip="mm theo sơ đồ, nhiều lỗ ngăn bằng |. Ví dụ 9000;0;2100";
+            openings=DetailWindow.Box("");DetailWindow.Row(advanced,"Lỗ mở (mm)",openings);openings.ToolTip="mm theo sơ đồ, nhiều lỗ ngăn bằng |. Ví dụ 9000;0;2100";
             allowUncertain=DetailWindow.Check("Đã kiểm tra điểm chạm/bỏ qua",false);advanced.Children.Add(allowUncertain);
             confirm=DetailWindow.Check("Xác nhận tâm tường và cấu tạo",false);advanced.Children.Add(confirm);
             architectural.Checked+=(sender,args)=>{advanced.Visibility=Visibility.Visible;confirm.IsChecked=false;Invalidate();};architectural.Unchecked+=(sender,args)=>{advanced.Visibility=Visibility.Collapsed;Invalidate();};
@@ -57,7 +58,7 @@ namespace HNL.HDP
             foreach(var chk in new[]{wall,floorOn,ceilingOn,suspended,structure,allowUncertain}){chk.Checked+=(sender,args)=>{enable();confirm.IsChecked=false;Invalidate();};chk.Unchecked+=(sender,args)=>{enable();confirm.IsChecked=false;Invalidate();};}
             confirm.Checked+=(sender,args)=>Invalidate();confirm.Unchecked+=(sender,args)=>Invalidate();enable();
             left.Children.Add(new TextBlock{Text="Không suy diễn tường, cửa, dầm hoặc chi tiết bị che. Cần kiểm tra trước khi sử dụng.",TextWrapping=TextWrapping.Wrap,Foreground=DetailWindow.Muted,Margin=new Thickness(0,8,0,0)});
-            var leftCard=DetailWindow.Wrap(new ScrollViewer{Content=left,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});area.Children.Add(leftCard);
+            leftScroll=new ScrollViewer{Content=left,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};var leftCard=DetailWindow.Wrap(leftScroll);area.Children.Add(leftCard);
             var right=new StackPanel{Margin=new Thickness(10)};right.Children.Add(DetailWindow.Heading("Sơ đồ cắt A–A"));right.Children.Add(new TextBlock{Text="Giao tuyến thực + cao độ nhập tay · không phải mặt cắt kết cấu.",Foreground=DetailWindow.Muted,TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(0,0,0,7)});right.Children.Add(diagram);
             status=new TextBlock{Foreground=DetailWindow.Muted,TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(0,8,0,0)};right.Children.Add(status);
             var rightCard=DetailWindow.Wrap(new ScrollViewer{Content=right,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});Grid.SetColumn(rightCard,2);area.Children.Add(rightCard);
@@ -94,6 +95,7 @@ namespace HNL.HDP
         public void TestLevels(string lo,string hi){floor.Text=lo;ceiling.Text=hi;}
         public void TestArchitecture(bool accept){architectural.IsChecked=true;allowUncertain.IsChecked=true;confirm.IsChecked=accept;}
         public void TestOpening(string text){openings.Text=text;}
+        public void TestScrollAdvanced(){leftScroll.ScrollToBottom();}
         public bool IsArchitecturePreview{get{return preview!=null&&preview.Architecture!=null;}}
     }
 }

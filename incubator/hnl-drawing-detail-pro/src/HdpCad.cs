@@ -177,6 +177,8 @@ namespace HNL.HDP
                 var lt=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForWrite);
                 var st=(TextStyleTable)tr.GetObject(db.TextStyleTableId,OpenMode.ForWrite);
                 ObjectId viewLayer=Layer(lt,tr,"HDP-VIEW",false,8),frameLayer=Layer(lt,tr,"HDP-FRAME",true,7),noteLayer=Layer(lt,tr,"HDP-NOTE",true,7);
+                var materialLayers=new Dictionary<MaterialKind,ObjectId>();
+                if(section!=null&&section.Architecture!=null)foreach(var kind in section.Architecture.Bands.Select(x=>x.Kind).Distinct())materialLayers.Add(kind,Layer(lt,tr,"HDP-MAT-"+kind.ToString().ToUpperInvariant(),true,7));
                 var style=new TextStyleTableRecord{Name=UniqueStyle(st,"HDP_TEXT"),FileName="arial.ttf"};
                 ObjectId styleId=st.Add(style);tr.AddNewlyCreatedDBObject(style,true);
                 var dt=(DimStyleTable)tr.GetObject(db.DimStyleTableId,OpenMode.ForWrite);
@@ -203,7 +205,7 @@ namespace HNL.HDP
                     }
                     if(section==null)AddViewport(db,tr,ps,sh,viewLayer);
                     DrawSheet(db,tr,ps,p,sh,frameLayer,noteLayer,styleId,dimStyleId,section!=null,section!=null&&section.Architecture!=null);
-                    if(section!=null){if(section.Architecture!=null)DrawArchitecture(db,tr,ps,sh,section,frameLayer,noteLayer,styleId,dimStyleId);else DrawSection(db,tr,ps,sh,section,frameLayer,noteLayer,styleId);}
+                    if(section!=null){if(section.Architecture!=null)DrawArchitecture(db,tr,ps,sh,section,noteLayer,styleId,dimStyleId,materialLayers);else DrawSection(db,tr,ps,sh,section,frameLayer,noteLayer,styleId);}
                 }
                 tr.Commit();
             }
@@ -260,16 +262,15 @@ namespace HNL.HDP
             var hatch=new Hatch();hatch.SetDatabaseDefaults(db);Add(tr,ps,hatch,layer);hatch.Associative=false;
             string pattern=Math.Min(r.Width,r.Height)<0.45?"SOLID":kind==MaterialKind.Concrete?"AR-CONC":kind==MaterialKind.WallCore?"ANSI31":kind==MaterialKind.WallPlaster||kind==MaterialKind.CeilingPlaster?"ANSI32":"ANSI31";
             hatch.SetHatchPattern(HatchPatternType.PreDefined,pattern);
-            hatch.PatternScale=Math.Max(0.5,Math.Min(1.0,Math.Min(r.Width,r.Height)/8));
-            hatch.PatternAngle=kind==MaterialKind.WallCore?0:Math.PI/2;
+            if(pattern!="SOLID"){hatch.PatternScale=Math.Max(0.5,Math.Min(1.0,Math.Min(r.Width,r.Height)/8));hatch.PatternAngle=kind==MaterialKind.WallCore?0:Math.PI/2;}
             hatch.AppendLoop(HatchLoopTypes.External,new ObjectIdCollection(new[]{pl.ObjectId}));hatch.EvaluateHatch(true);
         }
-        static void DrawArchitecture(Database db,Transaction tr,BlockTableRecord ps,Sheet sh,SectionResult section,ObjectId frame,ObjectId note,ObjectId style,ObjectId dimStyle)
+        static void DrawArchitecture(Database db,Transaction tr,BlockTableRecord ps,Sheet sh,SectionResult section,ObjectId note,ObjectId style,ObjectId dimStyle,Dictionary<MaterialKind,ObjectId> materialLayers)
         {
             var model=section.Architecture;var plan=section.PaperPlan;
             foreach(var band in model.Bands){
                 var r=band.Bounds;
-                HatchBand(db,tr,ps,new Rect(sh.PaperX(r.L),sh.PaperY(r.B),sh.PaperX(r.R),sh.PaperY(r.T)),band.Kind,frame);
+                HatchBand(db,tr,ps,new Rect(sh.PaperX(r.L),sh.PaperY(r.B),sh.PaperX(r.R),sh.PaperY(r.T)),band.Kind,materialLayers[band.Kind]);
             }
             foreach(var gap in model.OpeningGaps){
                 double x=sh.PaperX(gap.L),y=sh.PaperY(gap.B),yy=sh.PaperY(gap.T);
