@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.11 TEST
+# HNL Geometry Properties Pro — 0.1.12 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
@@ -26,12 +26,14 @@ Native read-only Field manager available via HGP_NATIVE_CFM/APFIELD and CFE/CFA/
 
 Native OFT supports a deliberately restricted verified direct-leaf path: local DXF evidence, single offset curve, exact Field code relink, transactional erase. Complex FIELDS, dependency/XData and multiple branches remain legacy. CFE native repair preview only, never writes. Deep DXF option exports local temporary snapshot and deletes it; no network.
 
-0.1.11 TEST: native TKT column reorder, safe TXT literals preserving unmapped original settings, and native Excel COM export (no auto-save, selected CAD tables; actual Excel host acceptance pending). Final native parity still incomplete; see NATIVE-PARITY.md.
+0.1.12 TEST: native TKT column reorder, safe TXT literals preserving unmapped original settings, and native Excel COM export (no auto-save, selected CAD tables; actual Excel host acceptance pending). Final native parity still incomplete; see NATIVE-PARITY.md.
 
-0.1.11 TEST: native LA destination top-level instance TAG selection and in-place bare Field update; restrict compound/multi-content and shared entities; table preview maintains readable minimum column widths with horizontal scroll. Source geometry unchanged. Native CAD acceptance pending.
+0.1.12 TEST: native LA destination top-level instance TAG selection and in-place bare Field update; restrict compound/multi-content and shared entities; table preview maintains readable minimum column widths with horizontal scroll. Source geometry unchanged. Native CAD acceptance pending.
 
-0.1.11 TEST: native BTBL separate Block Attribute table, selected sample TAG auto-mapping, exact effective block name filtering, per-column TAG/formula controls and reordering, source STT or fallback numbering, linked/raw values and totals without geometry rescale. Sample selection outside current set, full config parity, annotation generation, real CAD Field context remain acceptance items.
+0.1.12 TEST: native BTBL separate Block Attribute table, selected sample TAG auto-mapping, exact effective block name filtering, per-column TAG/formula controls and reordering, source STT or fallback numbering, linked/raw values and totals without geometry rescale. Sample selection outside current set, full config parity, annotation generation, real CAD Field context remain acceptance items.
 
-0.1.11 TEST: restricted CFE Text/MText additive aggregate repair, read-only preview with immutable proof, explicit apply (fresh DXF evidence before transaction, exact Field ownership and code, successful evaluation and exact replacement check; rollback whole batch on conflict); standalone preview command remains read-only. Complex table slot/other Field cases inherited pending host parity.
+0.1.12 TEST: restricted CFE Text/MText additive aggregate repair, read-only preview with immutable proof, explicit apply (fresh DXF evidence before transaction, exact Field ownership and code, successful evaluation and exact replacement check; rollback whole batch on conflict); standalone preview command remains read-only. Complex table slot/other Field cases inherited pending host parity.
 
-0.1.11 TEST: correct original geometry TKT numbering and generated labels (STT numeric, Tên uses prefix/LAYER/suffix; existing Text retains its own content), MText center annotations and linked name cells, original object/table heights 2.5, text style selection, per-export table style and measured text-based dimensions. Original BTBL sort starts with Tên, not STT. No source object modifications. CFE preview window compile fix.
+0.1.12 TEST: correct original geometry TKT numbering and generated labels (STT numeric, Tên uses prefix/LAYER/suffix; existing Text retains its own content), MText center annotations and linked name cells, original object/table heights 2.5, text style selection, per-export table style and measured text-based dimensions. Original BTBL sort starts with Tên, not STT. No source object modifications. CFE preview window compile fix.
+
+0.1.12 TEST: native generated or existing sample Block annotation + table, original standard TAGs and sample custom values, independent ordered columns, fixed custom values, geometry-linked quantity ATT even if table Field OFF; table links to generated STT/TEN/custom ATT, exact source Text unchanged. New definitions and refs are transaction-owned; sample definition not modified; only newly inserted tags are moved to non-overlapping locations measured from actual extents. Exact real CAD host acceptance still pending.

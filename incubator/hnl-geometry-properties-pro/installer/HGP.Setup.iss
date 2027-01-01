@@ -1,7 +1,7 @@
 #define AppTitle "HNL Geometry Properties Pro TEST"
-#define AppVer "0.1.11"
+#define AppVer "0.1.12"
 #ifndef SetupOutput
-#define SetupOutput "HNL_Geometry_Properties_Pro_0.1.11_TEST_Setup_x64"
+#define SetupOutput "HNL_Geometry_Properties_Pro_0.1.12_TEST_Setup_x64"
 #endif
 #ifndef BuildStamp
 #define BuildStamp "--/--/---- --:--"
@@ -11,7 +11,7 @@ AppId={{BB12D193-AB77-458B-8C97-EA30C01C5DA6}
 AppName={#AppTitle}
 AppVersion={#AppVer}
 AppPublisher=HNL Tool
-VersionInfoVersion=0.1.11.0
+VersionInfoVersion=0.1.12.0
 VersionInfoDescription=HNL Geometry Properties Pro TEST • {#BuildStamp}
 DefaultDirName={commonpf}\Autodesk\ApplicationPlugins\HNL.GeometryPropertiesPro.bundle
 DisableDirPage=yes

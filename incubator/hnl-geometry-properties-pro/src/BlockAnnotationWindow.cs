@@ -1,0 +1,47 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+namespace HNL.HGP {
+    public sealed class BlockAnnotationWindow:Window {
+        readonly HgpDialogTheme theme;readonly TktSource[] source;readonly TktNativeWindow globals;readonly FormulaAttribute[] sample;readonly StackPanel items=new StackPanel();readonly DataGrid grid;readonly TextBlock status;readonly Button create;
+        sealed class Edit{public string Id;public CheckBox Enabled;public TextBox Header,Tag,Value;public StackPanel Panel;}
+        readonly List<Edit> edits=new List<Edit>();public TktColumn[] AnnotationColumns{get;private set;}public TktTablePlan Plan{get;private set;}public TktTablePlan FieldPlan{get;private set;}public bool Confirmed{get;private set;}
+        public BlockAnnotationWindow(IEnumerable<TktSource> rows,TktNativeWindow settings,FormulaAttribute[] sampleAttrs=null,string sampleName="",bool dark=true){
+            source=rows.ToArray();globals=settings;sample=sampleAttrs;theme=new HgpDialogTheme(dark);Title=BuildInfo.Title;Width=Math.Min(1000,SystemParameters.WorkArea.Width-20);Height=Math.Min(660,SystemParameters.WorkArea.Height-20);MinWidth=720;MinHeight=460;WindowStartupLocation=WindowStartupLocation.CenterScreen;Background=theme.Bg;Foreground=theme.Fg;FontFamily=new FontFamily("Segoe UI");FontSize=13;
+            var root=new Grid{Margin=new Thickness(12)};root.RowDefinitions.Add(new RowDefinition());root.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});Content=root;
+            var body=new Grid();body.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(372)});body.ColumnDefinitions.Add(new ColumnDefinition());root.Children.Add(body);
+            var left=new StackPanel{Margin=new Thickness(0,0,8,0)};body.Children.Add(new ScrollViewer{Content=left,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});left.Children.Add(new TextBlock{Text=sample==null?"Ký hiệu Block mới":"Ký hiệu Block mẫu · "+sampleName,Foreground=theme.Accent,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,6)});
+            left.Children.Add(new TextBlock{Text="Cột ký hiệu và thứ tự xuất bảng",Foreground=theme.Muted,Margin=new Thickness(0,0,0,4)});left.Children.Add(items);
+            grid=new DataGrid{AutoGenerateColumns=false,IsReadOnly=true,EnableRowVirtualization=true,EnableColumnVirtualization=true,CanUserAddRows=false,HeadersVisibility=DataGridHeadersVisibility.Column,Background=theme.Card,Foreground=theme.Fg,RowBackground=theme.Bg,AlternatingRowBackground=theme.Card};theme.Table(grid);ScrollViewer.SetHorizontalScrollBarVisibility(grid,ScrollBarVisibility.Auto);Grid.SetColumn(grid,1);body.Children.Add(grid);
+            var footer=new Grid{MinHeight=46,Margin=new Thickness(0,6,0,0)};footer.ColumnDefinitions.Add(new ColumnDefinition());foreach(double w in new[]{78,108,134})footer.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(w)});Grid.SetRow(footer,1);root.Children.Add(footer);status=new TextBlock{Foreground=theme.Muted,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};footer.Children.Add(status);
+            var cancel=theme.Button("Hủy",false);cancel.Click+=(s,e)=>Close();Grid.SetColumn(cancel,1);footer.Children.Add(cancel);var preview=theme.Button("Xem trước",false);preview.Margin=new Thickness(4,0,0,0);preview.Click+=(s,e)=>Build();Grid.SetColumn(preview,2);footer.Children.Add(preview);create=theme.Button("Tạo ký hiệu + bảng",true);create.Margin=new Thickness(4,0,0,0);create.Click+=(s,e)=>{if(Plan==null)return;Confirmed=true;DialogResult=true;};Grid.SetColumn(create,3);footer.Children.Add(create);
+            var mapped=sample==null?BlockAnnotation.Defaults():BlockAnnotation.Sample(sample);var byId=mapped.ToDictionary(c=>c.Id);var all=mapped.Select(c=>c.Id).Concat(TktTable.ColumnIds.Where(id=>!byId.ContainsKey(id))).ToArray();
+            foreach(string id in all){TktColumn c;bool on=byId.TryGetValue(id,out c);var e=new Edit{Id=id,Enabled=Check(id,on||id=="LAYER"&&settings.LayerColumnValue),Header=Input(on?c.Header:id),Tag=Input(on?c.Tag:id),Value=Input(on?c.Custom:""),Panel=new StackPanel{Margin=new Thickness(0,0,0,5)}};edits.Add(e);
+                var row=new DockPanel();e.Enabled.Width=72;DockPanel.SetDock(e.Enabled,Dock.Left);row.Children.Add(e.Enabled);foreach(int d in new[]{1,-1}){int delta=d;var move=theme.Button(d==1?"↓":"↑",false);move.Width=25;move.Height=28;move.Click+=(s,v)=>Move(e,delta);DockPanel.SetDock(move,Dock.Right);row.Children.Add(move);}row.Children.Add(e.Header);e.Panel.Children.Add(row);
+                if(id!="LAYER"){e.Tag.IsReadOnly=sample==null&&!id.StartsWith("CUST",StringComparison.Ordinal);e.Panel.Children.Add(Row("TAG",e.Tag));if(id.StartsWith("CUST",StringComparison.Ordinal))e.Panel.Children.Add(Row("Giá trị",e.Value));}}
+            Draw();Build();
+        }
+        FrameworkElement Row(string s,FrameworkElement v){var p=new DockPanel{Margin=new Thickness(72,2,0,0)};var label=new TextBlock{Text=s,Foreground=theme.Muted,Width=52,VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(label,Dock.Left);p.Children.Add(label);p.Children.Add(v);return p;}
+        TextBox Input(string s){var t=new TextBox{Text=s,Height=28,Padding=new Thickness(5,3,5,3),Background=theme.Field,Foreground=theme.Fg,BorderBrush=theme.BorderLine};t.TextChanged+=(s1,e)=>Invalidate();return t;}
+        CheckBox Check(string s,bool on){var c=new CheckBox{Content=s,IsChecked=on,Foreground=theme.Fg,Margin=new Thickness(0,4,0,4)};c.Checked+=(s1,e)=>Invalidate();c.Unchecked+=(s1,e)=>Invalidate();return c;}
+        void Invalidate(){Plan=null;FieldPlan=null;if(create!=null)create.IsEnabled=false;if(status!=null)status.Text="Cấu hình đã đổi · xem trước lại.";}
+        void Draw(){items.Children.Clear();foreach(var e in edits)items.Children.Add(e.Panel);Invalidate();}
+        void Move(Edit e,int delta){int i=edits.IndexOf(e),j=i+delta;if(j<0||j>=edits.Count)return;edits.RemoveAt(i);edits.Insert(j,e);Draw();}
+        public bool Build(){try{
+            AnnotationColumns=BlockAnnotation.Validate(edits.Where(e=>e.Enabled.IsChecked==true).Select(e=>new TktColumn(e.Id,e.Header.Text,e.Value.Text,false,e.Tag.Text)),sample);
+            var cols=BlockAnnotation.TableColumns(AnnotationColumns);Plan=TktTable.Build(source,cols,globals.ScaleValue,globals.StartValue,globals.PrefixValue,globals.SuffixValue,globals.GroupValue,globals.SortValues,globals.LinkValue,cols,globals.LayerPrefixValue);
+            FieldPlan=TktTable.Build(source,cols,globals.ScaleValue,globals.StartValue,globals.PrefixValue,globals.SuffixValue,globals.GroupValue,globals.SortValues,true,cols,globals.LayerPrefixValue);
+            if(!Plan.RowKeys.SequenceEqual(FieldPlan.RowKeys))throw new InvalidOperationException("Thứ tự nguồn không khớp.");
+            grid.Columns.Clear();for(int i=0;i<Plan.Columns.Length;i++)grid.Columns.Add(new DataGridTextColumn{Header=Plan.Columns[i].Header,Binding=new Binding("["+i+"]"),Width=new DataGridLength(1,DataGridLengthUnitType.Star),MinWidth=Math.Max(84,Math.Min(320,Plan.Columns[i].Header.Length*9+26))});
+            var display=Plan.Rows.Select(r=>r.Select(c=>c.Text).ToArray());if(Plan.HasTotal)display=display.Concat(new[]{Plan.Total.Select(c=>c.Text).ToArray()});grid.ItemsSource=display.ToArray();
+            status.Text=source.Count(r=>!r.IsText)+" Block ký hiệu mới · "+Plan.Rows.Length+" dòng bảng.";create.IsEnabled=true;return true;
+            }catch(Exception ex){Plan=null;FieldPlan=null;grid.Columns.Clear();grid.ItemsSource=null;status.Text=ex.Message;create.IsEnabled=false;return false;}
+        }
+        public bool CanCreate{get{return create.IsEnabled;}}
+    }
+}

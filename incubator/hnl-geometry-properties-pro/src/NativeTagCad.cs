@@ -1,0 +1,60 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
+namespace HNL.HGP {
+    internal sealed class TagSample {
+        public readonly ObjectId Definition;public readonly string Name;public readonly FormulaAttribute[] Attributes;
+        public TagSample(ObjectId id,string name,FormulaAttribute[] attrs){Definition=id;Name=name;Attributes=attrs;}
+    }
+    internal static class NativeTagCad {
+        internal static TagSample SelectSample(Document doc){
+            var ed=doc.Editor;var db=doc.Database;var opt=new PromptEntityOptions("\nChọn Block mẫu có Attribute: ");opt.SetRejectMessage("\nChỉ chọn Block.");opt.AddAllowedClass(typeof(BlockReference),false);var r=ed.GetEntity(opt);if(r.Status!=PromptStatus.OK)return null;
+            using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
+                var br=tr.GetObject(r.ObjectId,OpenMode.ForRead,false) as BlockReference;if(br==null||br.OwnerId!=db.CurrentSpaceId)throw new InvalidOperationException("Block mẫu phải ở không gian hiện tại.");
+                var def=(BlockTableRecord)tr.GetObject(br.IsDynamicBlock?br.DynamicBlockTableRecord:br.BlockTableRecord,OpenMode.ForRead);if(def.IsFromExternalReference||def.IsLayout)throw new InvalidOperationException("Không dùng Xref/layout làm Block mẫu.");
+                var attrs=new List<FormulaAttribute>();foreach(ObjectId aid in br.AttributeCollection){var a=tr.GetObject(aid,OpenMode.ForRead,false) as AttributeReference;if(a!=null&&!a.IsConstant)attrs.Add(new FormulaAttribute(a.Tag,a.TextString,unchecked((ulong)aid.OldIdPtr.ToInt64())));}if(attrs.Count==0)throw new InvalidOperationException("Block mẫu không có Attribute chỉnh sửa được.");tr.Commit();return new TagSample(def.ObjectId,def.Name,attrs.ToArray());
+            }
+        }
+        static void Line(BlockTableRecord def,Transaction tr,Point3d a,Point3d b){using(var l=new Line(a,b)){l.Layer="0";l.ColorIndex=0;def.AppendEntity(l);tr.AddNewlyCreatedDBObject(l,true);}}
+        static ObjectId NewDefinition(Database db,Transaction tr,TktColumn[] columns,TktTablePlan plan,double h,ObjectId style){
+            var blockTable=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForWrite);using(var def=new BlockTableRecord()){
+                def.Name="HGP_TKT_TAG_"+Guid.NewGuid().ToString("N");def.Origin=Point3d.Origin;blockTable.Add(def);tr.AddNewlyCreatedDBObject(def,true);
+                var tagColumns=columns.Where(c=>c.Id!="LAYER").ToArray();double left=h*5.5,right=h*8.5;
+                foreach(var c in tagColumns){int idx=Array.FindIndex(plan.Columns,x=>x.Id==c.Id);left=Math.Max(left,NativeTktCad.TextWidth(db,c.Header,h,style)+h*1.6);foreach(var row in plan.Rows)right=Math.Max(right,NativeTktCad.TextWidth(db,row[idx].Text,h,style)+h*1.6);}
+                double width=left+right,rowHeight=2*h,top=tagColumns.Length*rowHeight/2,x=-width/2,y=top;
+                foreach(var c in tagColumns){Line(def,tr,new Point3d(x,y,0),new Point3d(x+width,y,0));
+                    using(var text=new DBText()){text.SetDatabaseDefaults(db);text.Layer="0";text.ColorIndex=0;text.TextStyleId=style;text.Height=h;text.Position=new Point3d(x+0.8*h,y-1.5*h,0);text.TextString=c.Header;def.AppendEntity(text);tr.AddNewlyCreatedDBObject(text,true);}
+                    using(var a=new AttributeDefinition()){a.SetDatabaseDefaults(db);a.Layer="0";a.ColorIndex=0;a.TextStyleId=style;a.Height=h;a.Position=new Point3d(x+left+0.8*h,y-1.5*h,0);a.Tag=c.Tag;a.Prompt=c.Header;a.TextString=c.Tag;def.AppendEntity(a);tr.AddNewlyCreatedDBObject(a,true);}
+                    y-=rowHeight;}
+                Line(def,tr,new Point3d(x,y,0),new Point3d(x+width,y,0));foreach(double xx in new[]{x,x+left,x+width})Line(def,tr,new Point3d(xx,top,0),new Point3d(xx,y,0));return def.ObjectId;}
+        }
+        static TagRect Extents(BlockReference br){var e=br.GeometricExtents;return new TagRect(e.MinPoint.X,e.MinPoint.Y,e.MaxPoint.X,e.MaxPoint.Y);}
+        static void WriteAttribute(Database db,Transaction tr,AttributeReference a,TktCell cell){
+            if(!a.GetField().IsNull){a.RemoveField();if(!a.GetField().IsNull)throw new InvalidOperationException("Không thể bỏ Field mặc định trên ATT mới.");}
+            if(cell.Field==null){a.TextString=cell.Text;if(a.IsMTextAttribute)a.UpdateMTextAttribute();return;}
+            using(var field=new Field(cell.Field)){field.Evaluate((int)FieldEvaluationContext.Preview,db);if(field.EvaluationStatus.Status!=FieldEvaluationStatus.Success)throw new InvalidOperationException("Không xác minh được Field ký hiệu "+a.Tag);ObjectId fid=a.SetField(field);if(fid.IsNull||a.GetField()!=fid)throw new InvalidOperationException("Field ATT chưa gắn đúng.");tr.AddNewlyCreatedDBObject(field,true);if(a.IsMTextAttribute)a.UpdateMTextAttribute();}
+        }
+        internal static Dictionary<string,Dictionary<string,ObjectId>> Create(Database db,Transaction tr,BlockTableRecord space,TktSource[] source,TktColumn[] cols,TktTablePlan plan,TktTablePlan fieldPlan,TagSample sample,Point3d fallback,double h,ObjectId textStyle){
+            var result=new Dictionary<string,Dictionary<string,ObjectId>>(StringComparer.Ordinal);if(source.All(r=>r.IsText))return result;
+            ObjectId defId=sample==null?NewDefinition(db,tr,cols,plan,h,textStyle):sample.Definition;var def=(BlockTableRecord)tr.GetObject(defId,OpenMode.ForRead,false);if(def==null||def.IsFromExternalReference||def.IsLayout)throw new InvalidOperationException("Block mẫu không còn phù hợp.");
+            var defs=new List<AttributeDefinition>();foreach(ObjectId id in def){var a=tr.GetObject(id,OpenMode.ForRead,false) as AttributeDefinition;if(a!=null&&!a.Constant)defs.Add(a);}
+            var required=cols.Where(c=>c.Id!="LAYER").ToArray();foreach(var c in required)if(defs.Count(a=>string.Equals(a.Tag,c.Tag,StringComparison.OrdinalIgnoreCase))!=1)throw new InvalidOperationException("TAG định nghĩa thiếu hoặc trùng: "+c.Tag);
+            var byKey=source.ToDictionary(r=>r.Key,StringComparer.Ordinal);var occupy=new List<TagRect>();var layerTable=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);
+            for(int i=0;i<plan.RowKeys.Length;i++){var row=byKey[plan.RowKeys[i]];if(row.IsText)continue;
+                if(!layerTable.Has(row.Layer)||((LayerTableRecord)tr.GetObject(layerTable[row.Layer],OpenMode.ForRead)).IsLocked)throw new InvalidOperationException("Layer nguồn không ghi được ký hiệu: "+row.Layer);
+                using(var br=new BlockReference(row.HasCenter?new Point3d(row.X,row.Y,0):fallback,defId)){
+                    br.SetDatabaseDefaults(db);br.Layer=row.Layer;space.AppendEntity(br);tr.AddNewlyCreatedDBObject(br,true);var references=new Dictionary<string,ObjectId>(StringComparer.Ordinal);
+                    foreach(var ad in defs)using(var at=new AttributeReference()){at.SetAttributeFromBlock(ad,br.BlockTransform);br.AttributeCollection.AppendAttribute(at);tr.AddNewlyCreatedDBObject(at,true);var col=required.FirstOrDefault(c=>string.Equals(c.Tag,at.Tag,StringComparison.OrdinalIgnoreCase));if(col==null)continue;int ci=Array.FindIndex(plan.Columns,x=>x.Id==col.Id);bool q=col.Id=="DT"||col.Id=="CD"||col.Id=="TT";
+                        // Geometry quantity ATT is linked even when the table itself is static. Missing quantities leave sample defaults intact.
+                        if(!q||!string.IsNullOrWhiteSpace(fieldPlan.Rows[i][ci].Text)||sample==null)WriteAttribute(db,tr,at,q?fieldPlan.Rows[i][ci]:new TktCell(plan.Rows[i][ci].Text));
+                        references.Add(col.Id,at.ObjectId);}
+                    br.RecordGraphicsModified(true);var rect=Extents(br);var pos=TagPlacement.Place(rect,occupy,h);if(pos.X!=0||pos.Y!=0)br.TransformBy(Matrix3d.Displacement(new Vector3d(pos.X,pos.Y,0)));var actual=Extents(br);double gap=Math.Max(.85*h,.01);if(occupy.Any(x=>!actual.Clear(x,gap-1e-8*Math.Max(1,h))))throw new InvalidOperationException("Không xác minh được khoảng cách ký hiệu; toàn bộ giao dịch hủy.");occupy.Add(actual);result.Add(row.Key,references);
+                }
+            }return result;
+        }
+    }
+}
