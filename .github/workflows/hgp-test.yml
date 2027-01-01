@@ -29,18 +29,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Core/WPF failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: HGP-0.1.12-CORE-WPF-TEST
+          name: HGP-0.1.13-CORE-WPF-TEST
           path: evidence/
           if-no-files-found: error
   source:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: git archive --format=zip -o HGP-0.1.12-TRACKED-SOURCE.zip HEAD incubator/hnl-geometry-properties-pro .github/workflows/hgp-test.yml
+      - run: git archive --format=zip -o HGP-0.1.13-TRACKED-SOURCE.zip HEAD incubator/hnl-geometry-properties-pro .github/workflows/hgp-test.yml
       - uses: actions/upload-artifact@v4
         with:
-          name: HGP-0.1.12-TRACKED-SOURCE
-          path: HGP-0.1.12-TRACKED-SOURCE.zip
+          name: HGP-0.1.13-TRACKED-SOURCE
+          path: HGP-0.1.13-TRACKED-SOURCE.zip
           if-no-files-found: error
   bridges:
     needs: [identity]
@@ -109,7 +109,7 @@ jobs:
         run: |
           dotnet build "incubator/hnl-geometry-properties-pro/src/HgpCad.csproj" -c Release -o out "-p:HgpFramework=${{ matrix.framework }}" "-p:HgpSdk=${{ matrix.sdk }}" "-p:LegacySdkDir=$env:HGP_LEGACY_SDK" "-p:HgpBuildStamp=${{ needs.identity.outputs.stamp }}"
           if ($LASTEXITCODE -ne 0) { throw 'CAD SDK compile failed' }
-          if ((Get-Item out/HNL.HGP.AutoCAD.dll).VersionInfo.FileVersion -ne "0.1.12.0") { throw "Bridge file version mismatch" }
+          if ((Get-Item out/HNL.HGP.AutoCAD.dll).VersionInfo.FileVersion -ne "0.1.13.0") { throw "Bridge file version mismatch" }
           New-Item -ItemType Directory -Force bridge | Out-Null
           Copy-Item out/HNL.HGP.AutoCAD.dll bridge/
           Get-FileHash bridge/HNL.HGP.AutoCAD.dll -Algorithm SHA256 | Format-List
@@ -138,14 +138,14 @@ jobs:
           $stamp = '${{ needs.identity.outputs.stamp }}'
           python "$root/scripts/manifests.py" $root $stamp
           if ($LASTEXITCODE -ne 0) { throw "Manifest generation failed" }
-          "Version: 0.1.12 TEST`nBuild (ICT): $stamp`nCommit: ${{ github.sha }}" | Set-Content "$root/artifacts/BUILD.txt"
+          "Version: 0.1.13 TEST`nBuild (ICT): $stamp`nCommit: ${{ github.sha }}" | Set-Content "$root/artifacts/BUILD.txt"
           if ($LASTEXITCODE -ne 0) { throw 'Manifest generation failed' }
           & "$root/scripts/branding.ps1" -Root $root
           choco install innosetup -y --no-progress --limit-output
           if ($LASTEXITCODE -ne 0) { throw 'Inno install failed' }
           & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" "/DBuildStamp=$stamp" "$root/installer/HGP.Setup.iss"
           if ($LASTEXITCODE -ne 0) { throw 'Inno build failed' }
-          $exe = Get-Item "$root/artifacts/installer/HNL_Geometry_Properties_Pro_0.1.12_TEST_Setup_x64.exe"
+          $exe = Get-Item "$root/artifacts/installer/HNL_Geometry_Properties_Pro_0.1.13_TEST_Setup_x64.exe"
           if ($exe.Length -lt 50000) { throw 'Installer unexpectedly small' }
           $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
           Copy-Item "$root/artifacts/BUILD.txt" "$root/artifacts/installer/BUILD.txt"
@@ -163,6 +163,6 @@ jobs:
           "$hash  $($exe.Name)" | Set-Content "$root/artifacts/installer/SHA256.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: HGP-0.1.12-TEST-SETUP
+          name: HGP-0.1.13-TEST-SETUP
           path: incubator/hnl-geometry-properties-pro/artifacts/installer/
           if-no-files-found: error

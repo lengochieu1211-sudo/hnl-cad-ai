@@ -45,8 +45,10 @@ namespace HNL.HGP {
         public DxfFieldEvidence FromOwner(string owner){var obj=Get(owner);if(obj==null)return new DxfFieldEvidence(new string[0],new string[0],1,false);if(string.IsNullOrEmpty(obj.Extension))return new DxfFieldEvidence(new string[0],new string[0],0,false);
             var ext=Get(obj.Extension);if(ext==null||!ext.IsDictionary)return new DxfFieldEvidence(new string[0],new string[0],1,false);string field;if(!ext.Entries.TryGetValue("ACAD_FIELD",out field))return new DxfFieldEvidence(new string[0],new string[0],0,false);return Walk(field);
         }
-        public DxfFieldEvidence Walk(string root){
-            var refs=new List<string>();var fields=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var todo=new Queue<string>();todo.Enqueue(root);int missing=0;
+        public DxfFieldEvidence FromOwnerAndRoots(string owner,IEnumerable<string> additional){var extra=additional.Where(x=>!string.IsNullOrWhiteSpace(x)).ToList();var obj=Get(owner);int missing=0;if(obj==null)missing++;else if(!string.IsNullOrEmpty(obj.Extension)){var ext=Get(obj.Extension);if(ext==null||!ext.IsDictionary)missing++;else{string field;if(ext.Entries.TryGetValue("ACAD_FIELD",out field))extra.Add(field);}}if(extra.Count==0)return new DxfFieldEvidence(new string[0],new string[0],missing,false);var evidence=WalkMany(extra);return new DxfFieldEvidence(evidence.References,evidence.Fields,evidence.Missing+missing,evidence.Native);}
+        public DxfFieldEvidence Walk(string root){return WalkMany(new[]{root});}
+        public DxfFieldEvidence WalkMany(IEnumerable<string> roots){
+            var refs=new List<string>();var fields=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var todo=new Queue<string>(roots);int missing=0;
             while(todo.Count>0){string id=todo.Dequeue();if(!seen.Add(id))continue;var r=Get(id);if(r==null){missing++;continue;}
                 if(r.IsDictionary){foreach(var child in r.Entries.Values)todo.Enqueue(child);continue;}
                 if(!r.IsField){missing++;continue;}fields.Add(id);

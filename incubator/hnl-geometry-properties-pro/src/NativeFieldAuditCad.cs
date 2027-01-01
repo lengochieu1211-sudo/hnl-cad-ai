@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
@@ -21,7 +22,8 @@ namespace HNL.HGP {
             var db=doc.Database;var ed=doc.Editor;var w=new FieldAuditWindow(entry,dark);CadApp.ShowModalWindow(w);if(!w.Confirmed||w.Options==null)return;
             if(w.PreviewRepair){NativeRepairPreviewCad.Run(doc,true,dark);return;}
             var o=w.Options;if(!(o.Error||o.Duplicate||o.MissingGeometry||o.MissingBlock||o.Filter)){ed.WriteMessage("\nChưa chọn kiểm tra.");return;}
-            DxfFieldGraph graph=w.DeepDxf?NativeDxfSnapshot.Read(doc):null;NativeBasCad.Scan ix;var rows=new List<FieldOwnerRow>();var sourceNames=new HashSet<string>(StringComparer.Ordinal);var geomNames=new HashSet<string>(StringComparer.Ordinal);var blocks=new HashSet<string>(StringComparer.Ordinal);
+            bool deep=w.DeepDxf;if(o.InternalDuplicate&&!deep){if(System.Windows.MessageBox.Show("CFA trùng nội bộ cần kiểm đếm Field vật lý qua DXF tạm cục bộ. Bật kiểm tra sâu?","HGP CFA",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No)==System.Windows.MessageBoxResult.Yes)deep=true;else{o.InternalDuplicate=false;ed.WriteMessage("\nKhông kiểm tra trùng nội bộ khi chưa đối chiếu DXF.");}}
+            DxfFieldGraph graph=deep?NativeDxfSnapshot.Read(doc):null;NativeBasCad.Scan ix;var rows=new List<FieldOwnerRow>();var sourceNames=new HashSet<string>(StringComparer.Ordinal);var geomNames=new HashSet<string>(StringComparer.Ordinal);var blocks=new HashSet<string>(StringComparer.Ordinal);
             using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
                 ix=NativeBasCad.Index(db,tr);if(ix.Parent.Count>500000)throw new InvalidOperationException("Bản vẽ quá lớn cho kiểm tra toàn bộ ở C# TEST; dùng lệnh gốc.");
                 foreach(var pair in ix.Parent){var e=tr.GetObject(pair.Key,OpenMode.ForRead,false) as Entity;if(e==null)continue;
@@ -33,8 +35,11 @@ namespace HNL.HGP {
                     AuditFieldState state=AuditFieldState.None;string[] refs=new string[0];
                     if(IsSource(kind)){
                         sourceNames.Add(root);var extra=new List<ObjectId>();bool unsupported=false;
-                        var ml=e as MLeader;if(ml!=null){try{using(var m=ml.MText){if(m!=null)text=m.Text;else unsupported=true;}}catch{unsupported=true;}}
-                        var tb=e as Table;if(tb!=null){try{if((long)tb.Rows.Count*tb.Columns.Count>100000)unsupported=true;else for(int r=0;r<tb.Rows.Count;r++)for(int c=0;c<tb.Columns.Count;c++){var fid=tb.FieldId(r,c);if(!fid.IsNull)extra.Add(fid);text+=tb.Cells[r,c].TextString+"\n";}}catch{unsupported=true;}}
+                        var ml=e as MLeader;if(ml!=null){var data=new StringBuilder();try{
+                            if(ml.ContentType==ContentType.MTextContent){using(var m=ml.MText){if(m==null)unsupported=true;else{data.Append(m.Text);var fid=m.GetField();if(!fid.IsNull)extra.Add(fid);}}}
+                            else if(ml.ContentType==ContentType.BlockContent){var def=tr.GetObject(ml.BlockContentId,OpenMode.ForRead,false) as BlockTableRecord;if(def==null)unsupported=true;else foreach(ObjectId aid in def){var ad=tr.GetObject(aid,OpenMode.ForRead,false) as AttributeDefinition;if(ad==null||ad.Constant)continue;try{using(var at=ml.GetBlockAttribute(aid)){if(at==null){unsupported=true;continue;}data.Append(at.TextString).Append('\n');var fid=at.GetField();if(!fid.IsNull)extra.Add(fid);}}catch{unsupported=true;}}}
+                            text=data.ToString();}catch{unsupported=true;}}
+                        var tb=e as Table;if(tb!=null){var data=new StringBuilder();try{if((long)tb.Rows.Count*tb.Columns.Count>100000)unsupported=true;else for(int rr=0;rr<tb.Rows.Count;rr++)for(int cc=0;cc<tb.Columns.Count;cc++){var contents=tb.Cells[rr,cc].Contents;foreach(CellContent item in contents){try{var fid=item.FieldId;if(!fid.IsNull)extra.Add(fid);}catch{unsupported=true;}try{if(data.Length<1048576)data.Append(item.TextString).Append('\n');else unsupported=true;}catch{unsupported=true;}}}text=data.ToString();}catch{unsupported=true;}}
                         var read=NativeBasCad.Read(e,ix,tr,extra,false,graph);
                         state=read.HadError?AuditFieldState.Error:(read.Missing>0||read.Failures>0||read.HadSuspect||unsupported)?AuditFieldState.Suspect:read.HasNative?AuditFieldState.Healthy:AuditFieldState.None;
                         refs=read.RawIds.Select(H).ToArray();
@@ -51,7 +56,7 @@ namespace HNL.HGP {
             foreach(var refId in result.Combined){ObjectId id,parent;if(!lookup.TryGetValue(refId,out id)||!ix.Parent.TryGetValue(id,out parent)||!ix.Active.Contains(parent)){off++;continue;}output.Add(parent);}
             if(output.Count>0)ed.SetImpliedSelection(output.ToArray());
             ed.WriteMessage("\nHGP C# TEST: CFE="+result.Errors.Length+" | CFA="+result.Duplicates.Length+" | CFL="+result.MissingGeometry.Length+" | CFB="+result.MissingBlocks.Length+" | CFS="+result.Filtered.Length+" | Chọn="+output.Count+" | Ngoài layout="+off);
-            ed.WriteMessage(graph==null?"\nChỉ đọc Field code/child; chọn kiểm tra sâu DXF để kiểm đếm con trỏ rõ hơn.":"\nĐã đối chiếu DXF tạm 331/97 và Field con; cell nhiều nội dung, sửa Field và MLeader Block vẫn cần đối chiếu.");
+            ed.WriteMessage(graph==null?"\nChỉ đọc Field code/child; chọn kiểm tra sâu DXF để kiểm đếm con trỏ rõ hơn.":"\nĐã đối chiếu DXF tạm 331/97 và Field con; đã đọc các nội dung ô Table và MLeader Attribute; kết quả vẫn cần nghiệm thu trên CAD thật.");
         }
     }
 }

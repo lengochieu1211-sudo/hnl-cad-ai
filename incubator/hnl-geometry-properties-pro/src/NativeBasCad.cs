@@ -46,10 +46,9 @@ namespace HNL.HGP {
                     Field[] children=field.GetChildren();if(children!=null)foreach(var child in children)using(child){if(!child.ObjectId.IsNull)q.Enqueue(child.ObjectId);else r.Failures++;}
                 }catch{r.Failures++;}
             }
-            if(graph!=null){var evidence=graph.FromOwner(owner.Handle.ToString());if(evidence.Native||evidence.Missing>0||extra!=null&&extra.Any()){
-                var evs=new List<DxfFieldEvidence>{evidence};if(extra!=null)foreach(var id in extra)if(!id.IsNull)evs.Add(graph.Walk(id.Handle.ToString()));
-                r.Ids.Clear();r.RawIds.Clear();r.HasNative=evs.Any(e=>e.Native);r.Missing=evs.Sum(e=>e.Missing);
-                foreach(string handle in evs.SelectMany(e=>e.References)){ObjectId obj;if(x.Handles.TryGetValue(handle,out obj)){r.Ids.Add(obj);r.RawIds.Add(obj);}else r.Missing++;}
+            if(graph!=null){var evidence=graph.FromOwnerAndRoots(owner.Handle.ToString(),(extra??new ObjectId[0]).Where(id=>!id.IsNull).Select(id=>id.Handle.ToString()));if(evidence.Native||evidence.Missing>0){
+                r.Ids.Clear();r.RawIds.Clear();r.HasNative=evidence.Native;r.Missing=evidence.Missing;
+                foreach(string handle in evidence.References){ObjectId obj;if(x.Handles.TryGetValue(handle,out obj)){r.Ids.Add(obj);r.RawIds.Add(obj);}else r.Missing++;}
             }}
             if(!r.HasNative&&xdata){
                 try{using(var xd=owner.GetXDataForApplication("HNL_ATT_LINK_V1"))if(xd!=null)foreach(TypedValue t in xd){if(t.TypeCode!=(int)DxfCode.ExtendedDataHandle)continue;ObjectId id;if(x.Handles.TryGetValue(Convert.ToString(t.Value,CultureInfo.InvariantCulture),out id)){r.Ids.Add(id);r.RawIds.Add(id);}else r.Missing++;}}catch{r.Failures++;}
