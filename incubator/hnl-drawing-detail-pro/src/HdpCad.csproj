@@ -5,14 +5,14 @@
     <TargetFramework>$(HdpFramework)</TargetFramework>
     <AssemblyName>HNL.HDP.AutoCAD</AssemblyName>
     <RootNamespace>HNL.HDP</RootNamespace>
-    <Version>0.1.4</Version><AssemblyVersion>0.1.4.0</AssemblyVersion>
-    <FileVersion>0.1.4.0</FileVersion><UseWPF>true</UseWPF>
+    <Version>0.1.5</Version><AssemblyVersion>0.1.5.0</AssemblyVersion>
+    <FileVersion>0.1.5.0</FileVersion><UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="HdpCore.cs;HdpWindow.cs;HdpCad.cs;HdpObserved.cs;HdpSection.cs;HdpSectionWindow.cs" />
+    <Compile Include="HdpCore.cs;HdpWindow.cs;HdpCad.cs;HdpObserved.cs;HdpSection.cs;HdpSectionWindow.cs;HdpArchitecture.cs" />
     
   </ItemGroup>
   <ItemGroup Condition="'$(HdpFramework)'=='net40' Or '$(HdpFramework)'=='net45' Or '$(HdpFramework)'=='net46' Or '$(HdpFramework)'=='net47' Or '$(HdpFramework)'=='net48'">

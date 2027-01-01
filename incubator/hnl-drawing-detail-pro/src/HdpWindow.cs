@@ -14,7 +14,7 @@ namespace HNL.HDP
 {
     public static class HdpBuildInfo
     {
-        public const string Version="v0.1.4 TEST";
+        public const string Version="v0.1.5 TEST";
         public static readonly string BuildText=ReadBuildText();
         public static string WindowTitle {get{return "HNL Drawing Detail Pro • "+BuildText;}}
         public static string VersionLabel {get{return Version+" • Cập nhật "+BuildText;}}

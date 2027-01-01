@@ -138,10 +138,32 @@ static class Program
             Require(rr.Marks.Count==3&&Math.Abs(rr.Marks[0].Xmm-1250.5)<1e-5&&Math.Abs(rr.Marks[1].Xmm-3600.1)<1e-5&&Math.Abs(rr.Marks[2].Xmm-7750.9)<1e-5,"rotated trace and unit intersections");
             Require(Math.Abs(rr.LengthMm-8000)<1e-5&&rr.FloorMm==-100&&rr.CeilingMm==2800,"rotated trace explicit levels");
         }
+        Reject(()=>ArchPlanner.Build(section,new ArchOptions(),null),"unconfirmed sample assembly");
+        Reject(()=>ArchPlanner.Build(section,new ArchOptions{Confirmed=true},null),"uncertain crossings not confirmed");
+        var ao=new ArchOptions{Confirmed=true,AllowUncertain=true};
+        ao.Openings.Add(new ExplicitOpening(3000,0,2100));
+        var arch=ArchPlanner.Build(section,ao,null);
+        Require(arch.Architecture!=null&&arch.Architecture.Legend.Length==3,"full architectural groups");
+        var ab=arch.Architecture.Bands;
+        Require(ab.Any(x=>x.Kind==MaterialKind.WallCore)&&ab.Any(x=>x.Kind==MaterialKind.WallPlaster)&&ab.Any(x=>x.Kind==MaterialKind.FloorFinish)&&ab.Any(x=>x.Kind==MaterialKind.FloorScreed)&&ab.Any(x=>x.Kind==MaterialKind.Concrete)&&ab.Any(x=>x.Kind==MaterialKind.CeilingBoard)&&ab.Any(x=>x.Kind==MaterialKind.AirCavity),"all explicit material strata");
+        Require(arch.Architecture.OpeningGaps.Count==1&&arch.Architecture.OpeningGaps[0].B==0&&arch.Architecture.OpeningGaps[0].T==2100,"explicit opening exact heights");
+        Require(arch.PaperPlan.Bounds.B==-190&&arch.PaperPlan.Bounds.T==3412.5,"actual floor and ceiling envelope");
+        foreach(var band in ab){
+            Require(band.Bounds.L>=arch.PaperPlan.Bounds.L&&band.Bounds.R<=arch.PaperPlan.Bounds.R&&band.Bounds.B>=arch.PaperPlan.Bounds.B&&band.Bounds.T<=arch.PaperPlan.Bounds.T,"material inside paper source");
+            foreach(var gap in arch.Architecture.OpeningGaps)Require(Math.Min(band.Bounds.R,gap.R)<=Math.Max(band.Bounds.L,gap.L)+1e-6||Math.Min(band.Bounds.T,gap.T)<=Math.Max(band.Bounds.B,gap.B)+1e-6,"opening void not filled");
+        }
+        for(int i=0;i<ab.Count;i++)for(int j=i+1;j<ab.Count;j++)Require(Math.Min(ab[i].Bounds.R,ab[j].Bounds.R)<=Math.Max(ab[i].Bounds.L,ab[j].Bounds.L)+1e-6||Math.Min(ab[i].Bounds.T,ab[j].Bounds.T)<=Math.Max(ab[i].Bounds.B,ab[j].Bounds.B)+1e-6,"no overlapping material interiors");
+        var solid=ArchPlanner.Build(section,new ArchOptions{Confirmed=true,AllowUncertain=true,Suspended=false},null);
+        Require(solid.Architecture.Bands.Any(x=>x.Kind==MaterialKind.CeilingPlaster)&&!solid.Architecture.Bands.Any(x=>x.Kind==MaterialKind.AirCavity),"solid ceiling plaster no suspended void");
+        var badOpen=new ArchOptions{Confirmed=true,AllowUncertain=true};badOpen.Openings.Add(new ExplicitOpening(3100,0,2100));
+        Reject(()=>ArchPlanner.Build(section,badOpen,null),"opening wrong center");
+        var above=new ArchOptions{Confirmed=true,AllowUncertain=true};above.Openings.Add(new ExplicitOpening(3000,0,3200));Reject(()=>ArchPlanner.Build(section,above,null),"opening in cavity rejected");
+        var overlap=new ArchOptions{Confirmed=true,AllowUncertain=true,WallCore=3000};Reject(()=>ArchPlanner.Build(section,overlap,null),"overlapping confirmed walls rejected");
+        Reject(()=>ArchPlanner.Build(section,new ArchOptions{Confirmed=true,AllowUncertain=true,WallCore=double.NaN},null),"invalid thickness");
         // Rasterize the real WPF window from the same source as the AutoCAD
         // command. This is UI smoke evidence, not AutoCAD runtime evidence.
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};string dest=args.Length>0?args[0]:"evidence";Directory.CreateDirectory(dest);
-        Require(HdpFixtureSvg.Save(dest)==2,"fixture generated from real planner: 4 tiles, trace gap");
+        Require(HdpFixtureSvg.Save(dest)==4,"fixture generated from real planner: 4 tiles, trace gap");
         var window=new DetailWindow(rect,new[]{"HDP-00","HDP-K01"},4);window.Show();Drain(window);
         Require(window.FooterVisible(),"footer fully visible at initial size");
         Require(window.Title==HdpBuildInfo.WindowTitle&&window.Title.StartsWith("HNL Drawing Detail Pro • "),"HCF identity title");
@@ -157,7 +179,7 @@ static class Program
         window.TestInvalidScale();Require(!window.CreateArmed&&!window.Build(),"invalid scale gate");Drain(window);Require(window.PreviewGeometryValid&&window.PreviewTileCount==0,"invalid plan clears canvas and gates create");Save(window,Path.Combine(dest,"HDP-invalid-input.png"));
         window.Width=760;window.Height=480;Drain(window);Require(window.FooterVisible(),"footer fully visible at minimum size");Save(window,Path.Combine(dest,"HDP-min-window.png"));
         window.Close();
-        var sw=new SectionWindow(sa,sb,look,segs,2,4,new string[0]);sw.Show();Drain(sw);Require(!sw.CreateArmed&&!sw.Build(),"section requires explicit levels");sw.TestLevels("0","3000");Require(sw.Build()&&sw.CreateArmed,"section native preview");Require(sw.ApprovedSection().Marks.Count==3&&sw.ApprovedSection().PaperPlan.Sheets.Count==1,"Create section uses approved exact result");Drain(sw);Save(sw,Path.Combine(dest,"HDP-section-from-plan.png"));SaveNativeWindow(sw,Path.Combine(dest,"HDP-section-native-title.png"));sw.TestLevels("0","");Require(!sw.CreateArmed,"section stale input gate");sw.Close();app.Shutdown();
+        var sw=new SectionWindow(sa,sb,look,segs,2,4,new string[0]);sw.Show();Drain(sw);Require(!sw.CreateArmed&&!sw.Build(),"section requires explicit levels");sw.TestLevels("0","3000");Require(sw.Build()&&sw.CreateArmed,"section native preview");Require(sw.ApprovedSection().Marks.Count==3&&sw.ApprovedSection().PaperPlan.Sheets.Count==1,"Create section uses approved exact result");Drain(sw);Save(sw,Path.Combine(dest,"HDP-section-from-plan.png"));SaveNativeWindow(sw,Path.Combine(dest,"HDP-section-native-title.png"));sw.TestArchitecture(false);Require(!sw.Build()&&!sw.CreateArmed,"architecture requires confirmation");sw.TestOpening("3000;0;2100");sw.TestArchitecture(true);Require(sw.Build()&&sw.IsArchitecturePreview&&sw.CreateArmed,"architectural preview accepted");Drain(sw);Save(sw,Path.Combine(dest,"HDP-architectural-preview.png"));SaveNativeWindow(sw,Path.Combine(dest,"HDP-architectural-native.png"));sw.TestLevels("0","");Require(!sw.CreateArmed,"section stale input gate");sw.Close();app.Shutdown();
         Console.WriteLine("HDP title: "+window.Title);
         Console.WriteLine("HDP build: "+HdpBuildInfo.VersionLabel);
         Console.WriteLine("HDP core + native WPF: "+checks+"/"+checks+" PASS");

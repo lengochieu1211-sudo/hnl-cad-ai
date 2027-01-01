@@ -122,7 +122,7 @@ namespace HNL.HDP
             var section=window.Result;var names=ReadNames(db);
             if(section.PaperPlan.Sheets.Any(x=>names.Contains(x.Name)))throw new InvalidOperationException("Tên layout vừa thay đổi; chọn lại.");
             using(var ps=PreparePlot(section.PaperPlan))CreateAll(db,section.PaperPlan,ps,section);
-            ed.WriteMessage("\nHDP: Đã tạo mặt cắt sơ đồ A–A, "+section.Marks.Count+" giao tuyến từ dữ liệu chọn và cao độ nhập tay. Không phải mặt cắt kết cấu; kiểm tra layout, UNDO để hoàn tác.");
+            ed.WriteMessage("\nHDP: Đã tạo "+(section.Architecture!=null?"mặt cắt cấu tạo theo thông số xác nhận":"mặt cắt sơ đồ")+" A–A, "+section.Marks.Count+" giao tuyến. Không phải thiết kế kết cấu; kiểm tra layout, UNDO để hoàn tác.");
         }
         static HashSet<string> ReadNames(Database db)
         {
@@ -202,8 +202,8 @@ namespace HNL.HDP
                         if(entity!=null)throw new InvalidOperationException("Layout mới có viewport mặc định ngoài dự kiến; đã hủy.");
                     }
                     if(section==null)AddViewport(db,tr,ps,sh,viewLayer);
-                    DrawSheet(db,tr,ps,p,sh,frameLayer,noteLayer,styleId,dimStyleId,section!=null);
-                    if(section!=null)DrawSection(db,tr,ps,sh,section,frameLayer,noteLayer,styleId);
+                    DrawSheet(db,tr,ps,p,sh,frameLayer,noteLayer,styleId,dimStyleId,section!=null,section!=null&&section.Architecture!=null);
+                    if(section!=null){if(section.Architecture!=null)DrawArchitecture(db,tr,ps,sh,section,frameLayer,noteLayer,styleId,dimStyleId);else DrawSection(db,tr,ps,sh,section,frameLayer,noteLayer,styleId);}
                 }
                 tr.Commit();
             }
@@ -250,6 +250,40 @@ namespace HNL.HDP
             dim.Dimdec=1;dim.Dimlunit=2;dim.Dimtfill=0;dim.Dimtsz=slash?2.5:0;
             Add(tr,ps,dim,layer);
         }
+        static void HatchBand(Database db,Transaction tr,BlockTableRecord ps,Rect r,MaterialKind kind,ObjectId layer)
+        {
+            var pl=new Polyline(4);pl.SetDatabaseDefaults(db);
+            pl.AddVertexAt(0,new Point2d(r.L,r.B),0,0,0);pl.AddVertexAt(1,new Point2d(r.R,r.B),0,0,0);pl.AddVertexAt(2,new Point2d(r.R,r.T),0,0,0);pl.AddVertexAt(3,new Point2d(r.L,r.T),0,0,0);pl.Closed=true;
+            pl.LineWeight=kind==MaterialKind.Concrete||kind==MaterialKind.WallCore?LineWeight.LineWeight035:LineWeight.LineWeight013;
+            Add(tr,ps,pl,layer);
+            if(kind==MaterialKind.AirCavity)return;
+            var hatch=new Hatch();hatch.SetDatabaseDefaults(db);Add(tr,ps,hatch,layer);hatch.Associative=false;
+            string pattern=Math.Min(r.Width,r.Height)<0.45?"SOLID":kind==MaterialKind.Concrete?"AR-CONC":kind==MaterialKind.WallCore?"ANSI31":kind==MaterialKind.WallPlaster||kind==MaterialKind.CeilingPlaster?"ANSI32":"ANSI31";
+            hatch.SetHatchPattern(HatchPatternType.PreDefined,pattern);
+            hatch.PatternScale=Math.Max(0.5,Math.Min(1.0,Math.Min(r.Width,r.Height)/8));
+            hatch.PatternAngle=kind==MaterialKind.WallCore?0:Math.PI/2;
+            hatch.AppendLoop(HatchLoopTypes.External,new ObjectIdCollection(new[]{pl.ObjectId}));hatch.EvaluateHatch(true);
+        }
+        static void DrawArchitecture(Database db,Transaction tr,BlockTableRecord ps,Sheet sh,SectionResult section,ObjectId frame,ObjectId note,ObjectId style,ObjectId dimStyle)
+        {
+            var model=section.Architecture;var plan=section.PaperPlan;
+            foreach(var band in model.Bands){
+                var r=band.Bounds;
+                HatchBand(db,tr,ps,new Rect(sh.PaperX(r.L),sh.PaperY(r.B),sh.PaperX(r.R),sh.PaperY(r.T)),band.Kind,frame);
+            }
+            foreach(var gap in model.OpeningGaps){
+                double x=sh.PaperX(gap.L),y=sh.PaperY(gap.B),yy=sh.PaperY(gap.T);
+                // Opening itself remains void; a small note locates declared gap without a false solid.
+                Text(db,tr,ps,x+1,y+(yy-y)/2,1.6,"LỖ MỞ",note,style);
+            }
+            double x0=sh.PaperX(0),x1=sh.PaperX(model.TraceLengthMm),sf=sh.PaperY(model.FloorMm),sc=sh.PaperY(model.CeilingMm);
+            Dim(db,tr,ps,Pt(x0,sh.PaperViewport.B),Pt(x1,sh.PaperViewport.B),Pt((x0+x1)/2,sh.PaperViewport.B-8),sh.Denominator,plan.Settings.Slash,note,dimStyle);
+            Dim(db,tr,ps,Pt(sh.PaperViewport.L,sf),Pt(sh.PaperViewport.L,sc),Pt(sh.PaperViewport.L-8,(sf+sc)/2),sh.Denominator,plan.Settings.Slash,note,dimStyle);
+            Text(db,tr,ps,sh.PaperViewport.L+1,sf+2,2.0,"SÀN "+model.FloorMm.ToString("0.##",CultureInfo.InvariantCulture)+" mm",note,style);
+            Text(db,tr,ps,sh.PaperViewport.L+1,sc+2,2.0,"TRẦN "+model.CeilingMm.ToString("0.##",CultureInfo.InvariantCulture)+" mm",note,style);
+            // The figure envelope reserves 20 mm above for material key, even at fit limit.
+            for(int i=0;i<model.Legend.Length;i++)Text(db,tr,ps,15,plan.PaperHeight-13-4*i,2.2,model.Legend[i],note,style);
+        }
         static void DrawSection(Database db,Transaction tr,BlockTableRecord ps,Sheet sh,SectionResult section,ObjectId frame,ObjectId note,ObjectId style)
         {
             Rect f=sh.PaperViewport;
@@ -263,20 +297,20 @@ namespace HNL.HDP
             Text(db,tr,ps,f.L,f.B+2,2.5,"SÀN "+section.FloorMm.ToString("0.##",CultureInfo.InvariantCulture)+" mm",note,style);
             Text(db,tr,ps,f.L,f.T+7,2.2,"SƠ ĐỒ GIAO TUYẾN • CAO ĐỘ NHẬP TAY • KHÔNG PHẢI MẶT CẮT KẾT CẤU",note,style);
         }
-        static void DrawSheet(Database db,Transaction tr,BlockTableRecord ps,Plan p,Sheet s,ObjectId frame,ObjectId note,ObjectId style,ObjectId dimStyle,bool derived)
+        static void DrawSheet(Database db,Transaction tr,BlockTableRecord ps,Plan p,Sheet s,ObjectId frame,ObjectId note,ObjectId style,ObjectId dimStyle,bool derived,bool architecture)
         {
             double w=p.PaperWidth,h=p.PaperHeight;
             Box(db,tr,ps,new Rect(10,10,w-10,h-10),frame);Box(db,tr,ps,new Rect(10,10,w-10,45),frame);
             Line(db,tr,ps,w-108,10,w-108,45,frame);Line(db,tr,ps,w-108,26,w-10,26,frame);
             Text(db,tr,ps,15,36,3,"HNL TOOL  |  DRAWING DETAIL PRO – TEST",note,style);
             Text(db,tr,ps,15,27,4,p.Settings.Title,note,style);
-            Text(db,tr,ps,15,18,2.7,s.Index?"BẢN TỔNG / CHỈ MỤC":"PHẠM VI "+s.ID+" – "+(derived?"MẶT CẮT SƠ ĐỒ A–A":p.Settings.Section?"MẶT CẮT CÓ SẴN":"MẶT BẰNG"),note,style);
+            Text(db,tr,ps,15,18,2.7,s.Index?"BẢN TỔNG / CHỈ MỤC":"PHẠM VI "+s.ID+" – "+(derived?(architecture?"MẶT CẮT CẤU TẠO A–A":"MẶT CẮT SƠ ĐỒ A–A"):p.Settings.Section?"MẶT CẮT CÓ SẴN":"MẶT BẰNG"),note,style);
             Text(db,tr,ps,15,12,2.15,p.Settings.Note,note,style);
             Text(db,tr,ps,w-104,34,3,s.Name,note,style);
             Text(db,tr,ps,w-104,20,3,"TỶ LỆ 1:"+s.Denominator+"   |   A"+p.Settings.Paper,note,style);
             Text(db,tr,ps,w-104,13,2.3,"IN 1:1 · PHẠM VI WCS XY",note,style);
             Rect f=s.PaperViewport;
-            if(p.Settings.Dimensions&&!s.Index){
+            if(p.Settings.Dimensions&&!s.Index&&!architecture){
                 Text(db,tr,ps,12,48,2.3,"DIM: KÍCH THƯỚC PHẠM VI, KHÔNG PHẢI KÍCH THƯỚC CẤU KIỆN",note,style);
                 Dim(db,tr,ps,Pt(f.L,f.B),Pt(f.R,f.B),Pt(f.X,f.B-8),s.Denominator,p.Settings.Slash,note,dimStyle);
                 Dim(db,tr,ps,Pt(f.L,f.B),Pt(f.L,f.T),Pt(f.L-8,f.Y),s.Denominator,p.Settings.Slash,note,dimStyle);

@@ -27,8 +27,8 @@ namespace HNL.HDP
         public readonly bool Reverse;
         public readonly int Ambiguous,Unsupported;
         public readonly List<SectionMark> Marks;
-        public readonly Plan PaperPlan;
-        public SectionResult(double length,double floor,double ceiling,bool reverse,int ambiguous,int unsupported,List<SectionMark> marks,Plan paper){LengthMm=length;FloorMm=floor;CeilingMm=ceiling;Reverse=reverse;Ambiguous=ambiguous;Unsupported=unsupported;Marks=marks;PaperPlan=paper;}
+        public readonly Plan PaperPlan;public readonly ArchResult Architecture;
+        public SectionResult(double length,double floor,double ceiling,bool reverse,int ambiguous,int unsupported,List<SectionMark> marks,Plan paper,ArchResult architecture=null){LengthMm=length;FloorMm=floor;CeilingMm=ceiling;Reverse=reverse;Ambiguous=ambiguous;Unsupported=unsupported;Marks=marks;PaperPlan=paper;Architecture=architecture;}
     }
     public static class SectionPlanner
     {

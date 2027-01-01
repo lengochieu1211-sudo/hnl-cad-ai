@@ -5,7 +5,7 @@
     <TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><OutputType>Exe</OutputType>
     <LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
-  <ItemGroup><Compile Include="Program.cs;HdpFixtureSvg.cs;..\src\HdpCore.cs;..\src\HdpWindow.cs;..\src\HdpObserved.cs;..\src\HdpSection.cs;..\src\HdpSectionWindow.cs" />
+  <ItemGroup><Compile Include="Program.cs;HdpFixtureSvg.cs;..\src\HdpCore.cs;..\src\HdpWindow.cs;..\src\HdpObserved.cs;..\src\HdpSection.cs;..\src\HdpSectionWindow.cs;..\src\HdpArchitecture.cs" />
     
   </ItemGroup>
 </Project>
