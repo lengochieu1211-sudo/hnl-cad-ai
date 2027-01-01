@@ -112,6 +112,10 @@ namespace HNL.HDP
                 ObjectId viewLayer=Layer(lt,tr,"HDP-VIEW",false,8),frameLayer=Layer(lt,tr,"HDP-FRAME",true,7),noteLayer=Layer(lt,tr,"HDP-NOTE",true,7);
                 var style=new TextStyleTableRecord{Name=UniqueStyle(st,"HDP_TEXT"),FileName="arial.ttf"};
                 ObjectId styleId=st.Add(style);tr.AddNewlyCreatedDBObject(style,true);
+                var dt=(DimStyleTable)tr.GetObject(db.DimStyleTableId,OpenMode.ForWrite);
+                string dn="HDP_DIM";for(int i=2;dt.Has(dn);i++)dn="HDP_DIM_"+i;
+                var ds=new DimStyleTableRecord{Name=dn,Dimtxsty=styleId,Dimtxt=2.5,Dimasz=2,Dimdec=1,Dimlunit=2,Dimalt=false,Dimtol=false,Dimlim=false};
+                ObjectId dimStyleId=dt.Add(ds);tr.AddNewlyCreatedDBObject(ds,true);
                 int nextPaper=0;
                 foreach(var sh in p.Sheets){
                     // Layout and its paper-space BTR are both created under the
@@ -131,7 +135,7 @@ namespace HNL.HDP
                         if(entity!=null)throw new InvalidOperationException("Layout mới có viewport mặc định ngoài dự kiến; đã hủy.");
                     }
                     AddViewport(db,tr,ps,sh,viewLayer);
-                    DrawSheet(db,tr,ps,p,sh,frameLayer,noteLayer,styleId);
+                    DrawSheet(db,tr,ps,p,sh,frameLayer,noteLayer,styleId,dimStyleId);
                 }
                 tr.Commit();
             }
@@ -171,14 +175,14 @@ namespace HNL.HDP
             var text=new DBText();text.SetDatabaseDefaults(db);text.Position=Pt(x,y);text.Height=height;text.TextStyleId=style;text.TextString=value;
             Add(tr,ps,text,layer);
         }
-        static void Dim(Database db,Transaction tr,BlockTableRecord ps,Point3d a,Point3d b,Point3d line,int den,ObjectId layer,ObjectId style)
+        static void Dim(Database db,Transaction tr,BlockTableRecord ps,Point3d a,Point3d b,Point3d line,int den,ObjectId layer,ObjectId dimStyle)
         {
-            var dim=new AlignedDimension(a,b,line,"<> (mm)",db.Dimstyle);
+            var dim=new AlignedDimension(a,b,line,"<> (mm)",dimStyle);
             dim.SetDatabaseDefaults(db);dim.Dimlfac=den;dim.Dimscale=1;dim.Dimtxt=2.5;dim.Dimasz=2;
-            dim.Dimdec=1;dim.Dimlunit=2;dim.Dimtfill=0;dim.Dimtxsty=style;
+            dim.Dimdec=1;dim.Dimlunit=2;dim.Dimtfill=0;
             Add(tr,ps,dim,layer);
         }
-        static void DrawSheet(Database db,Transaction tr,BlockTableRecord ps,Plan p,Sheet s,ObjectId frame,ObjectId note,ObjectId style)
+        static void DrawSheet(Database db,Transaction tr,BlockTableRecord ps,Plan p,Sheet s,ObjectId frame,ObjectId note,ObjectId style,ObjectId dimStyle)
         {
             double w=p.PaperWidth,h=p.PaperHeight;
             Box(db,tr,ps,new Rect(10,10,w-10,h-10),frame);Box(db,tr,ps,new Rect(10,10,w-10,45),frame);
@@ -193,8 +197,8 @@ namespace HNL.HDP
             Rect f=s.PaperViewport;
             if(p.Settings.Dimensions&&!s.Index){
                 Text(db,tr,ps,12,48,2.3,"DIM: KÍCH THƯỚC PHẠM VI, KHÔNG PHẢI KÍCH THƯỚC CẤU KIỆN",note,style);
-                Dim(db,tr,ps,Pt(f.L,f.B),Pt(f.R,f.B),Pt(f.X,f.B-8),s.Denominator,note,style);
-                Dim(db,tr,ps,Pt(f.L,f.B),Pt(f.L,f.T),Pt(f.L-8,f.Y),s.Denominator,note,style);
+                Dim(db,tr,ps,Pt(f.L,f.B),Pt(f.R,f.B),Pt(f.X,f.B-8),s.Denominator,note,dimStyle);
+                Dim(db,tr,ps,Pt(f.L,f.B),Pt(f.L,f.T),Pt(f.L-8,f.Y),s.Denominator,note,dimStyle);
             }
             if(s.Index){
                 foreach(var detail in p.Sheets.Where(x=>!x.Index)){

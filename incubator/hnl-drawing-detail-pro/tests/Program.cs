@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using HNL.HDP;
+using Rect=HNL.HDP.Rect;
 static class Program
 {
     static int checks;
