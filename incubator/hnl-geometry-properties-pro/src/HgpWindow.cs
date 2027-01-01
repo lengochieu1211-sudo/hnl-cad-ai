@@ -35,7 +35,7 @@ namespace HNL.HGP
             var scaleRow=new DockPanel();var scaleText=new TextBlock{Text="Hệ số",Width=180,VerticalAlignment=VerticalAlignment.Center,Foreground=Muted};DockPanel.SetDock(scaleText,Dock.Left);scaleRow.Children.Add(scaleText);scaleRow.Children.Add(scale);sg.Item2.Children.Add(scaleRow);
             sg.Item2.Children.Add(new TextBlock{Text="L × k · S × k² · V × k³. Với bản vẽ mm, k=0.001 cho m/m²/m³.",Foreground=Muted,TextWrapping=TextWrapping.Wrap,FontSize=11,Margin=new Thickness(0,6,0,0)});
             var full=Panel("Bảng và cấu hình");body.Children.Add(full.Item1);
-            legacy=Button("Mở đầy đủ TKT V101",true);legacy.Width=240;legacy.ToolTip="Mở bản gốc đã xác minh trong DCL: bảng, Block Attribute, Field, Excel, cấu hình TXT.";
+            legacy=Button("TKT · Bảng và cấu hình V101",true);legacy.Width=240;legacy.ToolTip="Mở bản gốc đã xác minh trong DCL: bảng, Block Attribute, Field, Excel, cấu hình TXT.";
             legacy.Click+=(s,e)=>Choose("TKT");full.Item2.Children.Add(legacy);
             var detail=new TextBlock{Text=payloadReady?"Các lệnh đầy đủ chạy bằng hộp thoại gốc.":payloadMessage,FontSize=11,Foreground=Muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,0)};full.Item2.Children.Add(detail);
             Group(body,"Kiểm tra và quản lý Field",new[]{"CFM|Quản lý tổng hợp","CFA|Trùng lặp","CFE|Lỗi","CFL|Liên kết","CFB|Block","CFS|Lọc Field"});
@@ -46,7 +46,7 @@ namespace HNL.HGP
         }
         void Group(StackPanel body,string title,string[] items){
             var g=Panel(title);body.Children.Add(g.Item1);var row=new WrapPanel();g.Item2.Children.Add(row);
-            foreach(string item in items){var pair=item.Split('|');string command=pair[0];var b=Button(pair[1],false);b.Padding=new Thickness(8,0,8,0);b.MinWidth=120;b.Margin=new Thickness(3,2,3,2);b.ToolTip="HGP_"+command;b.Click+=(s,e)=>Choose(command);routes.Add(b);row.Children.Add(b);}
+            foreach(string item in items){var pair=item.Split('|');string command=pair[0];var b=Button(command+" · "+pair[1],false);b.Padding=new Thickness(8,0,8,0);b.MinWidth=120;b.Margin=new Thickness(3,2,3,2);b.ToolTip="Lệnh gốc: "+command+(command=="CFM"?", APFIELD":command=="BAS"?", HNLATTSEL, HNLSEL":"")+" · Lối tắt an toàn: HGP_"+command;b.Click+=(s,e)=>Choose(command);routes.Add(b);row.Children.Add(b);}
         }
         void Choose(string command){if(!PayloadReady)return;LegacyCommand=command;Exit(HgpAction.Legacy);}
         public bool PayloadReady{get;private set;}public bool LegacyEnabled{get{return legacy.IsEnabled;}}
