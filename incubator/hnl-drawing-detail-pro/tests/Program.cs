@@ -76,6 +76,7 @@ static class Program
             foreach(var detail in plan.Sheets.Skip(1)){
                 Require(detail.Source.L>=region.L-eps&&detail.Source.R<=region.R+eps&&detail.Source.B>=region.B-eps&&detail.Source.T<=region.T+eps,"property source containment");
                 Require(Math.Abs(detail.PaperViewport.Width-detail.Source.Width*unit/denom)<1e-6&&Math.Abs(detail.PaperViewport.Height-detail.Source.Height*unit/denom)<1e-6,"property exact physical ratio");
+                Require(Math.Abs(detail.PaperX(detail.Source.X)-detail.PaperViewport.X)<1e-7&&Math.Abs(detail.PaperY(detail.Source.Y)-detail.PaperViewport.Y)<1e-7,"property center exact");
                 Require(detail.PaperViewport.L>=25-1e-6&&detail.PaperViewport.R<=w-25+1e-6&&detail.PaperViewport.B>=62-1e-6&&detail.PaperViewport.T<=h-20+1e-6,"property frame and DIM margin");
                 Require(indexSheet.PaperX(detail.Source.L)>=indexSheet.PaperViewport.L-1e-6&&indexSheet.PaperX(detail.Source.R)<=indexSheet.PaperViewport.R+1e-6&&indexSheet.PaperY(detail.Source.B)>=indexSheet.PaperViewport.B-1e-6&&indexSheet.PaperY(detail.Source.T)<=indexSheet.PaperViewport.T+1e-6,"property index projection inside");
             }
@@ -95,6 +96,48 @@ static class Program
         Reject(()=>Planner.Build(rect,new Options{MillimetersPerUnit=1,Denominator=5001},null),"scale limit");
         Reject(()=>Planner.Build(new Rect(0,0,100000000,100000000),new Options{MillimetersPerUnit=1,Denominator=1},null),"tile explosion");
         Reject(()=>Planner.Build(new Rect(0,0,10,10),new Options{MillimetersPerUnit=1,Denominator=5000},null),"too small to print");
+        var obs=new ObservedModel(new[]{new ObservedExtent(0,0,0,100)},true,0);
+        Require(obs.Classify(new Rect(-1,-1,1,1))==ObservedStatus.IntersectsExtent,"zero-width extent intersects");
+        Require(obs.Classify(new Rect(10,10,20,20))==ObservedStatus.VerifiedNoExtent,"verified no extents");
+        var incomplete=new ObservedModel(obs.Extents,false,1);
+        Require(incomplete.Classify(new Rect(10,10,20,20))==ObservedStatus.Unknown,"unknown extent never empty");
+        var filtered=SelectionPlanner.Filter(p,new[]{p.Sheets[1].ID});
+        Require(filtered.Sheets.Count==p.Sheets.Count-1&&filtered.Sheets[0].Name==p.Sheets[0].Name&&filtered.Sheets[1].ID==p.Sheets[2].ID,"explicit tile filter stable names/index");
+        Require(SelectionPlanner.Filter(p,null).Sheets.Count==p.Sheets.Count,"no automatic omission");
+        Reject(()=>SelectionPlanner.Filter(p,p.Sheets.Where(x=>!x.Index).Select(x=>x.ID)),"cannot omit all tiles");
+        Reject(()=>SelectionPlanner.Filter(p,new[]{"not-existing"}),"stale tile ID");
+        var segs=new[]{
+            new TraceSegment(new P2(1000,-100),new P2(1000,100),"L1"),
+            new TraceSegment(new P2(1000,-100),new P2(1000,100),"duplicate"),
+            new TraceSegment(new P2(3000,0),new P2(3000,100),"endpoint"),
+            new TraceSegment(new P2(5000,-100),new P2(5000,100),"L2"),
+            new TraceSegment(new P2(4000,0),new P2(4500,0),"collinear"),
+            new TraceSegment(new P2(9000,-100),new P2(9000,100),"outside"),
+            new TraceSegment(new P2(0,900),new P2(8000,900),"parallel")};
+        var sa=new P2(0,0);var sb=new P2(8000,0);var look=new P2(1000,1000);
+        var section=SectionPlanner.Build(sa,sb,look,segs,2,1,0,3000,50,3,"HDP_AA","A–A","",true,null);
+        Require(section.Marks.Count==3&&section.Ambiguous==1&&section.Unsupported==2,"section valid intersections/unknown counts");
+        Require(Math.Abs(section.Marks[0].Xmm-1000)<1e-6&&section.Marks[0].Sources.Length==2&&section.Marks[1].Touch,"dedupe and endpoint marker");
+        Require(Math.Abs(section.Marks[2].Xmm-5000)<1e-6&&section.LengthMm==8000&&section.CeilingMm==3000,"exact distance and explicit level");
+        Require(!section.Reverse&&section.PaperPlan.Sheets.Count==1&&Math.Abs(section.PaperPlan.Sheets[0].PaperViewport.Width-160)<1e-6,"single scaled paper section");
+        var rev=SectionPlanner.Build(sa,sb,new P2(1000,-1000),segs,0,1,0,3000,50,3,"HDP_AA","A–A","",false,null);
+        Require(rev.Reverse&&Math.Abs(rev.Marks[0].Xmm-3000)<1e-6&&Math.Abs(rev.Marks[2].Xmm-7000)<1e-6&&!rev.PaperPlan.Settings.Slash,"reverse look direction");
+        Reject(()=>SectionPlanner.Build(sa,sb,new P2(1000,0),segs,0,1,0,3000,50,3,"A","A","",true,null),"look on trace");
+        Reject(()=>SectionPlanner.Build(sa,sb,look,segs,0,1,3000,0,50,3,"A","A","",true,null),"invalid levels");
+        Reject(()=>SectionPlanner.Build(sa,sb,look,new TraceSegment[0],0,1,0,3000,50,3,"A","A","",true,null),"no crossings");
+        Reject(()=>SectionPlanner.Build(sa,sb,look,segs,0,1,0,3000,1,3,"A","A","",true,null),"section not fit");
+        for(int i=0;i<100;i++){
+            double angle=i*0.173,ux=Math.Cos(angle),uy=Math.Sin(angle),nx=-uy,ny=ux,unit=units[i%5],len=8000/unit;
+            double ox=123.45,oy=-987.65;var ra=new P2(ox,oy);var rb=new P2(ox+ux*len,oy+uy*len);var rl=new P2(ox+nx*20/unit,oy+ny*20/unit);
+            var generated=new List<TraceSegment>();
+            foreach(double pos in new[]{1250.5,3600.1,7750.9}){
+                double cx=ox+ux*pos/unit,cy=oy+uy*pos/unit;
+                generated.Add(new TraceSegment(new P2(cx-nx*100/unit,cy-ny*100/unit),new P2(cx+nx*100/unit,cy+ny*100/unit),pos.ToString()));
+            }
+            var rr=SectionPlanner.Build(ra,rb,rl,generated,0,unit,-100,2800,50,3,"A","A","",true,null);
+            Require(rr.Marks.Count==3&&Math.Abs(rr.Marks[0].Xmm-1250.5)<1e-5&&Math.Abs(rr.Marks[1].Xmm-3600.1)<1e-5&&Math.Abs(rr.Marks[2].Xmm-7750.9)<1e-5,"rotated trace and unit intersections");
+            Require(Math.Abs(rr.LengthMm-8000)<1e-5&&rr.FloorMm==-100&&rr.CeilingMm==2800,"rotated trace explicit levels");
+        }
         // Rasterize the real WPF window from the same source as the AutoCAD
         // command. This is UI smoke evidence, not AutoCAD runtime evidence.
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};string dest=args.Length>0?args[0]:"evidence";Directory.CreateDirectory(dest);
@@ -107,12 +150,13 @@ static class Program
         window.Width=900;window.Height=600;Drain(window);Require(window.FooterVisible(),"footer fully visible at 900×600");
         Require(!window.CreateArmed,"preview gate before input");
         Require(window.Build()&&window.CreateArmed,"real preview valid");Drain(window);Save(window,Path.Combine(dest,"HDP-plan-preview.png")); Save(window,Path.Combine(dest,"HDP-plan-125dpi.png"),120);SaveNativeWindow(window,Path.Combine(dest,"HDP-native-title.png"));
-        Require(window.BuildUsesSlash,"slash persisted in plan");window.TestSlash(false);Require(!window.CreateArmed&&window.Build()&&!window.BuildUsesSlash,"arrow option invalidates and persists");window.TestSlash(true);
+        Require(window.BuildUsesSlash,"slash persisted in plan");int initialCount=window.IncludedCount;window.TestToggleFirst(false);Require(window.CreateArmed&&window.IncludedCount==initialCount-1,"explicit one tile uncheck");Save(window,Path.Combine(dest,"HDP-explicit-tile-uncheck.png"));window.TestToggleAll(false);Require(!window.CreateArmed&&window.IncludedCount==0,"all tiles uncheck gates Create");window.TestToggleAll(true);Require(window.CreateArmed&&window.IncludedCount==initialCount,"restore all");window.TestSlash(false);Require(!window.CreateArmed&&window.Build()&&!window.BuildUsesSlash,"arrow option invalidates and persists");window.TestSlash(true);
         window.TestSetMode(true);Require(!window.CreateArmed,"mode invalidates preview");
         Require(window.Build()&&window.CreateArmed,"section preview");Drain(window);Save(window,Path.Combine(dest,"HDP-section-preview.png"));
         window.TestInvalidScale();Require(!window.CreateArmed&&!window.Build(),"invalid scale gate");Drain(window);Save(window,Path.Combine(dest,"HDP-invalid-input.png"));
         window.Width=760;window.Height=480;Drain(window);Require(window.FooterVisible(),"footer fully visible at minimum size");Save(window,Path.Combine(dest,"HDP-min-window.png"));
-        window.Close();app.Shutdown();
+        window.Close();
+        var sw=new SectionWindow(sa,sb,look,segs,2,4,new string[0]);sw.Show();Drain(sw);Require(!sw.CreateArmed&&!sw.Build(),"section requires explicit levels");sw.TestLevels("0","3000");Require(sw.Build()&&sw.CreateArmed,"section native preview");Drain(sw);Save(sw,Path.Combine(dest,"HDP-section-from-plan.png"));SaveNativeWindow(sw,Path.Combine(dest,"HDP-section-native-title.png"));sw.TestLevels("0","");Require(!sw.CreateArmed,"section stale input gate");sw.Close();app.Shutdown();
         Console.WriteLine("HDP title: "+window.Title);
         Console.WriteLine("HDP build: "+HdpBuildInfo.VersionLabel);
         Console.WriteLine("HDP core + native WPF: "+checks+"/"+checks+" PASS");

@@ -14,7 +14,7 @@ namespace HNL.HDP
 {
     public static class HdpBuildInfo
     {
-        public const string Version="v0.1.1 TEST";
+        public const string Version="v0.1.2 TEST";
         public static readonly string BuildText=ReadBuildText();
         public static string WindowTitle {get{return "HNL Drawing Detail Pro • "+BuildText;}}
         public static string VersionLabel {get{return Version+" • Cập nhật "+BuildText;}}
@@ -30,9 +30,11 @@ namespace HNL.HDP
     }
     public sealed class DetailWindow : Window
     {
-        static readonly Brush Bg=Brush("#101B2A"),Card=Brush("#1B2B40"),Field=Brush("#25364B"),Fg=Brush("#EFF5FC"),Muted=Brush("#B8CBE0"),Accent=Brush("#4ACDF4");
-        static SolidColorBrush Brush(string s){return new SolidColorBrush((Color)ColorConverter.ConvertFromString(s));}
+        internal static readonly Brush Bg=Brush("#101B2A"),Card=Brush("#1B2B40"),Field=Brush("#25364B"),Fg=Brush("#EFF5FC"),Muted=Brush("#B8CBE0"),Accent=Brush("#4ACDF4");
+        internal static SolidColorBrush Brush(string s){return new SolidColorBrush((Color)ColorConverter.ConvertFromString(s));}
         readonly Rect _source; readonly string[] _existing;
+        readonly ObservedModel _observed;readonly HashSet<string> _excluded=new HashSet<string>(StringComparer.Ordinal);
+        bool _building;
         readonly TextBox code,title,note,den,overlap,cols,rows;
         readonly ComboBox mode,paper,units;
         readonly CheckBox index,dims,slash;
@@ -45,9 +47,9 @@ namespace HNL.HDP
         public Plan Result {get;private set;}
         Plan _preview;
 
-        public DetailWindow(Rect source,IEnumerable<string> existing,int knownInsUnits)
+        public DetailWindow(Rect source,IEnumerable<string> existing,int knownInsUnits,ObservedModel observed=null)
         {
-            _source=source;_existing=(existing??new string[0]).ToArray();
+            _source=source;_existing=(existing??new string[0]).ToArray();_observed=observed??new ObservedModel(null,false,1);
             Title=HdpBuildInfo.WindowTitle;
             Width=940;Height=650;MinWidth=760;MinHeight=480;WindowStartupLocation=WindowStartupLocation.CenterScreen;
             Background=Bg;Foreground=Fg;FontFamily=new FontFamily("Segoe UI");FontSize=13;UseLayoutRounding=true;
@@ -57,7 +59,7 @@ namespace HNL.HDP
             var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
             cancel=Button("Hủy",false);cancel.Width=95;cancel.IsCancel=true;cancel.Click+=(s,e)=>Close();
             preview=Button("Xem trước",false);preview.Width=126;preview.Click+=(s,e)=>Build();
-            create=Button("Tạo layout",true);create.Width=132;create.IsEnabled=false;create.Click+=(s,e)=>{if(_preview!=null){Result=_preview;DialogResult=true;}};
+            create=Button("Tạo layout",true);create.Width=132;create.IsEnabled=false;create.Click+=(s,e)=>{if(_preview!=null&&create.IsEnabled){Result=SelectionPlanner.Filter(_preview,_excluded);DialogResult=true;}};
             buttons.Children.Add(cancel);buttons.Children.Add(preview);buttons.Children.Add(create);
             DockPanel.SetDock(buttons,Dock.Right);footer.Children.Add(buttons);
             footer.Children.Add(new TextBlock{Text=HdpBuildInfo.VersionLabel,ToolTip=HdpBuildInfo.VersionLabel,Foreground=Muted,VerticalAlignment=VerticalAlignment.Center,FontSize=10,TextTrimming=TextTrimming.CharacterEllipsis});
@@ -86,7 +88,7 @@ namespace HNL.HDP
             var right=new StackPanel{Margin=new Thickness(12)};
             right.Children.Add(Heading("Xem trước phạm vi"));
             right.Children.Add(new TextBlock{Text="Khung sơ đồ · không phải hình preview CAD",Foreground=Muted,FontSize=11,Margin=new Thickness(0,0,0,4)});
-            right.Children.Add(diagram); right.Children.Add(new TextBlock{Text="Danh sách layout sẽ tạo",Foreground=Fg,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,10,0,6)});
+            right.Children.Add(diagram); right.Children.Add(new TextBlock{Text="Danh sách khu · bỏ tích nếu không tạo",Foreground=Fg,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,10,0,6)});
             right.Children.Add(list);right.Children.Add(status);
             var rightScroll=new ScrollViewer{Content=right,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             var rightCard=Wrap(rightScroll);Grid.SetColumn(rightCard,2);area.Children.Add(rightCard);
@@ -98,9 +100,9 @@ namespace HNL.HDP
             Content=surface;
             InvalidatePreview();
         }
-        static Border Wrap(object content){return new Border{CornerRadius=new CornerRadius(7),Background=Card,Child=(UIElement)content};}
-        static TextBlock Heading(string text){return new TextBlock{Text=text,Foreground=Accent,FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,10)};}
-        static Button Button(string text,bool primary)
+        internal static Border Wrap(object content){return new Border{CornerRadius=new CornerRadius(7),Background=Card,Child=(UIElement)content};}
+        internal static TextBlock Heading(string text){return new TextBlock{Text=text,Foreground=Accent,FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,10)};}
+        internal static Button Button(string text,bool primary)
         {
             var b=new Button{Content=text,Height=36,Margin=new Thickness(6,0,0,0),Background=primary?Accent:Field,Foreground=primary?Bg:Fg,FontWeight=primary?FontWeights.SemiBold:FontWeights.Normal,BorderThickness=new Thickness(0)};
             var template=new ControlTemplate(typeof(Button));var border=new FrameworkElementFactory(typeof(Border));
@@ -109,12 +111,12 @@ namespace HNL.HDP
             var disabled=new Trigger{Property=UIElement.IsEnabledProperty,Value=false};disabled.Setters.Add(new Setter(UIElement.OpacityProperty,0.4));template.Triggers.Add(disabled);
             var hover=new Trigger{Property=UIElement.IsMouseOverProperty,Value=true};hover.Setters.Add(new Setter(UIElement.OpacityProperty,0.86));template.Triggers.Add(hover);b.Template=template;return b;
         }
-        static CheckBox Check(string label,bool selected){return new CheckBox{Content=label,IsChecked=selected,Foreground=Fg,Margin=new Thickness(0,5,0,0),VerticalContentAlignment=VerticalAlignment.Center};}
-        static TextBox Box(string text){
+        internal static CheckBox Check(string label,bool selected){return new CheckBox{Content=label,IsChecked=selected,Foreground=Fg,Margin=new Thickness(0,5,0,0),VerticalContentAlignment=VerticalAlignment.Center};}
+        internal static TextBox Box(string text){
             var box=new TextBox{Text=text,Background=Field,Foreground=Fg,BorderBrush=Brush("#40536A"),BorderThickness=new Thickness(1),VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(6,0,6,0),Height=28};
             var t=new ControlTemplate(typeof(TextBox));var b=new FrameworkElementFactory(typeof(Border));b.SetValue(Border.CornerRadiusProperty,new CornerRadius(5));b.SetValue(Border.BackgroundProperty,Field);b.SetValue(Border.BorderBrushProperty,Brush("#40536A"));b.SetValue(Border.BorderThicknessProperty,new Thickness(1));b.SetValue(Border.PaddingProperty,new Thickness(6,0,6,0));var h=new FrameworkElementFactory(typeof(ScrollViewer),"PART_ContentHost");h.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);b.AppendChild(h);t.VisualTree=b;box.Template=t;return box;
         }
-        static ComboBox Combo(params string[] items){
+        internal static ComboBox Combo(params string[] items){
             var c=new ComboBox{Foreground=Fg,Background=Field,Height=28,VerticalContentAlignment=VerticalAlignment.Center};
             var t=new ControlTemplate(typeof(ComboBox));var grid=new FrameworkElementFactory(typeof(Grid));var toggle=new FrameworkElementFactory(typeof(ToggleButton));
             toggle.SetBinding(ToggleButton.IsCheckedProperty,new Binding("IsDropDownOpen"){RelativeSource=new RelativeSource(RelativeSourceMode.TemplatedParent),Mode=BindingMode.TwoWay});
@@ -126,25 +128,34 @@ namespace HNL.HDP
             var style=new Style(typeof(ComboBoxItem));style.Setters.Add(new Setter(Control.ForegroundProperty,Fg));style.Setters.Add(new Setter(Control.BackgroundProperty,Field));style.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(7,5,7,5)));var itemTemplate=new ControlTemplate(typeof(ComboBoxItem));var ib=new FrameworkElementFactory(typeof(Border));ib.SetBinding(Border.BackgroundProperty,new Binding("Background"){RelativeSource=new RelativeSource(RelativeSourceMode.TemplatedParent)});ib.SetValue(Border.PaddingProperty,new Thickness(7,5,7,5));var ip=new FrameworkElementFactory(typeof(ContentPresenter));ib.AppendChild(ip);itemTemplate.VisualTree=ib;var it=new Trigger{Property=ComboBoxItem.IsHighlightedProperty,Value=true};it.Setters.Add(new Setter(Control.BackgroundProperty,Brush("#355676")));itemTemplate.Triggers.Add(it);style.Setters.Add(new Setter(Control.TemplateProperty,itemTemplate));c.ItemContainerStyle=style;
             foreach(var item in items)c.Items.Add(item);return c;
         }
-        static void Row(StackPanel host,string label,FrameworkElement input)
+        internal static void Row(StackPanel host,string label,FrameworkElement input)
         {
             var g=new Grid{Margin=new Thickness(0,0,0,7)};g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(128)});g.ColumnDefinitions.Add(new ColumnDefinition());
             g.Children.Add(new TextBlock{Text=label,Foreground=Muted,VerticalAlignment=VerticalAlignment.Center});Grid.SetColumn(input,1);g.Children.Add(input);host.Children.Add(g);
         }
-        static double Number(TextBox b){double v;string s=b.Text.Trim();if(s.Contains(".")&&s.Contains(","))throw new ArgumentException("Không dùng dấu nhóm hàng nghìn.");if(!double.TryParse(s.Replace(',','.'),NumberStyles.AllowDecimalPoint|NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture,out v))throw new ArgumentException("Giá trị số không hợp lệ.");return v;}
-        static int Integer(TextBox b){double d=Number(b);if(d!=Math.Truncate(d)||d>int.MaxValue||d<int.MinValue)throw new ArgumentException("Yêu cầu số nguyên.");return (int)d;}
-        void InvalidatePreview(){_preview=null;create.IsEnabled=false;list.Items.Clear();diagram.Children.Clear();status.Foreground=Muted;status.Text="Nhấn Xem trước để kiểm tra phương án trước khi tạo.";}
+        internal static double Number(TextBox b){double v;string s=b.Text.Trim();if(s.Contains(".")&&s.Contains(","))throw new ArgumentException("Không dùng dấu nhóm hàng nghìn.");if(!double.TryParse(s.Replace(',','.'),NumberStyles.AllowDecimalPoint|NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture,out v))throw new ArgumentException("Giá trị số không hợp lệ.");return v;}
+        internal static int Integer(TextBox b){double d=Number(b);if(d!=Math.Truncate(d)||d>int.MaxValue||d<int.MinValue)throw new ArgumentException("Yêu cầu số nguyên.");return (int)d;}
+        void InvalidatePreview(){_preview=null;_excluded.Clear();create.IsEnabled=false;list.Items.Clear();diagram.Children.Clear();status.Foreground=Muted;status.Text="Nhấn Xem trước để kiểm tra phương án trước khi tạo.";}
         public bool Build()
         {
             InvalidatePreview();
             try{
                 double[] unitsMm={0,1,10,1000,25.4,304.8};
                 _preview=Planner.Build(_source,new Options{Section=mode.SelectedIndex==1,Code=code.Text.Trim(),Title=title.Text.Trim(),Note=note.Text.Trim(),Paper=3-paper.SelectedIndex,MillimetersPerUnit=unitsMm[units.SelectedIndex],Denominator=Integer(den),OverlapMm=Number(overlap),Columns=Integer(cols),Rows=Integer(rows),Index=index.IsChecked==true,Dimensions=dims.IsChecked==true,Slash=slash.IsChecked==true},_existing);
-                foreach(var sheet in _preview.Sheets)list.Items.Add(sheet);
-                status.Text=string.Format("{0} cột × {1} hàng · {2} layout. Kiểm tra khổ, tỷ lệ và tên; các DIM chỉ đo biên phạm vi được chọn.",_preview.Columns,_preview.Rows,_preview.Sheets.Count);
-                Draw();create.IsEnabled=true;return true;
-            }catch(Exception ex){status.Foreground=Brush("#FCA5A5");status.Text=ex.Message;return false;}
+                _building=true;
+                foreach(var sheet in _preview.Sheets){
+                    if(sheet.Index){list.Items.Add(new TextBlock{Text=sheet.Name+" · Bản chỉ mục",Foreground=Fg,FontWeight=FontWeights.SemiBold});continue;}
+                    var state=_observed.Classify(sheet.Source);
+                    string label=state==ObservedStatus.VerifiedNoExtent?"Không thấy extents":state==ObservedStatus.IntersectsExtent?"Có giao extents":"Chưa kết luận";
+                    var check=Check(sheet.Name+" · "+label,true);
+                    check.ToolTip=sheet.ToString()+" | Extents là hình bao, không xác nhận chi tiết hình học.";
+                    string id=sheet.ID;check.Checked+=(sender,args)=>Toggle(id,true);check.Unchecked+=(sender,args)=>Toggle(id,false);list.Items.Add(check);
+                }
+                _building=false;RefreshSelection();return true;
+            }catch(Exception ex){_building=false;status.Foreground=Brush("#FCA5A5");status.Text=ex.Message;return false;}
         }
+        void Toggle(string id,bool include){if(_building||_preview==null)return;if(include)_excluded.Remove(id);else _excluded.Add(id);RefreshSelection();}
+        void RefreshSelection(){if(_preview==null)return;int kept=_preview.Sheets.Count(x=>!x.Index)-_excluded.Count;status.Text=string.Format("{0} cột × {1} hàng · giữ {2}/{3} khu. {4}",_preview.Columns,_preview.Rows,kept,kept+_excluded.Count,_observed.Complete?"Extents chỉ tham khảo; không tự bỏ khu.":"Có nguồn chưa xác minh; tất cả khu mặc định giữ.");create.IsEnabled=kept>0;Draw();}
         void Draw()
         {
             diagram.Children.Clear();if(_preview==null)return;
@@ -152,7 +163,7 @@ namespace HNL.HDP
             double f=Math.Min(availW/_source.Width,availH/_source.Height),ox=(Math.Max(50,diagram.ActualWidth)-_source.Width*f)/2,oy=(diagram.Height-_source.Height*f)/2;
             foreach(var s in _preview.Sheets.Where(x=>!x.Index)){
                 double x=ox+(s.Source.L-_source.L)*f,y=oy+(_source.T-s.Source.T)*f,w=s.Source.Width*f,h=s.Source.Height*f;
-                var r=new Rectangle{Width=w,Height=h,Stroke=Accent,StrokeThickness=1.2,Fill=Brush(s.Row%2==0?"#2D4563":"#26405C"),Opacity=0.82};
+                var r=new Rectangle{Width=w,Height=h,Stroke=Accent,StrokeThickness=1.2,Fill=Brush(s.Row%2==0?"#2D4563":"#26405C"),Opacity=_excluded.Contains(s.ID)?0.18:0.82};
                 Canvas.SetLeft(r,x);Canvas.SetTop(r,y);diagram.Children.Add(r);
                 if(w>27&&h>16){var txt=new TextBlock{Text=s.ID,Foreground=Fg,FontSize=11,FontWeight=FontWeights.SemiBold};Canvas.SetLeft(txt,x+4);Canvas.SetTop(txt,y+2);diagram.Children.Add(txt);}
             }
@@ -162,6 +173,9 @@ namespace HNL.HDP
         public bool CreateArmed {get{return create.IsEnabled;}}
         public bool SlashChecked {get{return slash.IsChecked==true;}}
         public bool BuildUsesSlash {get{return _preview!=null&&_preview.Settings.Slash;}}
+        public int IncludedCount {get{return _preview==null?0:_preview.Sheets.Count(x=>!x.Index)-_excluded.Count;}}
+        public void TestToggleAll(bool value){foreach(var item in list.Items.OfType<CheckBox>())item.IsChecked=value;}
+        public void TestToggleFirst(bool value){var item=list.Items.OfType<CheckBox>().FirstOrDefault();if(item!=null)item.IsChecked=value;}
         public void TestSlash(bool value){slash.IsChecked=value;}
         public bool HeaderHasLogo {get{return FindImage(surface);}}
         static bool FindImage(DependencyObject node){if(node is Image)return true;for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)if(FindImage(VisualTreeHelper.GetChild(node,i)))return true;return false;}

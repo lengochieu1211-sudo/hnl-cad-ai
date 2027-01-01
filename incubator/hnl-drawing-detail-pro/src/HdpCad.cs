@@ -28,6 +28,11 @@ namespace HNL.HDP
                     if((view.ViewDirection.GetNormal()-Vector3d.ZAxis).Length>1e-7||Math.Abs(Math.Sin(view.ViewTwist/2))>1e-7)
                         throw new InvalidOperationException("HDP TEST: Chọn mặt nhìn TOP, không xoay View.");
                 }
+                var choice=new PromptKeywordOptions("\nHDP [Vung/MatCat] <Vung>: ");choice.Keywords.Add("Vung");choice.Keywords.Add("MatCat");choice.Keywords.Default="Vung";choice.AllowNone=true;
+                var selectedMode=ed.GetKeywords(choice);
+                if(selectedMode.Status==PromptStatus.Cancel)return;
+                if(selectedMode.Status==PromptStatus.OK&&selectedMode.StringResult=="MatCat"){OpenSection(doc,db,ed);return;}
+                if(selectedMode.Status!=PromptStatus.OK&&selectedMode.Status!=PromptStatus.None)return;
                 var a=ed.GetPoint("\nHNL Drawing Detail Pro – Chọn góc đầu của vùng hình chiếu 2D: ");
                 if(a.Status!=PromptStatus.OK)return;
                 var b=ed.GetCorner(new PromptCornerOptions("\nChọn góc đối diện của vùng tổng hoặc mặt cắt có sẵn: ",a.Value));
@@ -38,7 +43,7 @@ namespace HNL.HDP
                 if(found.Status!=PromptStatus.OK||found.Value==null||found.Value.Count==0)
                     throw new InvalidOperationException("Không xác nhận được đối tượng CAD trong vùng đang hiển thị. Zoom tới phạm vi và chọn lại.");
                 var initial=ReadNames(db);
-                var window=new DetailWindow(selected,initial,Convert.ToInt32(CadApp.GetSystemVariable("INSUNITS"),CultureInfo.InvariantCulture));
+                var window=new DetailWindow(selected,initial,Convert.ToInt32(CadApp.GetSystemVariable("INSUNITS"),CultureInfo.InvariantCulture),ReadObserved(db));
                 CadApp.ShowModalWindow(window);
                 if(window.Result==null){ed.WriteMessage("\nHDP: Đã hủy, không tạo layout.");return;}
                 if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)||!db.TileMode)
@@ -57,6 +62,68 @@ namespace HNL.HDP
             }catch(System.Exception ex){ed.WriteMessage("\nHDP: "+ex.Message+" Kiểm tra bản vẽ trước khi tiếp tục.");}
         }
 
+        static ObservedModel ReadObserved(Database db)
+        {
+            var extents=new List<ObservedExtent>();int unknown=0,count=0;bool complete=true;
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
+                var bt=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForRead);
+                var ms=(BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace],OpenMode.ForRead);
+                foreach(ObjectId id in ms){
+                    if(++count>20000||watch.ElapsedMilliseconds>1800){complete=false;unknown++;break;}
+                    try{
+                        var ent=tr.GetObject(id,OpenMode.ForRead) as Entity;
+                        if(ent==null){unknown++;complete=false;continue;}
+                        // Block/Xref and proxy may have incomplete nested extents; never certify empty.
+                        if(ent is BlockReference||ent.GetType().Name=="ProxyEntity"){complete=false;unknown++;}
+                        var e=ent.GeometricExtents;
+                        extents.Add(new ObservedExtent(e.MinPoint.X,e.MinPoint.Y,e.MaxPoint.X,e.MaxPoint.Y));
+                    }catch{unknown++;complete=false;}
+                }
+                tr.Commit();
+            }
+            return new ObservedModel(extents,complete,unknown);
+        }
+        static P2 XY(Point3d p){if(Math.Abs(p.Z)>1e-7)throw new ArgumentException("Mặt cắt sơ đồ chỉ lấy đoạn phẳng Z=0.");return new P2(p.X,p.Y);}
+        static void OpenSection(Document doc,Database db,Editor ed)
+        {
+            var a=ed.GetPoint("\nChọn đầu tuyến cắt A–A: ");if(a.Status!=PromptStatus.OK)return;
+            var b=ed.GetPoint(new PromptPointOptions("\nChọn cuối tuyến cắt A–A: "){BasePoint=a.Value,UseBasePoint=true});if(b.Status!=PromptStatus.OK)return;
+            var look=ed.GetPoint("\nChọn một điểm về phía nhìn của tuyến cắt: ");if(look.Status!=PromptStatus.OK)return;
+            P2 pa=XY(a.Value),pb=XY(b.Value),pl=XY(look.Value);
+            var selection=ed.GetSelection(new PromptSelectionOptions{MessageForAdding="\nChọn các Line/Polyline thẳng của mặt bằng (không phải toàn bộ kết cấu): "});
+            if(selection.Status!=PromptStatus.OK||selection.Value==null)return;
+            var list=new List<TraceSegment>();int unsupported=0;
+            using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
+                foreach(ObjectId id in selection.Value.GetObjectIds()){
+                    try{
+                        var ent=tr.GetObject(id,OpenMode.ForRead) as Entity;var tmp=new List<TraceSegment>();
+                        var line=ent as Line;var poly=ent as Polyline;
+                        if(line!=null)tmp.Add(new TraceSegment(XY(line.StartPoint),XY(line.EndPoint),id.Handle.ToString()));
+                        else if(poly!=null){
+                            int n=poly.NumberOfVertices-(poly.Closed?0:1);
+                            for(int i=0;i<n;i++){
+                                if(Math.Abs(poly.GetBulgeAt(i))>1e-10)throw new ArgumentException("Polyline có cung.");
+                                tmp.Add(new TraceSegment(XY(poly.GetPoint3dAt(i)),XY(poly.GetPoint3dAt((i+1)%poly.NumberOfVertices)),id.Handle.ToString()));
+                            }
+                        }else throw new ArgumentException("Đối tượng không hỗ trợ.");
+                        if(tmp.Count==0)throw new ArgumentException("Không có đoạn.");
+                        if(list.Count+tmp.Count>50000)throw new InvalidOperationException("Quá 50.000 đoạn. Chọn phạm vi nhỏ hơn.");
+                        list.AddRange(tmp);
+                    }catch(ArgumentException){unsupported++;}
+                    catch(Autodesk.AutoCAD.Runtime.Exception){unsupported++;}
+                }
+                tr.Commit();
+            }
+            if(list.Count==0)throw new InvalidOperationException("Không có Line/Polyline thẳng Z=0 hợp lệ.");
+            var window=new SectionWindow(pa,pb,pl,list,unsupported,Convert.ToInt32(CadApp.GetSystemVariable("INSUNITS"),CultureInfo.InvariantCulture),ReadNames(db));
+            CadApp.ShowModalWindow(window);if(window.Result==null)return;
+            if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)||!db.TileMode)throw new InvalidOperationException("Bản vẽ thay đổi; chọn lại.");
+            var section=window.Result;var names=ReadNames(db);
+            if(section.PaperPlan.Sheets.Any(x=>names.Contains(x.Name)))throw new InvalidOperationException("Tên layout vừa thay đổi; chọn lại.");
+            using(var ps=PreparePlot(section.PaperPlan))CreateAll(db,section.PaperPlan,ps,section);
+            ed.WriteMessage("\nHDP: Đã tạo mặt cắt sơ đồ A–A, "+section.Marks.Count+" giao tuyến từ dữ liệu chọn và cao độ nhập tay. Không phải mặt cắt kết cấu; kiểm tra layout, UNDO để hoàn tác.");
+        }
         static HashSet<string> ReadNames(Database db)
         {
             using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
@@ -99,7 +166,7 @@ namespace HNL.HDP
             }catch{settings.Dispose();throw;}
         }
 
-        static void CreateAll(Database db,Plan p,PlotSettings plot)
+        static void CreateAll(Database db,Plan p,PlotSettings plot,SectionResult section=null)
         {
             using(var tr=db.TransactionManager.StartTransaction()){
                 var bt=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForWrite);
@@ -134,8 +201,9 @@ namespace HNL.HDP
                         var entity=tr.GetObject(id,OpenMode.ForRead) as Viewport;
                         if(entity!=null)throw new InvalidOperationException("Layout mới có viewport mặc định ngoài dự kiến; đã hủy.");
                     }
-                    AddViewport(db,tr,ps,sh,viewLayer);
-                    DrawSheet(db,tr,ps,p,sh,frameLayer,noteLayer,styleId,dimStyleId);
+                    if(section==null)AddViewport(db,tr,ps,sh,viewLayer);
+                    DrawSheet(db,tr,ps,p,sh,frameLayer,noteLayer,styleId,dimStyleId,section!=null);
+                    if(section!=null)DrawSection(db,tr,ps,sh,section,frameLayer,noteLayer,styleId);
                 }
                 tr.Commit();
             }
@@ -182,14 +250,27 @@ namespace HNL.HDP
             dim.Dimdec=1;dim.Dimlunit=2;dim.Dimtfill=0;dim.Dimtsz=slash?2.5:0;
             Add(tr,ps,dim,layer);
         }
-        static void DrawSheet(Database db,Transaction tr,BlockTableRecord ps,Plan p,Sheet s,ObjectId frame,ObjectId note,ObjectId style,ObjectId dimStyle)
+        static void DrawSection(Database db,Transaction tr,BlockTableRecord ps,Sheet sh,SectionResult section,ObjectId frame,ObjectId note,ObjectId style)
+        {
+            Rect f=sh.PaperViewport;
+            Line(db,tr,ps,f.L,f.B,f.R,f.B,frame);Line(db,tr,ps,f.L,f.T,f.R,f.T,frame);
+            foreach(var mark in section.Marks){
+                double x=sh.PaperX(mark.Xmm);
+                Line(db,tr,ps,x,f.B,x,f.T,note);
+                if(mark.Touch)Text(db,tr,ps,x,f.T-3,1.7,"*",note,style);
+            }
+            Text(db,tr,ps,f.L,f.T+2,2.5,"TRẦN "+section.CeilingMm.ToString("0.##",CultureInfo.InvariantCulture)+" mm",note,style);
+            Text(db,tr,ps,f.L,f.B+2,2.5,"SÀN "+section.FloorMm.ToString("0.##",CultureInfo.InvariantCulture)+" mm",note,style);
+            Text(db,tr,ps,f.L,f.T+7,2.2,"SƠ ĐỒ GIAO TUYẾN • CAO ĐỘ NHẬP TAY • KHÔNG PHẢI MẶT CẮT KẾT CẤU",note,style);
+        }
+        static void DrawSheet(Database db,Transaction tr,BlockTableRecord ps,Plan p,Sheet s,ObjectId frame,ObjectId note,ObjectId style,ObjectId dimStyle,bool derived)
         {
             double w=p.PaperWidth,h=p.PaperHeight;
             Box(db,tr,ps,new Rect(10,10,w-10,h-10),frame);Box(db,tr,ps,new Rect(10,10,w-10,45),frame);
             Line(db,tr,ps,w-108,10,w-108,45,frame);Line(db,tr,ps,w-108,26,w-10,26,frame);
             Text(db,tr,ps,15,36,3,"HNL TOOL  |  DRAWING DETAIL PRO – TEST",note,style);
             Text(db,tr,ps,15,27,4,p.Settings.Title,note,style);
-            Text(db,tr,ps,15,18,2.7,s.Index?"BẢN TỔNG / CHỈ MỤC":"PHẠM VI "+s.ID+" – "+(p.Settings.Section?"MẶT CẮT CÓ SẴN":"MẶT BẰNG"),note,style);
+            Text(db,tr,ps,15,18,2.7,s.Index?"BẢN TỔNG / CHỈ MỤC":"PHẠM VI "+s.ID+" – "+(derived?"MẶT CẮT SƠ ĐỒ A–A":p.Settings.Section?"MẶT CẮT CÓ SẴN":"MẶT BẰNG"),note,style);
             Text(db,tr,ps,15,12,2.15,p.Settings.Note,note,style);
             Text(db,tr,ps,w-104,34,3,s.Name,note,style);
             Text(db,tr,ps,w-104,20,3,"TỶ LỆ 1:"+s.Denominator+"   |   A"+p.Settings.Paper,note,style);
