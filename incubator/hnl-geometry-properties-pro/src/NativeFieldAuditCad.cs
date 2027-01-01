@@ -19,7 +19,7 @@ namespace HNL.HGP {
         }
         internal static void Run(Document doc,string entry,bool dark=true){
             var db=doc.Database;var ed=doc.Editor;var w=new FieldAuditWindow(entry,dark);CadApp.ShowModalWindow(w);if(!w.Confirmed||w.Options==null)return;
-            if(w.PreviewRepair){NativeRepairPreviewCad.Run(doc);return;}
+            if(w.PreviewRepair){NativeRepairPreviewCad.Run(doc,true,dark);return;}
             var o=w.Options;if(!(o.Error||o.Duplicate||o.MissingGeometry||o.MissingBlock||o.Filter)){ed.WriteMessage("\nChưa chọn kiểm tra.");return;}
             DxfFieldGraph graph=w.DeepDxf?NativeDxfSnapshot.Read(doc):null;NativeBasCad.Scan ix;var rows=new List<FieldOwnerRow>();var sourceNames=new HashSet<string>(StringComparer.Ordinal);var geomNames=new HashSet<string>(StringComparer.Ordinal);var blocks=new HashSet<string>(StringComparer.Ordinal);
             using(var tr=db.TransactionManager.StartOpenCloseTransaction()){

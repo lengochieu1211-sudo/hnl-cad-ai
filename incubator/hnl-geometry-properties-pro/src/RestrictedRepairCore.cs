@@ -8,6 +8,13 @@ namespace HNL.HGP {
         public readonly string Original,Replacement;public readonly int Removed;public readonly ulong[] Surviving;
         internal RestrictedRepairPlan(string original,string replacement,int removed,ulong[] surviving){Original=original;Replacement=replacement;Removed=removed;Surviving=surviving;}
     }
+    public sealed class RepairBatchItem {
+        public readonly string Owner,Field;public readonly RestrictedRepairPlan Plan;
+        public RepairBatchItem(string owner,string field,RestrictedRepairPlan plan){if(string.IsNullOrWhiteSpace(owner)||string.IsNullOrWhiteSpace(field)||plan==null)throw new ArgumentException("Thiếu bằng chứng.");Owner=owner;Field=field;Plan=plan;}
+    }
+    public static class RepairBatchGuard {
+        public static bool Same(IEnumerable<RepairBatchItem> planned,IEnumerable<RepairBatchItem> fresh){var a=planned.OrderBy(x=>x.Owner,StringComparer.Ordinal).ToArray();var b=fresh.OrderBy(x=>x.Owner,StringComparer.Ordinal).ToArray();return a.Length>0&&a.Length==b.Length&&a.Select(x=>x.Owner).Distinct().Count()==a.Length&&a.Select(x=>x.Field).Distinct().Count()==a.Length&&a.Zip(b,(x,y)=>x.Owner==y.Owner&&x.Field==y.Field&&x.Plan.Original==y.Plan.Original&&x.Plan.Replacement==y.Plan.Replacement&&x.Plan.Removed==y.Plan.Removed&&x.Plan.Surviving.OrderBy(v=>v).SequenceEqual(y.Plan.Surviving.OrderBy(v=>v))).All(x=>x);}
+    }
     public static class RestrictedRepair {
         sealed class Term {public string Raw,Property;public ulong Id;public bool Constant,Count;}
         static readonly Regex Leaf=new Regex(@"\G%<\\AcObjProp(?:\.[0-9.]+)? Object\(%<\\?_ObjId ([0-9]+)>%\)\.([A-Za-z]+)(?:[ \t\r\n]+\\f[ \t\r\n]*""(?:[^""\\]|\\.)*"")?>%",RegexOptions.CultureInvariant);
