@@ -1,5 +1,5 @@
 #define AppTitle "HNL Drawing Detail Pro TEST"
-#define AppVer "0.1.2"
+#define AppVer "0.1.3"
 #ifndef BuildStamp
 #define BuildStamp "--/--/---- --:--"
 #endif
@@ -8,7 +8,7 @@ AppId={{251EA12E-7904-4910-B9B2-CCA15050507B}
 AppName={#AppTitle}
 AppVersion={#AppVer}
 AppPublisher=HNL Tool
-VersionInfoVersion=0.1.2.0
+VersionInfoVersion=0.1.3.0
 VersionInfoDescription=HNL Drawing Detail Pro TEST • {#BuildStamp}
 DefaultDirName={commonpf}\Autodesk\ApplicationPlugins\HNL.DrawingDetailPro.bundle
 DisableDirPage=yes
@@ -19,7 +19,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=..\artifacts\installer
-OutputBaseFilename=HNL_Drawing_Detail_Pro_0.1.2_TEST_Setup_x64
+OutputBaseFilename=HNL_Drawing_Detail_Pro_0.1.3_TEST_Setup_x64
 SetupIconFile=..\artifacts\installer-assets\HNL-HDP.ico
 WizardSmallImageFile=..\artifacts\installer-assets\HNL-HDP-Small.bmp
 WizardStyle=modern

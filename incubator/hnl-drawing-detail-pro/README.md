@@ -1,4 +1,4 @@
-# HNL Tool – Drawing Detail Pro 0.1.2 TEST
+# HNL Tool – Drawing Detail Pro 0.1.3 TEST
 Mục tiêu AutoCAD 2013–2027 (Windows x64). Lệnh riêng HDP. **Chưa GOLDEN/PROD**. Không nhúng/thay đổi CAD AI, HCF, HCE hoặc LMP.
 
 ## Luồng dùng thử

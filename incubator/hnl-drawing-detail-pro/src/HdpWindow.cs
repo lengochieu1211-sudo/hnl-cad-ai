@@ -14,7 +14,7 @@ namespace HNL.HDP
 {
     public static class HdpBuildInfo
     {
-        public const string Version="v0.1.2 TEST";
+        public const string Version="v0.1.3 TEST";
         public static readonly string BuildText=ReadBuildText();
         public static string WindowTitle {get{return "HNL Drawing Detail Pro • "+BuildText;}}
         public static string VersionLabel {get{return Version+" • Cập nhật "+BuildText;}}
@@ -35,6 +35,8 @@ namespace HNL.HDP
         readonly Rect _source; readonly string[] _existing;
         readonly ObservedModel _observed;readonly HashSet<string> _excluded=new HashSet<string>(StringComparer.Ordinal);
         bool _building;
+        readonly Dictionary<string,Rectangle> _tileShapes=new Dictionary<string,Rectangle>(StringComparer.Ordinal);
+        readonly Dictionary<string,TextBlock> _tileLabels=new Dictionary<string,TextBlock>(StringComparer.Ordinal);
         readonly TextBox code,title,note,den,overlap,cols,rows;
         readonly ComboBox mode,paper,units;
         readonly CheckBox index,dims,slash;
@@ -135,7 +137,7 @@ namespace HNL.HDP
         }
         internal static double Number(TextBox b){double v;string s=b.Text.Trim();if(s.Contains(".")&&s.Contains(","))throw new ArgumentException("Không dùng dấu nhóm hàng nghìn.");if(!double.TryParse(s.Replace(',','.'),NumberStyles.AllowDecimalPoint|NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture,out v))throw new ArgumentException("Giá trị số không hợp lệ.");return v;}
         internal static int Integer(TextBox b){double d=Number(b);if(d!=Math.Truncate(d)||d>int.MaxValue||d<int.MinValue)throw new ArgumentException("Yêu cầu số nguyên.");return (int)d;}
-        void InvalidatePreview(){_preview=null;_excluded.Clear();create.IsEnabled=false;list.Items.Clear();diagram.Children.Clear();status.Foreground=Muted;status.Text="Nhấn Xem trước để kiểm tra phương án trước khi tạo.";}
+        void InvalidatePreview(){_preview=null;_excluded.Clear();create.IsEnabled=false;list.Items.Clear();diagram.Children.Clear();_tileShapes.Clear();_tileLabels.Clear();status.Foreground=Muted;status.Text="Nhấn Xem trước để kiểm tra phương án trước khi tạo.";}
         public bool Build()
         {
             InvalidatePreview();
@@ -151,23 +153,27 @@ namespace HNL.HDP
                     check.ToolTip=sheet.ToString()+" | Extents là hình bao, không xác nhận chi tiết hình học.";
                     string id=sheet.ID;check.Checked+=(sender,args)=>Toggle(id,true);check.Unchecked+=(sender,args)=>Toggle(id,false);list.Items.Add(check);
                 }
-                _building=false;RefreshSelection();return true;
+                _building=false;RefreshSelection(true);return true;
             }catch(Exception ex){_building=false;status.Foreground=Brush("#FCA5A5");status.Text=ex.Message;return false;}
         }
         void Toggle(string id,bool include){if(_building||_preview==null)return;if(include)_excluded.Remove(id);else _excluded.Add(id);RefreshSelection();}
-        void RefreshSelection(){if(_preview==null)return;int kept=_preview.Sheets.Count(x=>!x.Index)-_excluded.Count;status.Text=string.Format("{0} cột × {1} hàng · giữ {2}/{3} khu. {4}",_preview.Columns,_preview.Rows,kept,kept+_excluded.Count,_observed.Complete?"Extents chỉ tham khảo; không tự bỏ khu.":"Có nguồn chưa xác minh; tất cả khu mặc định giữ.");create.IsEnabled=kept>0;Draw();}
+        void RefreshSelection(bool redraw=false){if(_preview==null)return;int kept=_preview.Sheets.Count(x=>!x.Index)-_excluded.Count;status.Text=string.Format("{0} cột × {1} hàng · giữ {2}/{3} khu. {4}",_preview.Columns,_preview.Rows,kept,kept+_excluded.Count,_observed.Complete?"Extents chỉ tham khảo; không tự bỏ khu.":"Có nguồn chưa xác minh; tất cả khu mặc định giữ.");create.IsEnabled=kept>0;if(redraw)Draw();else ApplyTileSelection();}
         void Draw()
         {
-            diagram.Children.Clear();if(_preview==null)return;
+            diagram.Children.Clear();_tileShapes.Clear();_tileLabels.Clear();if(_preview==null)return;
             double availW=Math.Max(50,diagram.ActualWidth-22),availH=diagram.Height-22;
             double f=Math.Min(availW/_source.Width,availH/_source.Height),ox=(Math.Max(50,diagram.ActualWidth)-_source.Width*f)/2,oy=(diagram.Height-_source.Height*f)/2;
             foreach(var s in _preview.Sheets.Where(x=>!x.Index)){
                 double x=ox+(s.Source.L-_source.L)*f,y=oy+(_source.T-s.Source.T)*f,w=s.Source.Width*f,h=s.Source.Height*f;
-                var r=new Rectangle{Width=w,Height=h,Stroke=Accent,StrokeThickness=1.2,Fill=Brush(s.Row%2==0?"#2D4563":"#26405C"),Opacity=_excluded.Contains(s.ID)?0.18:0.82};
-                Canvas.SetLeft(r,x);Canvas.SetTop(r,y);diagram.Children.Add(r);
-                if(w>27&&h>16){var txt=new TextBlock{Text=s.ID,Foreground=Fg,FontSize=11,FontWeight=FontWeights.SemiBold};Canvas.SetLeft(txt,x+4);Canvas.SetTop(txt,y+2);diagram.Children.Add(txt);}
+                var r=new Rectangle{Width=w,Height=h,Stroke=Accent,StrokeThickness=1.2,Fill=Brush(s.Row%2==0?"#2D4563":"#26405C"),Opacity=_excluded.Contains(s.ID)?0.2:0.82};
+                Canvas.SetLeft(r,x);Canvas.SetTop(r,y);diagram.Children.Add(r);_tileShapes.Add(s.ID,r);
+                if(w>27&&h>16){var txt=new TextBlock{Text=s.ID,Foreground=Fg,FontSize=11,FontWeight=FontWeights.SemiBold};Canvas.SetLeft(txt,x+4);Canvas.SetTop(txt,y+2);diagram.Children.Add(txt);_tileLabels.Add(s.ID,txt);}
             }
+            ApplyTileSelection();
         }
+        void ApplyTileSelection(){foreach(var pair in _tileShapes){bool exclude=_excluded.Contains(pair.Key);pair.Value.Opacity=exclude?0.2:0.82;TextBlock label;if(_tileLabels.TryGetValue(pair.Key,out label))label.Opacity=exclude?0.35:1;}}
+        public bool PreviewGeometryValid{get{if(_preview==null)return _tileShapes.Count==0&&diagram.Children.Count==0;int n=_preview.Sheets.Count(x=>!x.Index);return _tileShapes.Count==n&&_tileShapes.All(x=>x.Value.ActualWidth>0&&x.Value.ActualHeight>0&&Canvas.GetLeft(x.Value)>=-0.1&&Canvas.GetTop(x.Value)>=-0.1&&Canvas.GetLeft(x.Value)+x.Value.ActualWidth<=diagram.ActualWidth+0.5&&Canvas.GetTop(x.Value)+x.Value.ActualHeight<=diagram.ActualHeight+0.5&&Math.Abs(x.Value.Opacity-(_excluded.Contains(x.Key)?0.2:0.82))<0.001);}}
+        public int PreviewTileCount{get{return _tileShapes.Count;}}
         // Native test harness calls the actual UI, never a generated mockup.
         public void TestSetMode(bool section){mode.SelectedIndex=section?1:0;den.Text=section?"20":"50";title.Text=section?"Chi tiết mặt cắt có sẵn":"Mặt bằng tổng";}
         public bool CreateArmed {get{return create.IsEnabled;}}

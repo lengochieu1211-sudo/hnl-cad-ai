@@ -29,18 +29,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Core/WPF failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: HDP-0.1.2-CORE-WPF-TEST
+          name: HDP-0.1.3-CORE-WPF-TEST
           path: evidence/
           if-no-files-found: error
   source:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: git archive --format=zip -o HDP-0.1.2-TRACKED-SOURCE.zip HEAD incubator/hnl-drawing-detail-pro .github/workflows/hdp-test.yml
+      - run: git archive --format=zip -o HDP-0.1.3-TRACKED-SOURCE.zip HEAD incubator/hnl-drawing-detail-pro .github/workflows/hdp-test.yml
       - uses: actions/upload-artifact@v4
         with:
-          name: HDP-0.1.2-TRACKED-SOURCE
-          path: HDP-0.1.2-TRACKED-SOURCE.zip
+          name: HDP-0.1.3-TRACKED-SOURCE
+          path: HDP-0.1.3-TRACKED-SOURCE.zip
           if-no-files-found: error
   bridges:
     needs: [identity]
@@ -109,7 +109,7 @@ jobs:
         run: |
           dotnet build "incubator/hnl-drawing-detail-pro/src/HdpCad.csproj" -c Release -o out "-p:HdpFramework=${{ matrix.framework }}" "-p:HdpSdk=${{ matrix.sdk }}" "-p:LegacySdkDir=$env:HDP_LEGACY_SDK" "-p:HdpBuildStamp=${{ needs.identity.outputs.stamp }}"
           if ($LASTEXITCODE -ne 0) { throw 'CAD SDK compile failed' }
-          if ((Get-Item out/HNL.HDP.AutoCAD.dll).VersionInfo.FileVersion -ne "0.1.2.0") { throw "Bridge file version mismatch" }
+          if ((Get-Item out/HNL.HDP.AutoCAD.dll).VersionInfo.FileVersion -ne "0.1.3.0") { throw "Bridge file version mismatch" }
           New-Item -ItemType Directory -Force bridge | Out-Null
           Copy-Item out/HNL.HDP.AutoCAD.dll bridge/
           Get-FileHash bridge/HNL.HDP.AutoCAD.dll -Algorithm SHA256 | Format-List
@@ -138,14 +138,14 @@ jobs:
           $stamp = '${{ needs.identity.outputs.stamp }}'
           python "$root/scripts/manifests.py" $root $stamp
           if ($LASTEXITCODE -ne 0) { throw "Manifest generation failed" }
-          "Version: 0.1.2 TEST`nBuild (ICT): $stamp`nCommit: ${{ github.sha }}" | Set-Content "$root/artifacts/BUILD.txt"
+          "Version: 0.1.3 TEST`nBuild (ICT): $stamp`nCommit: ${{ github.sha }}" | Set-Content "$root/artifacts/BUILD.txt"
           if ($LASTEXITCODE -ne 0) { throw 'Manifest generation failed' }
           & "$root/scripts/branding.ps1" -Root $root
           choco install innosetup -y --no-progress --limit-output
           if ($LASTEXITCODE -ne 0) { throw 'Inno install failed' }
           & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" "/DBuildStamp=$stamp" "$root/installer/HDP.Setup.iss"
           if ($LASTEXITCODE -ne 0) { throw 'Inno build failed' }
-          $exe = Get-Item "$root/artifacts/installer/HNL_Drawing_Detail_Pro_0.1.2_TEST_Setup_x64.exe"
+          $exe = Get-Item "$root/artifacts/installer/HNL_Drawing_Detail_Pro_0.1.3_TEST_Setup_x64.exe"
           if ($exe.Length -lt 50000) { throw 'Installer unexpectedly small' }
           $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
           Copy-Item "$root/artifacts/BUILD.txt" "$root/artifacts/installer/BUILD.txt"
@@ -153,6 +153,6 @@ jobs:
           "$hash  $($exe.Name)" | Set-Content "$root/artifacts/installer/SHA256.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: HDP-0.1.2-TEST-SETUP
+          name: HDP-0.1.3-TEST-SETUP
           path: incubator/hnl-drawing-detail-pro/artifacts/installer/
           if-no-files-found: error
