@@ -148,6 +148,9 @@ static class Program
         Require(ab.Any(x=>x.Kind==MaterialKind.WallCore)&&ab.Any(x=>x.Kind==MaterialKind.WallPlaster)&&ab.Any(x=>x.Kind==MaterialKind.FloorFinish)&&ab.Any(x=>x.Kind==MaterialKind.FloorScreed)&&ab.Any(x=>x.Kind==MaterialKind.Concrete)&&ab.Any(x=>x.Kind==MaterialKind.CeilingBoard)&&ab.Any(x=>x.Kind==MaterialKind.AirCavity),"all explicit material strata");
         Require(arch.Architecture.OpeningGaps.Count==1&&arch.Architecture.OpeningGaps[0].B==0&&arch.Architecture.OpeningGaps[0].T==2100,"explicit opening exact heights");
         Require(arch.PaperPlan.Bounds.B==-190&&arch.PaperPlan.Bounds.T==3412.5,"actual floor and ceiling envelope");
+        Require(arch.PaperPlan.Settings.TopReserveMm==34&&arch.PaperPlan.Sheets[0].PaperViewport.T<=arch.PaperPlan.PaperHeight-34+1e-6,"architecture legend reserve and copied options");
+        Require(p.Settings.TopReserveMm==20,"ordinary plan unchanged reserve");
+        Reject(()=>Planner.Build(rect,new Options{MillimetersPerUnit=1,TopReserveMm=80},null),"invalid top reserve");
         foreach(var band in ab){
             Require(band.Bounds.L>=arch.PaperPlan.Bounds.L&&band.Bounds.R<=arch.PaperPlan.Bounds.R&&band.Bounds.B>=arch.PaperPlan.Bounds.B&&band.Bounds.T<=arch.PaperPlan.Bounds.T,"material inside paper source");
             foreach(var gap in arch.Architecture.OpeningGaps)Require(Math.Min(band.Bounds.R,gap.R)<=Math.Max(band.Bounds.L,gap.L)+1e-6||Math.Min(band.Bounds.T,gap.T)<=Math.Max(band.Bounds.B,gap.B)+1e-6,"opening void not filled");

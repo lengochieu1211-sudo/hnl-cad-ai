@@ -114,7 +114,7 @@ namespace HNL.HDP
             double bottom=Math.Min(floor,bands.Min(x=>x.Bounds.B)),top=Math.Max(ceil,bands.Max(x=>x.Bounds.T));
             var old=section.PaperPlan.Settings;
             var bounds=new Rect(left,bottom,right,top);
-            var p=Planner.Build(bounds,new Options{Code=old.Code,Title=old.Title,Note=old.Note,Section=true,Index=false,Dimensions=true,Slash=old.Slash,Paper=old.Paper,Denominator=old.Denominator,Columns=1,Rows=1,MillimetersPerUnit=1},existing);
+            var p=Planner.Build(bounds,new Options{Code=old.Code,Title=old.Title,Note=old.Note,Section=true,Index=false,Dimensions=true,Slash=old.Slash,Paper=old.Paper,Denominator=old.Denominator,Columns=1,Rows=1,MillimetersPerUnit=1,TopReserveMm=34},existing);
             var model=new ArchResult(bands,gaps,legend.ToArray(),wallTop,soffit,trace,floor,ceil);
             return new SectionResult(section.LengthMm,floor,ceil,section.Reverse,section.Ambiguous,section.Unsupported,section.Marks,p,model);
         }

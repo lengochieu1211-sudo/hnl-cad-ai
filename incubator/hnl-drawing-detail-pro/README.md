@@ -1,4 +1,4 @@
-# HNL Tool – Drawing Detail Pro 0.1.6 TEST
+# HNL Tool – Drawing Detail Pro 0.1.7 TEST
 Mục tiêu AutoCAD 2013–2027 (Windows x64). Lệnh riêng HDP. **Chưa GOLDEN/PROD**. Không nhúng/thay đổi CAD AI, HCF, HCE hoặc LMP.
 
 ## Luồng dùng thử
@@ -28,12 +28,14 @@ Mục tiêu AutoCAD 2013–2027 (Windows x64). Lệnh riêng HDP. **Chưa GOLDEN
 4. HDP → MatCat: chọn tuyến A–A cắt các Line/Polyline thẳng, phía nhìn, chọn đoạn nguồn. Nhập cao độ sàn và trần. Xem trước giao tuyến, cảnh báo đối tượng bỏ qua, tạo layout sơ đồ riêng. Đo lại chiều dài tuyến/chiều cao, đối chiếu đúng hướng A–B; không dùng như mặt cắt kết cấu chưa kiểm tra.
 5. Thử DWG có block động/hatch/Xref: chỉ mục báo hình bao hoặc chưa kết luận, không tự bỏ khu. Nếu lỗi, giữ bản sao DWG và log AutoCAD, UNDO/kiểm layout/styling. Không chạy trên DWG sản xuất trước nghiệm thu.
 
-## 0.1.6 · Mặt cắt cấu tạo theo thông số xác nhận
+## 0.1.7 · Mặt cắt cấu tạo theo thông số xác nhận
 - Trong MatCat bật **Mặt cắt cấu tạo đầy đủ**. Các giá trị mẫu mm chỉ dùng sau khi đã đối chiếu bản vẽ/hiện trạng. Giao tuyến Line/Polyline được quy ước là tâm tường do người dùng xác nhận, không phải tự nhận diện loại tường. Tô trái/phải theo chiều nhìn hiện tại. Sàn: hoàn thiện/láng/bê tông. Trần: bê tông + tô dưới hoặc tấm trần/khoang treo. Tường có thể tới trần kết cấu hoặc trần hoàn thiện. Không tự đo độ dày vật liệu từ nét 2D.
 - Lỗ mở khai báo tâm;đáy;đỉnh (mm) theo chiều nhìn, nhiều lỗ dùng |. Tâm phải trùng giao điểm, lỗ nằm trong chiều cao tường; không đoán cửa, không đóng khung cửa tự động. Nếu hai tâm gần gây chồng tường thì từ chối. Không tự tính ty treo, dầm, kết cấu chịu lực, chiều dày thiết kế.
 - CAD output private new paper layout gồm polyline, hatch vật liệu, DIM tuyến và chiều cao hoàn thiện, legend. Xem trước và kiểm tra host CAD hatch/pattern/lineweight trước sử dụng thực.
 
-## 0.1.6 · Audit thuật toán hình học và tham chiếu
+## 0.1.7 · Audit thuật toán hình học và tham chiếu
 - Nét tâm tường là dữ liệu người dùng xác nhận; không tự nhận diện cặp biên. Nếu góc giữa tuyến cắt và nét tâm đã biết, độ rộng giao cắt = chiều dày theo pháp tuyến / abs(sin(góc)), áp dụng từng lớp. Điểm ghép nhiều hướng khác nhau hoặc gần song song (sin <0,1) buộc chọn lại hoặc nhập chiều dày đã đo trên mặt cắt rõ ràng. Không nhầm nét chiếu đứng với mặt vật liệu bị cắt.
 - Tham khảo khái niệm (không sao chép mã): FreeCAD Arch Section Plane https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/Arch_SectionPlane.md ; TechDraw Section View https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/TechDraw_SectionView.md ; IFC layer set https://github.com/IfcOpenShell/ifcopenshell_org_docs/blob/main/_sources/ifcopenshell-python/geometry_creation.rst.txt ; IFClite cut vs projection https://github.com/LTplus-AG/ifc-lite/blob/main/docs/guide/drawing-2d.md . AutoCAD hatch closed boundary + evaluate https://help.autodesk.com/view/OARX/2025/ENU/?guid=GUID-01A47A4F-9FC5-4DB6-8C3E-B72D75688965 ; viewport custom scale https://help.autodesk.com/view/OARX/2025/ENU/?guid=OARX-ManagedRefGuide-Autodesk_AutoCAD_DatabaseServices_Viewport_CustomScale .
 - Hình học hiện tại là mặt cắt 2D cấu tạo theo tham số người dùng, không phải section plane 3D/BIM; chưa thể suy ra cao độ/chiều dày ẩn, chi tiết cấu kiện, mặt chiếu phía sau hoặc dầm/cửa. Cần nghiệm thu trực tiếp CAD thật cho hatch, bản vẽ và rollback trước dùng thực tế.
+
+- Audit trình bày 0.1.7: riêng mặt cắt cấu tạo chừa 34 mm phía trên cho legend và mức cao độ, giữ mặt bằng/trích chi tiết cũ 20 mm. Dấu S/T đặt bên phải ngoài hình, lỗ mở nhỏ chỉ báo số lượng thay vì ép nhãn vào lớp mỏng. Sàn/trần theo bao ngoài tuyến và các tường đã xác nhận (quy ước dựng sơ đồ, không phải thông tin cao độ/biên tự nhận diện).

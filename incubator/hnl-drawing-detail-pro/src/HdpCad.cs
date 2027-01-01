@@ -275,15 +275,17 @@ namespace HNL.HDP
             foreach(var gap in model.OpeningGaps){
                 double x=sh.PaperX(gap.L),y=sh.PaperY(gap.B),yy=sh.PaperY(gap.T);
                 // Opening itself remains void; a small note locates declared gap without a false solid.
-                Text(db,tr,ps,x+1,y+(yy-y)/2,1.6,"LỖ MỞ",note,style);
+                if(sh.PaperX(gap.R)-x>=8&&yy-y>=5)Text(db,tr,ps,x+0.5,y+(yy-y)/2,1.4,"LỖ MỞ",note,style);
             }
             double x0=sh.PaperX(0),x1=sh.PaperX(model.TraceLengthMm),sf=sh.PaperY(model.FloorMm),sc=sh.PaperY(model.CeilingMm);
             Dim(db,tr,ps,Pt(x0,sh.PaperViewport.B),Pt(x1,sh.PaperViewport.B),Pt((x0+x1)/2,sh.PaperViewport.B-8),sh.Denominator,plan.Settings.Slash,note,dimStyle);
             Dim(db,tr,ps,Pt(sh.PaperViewport.L,sf),Pt(sh.PaperViewport.L,sc),Pt(sh.PaperViewport.L-8,(sf+sc)/2),sh.Denominator,plan.Settings.Slash,note,dimStyle);
-            Text(db,tr,ps,sh.PaperViewport.L+1,sf+2,2.0,"SÀN "+model.FloorMm.ToString("0.##",CultureInfo.InvariantCulture)+" mm",note,style);
-            Text(db,tr,ps,sh.PaperViewport.L+1,sc+2,2.0,"TRẦN "+model.CeilingMm.ToString("0.##",CultureInfo.InvariantCulture)+" mm",note,style);
+            double labelX=sh.PaperViewport.R+2;
+            Line(db,tr,ps,sh.PaperViewport.R,sf,labelX,sf,note);Line(db,tr,ps,sh.PaperViewport.R,sc,labelX,sc,note);
+            Text(db,tr,ps,labelX,sf+1,1.8,"S",note,style);Text(db,tr,ps,labelX,sc+1,1.8,"T",note,style);
             // The figure envelope reserves 20 mm above for material key, even at fit limit.
             for(int i=0;i<model.Legend.Length;i++)Text(db,tr,ps,15,plan.PaperHeight-13-4*i,2.2,model.Legend[i],note,style);
+            Text(db,tr,ps,15,plan.PaperHeight-26,2.2,"S (sàn): "+model.FloorMm.ToString("0.##",CultureInfo.InvariantCulture)+"; T (trần): "+model.CeilingMm.ToString("0.##",CultureInfo.InvariantCulture)+" mm | Lỗ mở khai báo: "+model.OpeningGaps.Count,note,style);
         }
         static void DrawSection(Database db,Transaction tr,BlockTableRecord ps,Sheet sh,SectionResult section,ObjectId frame,ObjectId note,ObjectId style)
         {

@@ -5,8 +5,8 @@
     <TargetFramework>$(HdpFramework)</TargetFramework>
     <AssemblyName>HNL.HDP.AutoCAD</AssemblyName>
     <RootNamespace>HNL.HDP</RootNamespace>
-    <Version>0.1.6</Version><AssemblyVersion>0.1.6.0</AssemblyVersion>
-    <FileVersion>0.1.6.0</FileVersion><UseWPF>true</UseWPF>
+    <Version>0.1.7</Version><AssemblyVersion>0.1.7.0</AssemblyVersion>
+    <FileVersion>0.1.7.0</FileVersion><UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <Deterministic>true</Deterministic>

@@ -42,7 +42,7 @@ namespace HNL.HDP
             slash=DetailWindow.Check("DIM dấu gạch chéo (/)",true);left.Children.Add(slash);
             architectural=DetailWindow.Check("Mặt cắt cấu tạo đầy đủ",false);left.Children.Add(architectural);
             var advanced=new StackPanel{Margin=new Thickness(0,5,0,0),Visibility=Visibility.Collapsed};left.Children.Add(advanced);
-            advanced.Children.Add(new TextBlock{Text="Thông số mẫu (mm) · sửa theo hồ sơ và xác nhận.",TextWrapping=TextWrapping.Wrap,Foreground=DetailWindow.Muted,FontSize=12});
+            advanced.Children.Add(new TextBlock{Text="Thông số mẫu (mm) · sửa theo hồ sơ. Sàn/trần theo bao ngoài tường đã xác nhận.",TextWrapping=TextWrapping.Wrap,Foreground=DetailWindow.Muted,FontSize=12});
             wall=DetailWindow.Check("Tường/vách từ tâm đã chọn",true);advanced.Children.Add(wall);
             wc=DetailWindow.Box("100");DetailWindow.Row(advanced,"Lõi tường",wc);pa=DetailWindow.Box("15");DetailWindow.Row(advanced,"Tô trái",pa);pb=DetailWindow.Box("15");DetailWindow.Row(advanced,"Tô phải",pb);
             floorOn=DetailWindow.Check("Cấu tạo sàn",true);advanced.Children.Add(floorOn);ff=DetailWindow.Box("10");DetailWindow.Row(advanced,"Hoàn thiện nền",ff);fs=DetailWindow.Box("30");DetailWindow.Row(advanced,"Láng nền",fs);fc=DetailWindow.Box("150");DetailWindow.Row(advanced,"Bê tông sàn",fc);
