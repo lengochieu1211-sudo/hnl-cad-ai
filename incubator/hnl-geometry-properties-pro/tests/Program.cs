@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using HNL.HGP;
+using Geometry=HNL.HGP.Geometry;
 static class Program {
     static int checks;
     static void Require(bool ok,string text){checks++;if(!ok)throw new Exception(text);}
