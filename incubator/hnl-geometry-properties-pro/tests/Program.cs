@@ -49,8 +49,10 @@ static class Program {
         var sorted=TktSort.Sort(new[]{new TktSortRow("a","L",0,5,new object[]{"A2",10}),new TktSortRow("b","L",2,7,new object[]{"A2",5}),new TktSortRow("c","L",4,7,new object[]{"A10",5})},new[]{new TktSortKey(0,false),new TktSortKey(1,true)},false);Require(sorted.Select(r=>r.Key).SequenceEqual(new[]{"a","b","c"}),"multi-level numeric sort");
         var ts=new[]{new TktSource(1,"A","A2","L",0,9,1000000,4000,1000000000,"Length",attrs),new TktSource(2,"B","A10","L2",3,7,2000000,6000,2000000000,"Length",attrs)};
         var cp=TktTable.Build(ts,new[]{new TktColumn("STT","STT"),new TktColumn("DT","DIỆN TÍCH"),new TktColumn("CUST1","CT","[RONG]*[DAI]",true)},0.001,5,"P","",true,new TktSortKey[0],true);
-        Require(cp.Rows[0][0].Text.StartsWith("P5")&&cp.Total[1].Text=="3.0000"&&cp.Total[1].Field.Contains("%ct8[0.000001]")&&NativeFields.ObjectTokens(cp.Total[1].Field).Length==2,"TKT area scale once and linked total");
+        Require(cp.Rows[0][0].Text=="5"&&cp.Names[0]=="P5"&&cp.Total[1].Text=="3.0000"&&cp.Total[1].Field.Contains("%ct8[0.000001]")&&NativeFields.ObjectTokens(cp.Total[1].Field).Length==2,"TKT area scale once and linked total");
         Require(cp.Rows[0][2].Text=="10.0000"&&cp.Rows[0][2].Field.Contains("701"),"custom formula cell Field");
+        var nam=TktTable.Build(new[]{new TktSource(99,"T","Ghi chú","L",0,0,null,null,null,null,new FormulaAttribute[0],isText:true),ts[0]},new[]{new TktColumn("STT","STT"),new TktColumn("TEN","Tên")},0.001,3,"P","S",false,new[]{new TktSortKey(7,false)},true,layerPrefix:true);
+        Require(!nam.HasTotal&&nam.Names.Contains("Ghi chú")&&nam.Names.Contains("PL-4S")&&nam.Rows[0][1].Field.Contains("99"),"TKT source Text retained and linked; generated label prefix/layer/suffix only in name; no total without quantity");
         var faRows=new[]{
             new FieldOwnerRow("t1","t1","TEXT","","","A Measurement","active",AuditFieldState.Healthy,new[]{"g1","b1-a"}),
             new FieldOwnerRow("t2","t2","MTEXT","","","B","active",AuditFieldState.Error,new[]{"g1"}),
@@ -94,7 +96,7 @@ static class Program {
         var btb=new[]{new FormulaAttribute("STT","8",820),new FormulaAttribute("TEN","A10",821),new FormulaAttribute("DIENTICH","1.25",822),new FormulaAttribute("CHIEUDAI","6",823),new FormulaAttribute("RONG","2",824),new FormulaAttribute("DAI","3",825)};
         var bs=new[]{new TktSource(1,"A","Layer","L",0,9,null,null,null,null,bta,"MẪU"),new TktSource(2,"B","Layer","L",3,7,null,null,null,null,btb,"mẫu"),new TktSource(3,"C","Layer","L",8,6,null,null,null,null,bta,"KHÁC")};
         var mapped=TktBlockTable.Sample(bs[0]);Require(mapped.Select(c=>c.Id).SequenceEqual(new[]{"STT","TEN","DT","CD","CUST1","CUST2"})&&mapped[2].Tag=="DIENTICH","BTBL sample auto maps known and custom TAGs");
-        var bp=TktBlockTable.Build(bs,bs[0],true,mapped,10,new TktSortKey[]{new TktSortKey(1,false)},true);
+        var bp=TktBlockTable.Build(bs,bs[0],true,mapped,10,new TktSortKey[]{new TktSortKey(0,false)},true);
         Require(bp.Rows.Length==2&&bp.Rows[0][0].Text=="10"&&bp.Rows[1][0].Text=="8"&&bp.Rows[1][0].Field.Contains("820")&&bp.Total[2].Text=="3.7500"&&bp.Total[2].Field.Contains("Sum(C3:C4)")&&bp.HasTotal,"BTBL exact block, STT fallback, linked total without geometry rescaling");
         var blockFormula=new[]{new TktColumn("CUST1","Công thức","[RONG]*[DAI]",true)};bp=TktBlockTable.Build(bs,bs[0],false,blockFormula,1,new TktSortKey[0],false);Require(bp.Rows.Length==3&&!bp.HasTotal&&bp.Rows[0][0].Text=="20.0000","BTBL no total on nonquantity, static formula");
         Reject(()=>TktBlockTable.Build(bs,bs[0],true,new[]{new TktColumn("STT","STT",tag:"TEN"),new TktColumn("TEN","Tên",tag:"ten")},1,new TktSortKey[0],true),"BTBL rejects duplicate TAG");

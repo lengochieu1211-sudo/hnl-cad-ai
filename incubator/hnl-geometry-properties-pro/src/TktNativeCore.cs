@@ -71,8 +71,8 @@ namespace HNL.HGP {
 
     public sealed class TktSource {
         public readonly ulong ObjectId;public readonly string Key,Name,Layer,LengthProperty,BlockName;
-        public readonly double X,Y;public readonly double? Area,Length,Volume;public readonly FormulaAttribute[] Attributes;
-        public TktSource(ulong id,string key,string name,string layer,double x,double y,double? area,double? length,double? volume,string lengthProperty,IEnumerable<FormulaAttribute> attrs,string blockName=null){BlockName=blockName;ObjectId=id;Key=key;Name=name??"";Layer=layer??"";X=x;Y=y;Area=area;Length=length;Volume=volume;LengthProperty=lengthProperty;Attributes=attrs.ToArray();}
+        public readonly bool IsText,HasCenter;public readonly double X,Y;public readonly double? Area,Length,Volume;public readonly FormulaAttribute[] Attributes;
+        public TktSource(ulong id,string key,string name,string layer,double x,double y,double? area,double? length,double? volume,string lengthProperty,IEnumerable<FormulaAttribute> attrs,string blockName=null,bool isText=false,bool hasCenter=true){IsText=isText;HasCenter=hasCenter;BlockName=blockName;ObjectId=id;Key=key;Name=name??"";Layer=layer??"";X=x;Y=y;Area=area;Length=length;Volume=volume;LengthProperty=lengthProperty;Attributes=attrs.ToArray();}
     }
     public sealed class TktColumn {
         public readonly string Id,Header,Custom,Tag;public readonly bool Formula;
@@ -82,8 +82,8 @@ namespace HNL.HGP {
         public readonly string Text,Field;public TktCell(string text,string field=null){Text=text??"";Field=field;}
     }
     public sealed class TktTablePlan {
-        public readonly TktColumn[] Columns;public readonly TktCell[][] Rows;public readonly TktCell[] Total;public readonly string Title;public readonly bool HasTotal;
-        public TktTablePlan(TktColumn[] cols,TktCell[][] rows,TktCell[] total,string title="BẢNG THỐNG KÊ",bool hasTotal=true){Columns=cols;Rows=rows;Total=total;Title=title;HasTotal=hasTotal;}
+        public readonly TktColumn[] Columns;public readonly TktCell[][] Rows;public readonly TktCell[] Total;public readonly string Title;public readonly bool HasTotal,LinkNames;public readonly string[] RowKeys,Names;
+        public TktTablePlan(TktColumn[] cols,TktCell[][] rows,TktCell[] total,string title="BẢNG THỐNG KÊ",bool hasTotal=true,string[] rowKeys=null,string[] names=null,bool linkNames=false){Columns=cols;Rows=rows;Total=total;Title=title;HasTotal=hasTotal;RowKeys=rowKeys;Names=names;LinkNames=linkNames;}
     }
     public static class TktTable {
         public static readonly string[] ColumnIds={"STT","TEN","DT","CD","TT","LAYER","CUST1","CUST2","CUST3","CUST4","CUST5"};
@@ -93,7 +93,7 @@ namespace HNL.HGP {
         static TktCell Quantity(TktSource row,string prop,double? value,double scale,bool link){if(!value.HasValue)return new TktCell("");string text=Num(value.Value*scale);if(!link)return new TktCell(text);string fld=Ref(row.ObjectId,prop);return new TktCell(text,fld.Substring(0,fld.Length-2)+" \\f \"%lu2%ct8["+Factor(scale)+"]\">%");}
         static FormulaAttribute Find(TktSource r,string tag){return r.Attributes.FirstOrDefault(a=>string.Equals(a.Tag,tag.Trim(),StringComparison.OrdinalIgnoreCase));}
         static TktCell Custom(TktSource r,TktColumn c,bool link){if(c.Formula){var v=TktFormula.Compute(c.Custom,r.Attributes,link);return new TktCell(Num(v.Value),v.Field);}if(c.Tag.Length==0)return new TktCell(c.Custom);var a=Find(r,c.Tag);return a==null?new TktCell(""):new TktCell(a.Text,link?Ref(a.ObjectId,"TextString"):null);}
-        public static TktTablePlan Build(IEnumerable<TktSource> source,IEnumerable<TktColumn> columns,double k,int start,string prefix,string suffix,bool groupLayer,IEnumerable<TktSortKey> keys,bool linked,IEnumerable<TktColumn> fullColumns=null){
+        public static TktTablePlan Build(IEnumerable<TktSource> source,IEnumerable<TktColumn> columns,double k,int start,string prefix,string suffix,bool groupLayer,IEnumerable<TktSortKey> keys,bool linked,IEnumerable<TktColumn> fullColumns=null,bool layerPrefix=false){
             if(start<1||double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException("Hệ số và số bắt đầu phải dương.");
             var cols=columns.ToArray();if(cols.Length==0||cols.Length>11||cols.Any(c=>!ColumnIds.Contains(c.Id)||string.IsNullOrWhiteSpace(c.Header))||cols.Select(c=>c.Id).Distinct().Count()!=cols.Length)throw new ArgumentException("Cột không hợp lệ hoặc trùng.");
             var src=source.GroupBy(r=>r.Key,StringComparer.Ordinal).Select(g=>g.First()).ToArray();if(src.Length==0)throw new ArgumentException("Chưa chọn đối tượng.");
@@ -102,11 +102,11 @@ namespace HNL.HGP {
             var indexed=src.ToDictionary(r=>r.Key,StringComparer.Ordinal);var allCols=(fullColumns??cols).ToArray();
             var sortKeys=keys.ToArray();var needed=new HashSet<int>(sortKeys.Select(s=>s.Index));
             var sort=TktSort.Sort(src.Select(r=>{var vals=new List<object>{r.Name,r.Area,r.Length,r.Volume};for(int c=0;c<5;c++){var col=allCols.FirstOrDefault(x=>x.Id=="CUST"+(c+1));object v="";if(col!=null&&needed.Contains(c+4)){if(col.Formula)v=TktFormula.Compute(col.Custom,r.Attributes,false).Value;else v=Custom(r,col,false).Text;}vals.Add(v);}vals.Add(r.X);vals.Add(r.Y);vals.Add(r.Layer);return new TktSortRow(r.Key,r.Layer,r.X,r.Y,vals.ToArray());}),sortKeys,groupLayer);
-            var result=new List<TktCell[]>();double[] totals=new double[cols.Length];
-            for(int i=0;i<sort.Length;i++){var r=indexed[sort[i].Key];var cells=new List<TktCell>();
+            var result=new List<TktCell[]>();var names=new List<string>();double[] totals=new double[cols.Length];
+            for(int i=0;i<sort.Length;i++){var r=indexed[sort[i].Key];var cells=new List<TktCell>();string number=checked(start+i).ToString(CultureInfo.InvariantCulture);string name=r.IsText?r.Name:(prefix??"")+(layerPrefix?r.Layer+"-":"")+number+(suffix??"");names.Add(name);
                 for(int j=0;j<cols.Length;j++){var c=cols[j];switch(c.Id){
-                    case "STT":cells.Add(new TktCell((prefix??"")+checked(start+i).ToString(CultureInfo.InvariantCulture)+(suffix??"")));break;
-                    case "TEN":cells.Add(new TktCell(r.Name));break;
+                    case "STT":cells.Add(new TktCell(number));break;
+                    case "TEN":cells.Add(new TktCell(name,linked&&r.IsText?Ref(r.ObjectId,"TextString"):null));break;
                     case "LAYER":cells.Add(new TktCell(r.Layer));break;
                     case "DT":cells.Add(Quantity(r,"Area",r.Area,sk,linked));totals[j]+=(r.Area??0);break;
                     case "CD":cells.Add(Quantity(r,r.LengthProperty,r.Length,k,linked));totals[j]+=(r.Length??0);break;
@@ -117,8 +117,8 @@ namespace HNL.HGP {
             for(int j=0;j<cols.Length;j++){var c=cols[j];double factor=c.Id=="DT"?sk:c.Id=="CD"?k:c.Id=="TT"?vk:0;
                 // Total expressions use original raw sources and one conversion only; never sum already scaled cells with a second conversion.
                 if(factor>0){string value=Num(totals[j]*factor);string field=null;if(linked){var terms=sort.Select(x=>indexed[x.Key]).Where(r=>c.Id=="DT"?r.Area.HasValue:c.Id=="CD"?r.Length.HasValue:r.Volume.HasValue).Select(r=>Ref(r.ObjectId,c.Id=="DT"?"Area":c.Id=="CD"?r.LengthProperty:"Volume")).ToArray();if(terms.Length>0)field="%<\\AcExpr "+string.Join(" + ",terms)+" \\f \"%lu2%ct8["+Factor(factor)+"]\">%";}total[j]=new TktCell(value,field);}
-                else total[j]=new TktCell(j==0?"TỔNG":"");}
-            return new TktTablePlan(cols,result.ToArray(),total);
+                else total[j]=new TktCell(c.Id=="TEN"?"TỔNG CỘNG":"");}
+            return new TktTablePlan(cols,result.ToArray(),total,hasTotal:cols.Any(c=>c.Id=="DT"||c.Id=="CD"||c.Id=="TT"),rowKeys:sort.Select(x=>x.Key).ToArray(),names:names.ToArray(),linkNames:linked);
         }
     }
 }

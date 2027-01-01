@@ -10,9 +10,9 @@ namespace HNL.HGP
     public sealed class MeasureRow
     {
         public readonly string Handle,Kind;
-        public readonly double? Area,Length,Volume;
+        public readonly double? Area,Length,Volume,FieldLength;public readonly string LengthProperty;
         public readonly bool Included;
-        public MeasureRow(string handle,string kind,double? area,double? length,double? volume,bool included){Handle=handle;Kind=kind;Area=Valid(area);Length=Valid(length);Volume=Valid(volume);Included=included;}
+        public MeasureRow(string handle,string kind,double? area,double? length,double? volume,bool included,double? fieldLength=null,string lengthProperty=null,bool explicitField=false){Handle=handle;Kind=kind;Area=Valid(area);Length=Valid(length);Volume=Valid(volume);Included=included;FieldLength=explicitField?Valid(fieldLength):Length;LengthProperty=explicitField?lengthProperty:(Length.HasValue?"Length":null);}
         static double? Valid(double? x){return x.HasValue&&!double.IsNaN(x.Value)&&!double.IsInfinity(x.Value)?x:null;}
     }
     public sealed class Totals

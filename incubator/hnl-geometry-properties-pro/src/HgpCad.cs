@@ -105,14 +105,14 @@ namespace HNL.HGP
                     try{
                         var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;if(e==null)continue;
                         string kind=e.GetRXClass().DxfName??e.GetType().Name;string handle=id.Handle.ToString();
-                        double? length=null,area=null,volume=null;bool curveExists=false;object com=null;
+                        double? length=null,area=null,volume=null,fieldLength=null;string lengthProperty=null;bool curveExists=false;object com=null;
                         var curve=e as Curve;
                         if(curve!=null){try{double end=curve.EndParam;curveExists=true;length=curve.GetDistanceAtParameter(end);}catch{}}
                         try{com=e.AcadObject;}catch{}
-                        if(!length.HasValue&&com!=null)foreach(var p in new[]{"Length","Circumference","ArcLength","Perimeter"}){length=Number(com,p);if(length.HasValue)break;}
+                        if(com!=null)foreach(var p in new[]{"Length","Circumference","ArcLength","Perimeter"}){fieldLength=Number(com,p);if(fieldLength.HasValue){lengthProperty=p;break;}}if(!length.HasValue)length=fieldLength;
                         if(com!=null){area=Number(com,"Area");volume=Number(com,"Volume");}
                         bool include=curveExists||area.HasValue||volume.HasValue||new[]{"HATCH","REGION","TEXT","MTEXT","INSERT"}.Contains(kind,StringComparer.OrdinalIgnoreCase);
-                        list.Add(new MeasureRow(handle,kind,area,length,volume,include));
+                        list.Add(new MeasureRow(handle,kind,area,length,volume,include,fieldLength,lengthProperty,true));
                     }catch{try{list.Add(new MeasureRow(id.Handle.ToString(),"?",null,null,null,false));}catch{}}
                 }
                 tr.Commit();

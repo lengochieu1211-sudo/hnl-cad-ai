@@ -12,33 +12,47 @@ namespace HNL.HGP {
         internal static void Run(Document doc,bool dark=true){
             var db=doc.Database;var ed=doc.Editor;int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException("Cần UNDO đầy đủ, không có nhóm UNDO đang mở.");
             var implied=ed.SelectImplied();var sel=implied.Status==PromptStatus.OK?implied:ed.GetSelection();if(sel.Status!=PromptStatus.OK||sel.Value==null)return;var ids=sel.Value.GetObjectIds().Distinct().ToArray();
-            var measures=Commands.ReadRows(db,ids).Where(x=>x.Included).ToDictionary(x=>x.Handle,StringComparer.Ordinal);var src=new List<TktSource>();
+            var measures=Commands.ReadRows(db,ids).Where(x=>x.Included).ToDictionary(x=>x.Handle,StringComparer.Ordinal);var src=new List<TktSource>();var styles=new List<string>();
             using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
+                var styleTable=(TextStyleTable)tr.GetObject(db.TextStyleTableId,OpenMode.ForRead);foreach(ObjectId sid in styleTable){var st=(TextStyleTableRecord)tr.GetObject(sid,OpenMode.ForRead);if(!string.IsNullOrWhiteSpace(st.Name)&&!st.Name.Contains("|"))styles.Add(st.Name);}
                 foreach(var id in ids){MeasureRow m;if(!measures.TryGetValue(id.Handle.ToString(),out m))continue;var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;if(e==null||e.OwnerId!=db.CurrentSpaceId)throw new InvalidOperationException("Nguồn khác không gian hiện tại.");
-                    Point3d center;try{var ex=e.GeometricExtents;center=new Point3d((ex.MinPoint.X+ex.MaxPoint.X)/2,(ex.MinPoint.Y+ex.MaxPoint.Y)/2,0);}catch{var block=e as BlockReference;center=block==null?Point3d.Origin:block.Position;}
-                    string name=e.Layer;if(e is DBText)name=((DBText)e).TextString;else if(e is MText)name=((MText)e).Text;
-                    string lp=e is Arc?"ArcLength":e is Circle?"Circumference":m.Length.HasValue?"Length":null;
+                    bool hasCenter=true;Point3d center;try{var ex=e.GeometricExtents;center=new Point3d((ex.MinPoint.X+ex.MaxPoint.X)/2,(ex.MinPoint.Y+ex.MaxPoint.Y)/2,0);}catch{hasCenter=false;var block=e as BlockReference;center=block==null?Point3d.Origin:block.Position;}
+                    string name=e.Layer;if(e is DBText)name=((DBText)e).TextString;else if(e is MText)name=((MText)e).Contents;
+                    string lp=m.LengthProperty;
                     var attrs=new List<FormulaAttribute>();var br=e as BlockReference;if(br!=null)foreach(ObjectId aid in br.AttributeCollection){var at=tr.GetObject(aid,OpenMode.ForRead,false) as AttributeReference;if(at!=null)attrs.Add(new FormulaAttribute(at.Tag,at.TextString,unchecked((ulong)aid.OldIdPtr.ToInt64())));}
                     string blockName=null;if(br!=null){var def=(BlockTableRecord)tr.GetObject(br.IsDynamicBlock?br.DynamicBlockTableRecord:br.BlockTableRecord,OpenMode.ForRead);blockName=def.Name;}
-                    src.Add(new TktSource(unchecked((ulong)id.OldIdPtr.ToInt64()),m.Handle,name,e.Layer,center.X,center.Y,m.Area,m.Length,m.Volume,lp,attrs,blockName));
+                    src.Add(new TktSource(unchecked((ulong)id.OldIdPtr.ToInt64()),m.Handle,name,e.Layer,center.X,center.Y,m.Area,m.FieldLength,m.Volume,lp,attrs,blockName,e is DBText||e is MText,hasCenter));
                 }tr.Commit();}
-            var w=new TktNativeWindow(src,dark);CadApp.ShowModalWindow(w);if(w.ExcelRequested){NativeExcelCad.Run(doc);return;}TktTablePlan plan=w.Plan;
+            var w=new TktNativeWindow(src,dark,styles);CadApp.ShowModalWindow(w);if(w.ExcelRequested){NativeExcelCad.Run(doc);return;}TktTablePlan plan=w.Plan;
             if(w.BlockTableRequested){var blockWindow=new BlockTableWindow(src,dark);CadApp.ShowModalWindow(blockWindow);if(!blockWindow.Confirmed||blockWindow.Plan==null)return;plan=blockWindow.Plan;}
             else if(!w.Confirmed||plan==null)return;
             var pos=ed.GetPoint("\nChọn vị trí bảng: ");if(pos.Status!=PromptStatus.OK)return;
             var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);
-            // The transaction owns all new table/field objects. No original source objects are written.
+            // All generated annotations, style, table and Fields share one transaction; original entities untouched.
             using(var tr=db.TransactionManager.StartTransaction()){
                 foreach(var id in ids)if(id.IsNull||!id.IsValid||id.IsErased||id.Database!=db)throw new InvalidOperationException("Nguồn đã thay đổi; tạo lại bản xem trước.");
                 var space=(BlockTableRecord)tr.GetObject(db.CurrentSpaceId,OpenMode.ForWrite);
+                var styleTable=(TextStyleTable)tr.GetObject(db.TextStyleTableId,OpenMode.ForRead);if(!styleTable.Has(w.StyleName))throw new InvalidOperationException("Kiểu chữ đã đổi; chọn lại.");ObjectId textStyle=styleTable[w.StyleName];
+                var names=new Dictionary<string,ObjectId>(StringComparer.Ordinal);if(plan.RowKeys!=null){var byKey=src.ToDictionary(x=>x.Key,StringComparer.Ordinal);for(int i=0;i<plan.RowKeys.Length;i++){var row=byKey[plan.RowKeys[i]];if(row.IsText)continue;using(var note=new MText()){note.SetDatabaseDefaults(db);note.TextStyleId=textStyle;note.TextHeight=w.ObjectHeight;note.Attachment=AttachmentPoint.MiddleCenter;note.Location=row.HasCenter?new Point3d(row.X,row.Y,0):point;note.Width=0;note.Contents=EscapeMText(plan.Names[i]);space.AppendEntity(note);tr.AddNewlyCreatedDBObject(note,true);names.Add(row.Key,note.ObjectId);}}}
+                ObjectId styleId;
+                using(var style=new TableStyle()){style.SetTextStyle(textStyle,7);style.SetTextHeight(w.TableHeight,7);style.SetAlignment(CellAlignment.MiddleCenter,7);styleId=style.PostTableStyleToDatabase(db,"HGP_TKT_"+Guid.NewGuid().ToString("N"));tr.AddNewlyCreatedDBObject(style,true);}
                 using(var table=new Table()){
-                    table.SetDatabaseDefaults(db);table.TableStyle=db.Tablestyle;table.Position=point;table.SetSize(plan.Rows.Length+(plan.HasTotal?3:2),plan.Columns.Length);double h=Math.Max(db.Textsize,0.01);table.SetRowHeight(h*2.0);table.SetColumnWidth(h*16.0);
+                    table.SetDatabaseDefaults(db);table.TableStyle=styleId;table.Position=point;table.SetSize(plan.Rows.Length+(plan.HasTotal?3:2),plan.Columns.Length);double h=w.TableHeight;table.SetRowHeight(h*2.0);table.SetColumnWidth(h*16.0);
                     space.AppendEntity(table);tr.AddNewlyCreatedDBObject(table,true);table.Cells[0,0].TextString=plan.Title;
-                    for(int c=0;c<plan.Columns.Length;c++){table.Cells[1,c].TextString=plan.Columns[c].Header;for(int r=0;r<plan.Rows.Length;r++)WriteCell(db,tr,table,r+2,c,plan.Rows[r][c]);if(plan.HasTotal)WriteCell(db,tr,table,plan.Rows.Length+2,c,plan.Total[c]);}
-                    table.GenerateLayout();
+                    for(int c=0;c<plan.Columns.Length;c++){table.Cells[1,c].TextString=plan.Columns[c].Header;for(int r=0;r<plan.Rows.Length;r++){var cell=plan.Rows[r][c];ObjectId nid;if(plan.LinkNames&&plan.Columns[c].Id=="TEN"&&names.TryGetValue(plan.RowKeys[r],out nid))cell=new TktCell(cell.Text,TextReference(nid));WriteCell(db,tr,table,r+2,c,cell);}if(plan.HasTotal)WriteCell(db,tr,table,plan.Rows.Length+2,c,plan.Total[c]);}
+                    FitTable(db,table,plan,h,textStyle);table.GenerateLayout();
                 }tr.Commit();
             }
             ed.Regen();ed.WriteMessage("\nHGP TKT C# TEST: đã tạo bảng riêng.");
+        }
+        static string EscapeMText(string s){return (s??"").Replace("\\","\\\\").Replace("{","\\{").Replace("}","\\}").Replace("\r","").Replace("\n","\\P");}
+        static string TextReference(ObjectId id){return "%<\\AcObjProp Object(%<\\_ObjId "+unchecked((ulong)id.OldIdPtr.ToInt64()).ToString(CultureInfo.InvariantCulture)+">%).TextString>%";}
+        static double TextWidth(Database db,string text,double h,ObjectId style){using(var m=new MText()){m.SetDatabaseDefaults(db);m.TextStyleId=style;m.TextHeight=h;m.Width=0;m.Contents=EscapeMText(text);try{double w=m.ActualWidth;if(!double.IsNaN(w)&&!double.IsInfinity(w)&&w>=0)return w;}catch{}}return Math.Max(1,(text??"").Length)*h*0.8;}
+        static double TextHeight(Database db,string text,double h,double width,ObjectId style){using(var m=new MText()){m.SetDatabaseDefaults(db);m.TextStyleId=style;m.TextHeight=h;m.Width=Math.Max(h,width-1.6*h);m.Contents=EscapeMText(text);try{double v=m.ActualHeight;if(!double.IsNaN(v)&&!double.IsInfinity(v)&&v>=0)return Math.Max(1.25*h,v)+1.15*h;}catch{}}return h*(1.15+1.25*Math.Max(1,Math.Ceiling(TextWidth(db,text,h,style)/Math.Max(h,width-1.6*h))));}
+        static void FitTable(Database db,Table table,TktTablePlan plan,double h,ObjectId style){
+            var widths=new double[plan.Columns.Length];for(int c=0;c<widths.Length;c++){var col=plan.Columns[c];double min=col.Id=="STT"?5:col.Id=="LAYER"?8:col.Id=="DT"||col.Id=="CD"||col.Id=="TT"?10:9;double max=col.Id=="STT"?8.5:col.Id=="LAYER"?23:col.Id=="TEN"?26:col.Id=="DT"||col.Id=="CD"||col.Id=="TT"?19:25;double w=TextWidth(db,col.Header,h,style);foreach(var row in plan.Rows)w=Math.Max(w,TextWidth(db,row[c].Text,h,style));if(plan.HasTotal)w=Math.Max(w,TextWidth(db,plan.Total[c].Text,h,style));table.SetColumnWidth(c,Math.Max(min*h,Math.Min(max*h,w+1.6*h)));widths[c]=table.Columns[c].Width;}
+            table.SetRowHeight(0,Math.Max(h*3,TextHeight(db,plan.Title,h,widths.Sum(),style)));double hh=2.75*h;for(int c=0;c<widths.Length;c++)hh=Math.Max(hh,TextHeight(db,plan.Columns[c].Header,h,widths[c],style));table.SetRowHeight(1,hh);
+            for(int r=0;r<plan.Rows.Length+(plan.HasTotal?1:0);r++){var row=r==plan.Rows.Length?plan.Total:plan.Rows[r];double height=(r==plan.Rows.Length?2.6:2.4)*h;for(int c=0;c<widths.Length;c++)height=Math.Max(height,TextHeight(db,row[c].Text,h,widths[c],style));table.SetRowHeight(r+2,height);}
         }
         static void WriteCell(Database db,Transaction tr,Table table,int r,int c,TktCell cell){
             if(cell.Field==null){table.Cells[r,c].TextString=cell.Text;return;}
