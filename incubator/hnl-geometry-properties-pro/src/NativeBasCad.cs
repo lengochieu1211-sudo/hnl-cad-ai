@@ -64,16 +64,16 @@ namespace HNL.HGP {
                 using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
                     var ix=Index(db,tr);
                     foreach(var id in targets.Distinct()){
-                        var b=tr.GetObject(id,OpenMode.ForRead,false) as BlockReference;if(b==null||!ix.Active.Contains(id))continue;
+                        var b=tr.GetObject(id,OpenMode.ForRead,false) as BlockReference;if(b==null||!diagnostics&&!ix.Active.Contains(id))continue;
                         var atts=b.AttributeCollection.Cast<ObjectId>().ToArray();if(atts.Length==0&&!diagnostics)continue;
                         output.Add(id);valid++;
-                        if(diagnostics)ed.WriteMessage("\nBLOCK "+b.Name+" #"+b.Handle+" ATT="+atts.Length);
+                        if(diagnostics)ed.WriteMessage("\nBLOCK "+b.Name+" #"+b.Handle+" · layout "+(ix.Active.Contains(id)?"hiện tại":"khác")+" ATT="+atts.Length);
                         var scan=atts.ToList();if(tag==null)scan.Insert(0,id);
                         foreach(var aid in scan){var owner=tr.GetObject(aid,OpenMode.ForRead,false);var att=owner as AttributeReference;
                             if(tag!=null&&(att==null||!string.Equals(att.Tag,tag,StringComparison.OrdinalIgnoreCase)))continue;
-                            if(att!=null)match++;var refs=Read(owner,ix,tr,null,true,graph);if(att!=null&&refs.Ids.Count>0)linked++;if(att==null&&refs.HasNative)blockFields++;
+                            if(att!=null)match++;var refs=Read(owner,ix,tr,null,att!=null||diagnostics,graph,diagnostics);if(att!=null&&refs.Ids.Count>0)linked++;if(att==null&&refs.HasNative)blockFields++;
                             miss+=refs.Missing;fail+=refs.Failures;
-                            if(diagnostics)ed.WriteMessage("\n  "+(att==null?"INSERT":att.Tag)+" Field="+refs.HasNative+" refs="+refs.Ids.Count+" unresolved="+refs.Missing+" failures="+refs.Failures);
+                            if(diagnostics){ed.WriteMessage("\n  "+(att==null?"INSERT":att.Tag)+" #"+owner.Handle+" Field="+refs.HasNative+" refs="+refs.Ids.Count+" raw="+refs.RawIds.Count+" unresolved="+refs.Missing+" failures="+refs.Failures);foreach(var line in refs.Diagnostic)ed.WriteMessage("\n    "+line);foreach(var source in refs.RawIds){ObjectId parent;bool selectable=ix.Parent.TryGetValue(source,out parent);ed.WriteMessage("\n    "+source.ObjectClass.DxfName+" #"+source.Handle+" → "+(selectable?parent.ObjectClass.DxfName+" #"+parent.Handle+" · "+(ix.Active.Contains(parent)?"layout hiện tại":"layout khác"):"không chọn được (định nghĩa/đối tượng con)"));}}
                             foreach(var source in refs.Ids){ObjectId parent;if(!ix.Parent.TryGetValue(source,out parent)){rejected++;continue;}if(ix.Active.Contains(parent))output.Add(parent);else outside.Add(parent);}
                         }
                     }tr.Commit();
@@ -82,7 +82,7 @@ namespace HNL.HGP {
                 ed.WriteMessage("\nHGP BAS C# TEST: Block "+valid+"; đối tượng "+output.Count+"; ATT "+match+"; ATT có link "+linked+"; Field INSERT "+blockFields+"; khác layout "+outside.Count+"; unresolved "+miss+"; lỗi "+fail+"; loại "+rejected+".");
                 ed.WriteMessage(graph==null?"\nC# TEST đọc Field code và XData; chưa chứng minh đủ mọi con trỏ DXF 331/97.":"\nĐã đọc bằng bản sao DXF tạm, kiểm tra đếm con trỏ 331/97 và Field con. Chưa nghiệm thu AutoCAD thực tế.");
             }finally{
-                if(!applied)try{ed.SetImpliedSelection(prior.Where(id=>!id.IsNull&&id.IsValid&&!id.IsErased&&id.Database==db).ToArray());}catch{ed.WriteMessage("\nKhông khôi phục được lựa chọn ban đầu.");}
+                if(!diagnostics&&!applied)try{ed.SetImpliedSelection(prior.Where(id=>!id.IsNull&&id.IsValid&&!id.IsErased&&id.Database==db).ToArray());}catch{ed.WriteMessage("\nKhông khôi phục được lựa chọn ban đầu.");}
             }
         }
     }
