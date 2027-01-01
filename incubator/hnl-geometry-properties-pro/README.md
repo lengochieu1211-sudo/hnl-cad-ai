@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.2 TEST
+# HNL Geometry Properties Pro — 0.1.3 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
@@ -19,3 +19,5 @@ Native WPF and geometry fixtures are not AutoCAD host verification. Legacy DCL b
 
 ## C# migration preview
 In Settings, explicitly enable the experimental native paths for AF/AFM/LF/LFM/BF/BAS/BASD, or use HGP_NATIVE_* keyboard commands. Existing original routes remain default. Native areas still require host acceptance; see NATIVE-PARITY.md. No silent fallback; no assertion of full parity.
+
+Native TKT preview/table subset is now available via HGP_NATIVE_TKT (or explicit C# mode). It is not full TKT parity: tag generation, exact block templates, advanced style/column order, Excel/TXT remain in original route.

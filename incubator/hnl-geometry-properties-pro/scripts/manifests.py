@@ -5,14 +5,14 @@ root=Path(sys.argv[1]); stamp=sys.argv[2]
 dest=root/'artifacts'/'manifests'; dest.mkdir(parents=True,exist_ok=True)
 for a in ('8','10'):
  for b in ('8','10'):
-  app=ET.Element('ApplicationPackage',SchemaVersion='1.0',AppVersion='0.1.2',ProductCode='{F041FA9B-7C10-4B4C-B7E6-2579C37DD604}',UpgradeCode='{8821B0C1-379B-45CB-BAC4-A5B71E746E9E}',Name='HNL Geometry Properties Pro TEST')
+  app=ET.Element('ApplicationPackage',SchemaVersion='1.0',AppVersion='0.1.3',ProductCode='{F041FA9B-7C10-4B4C-B7E6-2579C37DD604}',UpgradeCode='{8821B0C1-379B-45CB-BAC4-A5B71E746E9E}',Name='HNL Geometry Properties Pro TEST')
   ET.SubElement(app,'CompanyDetails',Name='HNL Tool')
   for flavor,lo,hi in [('2013-2014','R19.0','R19.1'),('2015-2016','R20.0','R20.1'),('2017','R21.0','R21.0'),('2018','R22.0','R22.0'),('2019-2020','R23.0','R23.1'),('2021-2024','R24.0','R24.3'),('2025-net'+a,'R25.0','R25.0'),('2026-net'+b,'R25.1','R25.1'),('2027','R26.0','R26.0')]:
    components=ET.SubElement(app,'Components',Description='HGP '+flavor)
    ET.SubElement(components,'RuntimeRequirements',OS='Win64',Platform='AutoCAD*',SeriesMin=lo,SeriesMax=hi)
-   entry=ET.SubElement(components,'ComponentEntry',AppName='HNL.HGP.'+flavor,Version='0.1.2',ModuleName='./Contents/'+flavor+'/HNL.HGP.AutoCAD.dll',AppDescription='HNL Geometry Properties Pro TEST • '+stamp,LoadOnCommandInvocation='True')
+   entry=ET.SubElement(components,'ComponentEntry',AppName='HNL.HGP.'+flavor,Version='0.1.3',ModuleName='./Contents/'+flavor+'/HNL.HGP.AutoCAD.dll',AppDescription='HNL Geometry Properties Pro TEST • '+stamp,LoadOnCommandInvocation='True')
    cmds=ET.SubElement(entry,'Commands',GroupName='HNL.HGP.Commands')
-   for command in ["HGP","HGP_TKT","HGP_CFE","HGP_CFA","HGP_CFL","HGP_CFB","HGP_CFS","HGP_CFM","HGP_APFIELD","HGP_HNLATTSEL","HGP_BASD","HGP_BAS","HGP_HNLSEL","HGP_LFM","HGP_LF","HGP_AFM","HGP_AF","HGP_BF","HGP_OFT","HGP_NATIVE_AF","HGP_NATIVE_AFM","HGP_NATIVE_LF","HGP_NATIVE_LFM","HGP_NATIVE_BF","HGP_NATIVE_BAS","HGP_NATIVE_HNLATTSEL","HGP_NATIVE_HNLSEL","HGP_NATIVE_BASD"]:
+   for command in ["HGP","HGP_TKT","HGP_CFE","HGP_CFA","HGP_CFL","HGP_CFB","HGP_CFS","HGP_CFM","HGP_APFIELD","HGP_HNLATTSEL","HGP_BASD","HGP_BAS","HGP_HNLSEL","HGP_LFM","HGP_LF","HGP_AFM","HGP_AF","HGP_BF","HGP_OFT","HGP_NATIVE_AF","HGP_NATIVE_AFM","HGP_NATIVE_LF","HGP_NATIVE_LFM","HGP_NATIVE_BF","HGP_NATIVE_BAS","HGP_NATIVE_HNLATTSEL","HGP_NATIVE_HNLSEL","HGP_NATIVE_BASD","HGP_NATIVE_TKT"]:
     ET.SubElement(cmds,'Command',Global=command,Local=command)
    assert (root/'artifacts'/'bridges'/flavor/'HNL.HGP.AutoCAD.dll').is_file(), flavor
   ET.indent(app,space='  ')

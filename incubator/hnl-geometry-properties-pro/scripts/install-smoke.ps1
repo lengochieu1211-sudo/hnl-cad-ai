@@ -26,7 +26,7 @@ foreach($case in $cases){
  $entries=@($xml.SelectNodes('//ComponentEntry'))
  if($entries.Count -ne 9){throw 'Runtime groups incorrect'}
  foreach($entry in $entries){
-  if(@($entry.SelectNodes('Commands/Command')).Count -ne 28){throw 'Command registrations incorrect'}
+  if(@($entry.SelectNodes('Commands/Command')).Count -ne 29){throw 'Command registrations incorrect'}
   if(!(Test-Path (Join-Path $dest $entry.ModuleName))){throw 'Missing selected runtime DLL'}
  }
  foreach($dll in $source){
@@ -40,6 +40,6 @@ foreach($case in $cases){
  if($u.ExitCode -ne 0){throw 'Uninstall failed'}
  Start-Sleep -Seconds 1
  if(Test-Path $dest){throw 'Bundle remained after uninstall'}
- "PASS fixture install / 9 manifest groups / 28 aliases / 11 DLL hashes / 10 payload hashes / uninstall $($case.Name)" | Add-Content $log
+ "PASS fixture install / 9 manifest groups / 29 aliases / 11 DLL hashes / 10 payload hashes / uninstall $($case.Name)" | Add-Content $log
 }
 Get-Content $log
