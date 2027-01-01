@@ -15,17 +15,17 @@ namespace HNL.HGP {
         static string Code(Field field){return field.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);}
         static bool SameSet(IEnumerable<ulong> a,IEnumerable<ulong> b){return new HashSet<ulong>(a).SetEquals(b);}
         static List<Plan> Prepare(Database db,DxfFieldGraph graph,ObjectId original){
-            var list=new List<Plan>();ulong token=Token(original);var direct=graph.DirectReferences(original.Handle.ToString());
+            var list=new List<Plan>();ulong token=Token(original);var direct=graph.TopRootsForReference(original.Handle.ToString());
             using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
                 var e=tr.GetObject(original,OpenMode.ForRead,false) as Curve;if(e==null||e.OwnerId!=db.CurrentSpaceId)throw new InvalidOperationException("Chỉ offset Curve trong không gian hiện tại.");
                 if(!e.ExtensionDictionary.IsNull)throw new InvalidOperationException("Nguồn có dữ liệu mở rộng; C# TEST chưa xác minh bảo toàn.");
                 using(var x=e.XData){if(x!=null)throw new InvalidOperationException("Nguồn có XData; chưa xác minh bảo toàn.");}
                 foreach(ObjectId r in e.GetPersistentReactorIds()){var rec=graph.Get(r.Handle.ToString());if(rec==null||!rec.IsField)throw new InvalidOperationException("Nguồn có liên kết phụ thuộc khác Field; không xóa.");}
                 foreach(var r in direct){
-                    if(!r.DeclaredReferences.HasValue||r.DeclaredReferences.Value!=r.References.Count||r.Children.Count>0||r.DeclaredChildren.GetValueOrDefault()!=0)throw new InvalidOperationException("Field phức tạp, thiếu con trỏ hoặc lồng nhau; chưa hỗ trợ thay thế native.");
+                    var evidence=graph.Walk(r.Handle);if(evidence.Missing!=0||!evidence.Native||evidence.Fields.Any(h=>{var n=graph.Get(h);return n==null||n.DeclaredChildren.GetValueOrDefault()!=n.Children.Count||n.DeclaredReferences.GetValueOrDefault()!=n.References.Count;}))throw new InvalidOperationException("Field thiếu con trỏ hoặc cấu trúc con không đầy đủ.");
                     ObjectId id=Handle(db,r.Handle);var field=tr.GetObject(id,OpenMode.ForRead,false) as Field;if(field==null)throw new InvalidOperationException("Đích không phải Field.");
-                    string code=Code(field);var tokens=NativeFields.ObjectTokens(code);var actual=r.References.Select(h=>Token(Handle(db,h))).Distinct().ToArray();
-                    if(!tokens.Contains(token)||!SameSet(tokens,actual))throw new InvalidOperationException("Không đối chiếu được mã Field với con trỏ DXF.");
+                    string code=Code(field);var tokens=NativeFields.ObjectTokens(code);var actual=evidence.References.Select(h=>Token(Handle(db,h))).Distinct().ToArray();
+                    if(r.Children.Count>0&&!NativeFields.IsSingleExpression(code))throw new InvalidOperationException("Field văn bản ghép chưa xác minh tái lập native.");if(!tokens.Contains(token)||!SameSet(tokens,actual))throw new InvalidOperationException("Không đối chiếu được mã Field với con trỏ DXF.");
                     list.Add(new Plan{Id=id,Code=code,Tokens=tokens});
                 }tr.Commit();
             }return list;
@@ -49,18 +49,20 @@ namespace HNL.HGP {
         }
         internal static void Run(Document doc){
             var db=doc.Database;var ed=doc.Editor;int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException("Cần UNDO đầy đủ.");
-            if(ed.CurrentUserCoordinateSystem!=Matrix3d.Identity)throw new InvalidOperationException("OFT C# TEST hiện cần UCS World.");
             double previous=Convert.ToDouble(CadApp.GetSystemVariable("OFFSETDIST"),CultureInfo.InvariantCulture);var d=new PromptDistanceOptions("\nKhoảng cách offset [Through] <"+(previous<0?"Through":previous.ToString(CultureInfo.InvariantCulture))+">: "){AllowNone=true,AllowNegative=false,AllowZero=false};d.Keywords.Add("Through");var dr=ed.GetDistance(d);
             if(dr.Status!=PromptStatus.OK&&dr.Status!=PromptStatus.None&&dr.Status!=PromptStatus.Keyword)return;bool through=dr.Status==PromptStatus.Keyword||dr.Status==PromptStatus.None&&previous<0;double distance=dr.Status==PromptStatus.OK?dr.Value:previous;
-            var pick=ed.GetEntity("\nChọn Curve cần offset: ");if(pick.Status!=PromptStatus.OK)return;var side=ed.GetPoint(through?"\nChọn điểm đi qua: ":"\nChọn phía offset: ");if(side.Status!=PromptStatus.OK)return;
+            while(true){var opt=new PromptEntityOptions("\nChọn Curve cần offset <Enter thoát>: "){AllowNone=true};var pick=ed.GetEntity(opt);if(pick.Status!=PromptStatus.OK)return;var side=ed.GetPoint(through?"\nChọn điểm đi qua: ":"\nChọn phía offset: ");if(side.Status!=PromptStatus.OK)continue;Point3d sideWcs=side.Value.TransformBy(ed.CurrentUserCoordinateSystem);try{OffsetOne(doc,pick.ObjectId,sideWcs,through,distance);}catch(System.Exception ex){ed.WriteMessage("\nOFT: "+ex.Message);}}
+        }
+        static void OffsetOne(Document doc,ObjectId sourceId,Point3d side,bool through,double distance){var db=doc.Database;var ed=doc.Editor;
             if(System.Windows.MessageBox.Show("OFT C# TEST cần kiểm tra bản sao DXF tạm tại máy, không gửi mạng và xóa sau khi đọc. Tiếp tục kiểm tra?","HGP",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No)!=System.Windows.MessageBoxResult.Yes)return;
-            var graph=NativeDxfSnapshot.Read(doc);var sourceRecord=graph.Get(pick.ObjectId.Handle.ToString());if(sourceRecord==null)throw new InvalidOperationException("Nguồn không hiện diện trong DXF tạm.");
-            var plan=Prepare(db,graph,pick.ObjectId);
+            var graph=NativeDxfSnapshot.Read(doc);var sourceRecord=graph.Get(sourceId.Handle.ToString());if(sourceRecord==null)throw new InvalidOperationException("Nguồn không hiện diện trong DXF tạm.");
+            var plan=Prepare(db,graph,sourceId);
             if(System.Windows.MessageBox.Show("Thay Curve gốc bằng offset và cập nhật "+plan.Count+" Field đã đối chiếu. Thao tác C# TEST, nên dùng bản sao DWG. Tiếp tục?","OFT C# TEST",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Warning,System.Windows.MessageBoxResult.No)!=System.Windows.MessageBoxResult.Yes)return;
-            ulong oldToken=Token(pick.ObjectId);
+            var fresh=Prepare(db,NativeDxfSnapshot.Read(doc),sourceId);if(plan.Count!=fresh.Count||!plan.OrderBy(p=>p.Id.Handle.ToString()).Zip(fresh.OrderBy(p=>p.Id.Handle.ToString()),(a,b)=>a.Id==b.Id&&a.Code==b.Code&&SameSet(a.Tokens,b.Tokens)).All(x=>x))throw new InvalidOperationException("Nguồn Field đã đổi; chạy lại.");
+            ulong oldToken=Token(sourceId);
             using(var tr=db.TransactionManager.StartTransaction()){
-                var source=(Curve)tr.GetObject(pick.ObjectId,OpenMode.ForWrite);if(through)distance=source.GetClosestPointTo(side.Value,false).DistanceTo(side.Value);if(distance<=0||double.IsNaN(distance)||double.IsInfinity(distance))throw new InvalidOperationException("Khoảng cách không hợp lệ.");
-                using(var candidate=Offset(source,distance,side.Value,through)){
+                var source=(Curve)tr.GetObject(sourceId,OpenMode.ForWrite);if(through)distance=source.GetClosestPointTo(side,false).DistanceTo(side);if(distance<=0||double.IsNaN(distance)||double.IsInfinity(distance))throw new InvalidOperationException("Khoảng cách không hợp lệ.");
+                using(var candidate=Offset(source,distance,side,through)){
                     var space=(BlockTableRecord)tr.GetObject(db.CurrentSpaceId,OpenMode.ForWrite);candidate.SetPropertiesFrom(source);space.AppendEntity(candidate);tr.AddNewlyCreatedDBObject(candidate,true);ulong newToken=Token(candidate.ObjectId);
                     foreach(var item in plan){var field=(Field)tr.GetObject(item.Id,OpenMode.ForWrite);if(Code(field)!=item.Code)throw new InvalidOperationException("Field đã thay đổi từ lúc kiểm tra.");
                         string replacement=NativeFields.ReplaceObjectToken(item.Code,oldToken,newToken);if(replacement==item.Code)throw new InvalidOperationException("Không có tham chiếu cần sửa.");

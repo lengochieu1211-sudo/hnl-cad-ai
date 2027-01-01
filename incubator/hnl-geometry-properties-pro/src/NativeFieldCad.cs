@@ -50,31 +50,25 @@ namespace HNL.HGP
             var field=new Field(code);try{field.Evaluate((int)FieldEvaluationContext.Preview,db);if(field.EvaluationStatus.Status!=FieldEvaluationStatus.Success)throw new InvalidOperationException("CAD không xác minh được giá trị Field: "+field.EvaluationStatus.Status);return field;}catch{field.Dispose();throw;}
         }
         static string Code(Field f){return f.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);}
-        static void ReplaceExisting(ObjectId existing,string code,Database db,Transaction tr){
-            var f=tr.GetObject(existing,OpenMode.ForWrite,false) as Field;if(f==null)throw new InvalidOperationException("Field đích không hợp lệ.");
-            // Existing plain Field retains its ObjectId and owner. Never rewrite a compound text field or unproven child graph.
-            string old=Code(f);if(!NativeFields.IsSingleExpression(old))throw new InvalidOperationException("Field văn bản ghép; cần xử lý bằng lệnh gốc đến khi hoàn tất native.");
-            f.SetFieldCode(code);f.Evaluate((int)FieldEvaluationContext.Preview,db);
-            if(f.EvaluationStatus.Status!=FieldEvaluationStatus.Success||!NativeFields.ObjectTokens(Code(f)).SequenceEqual(NativeFields.ObjectTokens(code)))throw new InvalidOperationException("Không xác minh được Field thay thế.");
-        }
         static void Attach(Entity e,string code,Database db,Transaction tr){
             using(var field=Evaluated(code,db)){
-                if(!e.GetField().IsNull){ReplaceExisting(e.GetField(),code,db,tr);return;}
+                var old=e.GetField();if(!old.IsNull){ObjectId removed=e.RemoveField();if(removed!=old||!e.GetField().IsNull)throw new InvalidOperationException("Không thể thay Field cũ trên đích đã chọn.");}
                 ObjectId fid=e.SetField(field);if(fid.IsNull)throw new InvalidOperationException("Tạo Field không thành công.");
                 tr.AddNewlyCreatedDBObject(field,true);
                 if(e.GetField()!=fid)throw new InvalidOperationException("Không xác minh được Field trên đối tượng đích.");
             }
         }
-        static bool HitTable(Document doc,Transaction tr,Point3d point,string code){
+        static bool HitTable(Document doc,Transaction tr,Point3d point,string code,ObjectId? only=null){
             var db=doc.Database;var space=(BlockTableRecord)tr.GetObject(db.CurrentSpaceId,OpenMode.ForRead);Vector3d view;
             using(var v=doc.Editor.GetCurrentView())view=v.ViewDirection;
             var hits=new List<Tuple<ObjectId,int,int>>();
-            foreach(ObjectId id in space){if(id.ObjectClass.DxfName!="ACAD_TABLE")continue;var t=(Table)tr.GetObject(id,OpenMode.ForRead);var hit=t.HitTest(point,view);if(hit.Type==TableHitTestType.Cell&&hit.Row>=0&&hit.Column>=0&&hit.Row<t.Rows.Count&&hit.Column<t.Columns.Count)hits.Add(Tuple.Create(id,hit.Row,hit.Column));}
+            foreach(ObjectId id in space){if(only.HasValue&&id!=only.Value||id.ObjectClass.DxfName!="ACAD_TABLE")continue;var t=(Table)tr.GetObject(id,OpenMode.ForRead);var hit=t.HitTest(point,view);if(hit.Type==TableHitTestType.Cell&&hit.Row>=0&&hit.Column>=0&&hit.Row<t.Rows.Count&&hit.Column<t.Columns.Count)hits.Add(Tuple.Create(id,hit.Row,hit.Column));}
             if(hits.Count==0)return false;if(hits.Count!=1)throw new InvalidOperationException("Nhiều bảng chồng nhau; chọn ô riêng.");
             var h=hits[0];var table=(Table)tr.GetObject(h.Item1,OpenMode.ForWrite);
-            if(table.Cells[h.Item2,h.Item3].Contents.Count>1)throw new InvalidOperationException("Ô nhiều nội dung; chọn lệnh gốc để tránh sửa nhầm.");
-            if(!table.FieldId(h.Item2,h.Item3).IsNull){ReplaceExisting(table.FieldId(h.Item2,h.Item3),code,db,tr);table.GenerateLayout();return true;}
-            using(var field=Evaluated(code,db)){db.AddDBObject(field);tr.AddNewlyCreatedDBObject(field,true);table.SetFieldId(h.Item2,h.Item3,field.ObjectId);if(table.FieldId(h.Item2,h.Item3)!=field.ObjectId)throw new InvalidOperationException("Không xác minh được Field ô bảng.");table.GenerateLayout();}
+            var contents=table.Cells[h.Item2,h.Item3].Contents;int at=0;
+            if(contents.Count>1){for(int i=0;i<contents.Count;i++)doc.Editor.WriteMessage("\n"+(i+1)+" · nội dung ô "+contents[i].TextString);var opt=new PromptIntegerOptions("\nChọn số nội dung ô (Enter bỏ qua): "){AllowNone=true,AllowNegative=false,AllowZero=false,LowerLimit=1,UpperLimit=contents.Count};var choice=doc.Editor.GetInteger(opt);if(choice.Status!=PromptStatus.OK)throw new OperationCanceledException("Bỏ qua ô nhiều nội dung.");at=choice.Value-1;}
+            ObjectId existing=contents.Count==0?ObjectId.Null:contents[at].FieldId;
+            using(var field=Evaluated(code,db)){db.AddDBObject(field);tr.AddNewlyCreatedDBObject(field,true);if(contents.Count==0)table.SetFieldId(h.Item2,h.Item3,field.ObjectId);else contents[at].FieldId=field.ObjectId;var actual=table.Cells[h.Item2,h.Item3].Contents;if(at>=actual.Count||actual[at].FieldId!=field.ObjectId||actual[at].FieldId==existing)throw new InvalidOperationException("Không xác minh được Field đúng nội dung ô bảng.");table.GenerateLayout();}
             return true;
         }
         static void PointOutput(Document doc,Point3d point,string code){
@@ -92,11 +86,33 @@ namespace HNL.HGP
             for(int i=0;i<attrs.Count;i++)ed.WriteMessage("\n  "+(i+1).ToString(CultureInfo.InvariantCulture)+". "+attrs[i].Item2);
             var p=new PromptIntegerOptions("\nChọn số thuộc tính TAG cần ghi (Enter để hủy): "){AllowNone=true,AllowNegative=false,AllowZero=false,LowerLimit=1,UpperLimit=attrs.Count};var r=ed.GetInteger(p);return r.Status==PromptStatus.OK?attrs[r.Value-1].Item1:ObjectId.Null;
         }
+        static bool OwnedBy(Transaction tr,ObjectId fieldId,ObjectId expected){var seen=new HashSet<ObjectId>();ObjectId id=fieldId;while(!id.IsNull&&id.IsValid&&!id.IsErased&&seen.Add(id)){if(id==expected)return true;var obj=tr.GetObject(id,OpenMode.ForRead,false);id=obj.OwnerId;}return false;}
+        static void VerifyLeaderCopy(MLeader leader,DBObject copy,DBObject temporary,string code,Database db,Transaction tr){
+            var old=temporary.GetField();var root=copy.GetField();if(root.IsNull)root=leader.GetField();if(root.IsNull||root==old||!OwnedBy(tr,root,leader.ObjectId))throw new InvalidOperationException("CAD chưa xác minh Field được sao chép và thuộc riêng MLeader; giao dịch hủy.");
+            var field=tr.GetObject(root,OpenMode.ForWrite,false) as Field;if(field!=null)field.Evaluate((int)FieldEvaluationContext.Preview,db);if(field==null||Code(field)!=code||!NativeFields.ObjectTokens(Code(field)).SequenceEqual(NativeFields.ObjectTokens(code))||field.EvaluationStatus.Status!=FieldEvaluationStatus.Success)throw new InvalidOperationException("MLeader Field chưa xác minh được mã/giá trị.");
+        }
+        static bool LeaderOutput(Document doc,Transaction tr,MLeader leader,string code){
+            var db=doc.Database;var ed=doc.Editor;if(leader.OwnerId!=db.CurrentSpaceId)throw new InvalidOperationException("MLeader khác không gian hiện tại.");
+            var space=(BlockTableRecord)tr.GetObject(db.CurrentSpaceId,OpenMode.ForWrite);
+            if(leader.ContentType==ContentType.MTextContent){
+                // Autodesk setMText copies contents and Fields. Use a temporary database-resident MText,
+                // then prove distinct MLeader-owned Field before erasing the temporary source.
+                using(var temp=leader.MText){if(temp==null)throw new InvalidOperationException("MLeader không có MText.");temp.Contents="";if(!temp.GetField().IsNull)throw new InvalidOperationException("Không thể xóa Field trên bản sao MText tạm an toàn.");space.AppendEntity(temp);tr.AddNewlyCreatedDBObject(temp,true);Attach(temp,code,db,tr);leader.MText=temp;using(var copy=leader.MText){if(copy==null)throw new InvalidOperationException("Không đọc được MLeader sau ghi.");VerifyLeaderCopy(leader,copy,temp,code,db,tr);}temp.Erase();}return true;
+            }
+            if(leader.ContentType==ContentType.BlockContent){var def=tr.GetObject(leader.BlockContentId,OpenMode.ForRead,false) as BlockTableRecord;if(def==null||def.IsFromExternalReference)throw new InvalidOperationException("Block MLeader không hợp lệ.");
+                var attrs=new List<Tuple<ObjectId,string>>();foreach(ObjectId id in def){var ad=tr.GetObject(id,OpenMode.ForRead,false) as AttributeDefinition;if(ad!=null&&!ad.Constant)attrs.Add(Tuple.Create(id,ad.Tag));}if(attrs.Count==0)throw new InvalidOperationException("MLeader không có TAG chỉnh sửa.");
+                int at=0;if(attrs.Count>1){for(int i=0;i<attrs.Count;i++)ed.WriteMessage("\n"+(i+1)+". "+attrs[i].Item2);var p=new PromptIntegerOptions("\nChọn TAG MLeader (Enter bỏ qua): "){AllowNone=true,AllowNegative=false,AllowZero=false,LowerLimit=1,UpperLimit=attrs.Count};var r=ed.GetInteger(p);if(r.Status!=PromptStatus.OK)return false;at=r.Value-1;}
+                var aid=attrs[at].Item1;using(var attr=leader.GetBlockAttribute(aid)){if(attr==null)throw new InvalidOperationException("Không đọc được TAG MLeader.");attr.TextString="";if(!attr.GetField().IsNull)throw new InvalidOperationException("Không thể xóa Field trên bản sao ATT tạm an toàn.");
+                    using(var temp=new BlockReference(Point3d.Origin,def.ObjectId)){temp.SetDatabaseDefaults(db);space.AppendEntity(temp);tr.AddNewlyCreatedDBObject(temp,true);temp.AttributeCollection.AppendAttribute(attr);tr.AddNewlyCreatedDBObject(attr,true);Attach(attr,code,db,tr);leader.SetBlockAttribute(aid,attr);using(var copy=leader.GetBlockAttribute(aid)){if(copy==null)throw new InvalidOperationException("Không đọc được TAG MLeader sau ghi.");VerifyLeaderCopy(leader,copy,attr,code,db,tr);}temp.Erase();}}
+                return true;
+            }throw new InvalidOperationException("MLeader không có Text/Block Attribute.");
+        }
         static bool ExistingOutput(Document doc,PromptNestedEntityResult pick,string code){
             var db=doc.Database;using(var tr=db.TransactionManager.StartTransaction()){
-                if(HitTable(doc,tr,pick.PickedPoint,code)){tr.Commit();return true;}
+                var tableIds=new[]{pick.ObjectId}.Concat(pick.GetContainers()).Distinct().Where(id=>{var t=tr.GetObject(id,OpenMode.ForRead,false) as Table;return t!=null&&t.OwnerId==db.CurrentSpaceId;}).ToArray();if(tableIds.Length>1)throw new InvalidOperationException("Nhiều bảng tại đích.");if(tableIds.Length==1){if(doc.Editor.CurrentUserCoordinateSystem!=Matrix3d.Identity)throw new InvalidOperationException("UCS xoay: dùng chế độ Point để xác định ô bằng điểm WCS chính xác.");if(!HitTable(doc,tr,pick.PickedPoint,code,tableIds[0]))throw new InvalidOperationException("Chưa chọn chính xác ô bảng.");tr.Commit();return true;}
                 var selected=tr.GetObject(pick.ObjectId,OpenMode.ForRead) as Entity;
                 if(selected==null)throw new InvalidOperationException("Đích không hợp lệ.");
+                var leaders=new[]{pick.ObjectId}.Concat(pick.GetContainers()).Distinct().Where(id=>{var ml=tr.GetObject(id,OpenMode.ForRead,false) as MLeader;return ml!=null&&ml.OwnerId==db.CurrentSpaceId;}).ToArray();if(leaders.Length>1)throw new InvalidOperationException("Nhiều MLeader tại đích.");if(leaders.Length==1){var ml=(MLeader)tr.GetObject(leaders[0],OpenMode.ForWrite);if(!LeaderOutput(doc,tr,ml,code))return false;tr.Commit();return true;}
                 ObjectId target=selected.ObjectId;
                 // A nested entity may be part of a shared block definition. Resolve only a unique top-level instance.
                 if(selected is BlockReference||(!(selected is AttributeReference)&&pick.GetContainers().Length>0)){
@@ -107,15 +123,13 @@ namespace HNL.HGP
                 var e=tr.GetObject(target,OpenMode.ForWrite) as Entity;
                 if(e==null)throw new InvalidOperationException("Đích không hợp lệ.");
                 if(e is AttributeReference){var parent=tr.GetObject(e.OwnerId,OpenMode.ForRead) as BlockReference;if(((AttributeReference)e).IsConstant||parent==null||parent.OwnerId!=db.CurrentSpaceId)throw new InvalidOperationException("Không sửa ATT của block dùng chung hoặc layout khác.");}
-                else if(!(e is DBText||e is MText)||e.OwnerId!=db.CurrentSpaceId||pick.GetContainers().Length!=0)throw new InvalidOperationException("Đích C# TEST hỗ trợ Text/MText/ATT, block ngoài cùng và ô bảng; MLeader vẫn dùng lệnh gốc.");
+                else if(!(e is DBText||e is MText)||e.OwnerId!=db.CurrentSpaceId||pick.GetContainers().Length!=0)throw new InvalidOperationException("Đích không hỗ trợ Text/MText/ATT, Block, MLeader hoặc ô bảng.");
                 Attach(e,code,db,tr);tr.Commit();return true;
             }
         }
         internal static void Run(Document doc,FieldMeasure mode){
             var db=doc.Database;var ed=doc.Editor;
             int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException("Cần UNDO đầy đủ, không đang có nhóm UNDO.");
-            // No coordinate guessing in this initial native test. Rotated UCS and nested destination are later parity cases.
-            if(ed.CurrentUserCoordinateSystem!=Matrix3d.Identity)throw new InvalidOperationException("C# TEST hiện cần UCS World; dùng lệnh gốc nếu UCS khác.");
             Memory mem=memories.GetOrCreateValue(db);
             var add=Select(doc,mode,false,mem);if(add==null||add.Length==0)return;var plus=Terms(db,add,mode);
             var sub=new ObjectId[0];if(NativeFields.AllowsSubtract(mode)){sub=Select(doc,mode,true,mem);if(sub==null)return;}
@@ -125,9 +139,9 @@ namespace HNL.HGP
             bool objectMode=false;
             while(true){
                 if(!objectMode){var p=new PromptPointOptions("\nChọn điểm hoặc ô bảng [Object/Exit] <Exit>: "){AllowNone=true};p.Keywords.Add("Object");p.Keywords.Add("Exit");var r=ed.GetPoint(p);
-                    if(r.Status==PromptStatus.Keyword&&r.StringResult=="Object"){objectMode=true;continue;}if(r.Status!=PromptStatus.OK)return;PointOutput(doc,r.Value,code);ed.Regen();return;
-                }else{var o=new PromptNestedEntityOptions("\nChọn Text/MText/Block/ATT/ô bảng [Point/Exit] <Exit>: "){AllowNone=true};o.Keywords.Add("Point");o.Keywords.Add("Exit");var r=ed.GetNestedEntity(o);
-                    if(r.Status==PromptStatus.Keyword&&r.StringResult=="Point"){objectMode=false;continue;}if(r.Status!=PromptStatus.OK)return;if(ExistingOutput(doc,r,code)){ed.Regen();return;}
+                    if(r.Status==PromptStatus.Keyword&&r.StringResult=="Object"){objectMode=true;continue;}if(r.Status!=PromptStatus.OK)return;try{PointOutput(doc,r.Value.TransformBy(ed.CurrentUserCoordinateSystem),code);ed.Regen();return;}catch(System.Exception ex){ed.WriteMessage("\nHGP: "+ex.Message);continue;}
+                }else{var o=new PromptNestedEntityOptions("\nChọn Text/MText/Block/ATT/MLeader/ô bảng [Point/Exit] <Exit>: "){AllowNone=true};o.Keywords.Add("Point");o.Keywords.Add("Exit");var r=ed.GetNestedEntity(o);
+                    if(r.Status==PromptStatus.Keyword&&r.StringResult=="Point"){objectMode=false;continue;}if(r.Status!=PromptStatus.OK)return;try{if(ExistingOutput(doc,r,code)){ed.Regen();return;}}catch(System.Exception ex){ed.WriteMessage("\nHGP: "+ex.Message);}
                 }
             }
         }
