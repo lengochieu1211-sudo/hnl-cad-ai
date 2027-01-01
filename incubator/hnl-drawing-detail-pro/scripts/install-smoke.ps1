@@ -22,7 +22,7 @@ foreach($case in $cases){
   $reference=Join-Path $Root ('artifacts\manifests\PackageContents-'+$case.Name+'.xml')
   if(!(Test-Path $manifest) -or (Get-FileHash $manifest).Hash -ne (Get-FileHash $reference).Hash){throw "Wrong installed manifest: $($case.Name)"}
   [xml]$xml=Get-Content -Raw $manifest
-  if($xml.ApplicationPackage.AppVersion -ne '0.1.5'){throw "Manifest version mismatch"}
+  if($xml.ApplicationPackage.AppVersion -ne '0.1.6'){throw "Manifest version mismatch"}
   $entries=@($xml.SelectNodes('//ComponentEntry'))
   if($entries.Count -ne 9){throw "Expected 9 demand-load components"}
   $expected=@{'R19.0'='2013-2014';'R20.0'='2015-2016';'R21.0'='2017';'R22.0'='2018';'R23.0'='2019-2020';'R24.0'='2021-2024';'R25.0'=$case.Cad25;'R25.1'=$case.Cad26;'R26.0'='2027'}

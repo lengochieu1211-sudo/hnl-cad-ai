@@ -16,7 +16,7 @@ namespace HNL.HDP
     }
     public sealed class ArchOptions
     {
-        public bool Confirmed,AllowUncertain,Wall=true,Floor=true,Ceiling=true,Suspended=true,WallToStructure=true;
+        public bool Confirmed,AllowUncertain,ThicknessAlongTrace,Wall=true,Floor=true,Ceiling=true,Suspended=true,WallToStructure=true;
         // Sample defaults only; Confirmed must be explicit after user checks.
         public double WallCore=100,PlasterA=15,PlasterB=15,FloorFinish=10,FloorScreed=30,FloorConcrete=150,CeilingPlaster=15,CeilingBoard=12.5,CeilingCavity=250,CeilingConcrete=150;
         public List<ExplicitOpening> Openings=new List<ExplicitOpening>();
@@ -54,13 +54,15 @@ namespace HNL.HDP
             double cc=o.Ceiling?Check(o.CeilingConcrete,"bê tông trần"):0;
             double floor=section.FloorMm,ceil=section.CeilingMm,trace=section.LengthMm;
             double soffit=ceil+cp+cb+cv,wallTop=o.WallToStructure&&o.Ceiling?soffit:ceil;
-            var walls=new List<Rect>();var bands=new List<MaterialBand>();var gaps=new List<Rect>();var legend=new List<string>();
+            var walls=new List<Rect>();var projection=new List<double>();var bands=new List<MaterialBand>();var gaps=new List<Rect>();var legend=new List<string>();
             double left=0,right=trace;
             if(o.Wall){
                 foreach(var mark in section.Marks.OrderBy(x=>x.Xmm)){
-                    var wall=new Rect(mark.Xmm-wc/2-pa,floor,mark.Xmm+wc/2+pb,wallTop);
+                    if(!o.ThicknessAlongTrace&&(!Rect.Finite(mark.CrossFactor)||mark.CrossFactor<0.1))throw new ArgumentException("Góc cắt tâm tường chưa xác định/gần song song. Kiểm tra nét tâm hoặc chọn chiều dày nhập theo mặt cắt.");
+                    double factor=o.ThicknessAlongTrace?1:1/mark.CrossFactor;
+                    var wall=new Rect(mark.Xmm-(wc/2+pa)*factor,floor,mark.Xmm+(wc/2+pb)*factor,wallTop);
                     if(walls.Count>0&&walls[walls.Count-1].R>wall.L+1e-6)throw new ArgumentException("Hai tường chồng lấn; kiểm tra tâm tường, chiều dày hoặc nét biên bị chọn nhầm.");
-                    walls.Add(wall);left=Math.Min(left,wall.L);right=Math.Max(right,wall.R);
+                    walls.Add(wall);projection.Add(factor);left=Math.Min(left,wall.L);right=Math.Max(right,wall.R);
                 }
                 if(walls.Count==0)throw new ArgumentException("Không có tâm tường đã xác nhận.");
                 if(o.Openings.Count>100)throw new ArgumentException("Tối đa 100 lỗ mở khai báo.");
@@ -70,19 +72,19 @@ namespace HNL.HDP
                     if(section.Marks.Count(x=>Math.Abs(x.Xmm-op.CenterMm)<=0.1)!=1)throw new ArgumentException("Tâm lỗ mở không trùng duy nhất với giao điểm tường (sai quá 0,1 mm).");
                 }
                 for(int i=0;i<walls.Count;i++){
-                    var w=walls[i];double center=w.L+pa+wc/2;var openings=o.Openings.Where(x=>Math.Abs(x.CenterMm-center)<=0.1).OrderBy(x=>x.BottomMm).ToArray();
+                    var w=walls[i];double scale=projection[i],pLeft=pa*scale,pRight=pb*scale;double center=w.L+pLeft+wc*scale/2;var openings=o.Openings.Where(x=>Math.Abs(x.CenterMm-center)<=0.1).OrderBy(x=>x.BottomMm).ToArray();
                     double cursor=floor;
                     Action<double,double> draw=(b,t)=>{
-                        Band(bands,w.L,b,w.L+pa,t,MaterialKind.WallPlaster,"Tô trái "+V(pa));
-                        Band(bands,w.L+pa,b,w.R-pb,t,MaterialKind.WallCore,"Lõi tường "+V(wc));
-                        Band(bands,w.R-pb,b,w.R,t,MaterialKind.WallPlaster,"Tô phải "+V(pb));
+                        Band(bands,w.L,b,w.L+pLeft,t,MaterialKind.WallPlaster,"Tô trái "+V(pa));
+                        Band(bands,w.L+pLeft,b,w.R-pRight,t,MaterialKind.WallCore,"Lõi tường "+V(wc));
+                        Band(bands,w.R-pRight,b,w.R,t,MaterialKind.WallPlaster,"Tô phải "+V(pb));
                     };
                     foreach(var op in openings){
                         if(op.BottomMm<cursor-1e-6)throw new ArgumentException("Các lỗ mở trên cùng tường chồng lấn.");
                         draw(cursor,op.BottomMm);gaps.Add(new Rect(w.L,op.BottomMm,w.R,op.TopMm));cursor=op.TopMm;
                     }draw(cursor,wallTop);
                 }
-                legend.Add("Tường: lõi "+V(wc)+"; tô trái "+V(pa)+"; tô phải "+V(pb)+" mm");
+                legend.Add("Tường: lõi "+V(wc)+"; tô trái "+V(pa)+"; tô phải "+V(pb)+" mm ("+(o.ThicknessAlongTrace?"theo mặt cắt":"pháp tuyến, chiếu góc")+")");
             }
             if(o.Floor){
                 // Explicit floor assembly between outer bounds of trace and confirmed walls.

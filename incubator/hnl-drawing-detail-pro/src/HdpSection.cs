@@ -18,8 +18,8 @@ namespace HNL.HDP
     }
     public sealed class SectionMark
     {
-        public readonly double Xmm;public readonly bool Touch;public readonly string[] Sources;
-        public SectionMark(double x,bool touch,IEnumerable<string> sources){Xmm=x;Touch=touch;Sources=sources.Distinct().OrderBy(x=>x).ToArray();}
+        public readonly double Xmm,CrossFactor;public readonly bool Touch;public readonly string[] Sources;
+        public SectionMark(double x,bool touch,IEnumerable<string> sources,double crossFactor=double.NaN){Xmm=x;Touch=touch;CrossFactor=crossFactor;Sources=sources.Distinct().OrderBy(x=>x).ToArray();}
     }
     public sealed class SectionResult
     {
@@ -56,12 +56,12 @@ namespace HNL.HDP
                 if(t<-tol/length||t>1+tol/length||u<-tol/len||u>1+tol/len)continue;
                 t=Math.Max(0,Math.Min(1,t));double x=(reverse?1-t:t)*length*unit;
                 bool touch=u<=tol/len||u>=1-tol/len||t<=tol/length||t>=1-tol/length;
-                hits.Add(new SectionMark(x,touch,new[]{seg.Source}));
+                hits.Add(new SectionMark(x,touch,new[]{seg.Source},Math.Min(1,Math.Abs(z)/(length*len))));
             }
             var merged=new List<SectionMark>();
             foreach(var h in hits.OrderBy(x=>x.Xmm)){
                 if(merged.Count>0&&Math.Abs(h.Xmm-merged[merged.Count-1].Xmm)<=0.1){
-                    var prev=merged[merged.Count-1];merged[merged.Count-1]=new SectionMark(prev.Xmm,prev.Touch&&h.Touch,prev.Sources.Concat(h.Sources));
+                    var prev=merged[merged.Count-1];merged[merged.Count-1]=new SectionMark(prev.Xmm,prev.Touch&&h.Touch,prev.Sources.Concat(h.Sources),Rect.Finite(prev.CrossFactor)&&Rect.Finite(h.CrossFactor)&&Math.Abs(prev.CrossFactor-h.CrossFactor)<1e-5?prev.CrossFactor:double.NaN);
                 }else merged.Add(h);
             }
             if(merged.Count==0)throw new ArgumentException("Không tìm thấy giao tuyến hợp lệ. Các đoạn song song/trùng tuyến không được suy diễn.");

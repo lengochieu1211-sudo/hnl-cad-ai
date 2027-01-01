@@ -11,7 +11,7 @@ namespace HNL.HDP
     {
         readonly P2 a,b,look;readonly TraceSegment[] segments;readonly int unsupported;readonly string[] existing;
         readonly TextBox floor,ceiling,den,code,title,note;readonly ComboBox units,paper;
-        readonly CheckBox slash,architectural,confirm,allowUncertain,wall,floorOn,ceilingOn,suspended,structure;readonly TextBox wc,pa,pb,ff,fs,fc,cp,cb,cv,cc,openings;readonly Button create;readonly TextBlock status;
+        readonly CheckBox slash,architectural,confirm,allowUncertain,alongTrace,wall,floorOn,ceilingOn,suspended,structure;readonly TextBox wc,pa,pb,ff,fs,fc,cp,cb,cv,cc,openings;readonly Button create;readonly TextBlock status;
         readonly ScrollViewer leftScroll;
         readonly Canvas diagram=new Canvas{Height=310,Background=DetailWindow.Bg,ClipToBounds=true};
         SectionResult preview;
@@ -50,12 +50,13 @@ namespace HNL.HDP
             cp=DetailWindow.Box("15");DetailWindow.Row(advanced,"Tô trần",cp);cb=DetailWindow.Box("12.5");DetailWindow.Row(advanced,"Tấm trần",cb);cv=DetailWindow.Box("250");DetailWindow.Row(advanced,"Khoang treo",cv);cc=DetailWindow.Box("150");DetailWindow.Row(advanced,"Bê tông trần",cc);
             structure=DetailWindow.Check("Tường tới trần kết cấu",true);advanced.Children.Add(structure);
             openings=DetailWindow.Box("");DetailWindow.Row(advanced,"Lỗ mở (mm)",openings);openings.ToolTip="mm theo sơ đồ, nhiều lỗ ngăn bằng |. Ví dụ 9000;0;2100";
+            alongTrace=DetailWindow.Check("Dày nhập theo mặt cắt (không chiếu góc)",false);advanced.Children.Add(alongTrace);
             allowUncertain=DetailWindow.Check("Đã kiểm tra điểm chạm/bỏ qua",false);advanced.Children.Add(allowUncertain);
             confirm=DetailWindow.Check("Xác nhận tâm tường và cấu tạo",false);advanced.Children.Add(confirm);
             architectural.Checked+=(sender,args)=>{advanced.Visibility=Visibility.Visible;confirm.IsChecked=false;Invalidate();};architectural.Unchecked+=(sender,args)=>{advanced.Visibility=Visibility.Collapsed;Invalidate();};
             Action enable=()=>{foreach(var t in new[]{wc,pa,pb,openings})t.IsEnabled=wall.IsChecked==true;foreach(var t in new[]{ff,fs,fc})t.IsEnabled=floorOn.IsChecked==true;cp.IsEnabled=ceilingOn.IsChecked==true&&suspended.IsChecked!=true;cb.IsEnabled=cv.IsEnabled=ceilingOn.IsChecked==true&&suspended.IsChecked==true;cc.IsEnabled=ceilingOn.IsChecked==true;suspended.IsEnabled=ceilingOn.IsChecked==true;structure.IsEnabled=wall.IsChecked==true&&ceilingOn.IsChecked==true;};
             foreach(var t in new[]{wc,pa,pb,ff,fs,fc,cp,cb,cv,cc,openings})t.TextChanged+=(sender,args)=>{confirm.IsChecked=false;Invalidate();};
-            foreach(var chk in new[]{wall,floorOn,ceilingOn,suspended,structure,allowUncertain}){chk.Checked+=(sender,args)=>{enable();confirm.IsChecked=false;Invalidate();};chk.Unchecked+=(sender,args)=>{enable();confirm.IsChecked=false;Invalidate();};}
+            foreach(var chk in new[]{wall,floorOn,ceilingOn,suspended,structure,allowUncertain,alongTrace}){chk.Checked+=(sender,args)=>{enable();confirm.IsChecked=false;Invalidate();};chk.Unchecked+=(sender,args)=>{enable();confirm.IsChecked=false;Invalidate();};}
             confirm.Checked+=(sender,args)=>Invalidate();confirm.Unchecked+=(sender,args)=>Invalidate();enable();
             left.Children.Add(new TextBlock{Text="Không suy diễn tường, cửa, dầm hoặc chi tiết bị che. Cần kiểm tra trước khi sử dụng.",TextWrapping=TextWrapping.Wrap,Foreground=DetailWindow.Muted,Margin=new Thickness(0,8,0,0)});
             leftScroll=new ScrollViewer{Content=left,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};var leftCard=DetailWindow.Wrap(leftScroll);area.Children.Add(leftCard);
@@ -70,7 +71,7 @@ namespace HNL.HDP
             Invalidate();try{
                 double[] factors={0,1,10,1000,25.4,304.8};
                 preview=SectionPlanner.Build(a,b,look,segments,unsupported,factors[units.SelectedIndex],DetailWindow.Number(floor),DetailWindow.Number(ceiling),DetailWindow.Integer(den),3-paper.SelectedIndex,code.Text.Trim(),title.Text.Trim(),note.Text.Trim(),slash.IsChecked==true,existing);
-                if(architectural.IsChecked==true){var options=new ArchOptions{Confirmed=confirm.IsChecked==true,AllowUncertain=allowUncertain.IsChecked==true,Wall=wall.IsChecked==true,Floor=floorOn.IsChecked==true,Ceiling=ceilingOn.IsChecked==true,Suspended=suspended.IsChecked==true,WallToStructure=structure.IsChecked==true,WallCore=ReadEnabled(wc),PlasterA=ReadEnabled(pa),PlasterB=ReadEnabled(pb),FloorFinish=ReadEnabled(ff),FloorScreed=ReadEnabled(fs),FloorConcrete=ReadEnabled(fc),CeilingPlaster=ReadEnabled(cp),CeilingBoard=ReadEnabled(cb),CeilingCavity=ReadEnabled(cv),CeilingConcrete=ReadEnabled(cc),Openings=wall.IsChecked==true?ReadOpenings(openings.Text):new List<ExplicitOpening>()};preview=ArchPlanner.Build(preview,options,existing);}
+                if(architectural.IsChecked==true){var options=new ArchOptions{Confirmed=confirm.IsChecked==true,AllowUncertain=allowUncertain.IsChecked==true,ThicknessAlongTrace=alongTrace.IsChecked==true,Wall=wall.IsChecked==true,Floor=floorOn.IsChecked==true,Ceiling=ceilingOn.IsChecked==true,Suspended=suspended.IsChecked==true,WallToStructure=structure.IsChecked==true,WallCore=ReadEnabled(wc),PlasterA=ReadEnabled(pa),PlasterB=ReadEnabled(pb),FloorFinish=ReadEnabled(ff),FloorScreed=ReadEnabled(fs),FloorConcrete=ReadEnabled(fc),CeilingPlaster=ReadEnabled(cp),CeilingBoard=ReadEnabled(cb),CeilingCavity=ReadEnabled(cv),CeilingConcrete=ReadEnabled(cc),Openings=wall.IsChecked==true?ReadOpenings(openings.Text):new List<ExplicitOpening>()};preview=ArchPlanner.Build(preview,options,existing);}
                 status.Text=string.Format("{0} giao tuyến · {1} đoạn mơ hồ/trùng tuyến · {2} đối tượng không hỗ trợ. {3} · Dài {4:0.##} mm, cao {5:0.##} mm. Chỉ tạo sơ đồ.",preview.Marks.Count,preview.Ambiguous,preview.Unsupported,preview.Reverse?"Nhìn phía phải tuyến, đảo chiều":"Nhìn phía trái tuyến",preview.LengthMm,preview.CeilingMm-preview.FloorMm);
                 if(preview.Architecture!=null)status.Text=string.Join(" • ",preview.Architecture.Legend)+" | "+preview.Architecture.OpeningGaps.Count+" lỗ mở khai báo. "+preview.Unsupported+" đối tượng không hỗ trợ.";create.IsEnabled=true;Draw();return true;
             }catch(Exception ex){preview=null;create.IsEnabled=false;diagram.Children.Clear();status.Text=ex.Message;status.Foreground=DetailWindow.Brush("#FCA5A5");return false;}

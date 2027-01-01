@@ -160,6 +160,19 @@ static class Program
         var above=new ArchOptions{Confirmed=true,AllowUncertain=true};above.Openings.Add(new ExplicitOpening(3000,0,3200));Reject(()=>ArchPlanner.Build(section,above,null),"opening in cavity rejected");
         var wallOverlap=new ArchOptions{Confirmed=true,AllowUncertain=true,WallCore=3000};Reject(()=>ArchPlanner.Build(section,wallOverlap,null),"overlapping confirmed walls rejected");
         Reject(()=>ArchPlanner.Build(section,new ArchOptions{Confirmed=true,AllowUncertain=true,WallCore=double.NaN},null),"invalid thickness");
+        var oblique=SectionPlanner.Build(new P2(0,0),new P2(8000,0),new P2(0,1000),new[]{new TraceSegment(new P2(3000,-1000),new P2(5000,1000),"oblique")},0,1,0,3000,50,3,"OBS","A–A","",true,null);
+        Require(Math.Abs(oblique.Marks[0].CrossFactor-Math.Sqrt(0.5))<1e-9,"known oblique angle");
+        var obArch=ArchPlanner.Build(oblique,new ArchOptions{Confirmed=true},null);
+        Require(Math.Abs(obArch.Architecture.Bands.First(x=>x.Kind==MaterialKind.WallCore).Bounds.Width-100*Math.Sqrt(2))<1e-6,"correct oblique projected core");
+        Require(Math.Abs(obArch.Architecture.Bands.First(x=>x.Kind==MaterialKind.WallPlaster).Bounds.Width-15*Math.Sqrt(2))<1e-6,"correct oblique projected plaster");
+        var measured=ArchPlanner.Build(oblique,new ArchOptions{Confirmed=true,ThicknessAlongTrace=true},null);
+        Require(Math.Abs(measured.Architecture.Bands.First(x=>x.Kind==MaterialKind.WallCore).Bounds.Width-100)<1e-6,"explicit measured cut width");
+        var ambiguousAngle=SectionPlanner.Build(new P2(0,0),new P2(8000,0),new P2(0,1000),new[]{new TraceSegment(new P2(3000,-1000),new P2(5000,1000),"a"),new TraceSegment(new P2(4000,-1000),new P2(4000,1000),"b")},0,1,0,3000,50,3,"ANG","A–A","",true,null);
+        Require(double.IsNaN(ambiguousAngle.Marks[0].CrossFactor),"merged angle ambiguity");
+        Reject(()=>ArchPlanner.Build(ambiguousAngle,new ArchOptions{Confirmed=true},null),"ambiguous projection rejects");
+        Require(ArchPlanner.Build(ambiguousAngle,new ArchOptions{Confirmed=true,ThicknessAlongTrace=true},null).Architecture!=null,"explicit measured fallback");
+        var parallel=SectionPlanner.Build(new P2(0,0),new P2(8000,0),new P2(0,1000),new[]{new TraceSegment(new P2(1000,-10),new P2(7000,10),"almost parallel")},0,1,0,3000,50,3,"PAR","A–A","",true,null);
+        Reject(()=>ArchPlanner.Build(parallel,new ArchOptions{Confirmed=true},null),"near parallel projection bounded");
         // Rasterize the real WPF window from the same source as the AutoCAD
         // command. This is UI smoke evidence, not AutoCAD runtime evidence.
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};string dest=args.Length>0?args[0]:"evidence";Directory.CreateDirectory(dest);
