@@ -71,11 +71,11 @@ namespace HNL.HGP {
 
     public sealed class TktSource {
         public readonly ulong ObjectId;public readonly string Key,Name,Layer,LengthProperty,BlockName;
-        public readonly bool IsText,HasCenter;public readonly double X,Y;public readonly double? Area,Length,Volume;public readonly FormulaAttribute[] Attributes;
-        public TktSource(ulong id,string key,string name,string layer,double x,double y,double? area,double? length,double? volume,string lengthProperty,IEnumerable<FormulaAttribute> attrs,string blockName=null,bool isText=false,bool hasCenter=true){IsText=isText;HasCenter=hasCenter;BlockName=blockName;ObjectId=id;Key=key;Name=name??"";Layer=layer??"";X=x;Y=y;Area=area;Length=length;Volume=volume;LengthProperty=lengthProperty;Attributes=attrs.ToArray();}
+        public readonly bool IsText,HasCenter;public readonly double X,Y;public readonly double? Area,Length,Volume,SortLength;public readonly FormulaAttribute[] Attributes;
+        public TktSource(ulong id,string key,string name,string layer,double x,double y,double? area,double? length,double? volume,string lengthProperty,IEnumerable<FormulaAttribute> attrs,string blockName=null,bool isText=false,bool hasCenter=true,double? sortLength=null){IsText=isText;HasCenter=hasCenter;BlockName=blockName;ObjectId=id;Key=key;Name=name??"";Layer=layer??"";X=x;Y=y;Area=area;Length=length;Volume=volume;SortLength=sortLength??length;LengthProperty=lengthProperty;Attributes=attrs.ToArray();}
     }
     public static class TktSnapshot {
-        public static bool Same(IEnumerable<TktSource> a,IEnumerable<TktSource> b){var x=a.ToArray();var y=b.ToArray();if(x.Length!=y.Length)return false;return x.Zip(y,(u,v)=>u.ObjectId==v.ObjectId&&u.Key==v.Key&&u.Name==v.Name&&u.Layer==v.Layer&&u.BlockName==v.BlockName&&u.LengthProperty==v.LengthProperty&&u.IsText==v.IsText&&u.HasCenter==v.HasCenter&&u.X==v.X&&u.Y==v.Y&&u.Area==v.Area&&u.Length==v.Length&&u.Volume==v.Volume&&u.Attributes.Length==v.Attributes.Length&&u.Attributes.Zip(v.Attributes,(m,n)=>m.ObjectId==n.ObjectId&&m.Tag==n.Tag&&m.Text==n.Text).All(t=>t)).All(t=>t);}
+        public static bool Same(IEnumerable<TktSource> a,IEnumerable<TktSource> b){var x=a.ToArray();var y=b.ToArray();if(x.Length!=y.Length)return false;return x.Zip(y,(u,v)=>u.ObjectId==v.ObjectId&&u.Key==v.Key&&u.Name==v.Name&&u.Layer==v.Layer&&u.BlockName==v.BlockName&&u.LengthProperty==v.LengthProperty&&u.IsText==v.IsText&&u.HasCenter==v.HasCenter&&u.X==v.X&&u.Y==v.Y&&u.Area==v.Area&&u.Length==v.Length&&u.SortLength==v.SortLength&&u.Volume==v.Volume&&u.Attributes.Length==v.Attributes.Length&&u.Attributes.Zip(v.Attributes,(m,n)=>m.ObjectId==n.ObjectId&&m.Tag==n.Tag&&m.Text==n.Text).All(t=>t)).All(t=>t);}
     }
     public sealed class TktColumn {
         public readonly string Id,Header,Custom,Tag;public readonly bool Formula;
@@ -104,7 +104,7 @@ namespace HNL.HGP {
             double sk=k*k,vk=k*k*k;Factor(k);Factor(sk);Factor(vk);
             var indexed=src.ToDictionary(r=>r.Key,StringComparer.Ordinal);var allCols=(fullColumns??cols).ToArray();
             var sortKeys=keys.ToArray();var needed=new HashSet<int>(sortKeys.Select(s=>s.Index));
-            var sort=TktSort.Sort(src.Select(r=>{var vals=new List<object>{r.Name,r.Area,r.Length,r.Volume};for(int c=0;c<5;c++){var col=allCols.FirstOrDefault(x=>x.Id=="CUST"+(c+1));object v="";if(col!=null&&needed.Contains(c+4)){if(col.Formula)v=TktFormula.Compute(col.Custom,r.Attributes,false).Value;else v=Custom(r,col,false).Text;}vals.Add(v);}vals.Add(r.X);vals.Add(r.Y);vals.Add(r.Layer);return new TktSortRow(r.Key,r.Layer,r.X,r.Y,vals.ToArray());}),sortKeys,groupLayer);
+            var sort=TktSort.Sort(src.Select(r=>{var vals=new List<object>{r.Name,r.Area??0,r.SortLength??0,r.Volume??0};for(int c=0;c<5;c++){var col=allCols.FirstOrDefault(x=>x.Id=="CUST"+(c+1));object v="";if(col!=null&&needed.Contains(c+4)){if(col.Formula)v=TktFormula.Compute(col.Custom,r.Attributes,false).Value;else v=Custom(r,col,false).Text;}vals.Add(v);}vals.Add(r.X);vals.Add(r.Y);vals.Add(r.Layer);return new TktSortRow(r.Key,r.Layer,r.X,r.Y,vals.ToArray());}),sortKeys,groupLayer||cols.Any(c=>c.Id=="LAYER"));
             var result=new List<TktCell[]>();var names=new List<string>();double[] totals=new double[cols.Length];
             for(int i=0;i<sort.Length;i++){var r=indexed[sort[i].Key];var cells=new List<TktCell>();string number=checked(start+i).ToString(CultureInfo.InvariantCulture);string name=r.IsText?r.Name:(prefix??"")+(layerPrefix?r.Layer+"-":"")+number+(suffix??"");names.Add(name);
                 for(int j=0;j<cols.Length;j++){var c=cols[j];switch(c.Id){

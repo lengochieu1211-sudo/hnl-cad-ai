@@ -21,7 +21,7 @@ namespace HNL.HGP {
                     string lp=m.LengthProperty;
                     var attrs=new List<FormulaAttribute>();var br=e as BlockReference;if(br!=null)foreach(ObjectId aid in br.AttributeCollection){var at=tr.GetObject(aid,OpenMode.ForRead,false) as AttributeReference;if(at!=null)attrs.Add(new FormulaAttribute(at.Tag,at.TextString,unchecked((ulong)aid.OldIdPtr.ToInt64())));}
                     string blockName=null;if(br!=null){var def=(BlockTableRecord)tr.GetObject(br.IsDynamicBlock?br.DynamicBlockTableRecord:br.BlockTableRecord,OpenMode.ForRead);blockName=def.Name;}
-                    src.Add(new TktSource(unchecked((ulong)id.OldIdPtr.ToInt64()),m.Handle,name,e.Layer,center.X,center.Y,m.Area,m.FieldLength,m.Volume,lp,attrs,blockName,e is DBText||e is MText,hasCenter));
+                    src.Add(new TktSource(unchecked((ulong)id.OldIdPtr.ToInt64()),m.Handle,name,e.Layer,center.X,center.Y,m.Area,m.FieldLength,m.Volume,lp,attrs,blockName,e is DBText||e is MText,hasCenter,m.Length));
                 }tr.Commit();}
             return src;
         }

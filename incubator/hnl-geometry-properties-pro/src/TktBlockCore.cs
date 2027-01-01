@@ -24,14 +24,14 @@ namespace HNL.HGP {
             if(Quantity(col.Id))return new TktCell(a.Text,linked&&!string.IsNullOrWhiteSpace(a.Text)?"%<\\AcExpr "+Ref(a)+" \\f \"%lu2\">%":null);
             return new TktCell(a.Text,linked?Ref(a):null);
         }
-        public static TktTablePlan Build(IEnumerable<TktSource> source,TktSource sample,bool exact,IEnumerable<TktColumn> columns,int start,IEnumerable<TktSortKey> keys,bool linked){
+        public static TktTablePlan Build(IEnumerable<TktSource> source,TktSource sample,bool exact,IEnumerable<TktColumn> columns,int start,IEnumerable<TktSortKey> keys,bool linked,IEnumerable<TktColumn> fullColumns=null,bool groupLayer=false){
             if(sample==null||sample.Attributes.Length==0||string.IsNullOrWhiteSpace(sample.BlockName))throw new ArgumentException("Block mẫu thiếu Attribute.");
             var cols=columns.ToArray();if(start<=0||cols.Length<1||cols.Length>11||cols.Any(c=>!TktTable.ColumnIds.Contains(c.Id)||string.IsNullOrWhiteSpace(c.Header))||cols.Select(c=>c.Id).Distinct().Count()!=cols.Length)throw new ArgumentException("Cột hoặc STT không hợp lệ.");
             var tags=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach(var c in cols){if(c.Id=="LAYER")continue;if(c.Formula){if(!c.Id.StartsWith("CUST",StringComparison.Ordinal))throw new ArgumentException("Công thức chỉ dùng cột tùy chỉnh.");TktFormula.Compute(c.Custom,sample.Attributes.Select(a=>new FormulaAttribute(a.Tag,"1",a.ObjectId)),false,true);}else if(string.IsNullOrWhiteSpace(c.Tag)||!tags.Add(c.Tag.Trim()))throw new ArgumentException("TAG thiếu hoặc trùng giữa cột.");}
             var src=source.Where(r=>!string.IsNullOrWhiteSpace(r.BlockName)&&(!exact||string.Equals(sample.BlockName,r.BlockName,StringComparison.OrdinalIgnoreCase))).GroupBy(r=>r.Key,StringComparer.Ordinal).Select(g=>g.First()).ToArray();if(src.Length==0||src.Length>10000||linked&&src.Length*cols.Length>15000)throw new ArgumentException("Không có Block phù hợp hoặc số lượng quá lớn.");
             var map=src.ToDictionary(r=>r.Key,StringComparer.Ordinal);var sk=keys.ToArray();
-            var sorted=TktSort.Sort(src.Select(r=>{var values=new List<object>();foreach(var id in new[]{"TEN","DT","CD","TT","CUST1","CUST2","CUST3","CUST4","CUST5"}){var c=cols.FirstOrDefault(x=>x.Id==id);values.Add(c==null?"":Cell(r,c,start,false).Text);}return new TktSortRow(r.Key,r.Layer,r.X,r.Y,values.ToArray());}),sk,false);
+            var sortColumns=(fullColumns??cols).ToArray();var sorted=TktSort.Sort(src.Select(r=>{var values=new List<object>();foreach(var id in new[]{"TEN","DT","CD","TT","CUST1","CUST2","CUST3","CUST4","CUST5"}){var c=sortColumns.FirstOrDefault(x=>x.Id==id);values.Add(c==null?"":Cell(r,c,start,false).Text);}return new TktSortRow(r.Key,r.Layer,r.X,r.Y,values.ToArray());}),sk,groupLayer||cols.Any(c=>c.Id=="LAYER"));
             var rows=sorted.Select((r,i)=>cols.Select(c=>Cell(map[r.Key],c,checked(start+i),linked)).ToArray()).ToArray();
             var total=new TktCell[cols.Length];bool hasTotal=cols.Any(c=>Quantity(c.Id));
             for(int c=0;c<cols.Length;c++){
