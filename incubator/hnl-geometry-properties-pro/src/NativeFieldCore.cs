@@ -27,6 +27,8 @@ namespace HNL.HGP
             string expr=string.Join(" + ",parts);foreach(var t in b)expr+=" - "+ObjectField(t);
             return "%<\\AcExpr "+expr+fmt;
         }
+        // Restrict in-place replacement to one bare CAD expression, not a text wrapper or multiple fields.
+        public static bool IsSingleExpression(string input){if(string.IsNullOrEmpty(input)||!(input.StartsWith("%<\\AcObjProp ",StringComparison.OrdinalIgnoreCase)||input.StartsWith("%<\\AcExpr ",StringComparison.OrdinalIgnoreCase))||!input.EndsWith(">%",StringComparison.Ordinal))return false;int depth=0;for(int i=0;i<input.Length-1;i++){if(input[i]=='%'&&input[i+1]=='<'){depth++;i++;}else if(input[i]=='>'&&input[i+1]=='%'){depth--;i++;if(depth==0&&i!=input.Length-1||depth<0)return false;}}return depth==0;}
         // Only exact ObjectId field tokens, never digit substrings or formatting percentages.
         static readonly Regex IdToken=new Regex(@"%<\\_ObjId\s+([0-9]+)>%",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         public static ulong[] ObjectTokens(string field){return IdToken.Matches(field??"").Cast<Match>().Select(m=>{ulong n;if(!ulong.TryParse(m.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out n)||n==0)throw new ArgumentException("Invalid ObjectId token.");return n;}).Distinct().ToArray();}

@@ -36,7 +36,7 @@ namespace HNL.HGP {
             }
             var fileButtons=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,8,0,5)};var import=theme.Button("Nhập TXT",false);import.Width=100;import.Click+=(s,e)=>ImportConfig();var export=theme.Button("Lưu TXT",false);export.Width=100;export.Margin=new Thickness(4,0,0,0);export.Click+=(s,e)=>ExportConfig();var excel=theme.Button("Xuất Excel",false);excel.Width=100;excel.Margin=new Thickness(4,0,0,0);excel.Click+=(s,e)=>{ExcelRequested=true;DialogResult=true;};fileButtons.Children.Add(import);fileButtons.Children.Add(export);fileButtons.Children.Add(excel);controls.Children.Add(fileButtons);
             controls.Children.Add(new TextBlock{Text="C# TEST: bảng và công thức cơ bản. Cấu hình Text/Block mẫu, định dạng nâng cao và tất cả tùy chọn V101 chưa hoàn tất; lệnh gốc còn nguyên.",Foreground=Muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,5)});
-            table=new DataGrid{AutoGenerateColumns=false,IsReadOnly=true,EnableRowVirtualization=true,EnableColumnVirtualization=true,Background=Card,Foreground=Fg,RowBackground=Bg,AlternatingRowBackground=Card,CanUserAddRows=false,HeadersVisibility=DataGridHeadersVisibility.Column};Grid.SetColumn(table,1);theme.Table(table);grid.Children.Add(table);Build();
+            table=new DataGrid{AutoGenerateColumns=false,IsReadOnly=true,EnableRowVirtualization=true,EnableColumnVirtualization=true,Background=Card,Foreground=Fg,RowBackground=Bg,AlternatingRowBackground=Card,CanUserAddRows=false,HeadersVisibility=DataGridHeadersVisibility.Column};ScrollViewer.SetHorizontalScrollBarVisibility(table,ScrollBarVisibility.Auto);Grid.SetColumn(table,1);theme.Table(table);grid.Children.Add(table);Build();
         }
         TextBlock Label(string text,bool heading=false){return new TextBlock{Text=text,Foreground=heading?Accent:Muted,FontWeight=heading?FontWeights.SemiBold:FontWeights.Normal,Margin=new Thickness(0,5,0,5),VerticalAlignment=VerticalAlignment.Center};}
         FrameworkElement Row(string label,FrameworkElement editor){var r=new DockPanel{Margin=new Thickness(0,0,0,6)};var t=Label(label);t.Width=96;DockPanel.SetDock(t,Dock.Left);r.Children.Add(t);r.Children.Add(editor);return r;}
@@ -68,13 +68,14 @@ namespace HNL.HGP {
             var allCols=cols.Select(c=>new TktColumn(c.Id,c.Header.Text,c.Mode.SelectedIndex==1?"":c.Custom.Text,c.Mode.SelectedIndex==2,c.Mode.SelectedIndex==1?c.Custom.Text:"")).ToArray();var enabled=new HashSet<string>(cols.Where(c=>c.On.IsChecked==true).Select(c=>c.Id));var selected=allCols.Where(c=>enabled.Contains(c.Id)).ToArray();
             var keys=new List<TktSortKey>();if(sorts[0].SelectedIndex>0)for(int i=0;i<3;i++)if(sorts[i].SelectedIndex>0)keys.Add(new TktSortKey(sorts[i].SelectedIndex-1,desc[i].IsChecked==true));
             Plan=TktTable.Build(source,selected,k,n,prefix.Text,suffix.Text,group.IsChecked==true,keys,linked.IsChecked==true,allCols);
-            table.Columns.Clear();for(int i=0;i<Plan.Columns.Length;i++)table.Columns.Add(new DataGridTextColumn{Header=Plan.Columns[i].Header,Binding=new Binding("["+i+"]"),Width=new DataGridLength(1,DataGridLengthUnitType.Star)});
+            table.Columns.Clear();for(int i=0;i<Plan.Columns.Length;i++)table.Columns.Add(new DataGridTextColumn{Header=Plan.Columns[i].Header,Binding=new Binding("["+i+"]"),Width=new DataGridLength(1,DataGridLengthUnitType.Star),MinWidth=Math.Max(84,Math.Min(320,Plan.Columns[i].Header.Length*9+26))});
             table.ItemsSource=Plan.Rows.Select(r=>r.Select(v=>v.Text).ToArray()).Concat(new[]{Plan.Total.Select(v=>v.Text).ToArray()}).ToArray();
             status.Text=Plan.Rows.Length+" đối tượng · "+Plan.Columns.Length+" cột · kiểm tra trước khi tạo.";create.IsEnabled=true;return true;
         }catch(Exception ex){Plan=null;create.IsEnabled=false;table.ItemsSource=null;table.Columns.Clear();status.Text=ex.Message;return false;}}
         public void TestScale(string s){scale.Text=s;}public bool CanCreate{get{return create.IsEnabled;}}
         public bool TestFooterVisible(){return new[]{create,preview,cancel}.All(b=>{Rect r=b.TransformToAncestor(root).TransformBounds(new Rect(0,0,b.ActualWidth,b.ActualHeight));return r.Width>=65&&r.Height>=29&&r.Bottom<=root.ActualHeight+0.1&&r.Right<=root.ActualWidth+0.1;});}
         public bool TestSortDirectionVisible(){return desc.All(b=>b.ActualWidth>=55&&b.DesiredSize.Width<=b.ActualWidth+b.Margin.Left+b.Margin.Right+1);}
+        public bool TestHeaderWidths(){return table.Columns.All(c=>c.ActualWidth+0.5>=c.MinWidth);}
         public bool TestThemed(){return sorts.All(c=>c.Template!=null&&c.Background==theme.Field&&c.Foreground==theme.Fg)&&table.ColumnHeaderStyle!=null;}
     }
 }
