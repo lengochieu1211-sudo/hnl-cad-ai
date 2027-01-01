@@ -8,10 +8,10 @@ using System.Windows.Data;
 using System.Windows.Media;
 namespace HNL.HGP {
     public sealed class TktNativeWindow:Window {
-        TktConfig config=new TktConfig();readonly StackPanel columnPanel;readonly HgpDialogTheme theme;readonly Grid root;readonly Button cancel,preview;readonly TktSource[] source;readonly TextBox scale,start,prefix,suffix;readonly CheckBox linked,group;readonly DataGrid table;readonly TextBlock status;readonly Button create;
+        TktConfig config=new TktConfig();readonly StackPanel columnPanel;readonly HgpDialogTheme theme;readonly Grid root;readonly Button cancel,preview,blockBtn;readonly TktSource[] source;readonly TextBox scale,start,prefix,suffix;readonly CheckBox linked,group;readonly DataGrid table;readonly TextBlock status;readonly Button create;
         readonly ComboBox[] sorts=new ComboBox[3];readonly CheckBox[] desc=new CheckBox[3];
         sealed class Edit {public string Id;public CheckBox On;public TextBox Header,Custom;public ComboBox Mode;public StackPanel Container;}
-        readonly List<Edit> cols=new List<Edit>();public TktTablePlan Plan{get;private set;}public bool Confirmed{get;private set;}public bool ExcelRequested{get;private set;}
+        readonly List<Edit> cols=new List<Edit>();public TktTablePlan Plan{get;private set;}public bool Confirmed{get;private set;}public bool ExcelRequested{get;private set;}public bool BlockTableRequested{get;private set;}
         Brush Bg{get{return theme.Bg;}}Brush Card{get{return theme.Card;}}Brush Fg{get{return theme.Fg;}}Brush Muted{get{return theme.Muted;}}Brush Accent{get{return theme.Accent;}}Brush Field{get{return theme.Field;}}
         public TktNativeWindow(IEnumerable<TktSource> rows,bool dark=true){
             theme=new HgpDialogTheme(dark);source=rows.ToArray();Title=BuildInfo.Title;Width=Math.Min(950,SystemParameters.WorkArea.Width-20);Height=Math.Min(670,SystemParameters.WorkArea.Height-20);MinWidth=720;MinHeight=460;WindowStartupLocation=WindowStartupLocation.CenterScreen;Background=Bg;Foreground=Fg;FontFamily=new FontFamily("Segoe UI");FontSize=13;
@@ -23,7 +23,7 @@ namespace HNL.HGP {
             status=new TextBlock{Foreground=Muted,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)};footer.Children.Add(status);
             var grid=new Grid();root.Children.Add(grid);grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(355)});grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
             var controls=new StackPanel{Margin=new Thickness(0,0,8,0)};var scroll=new ScrollViewer{Content=controls,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};grid.Children.Add(scroll);
-            controls.Children.Add(Label("Cấu hình bảng",true));scale=Input("0.001");start=Input("1");prefix=Input("");suffix=Input("");controls.Children.Add(Row("Hệ số",scale));controls.Children.Add(Row("STT bắt đầu",start));controls.Children.Add(Row("Tiền tố",prefix));controls.Children.Add(Row("Hậu tố",suffix));
+            controls.Children.Add(Label("Cấu hình bảng",true));blockBtn=theme.Button("Bảng từ Block Attribute",false);blockBtn.IsEnabled=source.Any(r=>!string.IsNullOrWhiteSpace(r.BlockName)&&r.Attributes.Length>0);blockBtn.Margin=new Thickness(0,0,0,6);blockBtn.Click+=(s,e)=>{BlockTableRequested=true;DialogResult=true;};controls.Children.Add(blockBtn);scale=Input("0.001");start=Input("1");prefix=Input("");suffix=Input("");controls.Children.Add(Row("Hệ số",scale));controls.Children.Add(Row("STT bắt đầu",start));controls.Children.Add(Row("Tiền tố",prefix));controls.Children.Add(Row("Hậu tố",suffix));
             linked=Check("Liên kết Field",true);group=Check("Gom theo Layer",false);controls.Children.Add(linked);controls.Children.Add(group);
             string[] sortNames={"Gần nhất / bỏ qua","Tên","Diện tích","Chiều dài","Thể tích","CUST1","CUST2","CUST3","CUST4","CUST5","X","Y","Layer"};
             for(int i=0;i<3;i++){sorts[i]=theme.Combo(sortNames);desc[i]=Check("Giảm",false);var sp=new Grid();sp.ColumnDefinitions.Add(new ColumnDefinition());sp.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(66)});sp.Children.Add(sorts[i]);Grid.SetColumn(desc[i],1);desc[i].Margin=new Thickness(7,4,0,4);sp.Children.Add(desc[i]);controls.Children.Add(Row("Sắp xếp "+(i+1),sp));sorts[i].SelectionChanged+=(s,e)=>Invalidate();}
@@ -72,6 +72,7 @@ namespace HNL.HGP {
             table.ItemsSource=Plan.Rows.Select(r=>r.Select(v=>v.Text).ToArray()).Concat(new[]{Plan.Total.Select(v=>v.Text).ToArray()}).ToArray();
             status.Text=Plan.Rows.Length+" đối tượng · "+Plan.Columns.Length+" cột · kiểm tra trước khi tạo.";create.IsEnabled=true;return true;
         }catch(Exception ex){Plan=null;create.IsEnabled=false;table.ItemsSource=null;table.Columns.Clear();status.Text=ex.Message;return false;}}
+        public void TestClickBlockTable(){blockBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}
         public void TestScale(string s){scale.Text=s;}public bool CanCreate{get{return create.IsEnabled;}}
         public bool TestFooterVisible(){return new[]{create,preview,cancel}.All(b=>{Rect r=b.TransformToAncestor(root).TransformBounds(new Rect(0,0,b.ActualWidth,b.ActualHeight));return r.Width>=65&&r.Height>=29&&r.Bottom<=root.ActualHeight+0.1&&r.Right<=root.ActualWidth+0.1;});}
         public bool TestSortDirectionVisible(){return desc.All(b=>b.ActualWidth>=55&&b.DesiredSize.Width<=b.ActualWidth+b.Margin.Left+b.Margin.Right+1);}

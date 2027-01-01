@@ -70,9 +70,9 @@ namespace HNL.HGP {
     }
 
     public sealed class TktSource {
-        public readonly ulong ObjectId;public readonly string Key,Name,Layer,LengthProperty;
+        public readonly ulong ObjectId;public readonly string Key,Name,Layer,LengthProperty,BlockName;
         public readonly double X,Y;public readonly double? Area,Length,Volume;public readonly FormulaAttribute[] Attributes;
-        public TktSource(ulong id,string key,string name,string layer,double x,double y,double? area,double? length,double? volume,string lengthProperty,IEnumerable<FormulaAttribute> attrs){ObjectId=id;Key=key;Name=name??"";Layer=layer??"";X=x;Y=y;Area=area;Length=length;Volume=volume;LengthProperty=lengthProperty;Attributes=attrs.ToArray();}
+        public TktSource(ulong id,string key,string name,string layer,double x,double y,double? area,double? length,double? volume,string lengthProperty,IEnumerable<FormulaAttribute> attrs,string blockName=null){BlockName=blockName;ObjectId=id;Key=key;Name=name??"";Layer=layer??"";X=x;Y=y;Area=area;Length=length;Volume=volume;LengthProperty=lengthProperty;Attributes=attrs.ToArray();}
     }
     public sealed class TktColumn {
         public readonly string Id,Header,Custom,Tag;public readonly bool Formula;
@@ -82,8 +82,8 @@ namespace HNL.HGP {
         public readonly string Text,Field;public TktCell(string text,string field=null){Text=text??"";Field=field;}
     }
     public sealed class TktTablePlan {
-        public readonly TktColumn[] Columns;public readonly TktCell[][] Rows;public readonly TktCell[] Total;
-        public TktTablePlan(TktColumn[] cols,TktCell[][] rows,TktCell[] total){Columns=cols;Rows=rows;Total=total;}
+        public readonly TktColumn[] Columns;public readonly TktCell[][] Rows;public readonly TktCell[] Total;public readonly string Title;public readonly bool HasTotal;
+        public TktTablePlan(TktColumn[] cols,TktCell[][] rows,TktCell[] total,string title="BẢNG THỐNG KÊ",bool hasTotal=true){Columns=cols;Rows=rows;Total=total;Title=title;HasTotal=hasTotal;}
     }
     public static class TktTable {
         public static readonly string[] ColumnIds={"STT","TEN","DT","CD","TT","LAYER","CUST1","CUST2","CUST3","CUST4","CUST5"};

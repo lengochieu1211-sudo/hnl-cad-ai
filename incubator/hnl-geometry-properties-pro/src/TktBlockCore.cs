@@ -1,0 +1,45 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+namespace HNL.HGP {
+    public static class TktBlockTable {
+        static readonly string[] Base={"STT","TEN","DT","CD","TT"};
+        static readonly string[] Standard={"STT","TÊN","DIỆN TÍCH","CHIỀU DÀI","THỂ TÍCH"};
+        static readonly string[] Rules={"STT,STT_*,SO_THU_TU,SOTHUTU,INDEX,INDEX_*","TEN,TEN_*,*_TEN,NAME,NAME_*,*_NAME,ITEM,ITEM_*,HANGMUC,HANG_MUC","DT,DIENTICH,DIEN_TICH,*DIENTICH*,*DIEN_TICH*,AREA,AREA_*,*_AREA","CD,CHIEUDAI,CHIEU_DAI,*CHIEUDAI*,*CHIEU_DAI*,LENGTH,LENGTH_*,*_LENGTH","TT,THETICH,THE_TICH,*THETICH*,*THE_TICH*,VOLUME,VOLUME_*,*_VOLUME"};
+        static bool Match(string text,string pattern){return Regex.IsMatch(text,"^"+Regex.Escape(pattern).Replace("\\*",".*")+"$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);}
+        public static TktColumn[] Sample(TktSource sample){if(sample==null||string.IsNullOrWhiteSpace(sample.BlockName)||sample.Attributes.Length==0)throw new ArgumentException("Chọn Block mẫu có Attribute.");var order=new List<string>();var values=new Dictionary<string,TktColumn>();int ci=0;
+            foreach(var a in sample.Attributes){if(a.Tag.Length==0)continue;int n=Array.FindIndex(Rules,x=>x.Split(',').Any(p=>Match(a.Tag,p)));string id=n>=0?Base[n]:ci<5?"CUST"+(++ci).ToString(CultureInfo.InvariantCulture):null;if(id==null)continue;if(!values.ContainsKey(id))order.Add(id);values[id]=new TktColumn(id,n>=0?Standard[n]:a.Tag,tag:a.Tag);}
+            return order.Select(id=>values[id]).ToArray();}
+        static FormulaAttribute Attr(TktSource row,string tag){return row.Attributes.FirstOrDefault(a=>string.Equals(a.Tag,(tag??"").Trim(),StringComparison.OrdinalIgnoreCase));}
+        static bool Number(string txt,out double d){return double.TryParse((txt??"").Trim().Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out d)&&!double.IsNaN(d)&&!double.IsInfinity(d);}
+        static string Ref(FormulaAttribute a){if(a.ObjectId==0)throw new ArgumentException("TAG không có ObjectId.");return "%<\\AcObjProp Object(%<\\_ObjId "+a.ObjectId.ToString(CultureInfo.InvariantCulture)+">%).TextString>%";}
+        static bool Quantity(string id){return id=="DT"||id=="CD"||id=="TT";}
+        static TktCell Cell(TktSource row,TktColumn col,int stt,bool linked){
+            if(col.Id=="LAYER")return new TktCell(row.Layer);
+            if(col.Formula){try{var v=TktFormula.Compute(col.Custom,row.Attributes,linked);return new TktCell(v.Value.ToString("F4",CultureInfo.InvariantCulture),v.Field);}catch(ArgumentException){return new TktCell("#ERR");}catch(FormatException){return new TktCell("#ERR");}catch(ArithmeticException){return new TktCell("#ERR");}}
+            var a=Attr(row,col.Tag);if(col.Id=="STT"&&(a==null||string.IsNullOrWhiteSpace(a.Text)))return new TktCell(stt.ToString(CultureInfo.InvariantCulture));
+            if(a==null)return new TktCell("");
+            if(Quantity(col.Id))return new TktCell(a.Text,linked&&!string.IsNullOrWhiteSpace(a.Text)?"%<\\AcExpr "+Ref(a)+" \\f \"%lu2\">%":null);
+            return new TktCell(a.Text,linked?Ref(a):null);
+        }
+        public static TktTablePlan Build(IEnumerable<TktSource> source,TktSource sample,bool exact,IEnumerable<TktColumn> columns,int start,IEnumerable<TktSortKey> keys,bool linked){
+            if(sample==null||sample.Attributes.Length==0||string.IsNullOrWhiteSpace(sample.BlockName))throw new ArgumentException("Block mẫu thiếu Attribute.");
+            var cols=columns.ToArray();if(start<=0||cols.Length<1||cols.Length>11||cols.Any(c=>!TktTable.ColumnIds.Contains(c.Id)||string.IsNullOrWhiteSpace(c.Header))||cols.Select(c=>c.Id).Distinct().Count()!=cols.Length)throw new ArgumentException("Cột hoặc STT không hợp lệ.");
+            var tags=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var c in cols){if(c.Id=="LAYER")continue;if(c.Formula){if(!c.Id.StartsWith("CUST",StringComparison.Ordinal))throw new ArgumentException("Công thức chỉ dùng cột tùy chỉnh.");TktFormula.Compute(c.Custom,sample.Attributes.Select(a=>new FormulaAttribute(a.Tag,"1",a.ObjectId)),false,true);}else if(string.IsNullOrWhiteSpace(c.Tag)||!tags.Add(c.Tag.Trim()))throw new ArgumentException("TAG thiếu hoặc trùng giữa cột.");}
+            var src=source.Where(r=>!string.IsNullOrWhiteSpace(r.BlockName)&&(!exact||string.Equals(sample.BlockName,r.BlockName,StringComparison.OrdinalIgnoreCase))).GroupBy(r=>r.Key,StringComparer.Ordinal).Select(g=>g.First()).ToArray();if(src.Length==0||src.Length>10000||linked&&src.Length*cols.Length>15000)throw new ArgumentException("Không có Block phù hợp hoặc số lượng quá lớn.");
+            var map=src.ToDictionary(r=>r.Key,StringComparer.Ordinal);var sk=keys.ToArray();
+            var sorted=TktSort.Sort(src.Select(r=>{var values=new List<object>();foreach(var id in new[]{"STT","TEN","DT","CD","TT","CUST1","CUST2","CUST3","CUST4","CUST5"}){var c=cols.FirstOrDefault(x=>x.Id==id);values.Add(c==null?"":Cell(r,c,start,false).Text);}return new TktSortRow(r.Key,r.Layer,r.X,r.Y,values.ToArray());}),sk,false);
+            var rows=sorted.Select((r,i)=>cols.Select(c=>Cell(map[r.Key],c,checked(start+i),linked)).ToArray()).ToArray();
+            var total=new TktCell[cols.Length];bool hasTotal=cols.Any(c=>Quantity(c.Id));
+            for(int c=0;c<cols.Length;c++){
+                if(!Quantity(cols[c].Id)){total[c]=new TktCell(cols[c].Id=="TEN"?"TỔNG CỘNG":"");continue;}
+                double sum=0;foreach(var row in rows){double n;if(Number(row[c].Text,out n))sum+=n;}if(double.IsInfinity(sum)||double.IsNaN(sum))throw new ArgumentException("Tổng vượt phạm vi.");
+                string letter=((char)('A'+c)).ToString();string code=linked?"%<\\AcExpr (Sum("+letter+"3:"+letter+(rows.Length+2).ToString(CultureInfo.InvariantCulture)+")) \\f \"%lu2\">%":null;total[c]=new TktCell(sum.ToString("F4",CultureInfo.InvariantCulture),code);
+            }
+            return new TktTablePlan(cols,rows,total,"BẢNG TỔNG HỢP TỪ BLOCK",hasTotal);
+        }
+    }
+}
