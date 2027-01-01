@@ -29,7 +29,7 @@ namespace HNL.HGP {
         void LoadSample(){var mapped=BlockAnnotation.Sample(sample);var byId=mapped.ToDictionary(c=>c.Id);var defaults=TktConfig.Defaults().ReadMode("BLK").ToDictionary(x=>x.Id);var order=mapped.Select(c=>c.Id).Concat(TktTable.ColumnIds.Where(id=>!byId.ContainsKey(id)));LoadSpecs(order.Select(id=>{TktColumn c;if(byId.TryGetValue(id,out c))return new TktModeColumn(id,true,c.Header,c.Tag,c.Custom);var d=defaults[id];return new TktModeColumn(id,id=="LAYER"&&globals.LayerColumnValue,d.Header,d.Tag,d.Value);}).ToArray());}
         void LoadSpecs(IEnumerable<TktModeColumn> specs){edits.Clear();
             foreach(var spec in specs){string id=spec.Id;var e=new Edit{Id=id,Enabled=Check(id,spec.Enabled),Header=Input(spec.Header),Tag=Input(spec.Tag),Value=Input(spec.Value),Panel=new StackPanel{Margin=new Thickness(0,0,0,5)}};edits.Add(e);
-                var row=new DockPanel();e.Enabled.Width=72;DockPanel.SetDock(e.Enabled,Dock.Left);row.Children.Add(e.Enabled);foreach(int d in new[]{1,-1}){int delta=d;var move=theme.Button(d==1?"↓":"↑",false);move.Width=25;move.Height=30;move.Click+=(s,v)=>Move(e,delta);DockPanel.SetDock(move,Dock.Right);row.Children.Add(move);}row.Children.Add(e.Header);e.Panel.Children.Add(row);
+                var row=new DockPanel();e.Enabled.Width=72;DockPanel.SetDock(e.Enabled,Dock.Left);row.Children.Add(e.Enabled);foreach(int d in new[]{1,-1}){int delta=d;var move=theme.Button(d==1?"↓":"↑",false);move.Width=30;move.Padding=new Thickness(3,0,3,0);move.Margin=new Thickness(3,0,0,0);move.Height=30;move.Click+=(s,v)=>Move(e,delta);DockPanel.SetDock(move,Dock.Right);row.Children.Add(move);}row.Children.Add(e.Header);e.Panel.Children.Add(row);
                 if(id!="LAYER"){e.Tag.IsReadOnly=sample==null&&!id.StartsWith("CUST",StringComparison.Ordinal);e.Panel.Children.Add(Row("TAG",e.Tag));if(id.StartsWith("CUST",StringComparison.Ordinal))e.Panel.Children.Add(Row("Giá trị",e.Value));}}
             Draw();
         }
@@ -50,6 +50,6 @@ namespace HNL.HGP {
             status.Text=source.Count(r=>!r.IsText)+" Block ký hiệu mới · "+Plan.Rows.Length+" dòng bảng.";create.IsEnabled=true;return true;
             }catch(Exception ex){Plan=null;FieldPlan=null;grid.Columns.Clear();grid.ItemsSource=null;status.Text=ex.Message;create.IsEnabled=false;return false;}
         }
-        public bool CanCreate{get{return create.IsEnabled;}}public TktConfig TestSave(){SaveSettings();return SavedConfig;}
+        public bool TestTableSpacing{get{return grid.MinRowHeight>=24&&HgpDialogTheme.ArrowSpacing(this);}}public bool CanCreate{get{return create.IsEnabled;}}public TktConfig TestSave(){SaveSettings();return SavedConfig;}
     }
 }

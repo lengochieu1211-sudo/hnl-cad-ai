@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.27 TEST
+# HNL Geometry Properties Pro — 0.1.28 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
@@ -65,3 +65,5 @@ Native OFT supports a deliberately restricted verified direct-leaf path: local D
 0.1.26 TEST: compact HCF-style typography (13 pt labels/control, 15 totals), aligned 30 px input and button rows, rounded TextBox template, concise status/tooltips instead of persistent explanatory paragraphs. Restored original TKT/BTBL sort labels tracking renamed custom columns while preserving sort indices. Important warnings remain contextual. Private audit confirmed 18 entry points from all 5 user-provided sources; host acceptance remains pending.
 
 0.1.27 TEST restores exact separate TBL column defaults, BLK annotation defaults (switches sample to generated, leaves old sample untouched), BTBL defaults for mappings/sort/starting number; all unrelated settings—including table text height, scale, prefix and other modes—are retained. Native real WPF light/dark captures and reset regressions included.
+
+0.1.28 TEST: actual Button template Padding bindings (previously ignored), 10 px side inset on command chips, 30 px arrows with 3 px gap, minimum 24 px table rows. Added real WPF template/bounds regressions; all commands and settings retained.
