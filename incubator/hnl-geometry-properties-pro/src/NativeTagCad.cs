@@ -7,8 +7,8 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 namespace HNL.HGP {
     internal sealed class TagSample {
-        public readonly ObjectId Definition;public readonly string Name;public readonly FormulaAttribute[] Attributes;
-        public TagSample(ObjectId id,string name,FormulaAttribute[] attrs){Definition=id;Name=name;Attributes=attrs;}
+        public readonly ObjectId Definition,Source;public readonly string Name;public readonly FormulaAttribute[] Attributes;
+        public TagSample(ObjectId id,ObjectId source,string name,FormulaAttribute[] attrs){Source=source;Definition=id;Name=name;Attributes=attrs;}
     }
     internal static class NativeTagCad {
         internal static TagSample SelectSample(Document doc){
@@ -16,7 +16,7 @@ namespace HNL.HGP {
             using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
                 var br=tr.GetObject(r.ObjectId,OpenMode.ForRead,false) as BlockReference;if(br==null||br.OwnerId!=db.CurrentSpaceId)throw new InvalidOperationException("Block mẫu phải ở không gian hiện tại.");
                 var def=(BlockTableRecord)tr.GetObject(br.IsDynamicBlock?br.DynamicBlockTableRecord:br.BlockTableRecord,OpenMode.ForRead);if(def.IsFromExternalReference||def.IsLayout)throw new InvalidOperationException("Không dùng Xref/layout làm Block mẫu.");
-                var attrs=new List<FormulaAttribute>();foreach(ObjectId aid in br.AttributeCollection){var a=tr.GetObject(aid,OpenMode.ForRead,false) as AttributeReference;if(a!=null&&!a.IsConstant)attrs.Add(new FormulaAttribute(a.Tag,a.TextString,unchecked((ulong)aid.OldIdPtr.ToInt64())));}if(attrs.Count==0)throw new InvalidOperationException("Block mẫu không có Attribute chỉnh sửa được.");tr.Commit();return new TagSample(def.ObjectId,def.Name,attrs.ToArray());
+                var attrs=new List<FormulaAttribute>();foreach(ObjectId aid in br.AttributeCollection){var a=tr.GetObject(aid,OpenMode.ForRead,false) as AttributeReference;if(a!=null&&!a.IsConstant)attrs.Add(new FormulaAttribute(a.Tag,a.TextString,unchecked((ulong)aid.OldIdPtr.ToInt64())));}if(attrs.Count==0)throw new InvalidOperationException("Block mẫu không có Attribute chỉnh sửa được.");tr.Commit();return new TagSample(def.ObjectId,br.ObjectId,def.Name,attrs.ToArray());
             }
         }
         static void Line(BlockTableRecord def,Transaction tr,Point3d a,Point3d b){using(var l=new Line(a,b)){l.Layer="0";l.ColorIndex=0;def.AppendEntity(l);tr.AddNewlyCreatedDBObject(l,true);}}

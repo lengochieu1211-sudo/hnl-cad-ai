@@ -35,8 +35,15 @@ namespace HNL.HGP {
             }
             if(w.Confirmed||w.BlockTableRequested||w.AnnotationRequested!=0||w.ExcelRequested)memory.Config=w.WorkingConfig;
             if(w.ExcelRequested){NativeExcelCad.Run(doc);return;}TktTablePlan plan=w.Plan;BlockAnnotationWindow annotation=null;TagSample tagSample=null;
-            if(w.BlockTableRequested){var blockWindow=new BlockTableWindow(src,dark);CadApp.ShowModalWindow(blockWindow);if(!blockWindow.Confirmed||blockWindow.Plan==null)return;plan=blockWindow.Plan;}
-            else if(w.AnnotationRequested!=0){if(w.AnnotationRequested==2){tagSample=NativeTagCad.SelectSample(doc);if(tagSample==null)return;}annotation=new BlockAnnotationWindow(src,w,tagSample==null?null:tagSample.Attributes,tagSample==null?"":tagSample.Name,dark);CadApp.ShowModalWindow(annotation);if(!annotation.Confirmed||annotation.Plan==null)return;plan=annotation.Plan;}
+            if(w.BlockTableRequested){
+                ids=ids.Where(id=>id.ObjectClass.DxfName=="INSERT").ToList();src=ReadSource(db,ids,out styles);TktSource external=null;var btConfig=memory.Config.Clone();
+                if(!src.Any(r=>!string.IsNullOrWhiteSpace(r.BlockName)&&r.Attributes.Length>0)){var picked=NativeTagCad.SelectSample(doc);if(picked==null)return;external=ReadSource(db,new[]{picked.Source},out styles).Single();}
+                while(true){var blockWindow=new BlockTableWindow(src,dark,btConfig,external);CadApp.ShowModalWindow(blockWindow);if(blockWindow.SavedConfig!=null){btConfig=blockWindow.SavedConfig;memory.Config=btConfig.Clone();}
+                    if(blockWindow.SampleRequested){var picked=NativeTagCad.SelectSample(doc);if(picked!=null)external=ReadSource(db,new[]{picked.Source},out styles).Single();continue;}
+                    if(blockWindow.RescanRequested){var sel=ed.GetSelection(new PromptSelectionOptions{MessageForAdding="\nQuét chọn Block Attribute: "},new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"INSERT")}));if(sel.Status==PromptStatus.OK&&sel.Value!=null){ids=sel.Value.GetObjectIds().Distinct().ToList();src=ReadSource(db,ids,out styles);}continue;}
+                    if(!blockWindow.Confirmed||blockWindow.Plan==null)return;plan=blockWindow.Plan;break;}
+            }
+            else if(w.AnnotationRequested!=0){if(w.AnnotationRequested==2){tagSample=NativeTagCad.SelectSample(doc);if(tagSample==null)return;}annotation=new BlockAnnotationWindow(src,w,tagSample==null?null:tagSample.Attributes,tagSample==null?"":tagSample.Name,dark);CadApp.ShowModalWindow(annotation);if(annotation.SavedConfig!=null)memory.Config=annotation.SavedConfig;if(!annotation.Confirmed||annotation.Plan==null)return;plan=annotation.Plan;}
             else if(!w.Confirmed||plan==null)return;
             var pos=ed.GetPoint("\nChọn vị trí bảng: ");if(pos.Status!=PromptStatus.OK)return;
             var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);List<string> freshStyles;var fresh=ReadSource(db,ids,out freshStyles);if(!TktSnapshot.Same(src,fresh))throw new InvalidOperationException("Nguồn đã thay đổi sau xem trước; chạy lại.");
