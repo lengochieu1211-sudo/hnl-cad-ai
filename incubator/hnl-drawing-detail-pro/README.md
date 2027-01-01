@@ -1,0 +1,19 @@
+# HNL Tool – Drawing Detail Pro 0.1.0 TEST
+Mục tiêu AutoCAD 2013–2027 (Windows x64). Lệnh riêng HDP. **Chưa GOLDEN/PROD**. Không nhúng/thay đổi CAD AI, HCF, HCE hoặc LMP.
+
+## Luồng dùng thử
+1. Sao lưu DWG, mở Model, UCS World, mặt nhìn Top, Z=0. Zoom phạm vi cần trích. Gõ HDP, chọn hai góc một vùng có hình chiếu 2D.
+2. Chọn Mặt bằng hoặc Mặt cắt đã có sẵn, đơn vị model, khổ A0–A3 ngang, tỷ lệ, mã/tên/ghi chú, chồng lấn thực tính theo mm. Hàng/cột 0 tự gợi ý theo sức chứa khổ in. Có thể chọn số hàng/cột thủ công nhưng không ép scale sai.
+3. Xem trước sơ đồ phân khu và danh sách layout, tên tự tránh trùng. Đổi thiết lập sẽ vô hiệu hóa Tạo layout cho tới lúc xem trước lại.
+4. Tạo layout riêng: viewport khóa tỷ lệ, khung/tên/callout trên bản tổng, khung tên sinh mới, ghi chú, DIM phạm vi (mm). Chỉ mở đối tượng nguồn đọc; một transaction cho toàn bộ nội dung mới. Không xuất/ghi đè DWG hoặc xóa đối tượng nguồn. Kiểm tra từng tab, Plot Preview, UNDO trên bản sao.
+5. CAD 2025 Update 1.4+ chọn .NET10 khi cài; 2026 Update 1.2+ cũng .NET10; bản cũ hơn .NET8. Nếu cập nhật CAD đổi runtime, chạy lại Setup và chọn đúng. Không đổi SECURELOAD/TRUSTEDPATHS.
+
+## Ranh giới
+- Đây là chia **hình chữ nhật theo khổ/tỷ lệ/lưới**, chưa chia tự động theo phòng/trục hình học hoặc topology của biên lõm. Các chi tiết mặt cắt là viewport của hình chiếu có sẵn, không dựng mặt cắt kết cấu mới.
+- Không đo/suy diễn cấu kiện hoặc vật liệu. DIM là kích thước phạm vi hình chữ nhật; các DIM/nhãn nguồn trong view vẫn nguyên. Chưa đo các điểm cấu kiện tự động, chưa hỗ trợ khung tên DWG tùy chọn.
+- Viewport native không clone/explode Hatch, Block, Dynamic Block hoặc Xref; chỉ hiển thị theo layer/CAD hiện tại. Phải kiểm tra Xref đã resolve, viewport tương tác, title font, dim/print thực trên AutoCAD. Overlay dữ liệu khác nằm trong vùng cũng sẽ được hiển thị; chưa lọc tự động.
+- Yêu cầu plotter DWG To PDF.pc3 và ISO full bleed đúng khổ, kiểm tra khổ trước khi ghi. Windows x64, không cam kết CAD LT hoặc 32-bit.
+- 11 nhóm build dựa trên bảng tương thích Autodesk: 2013/14 net40 SDK 2013; 2015/16 net45 SDK 2015; 2017 net46; 2018 net46; 2019/20 net47; 2021–24 net48 SDK 2021; 2025/26 net8/net10; 2027 net10. Build và WPF smoke không phải host CAD runtime.
+- Cài/gỡ riêng bundle HNL.DrawingDetailPro.bundle. Icon lấy đúng byte HCF gốc, không ghi đè HCF.
+- Tham chiếu chính thức: https://help.autodesk.com/cloudhelp/2027/ENU/AutoCAD-Customization/files/GUID-A6C680F2-DE2E-418A-A182-E4884073338A.htm ; https://help.autodesk.com/view/ACD/2025/ENU/index.html?guid=GUID-A6C680F2-DE2E-418A-A182-E4884073338A ; https://help.autodesk.com/cloudhelp/2026/ENU/AutoCAD-Customization/files/GUID-A6C680F2-DE2E-418A-A182-E4884073338A.htm ; https://help.autodesk.com/cloudhelp/2026/ENU/OARX-DevGuide-Managed/files/GUID-61C22902-F63B-4204-86EC-FA37312D1B6E.htm .
+- Logo HCF từ commit 75f1b61c6c86b06e4f89d406805724e01cecf0f7, blob e1ac66d7f1c5b3721605713d3663f9fdab6aeaa5. Autodesk SDK chỉ làm compile reference, không đóng vào bộ cài.

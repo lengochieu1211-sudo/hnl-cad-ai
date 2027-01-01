@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup><Compile Include="Program.cs;..\src\HdpCore.cs;..\src\HdpWindow.cs" />
+    <EmbeddedResource Include="..\assets\HNL-HCF-Logo.png" LogicalName="HNL.HDP.Logo.png" />
+  </ItemGroup>
+</Project>

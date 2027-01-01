@@ -1,0 +1,142 @@
+name: HDP isolated TEST
+on:
+  push:
+    branches: [research/hnl-drawing-detail-pro-test-20270101]
+    paths: [incubator/hnl-drawing-detail-pro/**, .github/workflows/hdp-test.yml]
+permissions:
+  contents: read
+jobs:
+  core-ui:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          dotnet run --project "incubator/hnl-drawing-detail-pro/tests/HdpSmoke.csproj" -c Release -- evidence 2>&1 | Tee-Object evidence/test.log
+          if ($LASTEXITCODE -ne 0) { throw 'Core/WPF failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HDP-0.1.0-CORE-WPF-TEST
+          path: evidence/
+          if-no-files-found: error
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git archive --format=zip -o HDP-0.1.0-TRACKED-SOURCE.zip HEAD incubator/hnl-drawing-detail-pro .github/workflows/hdp-test.yml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HDP-0.1.0-TRACKED-SOURCE
+          path: HDP-0.1.0-TRACKED-SOURCE.zip
+          if-no-files-found: error
+  bridges:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - flavor: "2013-2014"
+            framework: "net40"
+            sdk: "legacy2013"
+          - flavor: "2015-2016"
+            framework: "net45"
+            sdk: "20.0.1"
+          - flavor: "2017"
+            framework: "net46"
+            sdk: "21.0.2"
+          - flavor: "2018"
+            framework: "net46"
+            sdk: "22.0.0"
+          - flavor: "2019-2020"
+            framework: "net47"
+            sdk: "23.0.0"
+          - flavor: "2021-2024"
+            framework: "net48"
+            sdk: "24.0.0"
+          - flavor: "2025-net8"
+            framework: "net8.0-windows"
+            sdk: "25.0.1"
+          - flavor: "2025-net10"
+            framework: "net10.0-windows"
+            sdk: "25.0.2"
+          - flavor: "2026-net8"
+            framework: "net8.0-windows"
+            sdk: "25.1.0"
+          - flavor: "2026-net10"
+            framework: "net10.0-windows"
+            sdk: "25.1.1"
+          - flavor: "2027"
+            framework: "net10.0-windows"
+            sdk: "26.0.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Extract verified Autodesk 2013 SDK without executing it
+        if: matrix.sdk == 'legacy2013'
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'objectarx2013.exe'
+          Invoke-WebRequest -Uri 'https://download.autodesk.com/esd/objectarx/2013/ObjectARX_2013_Win_64_and_32Bit.exe' -OutFile $sdk
+          if ((Get-FileHash $sdk -Algorithm SHA256).Hash -ne '966F259080E42A1711FA18507E6B69A091C4975C3FFF403FEF1B6981BDC4E2E6') { throw 'Autodesk SDK hash mismatch' }
+          $dest = Join-Path $env:RUNNER_TEMP 'objectarx2013'
+          & 7z x $sdk "-o$dest" -y
+          if ($LASTEXITCODE -ne 0) { throw 'SDK extraction failed' }
+          $files = Get-ChildItem $dest -Recurse -Filter AcMgd.dll
+          $candidate = $files | Where-Object { (Test-Path (Join-Path $_.DirectoryName 'AcDbMgd.dll')) -and (Test-Path (Join-Path $_.DirectoryName 'AcCoreMgd.dll')) } | Sort-Object @{Expression={if($_.DirectoryName -match 'x64'){0}else{1}}} | Select-Object -First 1
+          if (!$candidate) { throw 'No matching Autodesk 2013 reference assemblies' }
+          "HDP_LEGACY_SDK=$($candidate.DirectoryName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Compile actual bridge against version-specific CAD SDK
+        shell: pwsh
+        run: |
+          dotnet build "incubator/hnl-drawing-detail-pro/src/HdpCad.csproj" -c Release -o out "-p:HdpFramework=${{ matrix.framework }}" "-p:HdpSdk=${{ matrix.sdk }}" "-p:LegacySdkDir=$env:HDP_LEGACY_SDK"
+          if ($LASTEXITCODE -ne 0) { throw 'CAD SDK compile failed' }
+          New-Item -ItemType Directory -Force bridge | Out-Null
+          Copy-Item out/HNL.HDP.AutoCAD.dll bridge/
+          Get-FileHash bridge/HNL.HDP.AutoCAD.dll -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HDP-bridge-${{ matrix.flavor }}
+          path: bridge/HNL.HDP.AutoCAD.dll
+          if-no-files-found: error
+  package:
+    needs: [core-ui, bridges]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: HDP-bridge-*
+          path: downloaded
+      - shell: pwsh
+        run: |
+          $root = Resolve-Path 'incubator/hnl-drawing-detail-pro'
+          foreach($f in Get-ChildItem downloaded -Directory) {
+            $dest = Join-Path $root ('artifacts/bridges/'+$f.Name.Substring(11))
+            New-Item -ItemType Directory -Force $dest | Out-Null
+            Copy-Item (Join-Path $f.FullName HNL.HDP.AutoCAD.dll) $dest
+          }
+          python "$root/scripts/manifests.py" $root
+          if ($LASTEXITCODE -ne 0) { throw 'Manifest generation failed' }
+          & "$root/scripts/branding.ps1" -Root $root
+          choco install innosetup -y --no-progress --limit-output
+          if ($LASTEXITCODE -ne 0) { throw 'Inno install failed' }
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" "$root/installer/HDP.Setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw 'Inno build failed' }
+          $exe = Get-Item "$root/artifacts/installer/HNL_Drawing_Detail_Pro_0.1.0_TEST_Setup_x64.exe"
+          if ($exe.Length -lt 50000) { throw 'Installer unexpectedly small' }
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          "$hash  $($exe.Name)" | Set-Content "$root/artifacts/installer/SHA256.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HDP-0.1.0-TEST-SETUP
+          path: incubator/hnl-drawing-detail-pro/artifacts/installer/
+          if-no-files-found: error

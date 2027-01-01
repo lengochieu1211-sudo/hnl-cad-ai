@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(HdpFramework)</TargetFramework>
+    <AssemblyName>HNL.HDP.AutoCAD</AssemblyName>
+    <RootNamespace>HNL.HDP</RootNamespace>
+    <Version>0.1.0</Version><AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion><UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="HdpCore.cs;HdpWindow.cs;HdpCad.cs" />
+    <EmbeddedResource Include="..\assets\HNL-HCF-Logo.png" LogicalName="HNL.HDP.Logo.png" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(HdpFramework)'=='net40' Or '$(HdpFramework)'=='net45' Or '$(HdpFramework)'=='net46' Or '$(HdpFramework)'=='net47' Or '$(HdpFramework)'=='net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(HdpSdk)'!='legacy2013'">
+    <PackageReference Include="AutoCAD.NET" Version="$(HdpSdk)" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(HdpSdk)'=='legacy2013'">
+    <Reference Include="AcMgd"><HintPath>$(LegacySdkDir)\AcMgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AcDbMgd"><HintPath>$(LegacySdkDir)\AcDbMgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AcCoreMgd"><HintPath>$(LegacySdkDir)\AcCoreMgd.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
