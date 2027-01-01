@@ -129,12 +129,13 @@ namespace HNL.HGP
                 Attach(e,code,db,tr);tr.Commit();return true;
             }
         }
+        static void Highlight(Database db,IEnumerable<ObjectId> ids,HashSet<ObjectId> marked,bool on){using(var tr=db.TransactionManager.StartOpenCloseTransaction()){foreach(var id in ids.Distinct()){if(!Valid(id,db)||on&&marked.Contains(id))continue;try{var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;if(e==null)continue;if(on){e.Highlight();marked.Add(id);}else e.Unhighlight();}catch(Autodesk.AutoCAD.Runtime.Exception){}}tr.Commit();}}
         internal static void Run(Document doc,FieldMeasure mode){
             var db=doc.Database;var ed=doc.Editor;
             int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException("Cần UNDO đầy đủ, không đang có nhóm UNDO.");
             Memory mem=memories.GetValue(db,_=>new Memory());
-            var add=Select(doc,mode,false,mem);if(add==null||add.Length==0)return;var plus=Terms(db,add,mode);
-            var sub=new ObjectId[0];if(NativeFields.AllowsSubtract(mode)){sub=Select(doc,mode,true,mem);if(sub==null)return;}
+            var marked=new HashSet<ObjectId>();try{var add=Select(doc,mode,false,mem);if(add==null||add.Length==0)return;var plus=Terms(db,add,mode);Highlight(db,add,marked,true);
+            var sub=new ObjectId[0];if(NativeFields.AllowsSubtract(mode)){sub=Select(doc,mode,true,mem);if(sub==null)return;Highlight(db,sub,marked,true);}
             string code=NativeFields.Build(mode,plus,Terms(db,sub,mode));mem.Previous=add;
             using(var test=Evaluated(code,db)){}
             ed.WriteMessage("\nHGP C# TEST: "+add.Length+" nguồn cộng, "+sub.Length+" nguồn trừ. Chỉ ghi sau khi đặt đích.");
@@ -146,6 +147,7 @@ namespace HNL.HGP
                     if(r.Status==PromptStatus.Keyword&&r.StringResult=="Point"){objectMode=false;continue;}if(r.Status!=PromptStatus.OK)return;try{if(ExistingOutput(doc,r,code)){ed.Regen();return;}}catch(System.Exception ex){ed.WriteMessage("\nHGP: "+ex.Message);}
                 }
             }
+            }finally{try{Highlight(db,marked.ToArray(),marked,false);}catch(System.Exception ex){ed.WriteMessage("\nHGP: không bỏ được highlight: "+ex.Message);}}
         }
     }
 }

@@ -7,3 +7,14 @@ Lệnh chính HGP. Tất cả 18 lệnh có lối tắt HGP_<tên gốc> và HGP
 AutoCAD 2013–2027 x64: các phiên bản SDK đã biên dịch, chưa phải thử nghiệm host thật. Chọn đúng .NET 8/10 nếu dùng AutoCAD 2025/2026 Update tương ứng. Chỉ chạy bản sao DWG, thử TKT và TXT/Excel, Field đánh giá lại và UNDO, BAS lựa chọn, CFE sửa có xác nhận, OFT nhiều nhánh/metadata. Nếu thiếu chứng cứ con trỏ hoặc thao tác không được hỗ trợ, dừng an toàn; không tự đổi sang Lisp.
 
 Bộ cài TEST chưa ký số; không bỏ qua cảnh báo bảo mật. Hồ sơ NATIVE-PARITY.md liệt kê giới hạn còn lại. Không phát hành chính thức khi chưa chạy các trường hợp gốc trong AutoCAD thực tế.
+
+## Nghiệm thu bản sao DWG thực tế
+
+1. Mở CAD tương thích, xác nhận HGP mở không có LISP; HGP_TKT và HGP_NATIVE_TKT cùng vào C#. Chọn Line 4m, Rectangle 2×3m, Circle, Hatch, Region, 3D solid, Text, MText và Block có ATT; kiểm tra tổng S/L/V, k/k²/k³, trùng chọn, số lẻ CAD.
+2. TKT: chọn gom Layer/cột Layer, sắp xếp ba cấp và gần nhất, STT/prefix/suffix, đơn vị, kiểu/chữ, 5 cột tùy chỉnh, nhập/xuất/reset TXT; thử tắt/bật Field. Tạo bảng riêng, so số, kích thước và vị trí ký hiệu, sửa nguồn để kiểm tra Field và sửa ô để kiểm tra Sum; Undo phải gỡ toàn bộ bảng/ký hiệu/style mới mà giữ nguồn. Thử BTBL Block mẫu khác, lọc tên hiệu lực, TAG trùng, công thức, trang xem trước, bỏ/chọn cột. Xuất hai bảng Excel vào workbook riêng, giữ ứng dụng Excel đang mở.
+3. AF/AFM/LF/LFM/BF: nguồn cộng/trừ/Previous, hủy, Field sống, Text/MText/ATT, Block mẫu/TAG, MLeader Text/Block, Table một/nhiều nội dung, điểm WCS/UCS xoay, Layer khóa. Không ghi nguồn khi chỉ thử. Xem Field sau sửa nguồn và Undo.
+4. BAS/BASD/HNLATTSEL/HNLSEL: có/không Field trên INSERT, ATT native/XData, TAG cụ thể, ATT trỏ sang Block, nguồn khác layout, con trỏ lỗi, chọn Previous và hủy. BASD không thay pickset hoặc DWG; kết quả BAS chỉ chọn nguồn top-level/instance đúng layout.
+5. CFM/APFIELD/CFA/CFE/CFL/CFB/CFS: phạm vi chọn tay/layout/toàn bản vẽ; Field trùng giữa owner và nội bộ; liên kết chuỗi Field, lỗi trực tiếp/lan truyền, geometry/Block chưa liên kết, TAG và chế độ tất cả, filter nội dung. CFE kiểm tra/xem trước/sửa có xác nhận/kích từng ô, đếm BF số cụ thể, Table nhiều slot và format; invalid hoặc stale plan phải rollback, không thay slot bên cạnh.
+6. OFT: offset ±/Through, nhiều nhánh chọn tay, nested Field text/AcExpr, XData/passive Xrecord và các phần không biết. Field dẫn về đúng offset; chỉ xóa nguồn khi mọi readback đạt; trường hợp mơ hồ/phụ thuộc khác Field phải từ chối và nguyên DWG. UNDO và save/reopen kiểm chứng Field con.
+
+Không chốt 100% trước khi các ca trên chạy thực tế và đối chiếu với 5 Lisp gốc trên cùng bản sao DWG. AutoCAD 2013–2027 biên dịch SDK không thay thế nghiệm thu host.
