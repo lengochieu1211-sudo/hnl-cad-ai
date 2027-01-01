@@ -14,10 +14,11 @@ namespace HNL.HGP
 {
     public sealed class Commands
     {
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Database,HgpPreferences> preferences=new System.Runtime.CompilerServices.ConditionalWeakTable<Database,HgpPreferences>();
         [CommandMethod("HGP",CommandFlags.Modal|CommandFlags.UsePickSet)]
         public void Open(){
             var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;var db=doc.Database;var ed=doc.Editor;
-            var ids=new HashSet<ObjectId>();double scale=0.001;var prefs=new HgpPreferences();try{var d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
+            var ids=new HashSet<ObjectId>();var prefs=preferences.GetValue(db,_=>new HgpPreferences());double scale=prefs.Scale;try{var d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
             try{
                 var initial=ed.SelectImplied();if(initial.Status==PromptStatus.OK&&initial.Value!=null)foreach(var id in initial.Value.GetObjectIds())ids.Add(id);
                 string resource=Resources();
@@ -25,11 +26,11 @@ namespace HNL.HGP
                     var rows=ReadRows(db,ids);string exec=null,error="";
                     try{foreach(var m in Payload.Modules)exec=Payload.VerifyInstalled(resource,m.Commands[0]);}catch(System.Exception ex){exec=null;error=ex.Message;}
                     var window=new HgpWindow(rows,scale,exec!=null,error,prefs);
-                    CadApp.ShowModalWindow(window);if(window.Current!=null)scale=window.Scale;
+                    CadApp.ShowModalWindow(window);if(window.Current!=null){scale=window.Scale;prefs.Scale=scale;}
                     if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument))return;
                     if(window.Action==HgpAction.Close)return;
                     if(window.Action==HgpAction.Native){
-                        switch(window.LegacyCommand){case "TKT":ed.SetImpliedSelection(ids.ToArray());NativeTktCad.Run(doc,prefs.Dark);break;case "AF":NativeFieldCad.Run(doc,FieldMeasure.AreaConverted);break;case "AFM":NativeFieldCad.Run(doc,FieldMeasure.AreaRaw);break;case "LF":NativeFieldCad.Run(doc,FieldMeasure.LengthConverted);break;case "LFM":NativeFieldCad.Run(doc,FieldMeasure.LengthRaw);break;case "BF":NativeFieldCad.Run(doc,FieldMeasure.BlockCount);break;case "BAS":NativeBasCad.Run(doc,false);break;case "BASD":NativeBasCad.Run(doc,true);break;case "CFM":case "CFA":case "CFE":case "CFL":case "CFB":case "CFS":NativeFieldAuditCad.Run(doc,window.LegacyCommand,prefs.Dark);break;case "OFT":NativeOftCad.Run(doc);break;default:throw new InvalidOperationException("Native TEST chưa hỗ trợ.");}return;
+                        switch(window.LegacyCommand){case "TKT":ed.SetImpliedSelection(ids.ToArray());NativeTktCad.Run(doc,prefs.Dark,scale);break;case "AF":NativeFieldCad.Run(doc,FieldMeasure.AreaConverted);break;case "AFM":NativeFieldCad.Run(doc,FieldMeasure.AreaRaw);break;case "LF":NativeFieldCad.Run(doc,FieldMeasure.LengthConverted);break;case "LFM":NativeFieldCad.Run(doc,FieldMeasure.LengthRaw);break;case "BF":NativeFieldCad.Run(doc,FieldMeasure.BlockCount);break;case "BAS":NativeBasCad.Run(doc,false);break;case "BASD":NativeBasCad.Run(doc,true);break;case "CFM":case "CFA":case "CFE":case "CFL":case "CFB":case "CFS":NativeFieldAuditCad.Run(doc,window.LegacyCommand,prefs.Dark);break;case "OFT":NativeOftCad.Run(doc);break;default:throw new InvalidOperationException("Native TEST chưa hỗ trợ.");}return;
                     }
                     if(window.Action==HgpAction.Legacy){
                         if(window.LegacyCommand=="TKT"){

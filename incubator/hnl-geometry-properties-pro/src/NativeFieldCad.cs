@@ -130,7 +130,7 @@ namespace HNL.HGP
         internal static void Run(Document doc,FieldMeasure mode){
             var db=doc.Database;var ed=doc.Editor;
             int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException("Cần UNDO đầy đủ, không đang có nhóm UNDO.");
-            Memory mem=memories.GetOrCreateValue(db);
+            Memory mem=memories.GetValue(db,_=>new Memory());
             var add=Select(doc,mode,false,mem);if(add==null||add.Length==0)return;var plus=Terms(db,add,mode);
             var sub=new ObjectId[0];if(NativeFields.AllowsSubtract(mode)){sub=Select(doc,mode,true,mem);if(sub==null)return;}
             string code=NativeFields.Build(mode,plus,Terms(db,sub,mode));mem.Previous=add;

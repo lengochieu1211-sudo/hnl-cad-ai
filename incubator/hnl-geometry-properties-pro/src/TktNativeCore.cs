@@ -74,6 +74,9 @@ namespace HNL.HGP {
         public readonly bool IsText,HasCenter;public readonly double X,Y;public readonly double? Area,Length,Volume;public readonly FormulaAttribute[] Attributes;
         public TktSource(ulong id,string key,string name,string layer,double x,double y,double? area,double? length,double? volume,string lengthProperty,IEnumerable<FormulaAttribute> attrs,string blockName=null,bool isText=false,bool hasCenter=true){IsText=isText;HasCenter=hasCenter;BlockName=blockName;ObjectId=id;Key=key;Name=name??"";Layer=layer??"";X=x;Y=y;Area=area;Length=length;Volume=volume;LengthProperty=lengthProperty;Attributes=attrs.ToArray();}
     }
+    public static class TktSnapshot {
+        public static bool Same(IEnumerable<TktSource> a,IEnumerable<TktSource> b){var x=a.ToArray();var y=b.ToArray();if(x.Length!=y.Length)return false;return x.Zip(y,(u,v)=>u.ObjectId==v.ObjectId&&u.Key==v.Key&&u.Name==v.Name&&u.Layer==v.Layer&&u.BlockName==v.BlockName&&u.LengthProperty==v.LengthProperty&&u.IsText==v.IsText&&u.HasCenter==v.HasCenter&&u.X==v.X&&u.Y==v.Y&&u.Area==v.Area&&u.Length==v.Length&&u.Volume==v.Volume&&u.Attributes.Length==v.Attributes.Length&&u.Attributes.Zip(v.Attributes,(m,n)=>m.ObjectId==n.ObjectId&&m.Tag==n.Tag&&m.Text==n.Text).All(t=>t)).All(t=>t);}
+    }
     public sealed class TktColumn {
         public readonly string Id,Header,Custom,Tag;public readonly bool Formula;
         public TktColumn(string id,string header,string custom="",bool formula=false,string tag=""){Id=id;Header=header;Custom=custom??"";Formula=formula;Tag=tag??"";}

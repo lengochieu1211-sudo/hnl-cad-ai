@@ -9,10 +9,10 @@ using Autodesk.AutoCAD.Geometry;
 using CadApp=Autodesk.AutoCAD.ApplicationServices.Application;
 namespace HNL.HGP {
     internal static class NativeTktCad {
-        internal static void Run(Document doc,bool dark=true){
-            var db=doc.Database;var ed=doc.Editor;int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException("Cần UNDO đầy đủ, không có nhóm UNDO đang mở.");
-            var implied=ed.SelectImplied();var sel=implied.Status==PromptStatus.OK?implied:ed.GetSelection();if(sel.Status!=PromptStatus.OK||sel.Value==null)return;var ids=sel.Value.GetObjectIds().Distinct().ToArray();
-            var measures=Commands.ReadRows(db,ids).Where(x=>x.Included).ToDictionary(x=>x.Handle,StringComparer.Ordinal);var src=new List<TktSource>();var styles=new List<string>();
+        sealed class ConfigMemory {public TktConfig Config=TktConfig.Defaults();}
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Database,ConfigMemory> configs=new System.Runtime.CompilerServices.ConditionalWeakTable<Database,ConfigMemory>();
+        static List<TktSource> ReadSource(Database db,IEnumerable<ObjectId> ids,out List<string> styles){
+            var measures=Commands.ReadRows(db,ids).Where(x=>x.Included).ToDictionary(x=>x.Handle,StringComparer.Ordinal);var src=new List<TktSource>();styles=new List<string>();
             using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
                 var styleTable=(TextStyleTable)tr.GetObject(db.TextStyleTableId,OpenMode.ForRead);foreach(ObjectId sid in styleTable){var st=(TextStyleTableRecord)tr.GetObject(sid,OpenMode.ForRead);if(!string.IsNullOrWhiteSpace(st.Name)&&!st.Name.Contains("|"))styles.Add(st.Name);}
                 foreach(var id in ids){MeasureRow m;if(!measures.TryGetValue(id.Handle.ToString(),out m))continue;var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;if(e==null||e.OwnerId!=db.CurrentSpaceId)throw new InvalidOperationException("Nguồn khác không gian hiện tại.");
@@ -23,12 +23,23 @@ namespace HNL.HGP {
                     string blockName=null;if(br!=null){var def=(BlockTableRecord)tr.GetObject(br.IsDynamicBlock?br.DynamicBlockTableRecord:br.BlockTableRecord,OpenMode.ForRead);blockName=def.Name;}
                     src.Add(new TktSource(unchecked((ulong)id.OldIdPtr.ToInt64()),m.Handle,name,e.Layer,center.X,center.Y,m.Area,m.FieldLength,m.Volume,lp,attrs,blockName,e is DBText||e is MText,hasCenter));
                 }tr.Commit();}
-            var w=new TktNativeWindow(src,dark,styles);CadApp.ShowModalWindow(w);if(w.ExcelRequested){NativeExcelCad.Run(doc);return;}TktTablePlan plan=w.Plan;BlockAnnotationWindow annotation=null;TagSample tagSample=null;
+            return src;
+        }
+        internal static void Run(Document doc,bool dark=true,double? initialScale=null){
+            var db=doc.Database;var ed=doc.Editor;int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException("Cần UNDO đầy đủ, không có nhóm UNDO đang mở.");
+            var memory=configs.GetValue(db,_=>new ConfigMemory());var config=memory.Config.Clone();if(initialScale.HasValue)config.Set("*GEOMSCALEFACTOR*",initialScale.Value);
+            var implied=ed.SelectImplied();var ids=(implied.Status==PromptStatus.OK&&implied.Value!=null?implied.Value.GetObjectIds():new ObjectId[0]).Distinct().ToList();TktNativeWindow w;List<TktSource> src;List<string> styles;
+            while(true){
+                ids.RemoveAll(id=>id.IsNull||!id.IsValid||id.IsErased||id.Database!=db);src=ReadSource(db,ids,out styles);w=new TktNativeWindow(src,dark,styles,config);CadApp.ShowModalWindow(w);
+                if(w.SelectionAction==0)break;config=w.WorkingConfig;memory.Config=config.Clone();var sel=ed.GetSelection(new PromptSelectionOptions{MessageForAdding=w.SelectionAction<0?"\nChọn đối tượng cần bỏ: ":"\nQuét chọn đối tượng: "});if(sel.Status!=PromptStatus.OK||sel.Value==null)continue;if(w.SelectionAction==2)ids.Clear();var picked=new HashSet<ObjectId>(sel.Value.GetObjectIds());if(w.SelectionAction<0)ids.RemoveAll(picked.Contains);else{var existing=new HashSet<ObjectId>(ids);foreach(var id in sel.Value.GetObjectIds())if(existing.Add(id))ids.Add(id);}
+            }
+            if(w.Confirmed||w.BlockTableRequested||w.AnnotationRequested!=0||w.ExcelRequested)memory.Config=w.WorkingConfig;
+            if(w.ExcelRequested){NativeExcelCad.Run(doc);return;}TktTablePlan plan=w.Plan;BlockAnnotationWindow annotation=null;TagSample tagSample=null;
             if(w.BlockTableRequested){var blockWindow=new BlockTableWindow(src,dark);CadApp.ShowModalWindow(blockWindow);if(!blockWindow.Confirmed||blockWindow.Plan==null)return;plan=blockWindow.Plan;}
             else if(w.AnnotationRequested!=0){if(w.AnnotationRequested==2){tagSample=NativeTagCad.SelectSample(doc);if(tagSample==null)return;}annotation=new BlockAnnotationWindow(src,w,tagSample==null?null:tagSample.Attributes,tagSample==null?"":tagSample.Name,dark);CadApp.ShowModalWindow(annotation);if(!annotation.Confirmed||annotation.Plan==null)return;plan=annotation.Plan;}
             else if(!w.Confirmed||plan==null)return;
             var pos=ed.GetPoint("\nChọn vị trí bảng: ");if(pos.Status!=PromptStatus.OK)return;
-            var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);
+            var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);List<string> freshStyles;var fresh=ReadSource(db,ids,out freshStyles);if(!TktSnapshot.Same(src,fresh))throw new InvalidOperationException("Nguồn đã thay đổi sau xem trước; chạy lại.");
             // All generated annotations, style, table and Fields share one transaction; original entities untouched.
             using(var tr=db.TransactionManager.StartTransaction()){
                 foreach(var id in ids)if(id.IsNull||!id.IsValid||id.IsErased||id.Database!=db)throw new InvalidOperationException("Nguồn đã thay đổi; tạo lại bản xem trước.");
