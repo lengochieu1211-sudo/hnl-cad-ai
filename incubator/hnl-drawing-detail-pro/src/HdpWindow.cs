@@ -6,6 +6,8 @@ using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -24,6 +26,8 @@ namespace HNL.HDP
         readonly ListBox list=new ListBox{Background=Field,Foreground=Fg,BorderThickness=new Thickness(0),Height=150,FontSize=13};
         readonly TextBlock status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Muted,FontSize=12,Margin=new Thickness(0,5,0,0)};
         readonly Button create;
+        readonly Button cancel,preview;
+        readonly Border surface;
         public Plan Result {get;private set;}
         Plan _preview;
 
@@ -31,9 +35,10 @@ namespace HNL.HDP
         {
             _source=source;_existing=(existing??new string[0]).ToArray();
             Title="HNL Tool – Drawing Detail Pro | 0.1.0 TEST";
-            Width=940;Height=670;MinWidth=850;MinHeight=625;WindowStartupLocation=WindowStartupLocation.CenterScreen;
+            Width=940;Height=650;MinWidth=760;MinHeight=480;WindowStartupLocation=WindowStartupLocation.CenterScreen;
             Background=Bg;Foreground=Fg;FontFamily=new FontFamily("Segoe UI");FontSize=13;UseLayoutRounding=true;
-            var root=new DockPanel{Margin=new Thickness(14)};
+            var root=new DockPanel{LastChildFill=true};
+            surface=new Border{Background=Bg,Padding=new Thickness(12),Child=root};
             var top=new Grid{Margin=new Thickness(0,0,0,12)};top.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(54)});top.ColumnDefinitions.Add(new ColumnDefinition());
             var logo=new Image{Width=44,Height=44,Stretch=Stretch.Uniform};
             try{using(Stream stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("HNL.HDP.Logo.png")){
@@ -45,16 +50,16 @@ namespace HNL.HDP
             DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
             var footer=new DockPanel{LastChildFill=true,Margin=new Thickness(0,12,0,0)};
             var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
-            var cancel=Button("Hủy",false);cancel.Width=95;cancel.IsCancel=true;cancel.Click+=(s,e)=>Close();
-            var preview=Button("Xem trước",false);preview.Width=126;preview.Click+=(s,e)=>Build();
+            cancel=Button("Hủy",false);cancel.Width=95;cancel.IsCancel=true;cancel.Click+=(s,e)=>Close();
+            preview=Button("Xem trước",false);preview.Width=126;preview.Click+=(s,e)=>Build();
             create=Button("Tạo layout",true);create.Width=132;create.IsEnabled=false;create.Click+=(s,e)=>{if(_preview!=null){Result=_preview;DialogResult=true;}};
             buttons.Children.Add(cancel);buttons.Children.Add(preview);buttons.Children.Add(create);
             DockPanel.SetDock(buttons,Dock.Right);footer.Children.Add(buttons);
-            footer.Children.Add(new TextBlock{Text="TEST · Không chỉnh sửa đối tượng nguồn",Foreground=Muted,VerticalAlignment=VerticalAlignment.Center,FontSize=12});
+            footer.Children.Add(new TextBlock{Text="TEST · Giữ bản vẽ nguồn",Foreground=Muted,VerticalAlignment=VerticalAlignment.Center,FontSize=12,TextTrimming=TextTrimming.CharacterEllipsis});
             DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
-            var area=new Grid();area.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(325)});area.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(12)});area.ColumnDefinitions.Add(new ColumnDefinition());
+            var area=new Grid();area.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(310)});area.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(12)});area.ColumnDefinitions.Add(new ColumnDefinition());
             root.Children.Add(area);
-            var left=new StackPanel{Margin=new Thickness(12)};
+            var left=new StackPanel{Margin=new Thickness(10)};
             left.Children.Add(Heading("Thiết lập bản vẽ"));
             mode=Combo("Mặt bằng – chia khu","Mặt cắt – trích chi tiết 2D");mode.SelectedIndex=0;Row(left,"Chế độ",mode);
             code=Box("HDP");Row(left,"Mã layout",code);
@@ -63,17 +68,17 @@ namespace HNL.HDP
             units=Combo("Chọn đơn vị","mm","cm","m","inch","feet");units.SelectedIndex=knownInsUnits==4?1:knownInsUnits==5?2:knownInsUnits==6?3:knownInsUnits==1?4:knownInsUnits==2?5:0;Row(left,"Đơn vị model",units);
             den=Box("50");Row(left,"Tỷ lệ 1:",den);
             overlap=Box("0");Row(left,"Chồng lấn (mm)",overlap);
-            cols=Box("0");Row(left,"Số cột (0 = tự)",cols);
-            rows=Box("0");Row(left,"Số hàng (0 = tự)",rows);
+            cols=Box("0");Row(left,"Số cột (tự = 0)",cols);
+            rows=Box("0");Row(left,"Số hàng (tự = 0)",rows);
             note=Box("");Row(left,"Ghi chú",note);
             index=Check("Tạo bản tổng / chỉ mục",true);left.Children.Add(index);
             dims=Check("DIM kích thước phạm vi (mm)",true);left.Children.Add(dims);
-            left.Children.Add(new TextBlock{Text="Phân khu gợi ý theo khổ và tỷ lệ, không tự suy diễn kết cấu. Mặt cắt phải có sẵn trong model.",TextWrapping=TextWrapping.Wrap,Foreground=Muted,FontSize=12,Margin=new Thickness(0,8,0,0)});
+            left.Children.Add(new TextBlock{Text="Chia theo khổ và tỷ lệ; mặt cắt phải có sẵn.",TextWrapping=TextWrapping.Wrap,Foreground=Muted,FontSize=12,Margin=new Thickness(0,8,0,0)});
             var sc=new ScrollViewer{Content=left,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             Grid.SetColumn(sc,0);area.Children.Add(Wrap(sc));
             var right=new StackPanel{Margin=new Thickness(12)};
             right.Children.Add(Heading("Xem trước phạm vi"));
-            right.Children.Add(new TextBlock{Text="Khung sơ đồ · không phải hình preview CAD",Foreground=Muted,FontSize=11,Margin=new Thickness(0,0,0,7)});
+            right.Children.Add(new TextBlock{Text="Khung sơ đồ · không phải hình preview CAD",Foreground=Muted,FontSize=11,Margin=new Thickness(0,0,0,4)});
             right.Children.Add(diagram); right.Children.Add(new TextBlock{Text="Danh sách layout sẽ tạo",Foreground=Fg,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,10,0,6)});
             right.Children.Add(list);right.Children.Add(status);
             var rightScroll=new ScrollViewer{Content=right,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
@@ -83,7 +88,7 @@ namespace HNL.HDP
             foreach(var c in new[]{mode,paper,units})c.SelectionChanged+=(s,e)=>InvalidatePreview();
             foreach(var c in new[]{index,dims}){c.Checked+=(s,e)=>InvalidatePreview();c.Unchecked+=(s,e)=>InvalidatePreview();}
             diagram.SizeChanged+=(s,e)=>Draw();
-            Content=root;
+            Content=surface;
             InvalidatePreview();
         }
         static Border Wrap(object content){return new Border{CornerRadius=new CornerRadius(7),Background=Card,Child=(UIElement)content};}
@@ -97,9 +102,23 @@ namespace HNL.HDP
             var disabled=new Trigger{Property=UIElement.IsEnabledProperty,Value=false};disabled.Setters.Add(new Setter(UIElement.OpacityProperty,0.4));template.Triggers.Add(disabled);
             var hover=new Trigger{Property=UIElement.IsMouseOverProperty,Value=true};hover.Setters.Add(new Setter(UIElement.OpacityProperty,0.86));template.Triggers.Add(hover);b.Template=template;return b;
         }
-        static CheckBox Check(string label,bool selected){return new CheckBox{Content=label,IsChecked=selected,Foreground=Fg,Margin=new Thickness(0,7,0,0),VerticalContentAlignment=VerticalAlignment.Center};}
-        static TextBox Box(string text){return new TextBox{Text=text,Background=Field,Foreground=Fg,BorderBrush=Brush("#40536A"),BorderThickness=new Thickness(1),VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(6,0,6,0),Height=30};}
-        static ComboBox Combo(params string[] items){var c=new ComboBox{Foreground=Brushes.Black,Background=Brushes.WhiteSmoke,Height=30,VerticalContentAlignment=VerticalAlignment.Center};foreach(var item in items)c.Items.Add(item);return c;}
+        static CheckBox Check(string label,bool selected){return new CheckBox{Content=label,IsChecked=selected,Foreground=Fg,Margin=new Thickness(0,5,0,0),VerticalContentAlignment=VerticalAlignment.Center};}
+        static TextBox Box(string text){
+            var box=new TextBox{Text=text,Background=Field,Foreground=Fg,BorderBrush=Brush("#40536A"),BorderThickness=new Thickness(1),VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(6,0,6,0),Height=28};
+            var t=new ControlTemplate(typeof(TextBox));var b=new FrameworkElementFactory(typeof(Border));b.SetValue(Border.CornerRadiusProperty,new CornerRadius(5));b.SetValue(Border.BackgroundProperty,Field);b.SetValue(Border.BorderBrushProperty,Brush("#40536A"));b.SetValue(Border.BorderThicknessProperty,new Thickness(1));b.SetValue(Border.PaddingProperty,new Thickness(6,0,6,0));var h=new FrameworkElementFactory(typeof(ScrollViewer),"PART_ContentHost");h.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);b.AppendChild(h);t.VisualTree=b;box.Template=t;return box;
+        }
+        static ComboBox Combo(params string[] items){
+            var c=new ComboBox{Foreground=Fg,Background=Field,Height=28,VerticalContentAlignment=VerticalAlignment.Center};
+            var t=new ControlTemplate(typeof(ComboBox));var grid=new FrameworkElementFactory(typeof(Grid));var toggle=new FrameworkElementFactory(typeof(ToggleButton));
+            toggle.SetBinding(ToggleButton.IsCheckedProperty,new Binding("IsDropDownOpen"){RelativeSource=new RelativeSource(RelativeSourceMode.TemplatedParent),Mode=BindingMode.TwoWay});
+            toggle.SetValue(Control.BackgroundProperty,Field);toggle.SetValue(Control.ForegroundProperty,Fg);
+            var tt=new ControlTemplate(typeof(ToggleButton));var tb=new FrameworkElementFactory(typeof(Border));tb.SetValue(Border.CornerRadiusProperty,new CornerRadius(5));tb.SetValue(Border.BackgroundProperty,Field);tb.SetValue(Border.BorderBrushProperty,Brush("#40536A"));tb.SetValue(Border.BorderThicknessProperty,new Thickness(1));var arrow=new FrameworkElementFactory(typeof(TextBlock));arrow.SetValue(TextBlock.TextProperty,"▾");arrow.SetValue(TextBlock.ForegroundProperty,Fg);arrow.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Right);arrow.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);arrow.SetValue(FrameworkElement.MarginProperty,new Thickness(0,0,8,0));tb.AppendChild(arrow);tt.VisualTree=tb;toggle.SetValue(Control.TemplateProperty,tt);grid.AppendChild(toggle);
+            var present=new FrameworkElementFactory(typeof(ContentPresenter));present.SetBinding(ContentPresenter.ContentProperty,new Binding("SelectionBoxItem"){RelativeSource=new RelativeSource(RelativeSourceMode.TemplatedParent)});present.SetValue(FrameworkElement.MarginProperty,new Thickness(7,0,25,0));present.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);present.SetValue(UIElement.IsHitTestVisibleProperty,false);grid.AppendChild(present);
+            var pop=new FrameworkElementFactory(typeof(Popup),"PART_Popup");pop.SetValue(Popup.PlacementProperty,PlacementMode.Bottom);pop.SetBinding(Popup.IsOpenProperty,new Binding("IsDropDownOpen"){RelativeSource=new RelativeSource(RelativeSourceMode.TemplatedParent)});pop.SetValue(Popup.AllowsTransparencyProperty,true);pop.SetValue(Popup.FocusableProperty,false);
+            var panel=new FrameworkElementFactory(typeof(Border));panel.SetValue(Border.CornerRadiusProperty,new CornerRadius(5));panel.SetValue(Border.BackgroundProperty,Field);panel.SetValue(Border.BorderBrushProperty,Brush("#40536A"));panel.SetValue(Border.BorderThicknessProperty,new Thickness(1));panel.SetBinding(FrameworkElement.MinWidthProperty,new Binding("ActualWidth"){RelativeSource=new RelativeSource(RelativeSourceMode.TemplatedParent)});var scroll=new FrameworkElementFactory(typeof(ScrollViewer));scroll.SetValue(FrameworkElement.MaxHeightProperty,240.0);scroll.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty,ScrollBarVisibility.Auto);var itemPresenter=new FrameworkElementFactory(typeof(ItemsPresenter));scroll.AppendChild(itemPresenter);panel.AppendChild(scroll);pop.AppendChild(panel);grid.AppendChild(pop);t.VisualTree=grid;c.Template=t;
+            var style=new Style(typeof(ComboBoxItem));style.Setters.Add(new Setter(Control.ForegroundProperty,Fg));style.Setters.Add(new Setter(Control.BackgroundProperty,Field));style.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(7,5,7,5)));var itemTemplate=new ControlTemplate(typeof(ComboBoxItem));var ib=new FrameworkElementFactory(typeof(Border));ib.SetBinding(Border.BackgroundProperty,new Binding("Background"){RelativeSource=new RelativeSource(RelativeSourceMode.TemplatedParent)});ib.SetValue(Border.PaddingProperty,new Thickness(7,5,7,5));var ip=new FrameworkElementFactory(typeof(ContentPresenter));ib.AppendChild(ip);itemTemplate.VisualTree=ib;var it=new Trigger{Property=ComboBoxItem.IsHighlightedProperty,Value=true};it.Setters.Add(new Setter(Control.BackgroundProperty,Brush("#355676")));itemTemplate.Triggers.Add(it);style.Setters.Add(new Setter(Control.TemplateProperty,itemTemplate));c.ItemContainerStyle=style;
+            foreach(var item in items)c.Items.Add(item);return c;
+        }
         static void Row(StackPanel host,string label,FrameworkElement input)
         {
             var g=new Grid{Margin=new Thickness(0,0,0,7)};g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(128)});g.ColumnDefinitions.Add(new ColumnDefinition());
@@ -134,6 +153,7 @@ namespace HNL.HDP
         // Native test harness calls the actual UI, never a generated mockup.
         public void TestSetMode(bool section){mode.SelectedIndex=section?1:0;den.Text=section?"20":"50";title.Text=section?"Chi tiết mặt cắt có sẵn":"Mặt bằng tổng";}
         public bool CreateArmed {get{return create.IsEnabled;}}
+        public bool FooterVisible(){foreach(var b in new[]{cancel,preview,create}){var r=b.TransformToAncestor(surface).TransformBounds(new System.Windows.Rect(0,0,b.ActualWidth,b.ActualHeight));if(b.ActualHeight<35||r.Top<0||r.Left<0||r.Right>surface.ActualWidth+0.5||r.Bottom>surface.ActualHeight+0.5)return false;}return true;}
         public void TestInvalidScale(){den.Text="0";}
     }
 }

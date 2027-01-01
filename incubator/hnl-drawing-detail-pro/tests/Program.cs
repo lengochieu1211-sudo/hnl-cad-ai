@@ -57,18 +57,21 @@ static class Program
         // command. This is UI smoke evidence, not AutoCAD runtime evidence.
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};string dest=args.Length>0?args[0]:"evidence";Directory.CreateDirectory(dest);
         var window=new DetailWindow(rect,new[]{"HDP-00","HDP-K01"},4);window.Show();Drain(window);
+        Require(window.FooterVisible(),"footer fully visible at initial size");
+        window.Width=900;window.Height=600;Drain(window);Require(window.FooterVisible(),"footer fully visible at 900×600");
         Require(!window.CreateArmed,"preview gate before input");
-        Require(window.Build()&&window.CreateArmed,"real preview valid");Drain(window);Save(window,Path.Combine(dest,"HDP-plan-preview.png"));
+        Require(window.Build()&&window.CreateArmed,"real preview valid");Drain(window);Save(window,Path.Combine(dest,"HDP-plan-preview.png")); Save(window,Path.Combine(dest,"HDP-plan-125dpi.png"),120);
         window.TestSetMode(true);Require(!window.CreateArmed,"mode invalidates preview");
         Require(window.Build()&&window.CreateArmed,"section preview");Drain(window);Save(window,Path.Combine(dest,"HDP-section-preview.png"));
         window.TestInvalidScale();Require(!window.CreateArmed&&!window.Build(),"invalid scale gate");Drain(window);Save(window,Path.Combine(dest,"HDP-invalid-input.png"));
+        window.Width=760;window.Height=480;Drain(window);Require(window.FooterVisible(),"footer fully visible at minimum size");Save(window,Path.Combine(dest,"HDP-min-window.png"));
         window.Close();app.Shutdown();
         Console.WriteLine("HDP core + native WPF: "+checks+"/"+checks+" PASS");
         return 0;
     }
     static void Drain(Window w){w.UpdateLayout();w.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));}
-    static void Save(Window w,string file){
-        var target=(FrameworkElement)w.Content;var bmp=new RenderTargetBitmap((int)Math.Ceiling(target.ActualWidth),(int)Math.Ceiling(target.ActualHeight),96,96,PixelFormats.Pbgra32);
+    static void Save(Window w,string file,double dpi=96){
+        var target=(FrameworkElement)w.Content;var bmp=new RenderTargetBitmap((int)Math.Ceiling(target.ActualWidth*dpi/96),(int)Math.Ceiling(target.ActualHeight*dpi/96),dpi,dpi,PixelFormats.Pbgra32);
         bmp.Render(target);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));using(var f=File.Create(file))enc.Save(f);
     }
 }

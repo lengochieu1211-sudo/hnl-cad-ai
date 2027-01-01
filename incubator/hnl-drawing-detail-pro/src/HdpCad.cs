@@ -178,7 +178,7 @@ namespace HNL.HDP
         static void Dim(Database db,Transaction tr,BlockTableRecord ps,Point3d a,Point3d b,Point3d line,int den,ObjectId layer,ObjectId dimStyle)
         {
             var dim=new AlignedDimension(a,b,line,"<> (mm)",dimStyle);
-            dim.SetDatabaseDefaults(db);dim.Dimlfac=den;dim.Dimscale=1;dim.Dimtxt=2.5;dim.Dimasz=2;
+            dim.SetDatabaseDefaults(db);dim.DimensionStyle=dimStyle;dim.Dimlfac=den;dim.Dimscale=1;dim.Dimtxt=2.5;dim.Dimasz=2;
             dim.Dimdec=1;dim.Dimlunit=2;dim.Dimtfill=0;
             Add(tr,ps,dim,layer);
         }
