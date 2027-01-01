@@ -13,18 +13,26 @@ namespace HNL.HGP
 {
     public static class BuildInfo
     {
-        public const string Version="v0.1.19 TEST";
+        public const string Version="v0.1.20 TEST";
         public static readonly string Stamp=Read();
         static string Read(){foreach(AssemblyDescriptionAttribute a in typeof(BuildInfo).Assembly.GetCustomAttributes(typeof(AssemblyDescriptionAttribute),false)){string s=a.Description??"";DateTime d;if(s.StartsWith("HGP_BUILD:",StringComparison.Ordinal)&&DateTime.TryParseExact(s.Substring(10),"dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out d))return d.ToString("dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture);}return "--/--/---- --:--";}
         public static string Title{get{return "HNL Geometry Properties Pro • "+Stamp;}}
     }
-    public sealed class HgpPreferences { public bool Millimeters,Dark=true,NativeTrial;public int Precision=4;public char Decimal='.';public double Scale=0.001; }
+    public sealed class HgpPreferences { public bool Millimeters,Dark=true;
+#if !HGP_NATIVE_ONLY
+        public bool NativeTrial;
+#endif
+        public int Precision=4;public char Decimal='.';public double Scale=0.001; }
     public enum HgpAction{Close,Add,Remove,Legacy,Native}
     public sealed class HgpWindow:Window
     {
         readonly SolidColorBrush Bg=B("#1B1F23"),Card=B("#252A30"),Field=B("#1E2328"),Fg=B("#F1F5F9"),Muted=B("#AEB8C4"),Accent=B("#38BDF8"),CardBorder=B("#3B424A"),InputBorder=B("#4A535D"),ActionText=B("#0B1118");
         static SolidColorBrush B(string hex){return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));}
-        readonly MeasureRow[] rows;readonly TextBox scale;readonly ScrollViewer scroll,settingsScroll;readonly CheckBox mm,nativeTrial;readonly Button stop,gear;readonly Grid contentGrid;readonly TextBox precision;readonly RadioButton darkMode,lightMode;readonly HgpPreferences preferences;readonly TextBlock area,length,volume,count,status,settingsStatus;
+        readonly MeasureRow[] rows;readonly TextBox scale;readonly ScrollViewer scroll,settingsScroll;readonly CheckBox mm;
+#if !HGP_NATIVE_ONLY
+        readonly CheckBox nativeTrial;
+#endif
+        readonly Button stop,gear;readonly Grid contentGrid;readonly TextBox precision;readonly RadioButton darkMode,lightMode;readonly HgpPreferences preferences;readonly TextBlock area,length,volume,count,status,settingsStatus;
         readonly Button legacy,ca,cl,cv,all;readonly List<Button> routes=new List<Button>();public string LegacyCommand{get;private set;}readonly Border surface;
         public HgpAction Action{get;private set;}public double Scale{get;private set;}public Totals Current{get;private set;}
         public HgpWindow(IEnumerable<MeasureRow> rows,double initialScale,bool payloadReady,string payloadMessage,HgpPreferences options=null){
@@ -53,15 +61,28 @@ namespace HNL.HGP
             darkMode=new RadioButton{Content="Tối",GroupName="HgpTheme",IsChecked=preferences.Dark,Foreground=Fg,Margin=new Thickness(0,4,0,4)};
             lightMode=new RadioButton{Content="Sáng",GroupName="HgpTheme",IsChecked=!preferences.Dark,Foreground=Fg,Margin=new Thickness(0,4,0,4)};
             appearance.Item2.Children.Add(darkMode);appearance.Item2.Children.Add(lightMode);settingsStatus=new TextBlock{Foreground=Muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5,4,5,5)};settingsBody.Children.Add(settingsStatus);
+ #if !HGP_NATIVE_ONLY
             var trialPanel=Panel("Chuyển đổi C#");settingsBody.Children.Add(trialPanel.Item1);nativeTrial=new CheckBox{Content="Thử các lệnh đang chuyển đổi sang C#",IsChecked=preferences.NativeTrial,Foreground=Fg,Margin=new Thickness(0,5,0,5)};trialPanel.Item2.Children.Add(nativeTrial);trialPanel.Item2.Children.Add(new TextBlock{Text="TEST: TKT bảng cơ bản, CFE xem trước sửa, OFT giới hạn đối chiếu DXF. Chưa đủ toàn bộ lệnh gốc. Tắt để dùng lệnh gốc. Không tự chuyển ngầm.",Foreground=Muted,TextWrapping=TextWrapping.Wrap,FontSize=11});nativeTrial.Checked+=(s,e)=>Update();nativeTrial.Unchecked+=(s,e)=>Update();
+#endif
             var returnButton=Button("Quay lại",false);returnButton.Height=30;returnButton.Width=110;returnButton.Click+=(s,e)=>ToggleSettings();settingsBody.Children.Add(returnButton);
             var full=Panel("Bảng và cấu hình");body.Children.Add(full.Item1);
+            #if HGP_NATIVE_ONLY
+            legacy=Button("TKT · Bảng và cấu hình",true);legacy.Width=240;legacy.ToolTip="TKT C# TEST: bảng, Block Attribute, Field, Excel, cấu hình TXT.";
+#else
             legacy=Button("TKT · Bảng và cấu hình V101",true);legacy.Width=240;legacy.ToolTip="Mở bản gốc đã xác minh trong DCL: bảng, Block Attribute, Field, Excel, cấu hình TXT.";
+#endif
             legacy.Click+=(s,e)=>Choose("TKT");full.Item2.Children.Add(legacy);
+            #if HGP_NATIVE_ONLY
+            var detail=new TextBlock{Text="C# độc lập · TEST, cần kiểm thử AutoCAD thực tế.",FontSize=11,Foreground=Muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,0)};full.Item2.Children.Add(detail);
+#else
             var detail=new TextBlock{Text=payloadReady?"Các lệnh đầy đủ chạy bằng hộp thoại gốc.":payloadMessage,FontSize=11,Foreground=Muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,0)};full.Item2.Children.Add(detail);
+#endif
             Group(body,"Kiểm tra và quản lý Field",new[]{"CFM|Quản lý tổng hợp","CFA|Trùng lặp","CFE|Lỗi","CFL|Liên kết","CFB|Block","CFS|Lọc Field"});
             Group(body,"Tạo Field",new[]{"AF|Diện tích mm → m²","AFM|Diện tích gốc","LF|Chiều dài mm → m","LFM|Chiều dài gốc","BF|Đếm block"});
             Group(body,"Thuộc tính và hình học",new[]{"BAS|Chọn đối tượng từ ATT","BASD|Chẩn đoán ATT","OFT|Offset giữ liên kết"});
+#if HGP_NATIVE_ONLY
+            Group(body,"Tên lệnh tương đương",new[]{"APFIELD|Quản lý Field","HNLATTSEL|Chọn liên kết ATT","HNLSEL|Chọn liên kết ATT"});
+#endif
             status=new TextBlock{Foreground=Muted,TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(0,4,0,0)};totals.Item2.Children.Add(status);
             PayloadReady=payloadReady;scale.TextChanged+=(s,e)=>Update();precision.TextChanged+=(s,e)=>Update();darkMode.Checked+=(s,e)=>ApplyTheme(true);lightMode.Checked+=(s,e)=>ApplyTheme(false);ApplyTheme(preferences.Dark);Update();b.IsEnabled=this.rows.Any(x=>x.Included);
         }
@@ -69,8 +90,14 @@ namespace HNL.HGP
             var g=Panel(title);body.Children.Add(g.Item1);var row=new WrapPanel();g.Item2.Children.Add(row);
             foreach(string item in items){var pair=item.Split('|');string command=pair[0];var b=Button(command+" · "+pair[1],false);b.Padding=new Thickness(8,0,8,0);b.MinWidth=120;b.Margin=new Thickness(3,2,3,2);b.Tag=command;b.ToolTip="Lệnh gốc: "+command+(command=="CFM"?", APFIELD":command=="BAS"?", HNLATTSEL, HNLSEL":"")+" · Lối tắt an toàn: HGP_"+command;b.Click+=(s,e)=>Choose(command);routes.Add(b);row.Children.Add(b);}
         }
-        static bool CanNative(string command){return new[]{"TKT","AF","AFM","LF","LFM","BF","BAS","BASD","CFM","CFA","CFE","CFL","CFB","CFS","OFT"}.Contains(command);}
-        void Choose(string command){LegacyCommand=command;if(preferences.NativeTrial&&CanNative(command)){Exit(HgpAction.Native);return;}if(!PayloadReady)return;Exit(HgpAction.Legacy);}
+        static bool CanNative(string command){return NativeCommands.All.Contains(command);}
+        void Choose(string command){LegacyCommand=command;
+#if HGP_NATIVE_ONLY
+            if(CanNative(command))Exit(HgpAction.Native);
+#else
+            if(preferences.NativeTrial&&CanNative(command)){Exit(HgpAction.Native);return;}if(!PayloadReady)return;Exit(HgpAction.Legacy);
+#endif
+        }
         public bool PayloadReady{get;private set;}public bool LegacyEnabled{get{return legacy.IsEnabled;}}
         string Number(double value){return value.ToString("F"+preferences.Precision,CultureInfo.InvariantCulture).Replace('.',preferences.Decimal);}
         void ApplyTheme(bool dark){
@@ -86,8 +113,10 @@ namespace HNL.HGP
         public void TestToggleSettings(){gear.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));}
         public void TestClickTkt(){legacy.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));}
         public void TestClickCommand(string name){routes.Single(b=>(string)b.Tag==name).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));}
+ #if !HGP_NATIVE_ONLY
         public void TestNativeTrial(bool on){nativeTrial.IsChecked=on;}
         public bool TestNativeMode{get{return preferences.NativeTrial;}}
+#endif
         public void TestTheme(bool dark){if(dark)darkMode.IsChecked=true;else lightMode.IsChecked=true;}
         public void TestPrecision(int n){precision.Text=n.ToString(CultureInfo.InvariantCulture);}
         public bool TestRailVisible(){var r=stop.TransformToAncestor(surface).TransformBounds(new Rect(0,0,stop.ActualWidth,stop.ActualHeight));var g=gear.TransformToAncestor(surface).TransformBounds(new Rect(0,0,gear.ActualWidth,gear.ActualHeight));return r.Width>=33&&r.Height>=33&&g.Width>=33&&g.Height>=33&&r.Bottom<=g.Top&&g.Bottom<=surface.ActualHeight&&r.Top>=0;}
@@ -95,7 +124,17 @@ namespace HNL.HGP
         public void TestUnits(bool isMm){mm.IsChecked=isMm;}
         public void TestScrollEnd(){scroll.ScrollToEnd();}
         public string TestAreaLabel{get{return area.Text;}}
-        void Update(){try{Scale=Geometry.ParseScale(scale.Text);int n;if(!int.TryParse(precision.Text,NumberStyles.Integer,CultureInfo.InvariantCulture,out n)||n<0||n>6)throw new ArgumentException("Số chữ số thập phân từ 0 đến 6.");preferences.Precision=n;preferences.Millimeters=mm.IsChecked==true;preferences.NativeTrial=nativeTrial.IsChecked==true;Current=Geometry.Calculate(rows,Scale);string unit=mm.IsChecked==true?(Scale==0.001?"m":Scale==1?"mm":""):"";area.Text=Number(Current.S)+(unit==""?"":" "+unit+"²");length.Text=Number(Current.L)+(unit==""?"":" "+unit);volume.Text=Number(Current.V)+(unit==""?"":" "+unit+"³");count.Text=Current.Count+" đối tượng · "+Current.WithoutNumbers+" không có số đo · "+Current.Skipped+" bỏ qua";status.Text="Hệ số k = "+Scale.ToString("G",CultureInfo.InvariantCulture)+" · "+(unit==""?"Đơn vị theo hệ số k; chưa quy đổi sang đơn vị xác nhận. ":"Đơn vị kết quả: "+unit+", "+unit+"², "+unit+"³. ")+"Không loại vùng chồng lấn.";status.Foreground=Muted;settingsStatus.Text="Thay đổi được áp dụng ngay cho số đo HGP; lệnh LISP giữ quy tắc riêng.";settingsStatus.Foreground=Muted;ca.IsEnabled=cl.IsEnabled=cv.IsEnabled=all.IsEnabled=true;legacy.IsEnabled=PayloadReady||preferences.NativeTrial;foreach(var b in routes)b.IsEnabled=PayloadReady||(preferences.NativeTrial&&CanNative((string)b.Tag));}catch(Exception e){Current=null;area.Text=length.Text=volume.Text="--";status.Text=e.Message;status.Foreground=B("#E65D64");settingsStatus.Text=e.Message;settingsStatus.Foreground=B("#E65D64");ca.IsEnabled=cl.IsEnabled=cv.IsEnabled=all.IsEnabled=legacy.IsEnabled=false;foreach(var b in routes)b.IsEnabled=false;}}
+        void Update(){try{Scale=Geometry.ParseScale(scale.Text);int n;if(!int.TryParse(precision.Text,NumberStyles.Integer,CultureInfo.InvariantCulture,out n)||n<0||n>6)throw new ArgumentException("Số chữ số thập phân từ 0 đến 6.");preferences.Precision=n;preferences.Millimeters=mm.IsChecked==true;
+#if !HGP_NATIVE_ONLY
+            preferences.NativeTrial=nativeTrial.IsChecked==true;
+#endif
+            Current=Geometry.Calculate(rows,Scale);string unit=mm.IsChecked==true?(Scale==0.001?"m":Scale==1?"mm":""):"";area.Text=Number(Current.S)+(unit==""?"":" "+unit+"²");length.Text=Number(Current.L)+(unit==""?"":" "+unit);volume.Text=Number(Current.V)+(unit==""?"":" "+unit+"³");count.Text=Current.Count+" đối tượng · "+Current.WithoutNumbers+" không có số đo · "+Current.Skipped+" bỏ qua";status.Text="Hệ số k = "+Scale.ToString("G",CultureInfo.InvariantCulture)+" · "+(unit==""?"Đơn vị theo hệ số k; chưa quy đổi sang đơn vị xác nhận. ":"Đơn vị kết quả: "+unit+", "+unit+"², "+unit+"³. ")+"Không loại vùng chồng lấn.";status.Foreground=Muted;settingsStatus.Text="Thay đổi áp dụng ngay cho số đo HGP.";settingsStatus.Foreground=Muted;ca.IsEnabled=cl.IsEnabled=cv.IsEnabled=all.IsEnabled=true;
+#if HGP_NATIVE_ONLY
+            legacy.IsEnabled=true;foreach(var b in routes)b.IsEnabled=CanNative((string)b.Tag);
+#else
+            legacy.IsEnabled=PayloadReady||preferences.NativeTrial;foreach(var b in routes)b.IsEnabled=PayloadReady||(preferences.NativeTrial&&CanNative((string)b.Tag));
+#endif
+            }catch(Exception e){Current=null;area.Text=length.Text=volume.Text="--";status.Text=e.Message;status.Foreground=B("#E65D64");settingsStatus.Text=e.Message;settingsStatus.Foreground=B("#E65D64");ca.IsEnabled=cl.IsEnabled=cv.IsEnabled=all.IsEnabled=legacy.IsEnabled=false;foreach(var b in routes)b.IsEnabled=false;}}
         void Copy(string s){try{Clipboard.SetText(s);status.Text="Đã chép.";status.Foreground=Muted;}catch(Exception ex){status.Text="Không chép được: "+ex.Message;}}
         void Exit(HgpAction a){if(a==HgpAction.Legacy&&!LegacyEnabled)return;Action=a;DialogResult=true;}
         TextBlock Value(){return new TextBlock{Foreground=Fg,Background=Field,FontSize=17,FontWeight=FontWeights.SemiBold,Padding=new Thickness(6,3,6,3),TextAlignment=TextAlignment.Right};}

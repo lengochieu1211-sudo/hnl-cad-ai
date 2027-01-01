@@ -36,6 +36,8 @@ namespace HNL.HGP
         public static double ParseScale(string value){double k;string s=(value??"").Trim();if(s.Contains(".")&&s.Contains(","))throw new ArgumentException("Không dùng dấu hàng nghìn.");if(!double.TryParse(s.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out k)||double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException("Hệ số phải dương.");return k;}
         public static string Display(double x){return x.ToString("F4",CultureInfo.InvariantCulture);}
     }
+    public static class NativeCommands { public static readonly string[] All={"TKT","CFM","APFIELD","CFA","CFE","CFL","CFB","CFS","BAS","HNLATTSEL","HNLSEL","BASD","AF","AFM","LF","LFM","BF","OFT"}; }
+#if !HGP_NATIVE_ONLY
     public static class Payload
     {
         public const string OriginalSha="3bfc0008b138aeff573285a133918f60bb977b22a9e1d5feae2db58003a063bf";
@@ -76,4 +78,5 @@ namespace HNL.HGP
             return exec;
         }
     }
+#endif
 }

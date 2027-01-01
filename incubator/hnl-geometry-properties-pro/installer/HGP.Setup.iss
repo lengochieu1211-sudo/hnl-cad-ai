@@ -1,7 +1,11 @@
+#ifdef NativeOnly
+#define AppTitle "HNL Geometry Properties Pro C# NATIVE TEST"
+#else
 #define AppTitle "HNL Geometry Properties Pro TEST"
-#define AppVer "0.1.19"
+#endif
+#define AppVer "0.1.20"
 #ifndef SetupOutput
-#define SetupOutput "HNL_Geometry_Properties_Pro_0.1.19_TEST_Setup_x64"
+#define SetupOutput "HNL_Geometry_Properties_Pro_0.1.20_TEST_Setup_x64"
 #endif
 #ifndef BuildStamp
 #define BuildStamp "--/--/---- --:--"
@@ -11,8 +15,8 @@ AppId={{BB12D193-AB77-458B-8C97-EA30C01C5DA6}
 AppName={#AppTitle}
 AppVersion={#AppVer}
 AppPublisher=HNL Tool
-VersionInfoVersion=0.1.19.0
-VersionInfoDescription=HNL Geometry Properties Pro TEST • {#BuildStamp}
+VersionInfoVersion=0.1.20.0
+VersionInfoDescription={#AppTitle} • {#BuildStamp}
 DefaultDirName={commonpf}\Autodesk\ApplicationPlugins\HNL.GeometryPropertiesPro.bundle
 DisableDirPage=yes
 UsePreviousAppDir=no
@@ -44,10 +48,15 @@ Source: "..\artifacts\manifests\PackageContents-8-8.xml"; DestDir: "{app}"; Dest
 Source: "..\artifacts\manifests\PackageContents-10-8.xml"; DestDir: "{app}"; DestName: "PackageContents.xml"; Flags: ignoreversion; Check: Is108
 Source: "..\artifacts\manifests\PackageContents-8-10.xml"; DestDir: "{app}"; DestName: "PackageContents.xml"; Flags: ignoreversion; Check: Is810
 Source: "..\artifacts\manifests\PackageContents-10-10.xml"; DestDir: "{app}"; DestName: "PackageContents.xml"; Flags: ignoreversion; Check: Is1010
+#ifdef NativeOnly
+Source: "..\NATIVE-READ-ME.md"; DestDir: "{app}"; DestName: "README.md"; Flags: ignoreversion
+#else
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+#endif
 Source: "..\NATIVE-PARITY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\artifacts\BUILD.txt"; DestDir: "{app}"; Flags: ignoreversion
 
+#ifndef NativeOnly
 Source: "{src}\HGP_TKT_V101_ORIGINAL.lsp"; DestDir: "{app}\Resources"; Flags: external ignoreversion
 Source: "{src}\HGP_TKT_V101_EXEC.lsp"; DestDir: "{app}\Resources"; Flags: external ignoreversion
 Source: "{src}\HGP_FM_ORIGINAL.lsp"; DestDir: "{app}\Resources"; Flags: external ignoreversion
@@ -58,8 +67,10 @@ Source: "{src}\HGP_LA_ORIGINAL.lsp"; DestDir: "{app}\Resources"; Flags: external
 Source: "{src}\HGP_LA_EXEC.lsp"; DestDir: "{app}\Resources"; Flags: external ignoreversion
 Source: "{src}\HGP_OFT_ORIGINAL.lsp"; DestDir: "{app}\Resources"; Flags: external ignoreversion
 Source: "{src}\HGP_OFT_EXEC.lsp"; DestDir: "{app}\Resources"; Flags: external ignoreversion
+#endif
 
 [Code]
+#ifndef NativeOnly
 function SourceOK(Path, Hash: String): Boolean;
 begin
   Result := False;
@@ -72,6 +83,7 @@ begin
 #endif
   end;
 end;
+#endif
 function Is88: Boolean;
 begin Result := not WizardIsTaskSelected('cad25net10') and not WizardIsTaskSelected('cad26net10'); end;
 function Is108: Boolean;
@@ -91,6 +103,10 @@ function InitializeSetup: Boolean;
 begin
   Result := not AcadRunning;
   if not Result then begin MsgBox('Đóng AutoCAD trước khi cài HGP TEST.',mbError,MB_OK); exit; end;
+#ifdef NativeOnly
+  Result := not DirExists(ExpandConstant('{commonpf}\Autodesk\ApplicationPlugins\HNL.GeometryPropertiesPro.bundle\Resources'));
+  if not Result then SuppressibleMsgBox('Gỡ HGP TEST chuyển đổi cũ trước khi cài bản C# độc lập; bộ cài không xóa dữ liệu của anh.',mbError,MB_OK,IDOK);
+#else
   Result :=
     SourceOK(ExpandConstant('{src}\HGP_TKT_V101_ORIGINAL.lsp'), '3bfc0008b138aeff573285a133918f60bb977b22a9e1d5feae2db58003a063bf') and
     SourceOK(ExpandConstant('{src}\HGP_TKT_V101_EXEC.lsp'), '13a36629edb4d99965e8c1a3b3a348163db51cc94c2d5449ce9fe3d7ff0a530a') and
@@ -103,6 +119,7 @@ begin
     SourceOK(ExpandConstant('{src}\HGP_OFT_ORIGINAL.lsp'), '10d5bb70000c865496d15e8a740d66ad345b68ab9229334519a3177ae2b6946d') and
     SourceOK(ExpandConstant('{src}\HGP_OFT_EXEC.lsp'), '1b403667b4a1d3d60d4e78ba9aaa0a145d24404edb2c3fb1ae453f67aab8d5db');
   if not Result then SuppressibleMsgBox('Thiếu hoặc sai SHA256 payload LISP. Giải nén đầy đủ ZIP riêng, không cài từ EXE đơn lẻ.',mbError,MB_OK,IDOK);
+#endif
 end;
 function InitializeUninstall: Boolean;
 begin

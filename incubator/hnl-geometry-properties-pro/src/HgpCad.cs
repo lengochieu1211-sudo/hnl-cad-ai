@@ -21,17 +21,25 @@ namespace HNL.HGP
             var ids=new HashSet<ObjectId>();var prefs=preferences.GetValue(db,_=>new HgpPreferences());double scale=prefs.Scale;try{var d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
             try{
                 var initial=ed.SelectImplied();if(initial.Status==PromptStatus.OK&&initial.Value!=null)foreach(var id in initial.Value.GetObjectIds())ids.Add(id);
+#if !HGP_NATIVE_ONLY
                 string resource=Resources();
+#endif
                 while(true){
-                    var rows=ReadRows(db,ids);string exec=null,error="";
+                    var rows=ReadRows(db,ids);
+#if HGP_NATIVE_ONLY
+                    var window=new HgpWindow(rows,scale,false,"",prefs);
+#else
+                    string exec=null,error="";
                     try{foreach(var m in Payload.Modules)exec=Payload.VerifyInstalled(resource,m.Commands[0]);}catch(System.Exception ex){exec=null;error=ex.Message;}
                     var window=new HgpWindow(rows,scale,exec!=null,error,prefs);
+#endif
                     CadApp.ShowModalWindow(window);if(window.Current!=null){scale=window.Scale;prefs.Scale=scale;}
                     if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument))return;
                     if(window.Action==HgpAction.Close)return;
                     if(window.Action==HgpAction.Native){
-                        switch(window.LegacyCommand){case "TKT":ed.SetImpliedSelection(ids.ToArray());NativeTktCad.Run(doc,prefs.Dark,scale);break;case "AF":NativeFieldCad.Run(doc,FieldMeasure.AreaConverted);break;case "AFM":NativeFieldCad.Run(doc,FieldMeasure.AreaRaw);break;case "LF":NativeFieldCad.Run(doc,FieldMeasure.LengthConverted);break;case "LFM":NativeFieldCad.Run(doc,FieldMeasure.LengthRaw);break;case "BF":NativeFieldCad.Run(doc,FieldMeasure.BlockCount);break;case "BAS":NativeBasCad.Run(doc,false);break;case "BASD":NativeBasCad.Run(doc,true);break;case "CFM":case "CFA":case "CFE":case "CFL":case "CFB":case "CFS":NativeFieldAuditCad.Run(doc,window.LegacyCommand,prefs.Dark);break;case "OFT":NativeOftCad.Run(doc);break;default:throw new InvalidOperationException("Native TEST chưa hỗ trợ.");}return;
+                        if(window.LegacyCommand=="TKT")ed.SetImpliedSelection(ids.ToArray());RunNative(doc,window.LegacyCommand,prefs.Dark,scale);return;
                     }
+#if !HGP_NATIVE_ONLY
                     if(window.Action==HgpAction.Legacy){
                         if(window.LegacyCommand=="TKT"){
                             var eligible=new HashSet<string>(rows.Where(x=>x.Included).Select(x=>x.Handle));
@@ -40,11 +48,14 @@ namespace HNL.HGP
                         Route(doc,window.LegacyCommand,scale);
                         return;
                     }
+#endif
                     var pick=ed.GetSelection();if(pick.Status!=PromptStatus.OK||pick.Value==null)continue;
                     foreach(var id in pick.Value.GetObjectIds())if(window.Action==HgpAction.Add)ids.Add(id);else ids.Remove(id);
                 }
             }catch(System.Exception ex){ed.WriteMessage("\nHGP: "+ex.Message);}
         }
+        static void RunNative(Document doc,string command,bool dark=true,double scale=0.001){switch(command){case "TKT":NativeTktCad.Run(doc,dark,scale);break;case "AF":NativeFieldCad.Run(doc,FieldMeasure.AreaConverted);break;case "AFM":NativeFieldCad.Run(doc,FieldMeasure.AreaRaw);break;case "LF":NativeFieldCad.Run(doc,FieldMeasure.LengthConverted);break;case "LFM":NativeFieldCad.Run(doc,FieldMeasure.LengthRaw);break;case "BF":NativeFieldCad.Run(doc,FieldMeasure.BlockCount);break;case "BAS":case "HNLATTSEL":case "HNLSEL":NativeBasCad.Run(doc,false);break;case "BASD":NativeBasCad.Run(doc,true);break;case "CFM":case "APFIELD":case "CFA":case "CFE":case "CFL":case "CFB":case "CFS":NativeFieldAuditCad.Run(doc,command,dark);break;case "OFT":NativeOftCad.Run(doc);break;default:throw new InvalidOperationException("Lệnh không hợp lệ.");}}
+#if !HGP_NATIVE_ONLY
         static string Resources(){return Path.Combine(Directory.GetParent(Path.GetDirectoryName(typeof(Commands).Assembly.Location)).Parent.FullName,"Resources");}
         static void Route(Document doc,string command,double scale){
             var module=Payload.Resolve(command);var exe=Payload.VerifyInstalled(Resources(),command);
@@ -57,7 +68,14 @@ namespace HNL.HGP
             string argument=command=="TKT"?" "+scale.ToString("G17",CultureInfo.InvariantCulture):"";
             doc.SendStringToExecute("(progn (load \""+lp+"\") ("+module.Call(command)+argument+")) ",true,false,false);
         }
-        static void Direct(string command){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{Route(doc,command,0.001);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}}
+#endif
+        static void Direct(string command){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{
+#if HGP_NATIVE_ONLY
+            var prefs=preferences.GetValue(doc.Database,_=>new HgpPreferences());RunNative(doc,command,prefs.Dark,prefs.Scale);
+#else
+            Route(doc,command,0.001);
+#endif
+        }catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}}
         [CommandMethod("HGP_TKT",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunTKT(){Direct("TKT");}
         [CommandMethod("HGP_CFE",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFE(){Direct("CFE");}
         [CommandMethod("HGP_CFA",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFA(){Direct("CFA");}
