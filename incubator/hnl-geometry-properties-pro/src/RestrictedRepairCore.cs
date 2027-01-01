@@ -9,11 +9,11 @@ namespace HNL.HGP {
         internal RestrictedRepairPlan(string original,string replacement,int removed,ulong[] surviving){Original=original;Replacement=replacement;Removed=removed;Surviving=surviving;}
     }
     public sealed class RepairBatchItem {
-        public readonly string Owner,Field;public readonly int Row,Column,Content;public readonly RestrictedRepairPlan Plan;public string Key{get{return Owner+"|"+Row+"|"+Column+"|"+Content;}}public bool IsTable{get{return Row>=0;}}
-        public RepairBatchItem(string owner,string field,RestrictedRepairPlan plan,int row=-1,int col=-1,int content=-1){if(string.IsNullOrWhiteSpace(owner)||string.IsNullOrWhiteSpace(field)||plan==null||!((row==-1&&col==-1&&content==-1)||(row>=0&&col>=0&&content>=0)))throw new ArgumentException("Thiếu bằng chứng.");Owner=owner;Field=field;Plan=plan;Row=row;Column=col;Content=content;}
+        public readonly string Owner,Field,Metadata;public readonly int Row,Column,Content;public readonly RestrictedRepairPlan Plan;public string Key{get{return Owner+"|"+Row+"|"+Column+"|"+Content;}}public bool IsTable{get{return Row>=0;}}
+        public RepairBatchItem(string owner,string field,RestrictedRepairPlan plan,int row=-1,int col=-1,int content=-1,string metadata=""){Metadata=metadata??"";if(string.IsNullOrWhiteSpace(owner)||string.IsNullOrWhiteSpace(field)||plan==null||!((row==-1&&col==-1&&content==-1)||(row>=0&&col>=0&&content>=0)))throw new ArgumentException("Thiếu bằng chứng.");Owner=owner;Field=field;Plan=plan;Row=row;Column=col;Content=content;}
     }
     public static class RepairBatchGuard {
-        public static bool Same(IEnumerable<RepairBatchItem> planned,IEnumerable<RepairBatchItem> fresh){var a=planned.OrderBy(x=>x.Key,StringComparer.Ordinal).ToArray();var b=fresh.OrderBy(x=>x.Key,StringComparer.Ordinal).ToArray();return a.Length>0&&a.Length==b.Length&&a.Select(x=>x.Key).Distinct().Count()==a.Length&&a.Select(x=>x.Field).Distinct().Count()==a.Length&&a.Zip(b,(x,y)=>x.Key==y.Key&&x.Field==y.Field&&x.Plan.Original==y.Plan.Original&&x.Plan.Replacement==y.Plan.Replacement&&x.Plan.Removed==y.Plan.Removed&&x.Plan.Surviving.OrderBy(v=>v).SequenceEqual(y.Plan.Surviving.OrderBy(v=>v))).All(x=>x);}
+        public static bool Same(IEnumerable<RepairBatchItem> planned,IEnumerable<RepairBatchItem> fresh){var a=planned.OrderBy(x=>x.Key,StringComparer.Ordinal).ToArray();var b=fresh.OrderBy(x=>x.Key,StringComparer.Ordinal).ToArray();return a.Length>0&&a.Length==b.Length&&a.Select(x=>x.Key).Distinct().Count()==a.Length&&a.Select(x=>x.Field).Distinct().Count()==a.Length&&a.Zip(b,(x,y)=>x.Key==y.Key&&x.Field==y.Field&&x.Metadata==y.Metadata&&x.Plan.Original==y.Plan.Original&&x.Plan.Replacement==y.Plan.Replacement&&x.Plan.Removed==y.Plan.Removed&&x.Plan.Surviving.OrderBy(v=>v).SequenceEqual(y.Plan.Surviving.OrderBy(v=>v))).All(x=>x);}
     }
     public static class RestrictedRepair {
         sealed class Term {public string Raw,Property;public ulong Id;public bool Constant,Count;}
@@ -37,6 +37,16 @@ namespace HNL.HGP {
                 if(wrapped&&tail.Groups[1].Success){double factor;if(!double.TryParse(tail.Groups[2].Value,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out factor)||factor<=0||double.IsInfinity(factor))return null;}return terms;
             }return null;
         }
+        public static RestrictedRepairPlan ProveTable(string raw,IEnumerable<ulong> liveLeaves,int missingSlots,bool complete){
+            if(!complete||missingSlots<0)return null;string prefix,suffix;var terms=Parse(raw,out prefix,out suffix);
+            if(terms==null){if(string.IsNullOrEmpty(raw))return null;var leaf=Leaf.Match(raw,0);if(!leaf.Success||leaf.Index!=0||leaf.Length!=raw.Length||leaf.Groups[1].Value!="0"||!Props.Contains(leaf.Groups[2].Value,StringComparer.OrdinalIgnoreCase))return null;prefix="%<\\AcExpr ";var tail=Regex.Match(raw,@"\s+\\f\s*""(?:[^""\\]|\\.)*""\s*>%$",RegexOptions.CultureInvariant);suffix=tail.Success?tail.Value:">%";terms=new List<Term>{new Term{Raw=raw,Id=0,Property=leaf.Groups[2].Value}};}
+            var zero=terms.Count(t=>!t.Constant&&t.Id==0);if(zero==0)return Prove(raw,liveLeaves,missingSlots,complete);
+            var live=liveLeaves.ToArray();var retained=terms.Where(t=>t.Constant||t.Id!=0).ToArray();var real=retained.Where(t=>!t.Constant).Select(t=>t.Id).ToArray();
+            if(missingSlots>zero||live.Any(x=>x==0)||!real.OrderBy(x=>x).SequenceEqual(live.OrderBy(x=>x)))return null;
+            string body=retained.Length==0?"0":string.Join(" + ",retained.Select(t=>t.Raw));return new RestrictedRepairPlan(raw,prefix+body+suffix,zero,real);
+        }
+        public static bool Equivalent(string a,string b){if(a==b)return true;string pa,sa,pb,sb;var x=Parse(a,out pa,out sa);var y=Parse(b,out pb,out sb);if(x==null||y==null||x.Count!=y.Count)return false;Func<string,string> trim=s=>s.Trim().StartsWith(")",StringComparison.Ordinal)?s.Trim().Substring(1).Trim():s.Trim();
+            return trim(sa)==trim(sb)&&x.Zip(y,(m,n)=>{if(m.Constant||n.Constant)return m.Constant&&n.Constant&&m.Raw==n.Raw;if(m.Id!=n.Id||m.Count!=n.Count)return false;int i=m.Raw.IndexOf(">%).",StringComparison.Ordinal),j=n.Raw.IndexOf(">%).",StringComparison.Ordinal);return i>=0&&j>=0&&m.Raw.Substring(i+4)==n.Raw.Substring(j+4);}).All(z=>z);}
         public static RestrictedRepairPlan Prove(string raw,IEnumerable<ulong> liveLeaves,int missingSlots,bool childGraphComplete){
             if(missingSlots<0||!childGraphComplete)return null;string prefix,suffix;var terms=Parse(raw,out prefix,out suffix);if(terms==null)return null;var leaves=liveLeaves.ToArray();if(leaves.Length==0||leaves.Any(x=>x==0))return null;var live=new HashSet<ulong>(leaves);
             var kept=terms.Where(t=>t.Constant||live.Contains(t.Id)).ToArray();var seen=kept.Where(t=>!t.Constant).Select(t=>t.Id).ToArray();var missing=terms.Where(t=>!t.Constant&&!live.Contains(t.Id)).ToArray();int unknown=missing.Count(t=>t.Id!=0);

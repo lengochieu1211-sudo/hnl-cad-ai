@@ -13,22 +13,21 @@ namespace HNL.HGP {
             public readonly Dictionary<string,ObjectId> Handles=new Dictionary<string,ObjectId>(StringComparer.OrdinalIgnoreCase);
             public readonly Dictionary<ObjectId,ObjectId> Parent=new Dictionary<ObjectId,ObjectId>();
             public readonly HashSet<ObjectId> Active=new HashSet<ObjectId>();
-            public void Add(DBObject e,ObjectId parent,bool active){ulong token=unchecked((ulong)e.ObjectId.OldIdPtr.ToInt64());if(token!=0)Ids[token]=e.ObjectId;Handles[e.Handle.ToString()]=e.ObjectId;Parent[e.ObjectId]=parent;if(active)Active.Add(parent);}
+            public void Known(DBObject e){ulong token=unchecked((ulong)e.ObjectId.OldIdPtr.ToInt64());if(token!=0)Ids[token]=e.ObjectId;Handles[e.Handle.ToString()]=e.ObjectId;}public void Add(DBObject e,ObjectId parent,bool active){Known(e);Parent[e.ObjectId]=parent;if(active)Active.Add(parent);}
         }
         internal sealed class References {
-            public readonly HashSet<ObjectId> Ids=new HashSet<ObjectId>();public readonly List<ObjectId> RawIds=new List<ObjectId>();public int Missing,Failures;public bool HasNative,HadError,HadSuspect;
+            public readonly HashSet<ObjectId> Ids=new HashSet<ObjectId>();public readonly List<ObjectId> RawIds=new List<ObjectId>();public readonly List<ObjectId> FieldIds=new List<ObjectId>();public readonly List<string> Diagnostic=new List<string>();public int Missing,Failures;public bool HasNative,HadError,HadSuspect;
         }
         internal static Scan Index(Database db,Transaction tr){
             var x=new Scan();var bt=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForRead);
-            foreach(ObjectId bid in bt){var btr=(BlockTableRecord)tr.GetObject(bid,OpenMode.ForRead);if(!btr.IsLayout)continue;bool active=bid==db.CurrentSpaceId;
+            foreach(ObjectId bid in bt){var btr=(BlockTableRecord)tr.GetObject(bid,OpenMode.ForRead);bool selectable=btr.IsLayout,active=bid==db.CurrentSpaceId;
                 foreach(ObjectId id in btr){
-                    var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;if(e==null||e is AttributeDefinition||e is Vertex||e is SequenceEnd)continue;
-                    x.Add(e,id,active);
-                    var block=e as BlockReference;if(block!=null)foreach(ObjectId aid in block.AttributeCollection){var att=tr.GetObject(aid,OpenMode.ForRead,false) as AttributeReference;if(att!=null)x.Add(att,id,active);}
+                    var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;if(e==null||e.Database!=db)continue;if(!selectable||e is AttributeDefinition||e is Vertex||e is SequenceEnd)x.Known(e);else x.Add(e,id,active);
+                    var block=e as BlockReference;if(block!=null)foreach(ObjectId aid in block.AttributeCollection){var att=tr.GetObject(aid,OpenMode.ForRead,false) as AttributeReference;if(att!=null&&att.Database==db){if(selectable)x.Add(att,id,active);else x.Known(att);}}
                 }
             }return x;
         }
-        internal static References Read(DBObject owner,Scan x,Transaction tr,IEnumerable<ObjectId> extra=null,bool xdata=true,DxfFieldGraph graph=null){
+        internal static References Read(DBObject owner,Scan x,Transaction tr,IEnumerable<ObjectId> extra=null,bool xdata=true,DxfFieldGraph graph=null,bool diagnostic=false){
             var r=new References();var q=new Queue<ObjectId>();var seen=new HashSet<ObjectId>();
             try{
                 if(!owner.ExtensionDictionary.IsNull){var dict=tr.GetObject(owner.ExtensionDictionary,OpenMode.ForRead) as DBDictionary;if(dict!=null&&dict.Contains("ACAD_FIELD")){q.Enqueue(dict.GetAt("ACAD_FIELD"));r.HasNative=true;}}
@@ -39,14 +38,14 @@ namespace HNL.HGP {
                 var id=q.Dequeue();if(!seen.Add(id))continue;
                 try{
                     var obj=tr.GetObject(id,OpenMode.ForRead,false);var dict=obj as DBDictionary;if(dict!=null){foreach(DBDictionaryEntry entry in dict)q.Enqueue(entry.Value);continue;}
-                    var field=obj as Field;if(field==null){r.Failures++;continue;}
+                    var field=obj as Field;if(field==null){r.Failures++;continue;}r.FieldIds.Add(id);
                     var es=field.EvaluationStatus.Status;if(es==FieldEvaluationStatus.NotYetEvaluated)r.HadSuspect=true;else if(es!=FieldEvaluationStatus.Success)r.HadError=true;
-                    string code=field.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);
+                    string code=field.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);if(diagnostic)r.Diagnostic.Add("Field #"+id.Handle+" · "+es+" · "+code);
                     foreach(ulong token in NativeFields.ObjectTokens(code)){ObjectId source;if(x.Ids.TryGetValue(token,out source)){r.Ids.Add(source);r.RawIds.Add(source);}else r.Missing++;}
                     Field[] children=field.GetChildren();if(children!=null)foreach(var child in children)using(child){if(!child.ObjectId.IsNull)q.Enqueue(child.ObjectId);else r.Failures++;}
                 }catch{r.Failures++;}
             }
-            if(graph!=null){var evidence=graph.FromOwnerAndRoots(owner.Handle.ToString(),(extra??new ObjectId[0]).Where(id=>!id.IsNull).Select(id=>id.Handle.ToString()));if(evidence.Native||evidence.Missing>0){
+            if(graph!=null&&(graph.Get(owner.Handle.ToString())!=null||extra!=null&&extra.Any(id=>!id.IsNull))){var evidence=graph.FromOwnerAndRoots(owner.Handle.ToString(),(extra??new ObjectId[0]).Where(id=>!id.IsNull).Select(id=>id.Handle.ToString()));if(evidence.Native||evidence.Missing>0){
                 r.Ids.Clear();r.RawIds.Clear();r.HasNative=evidence.Native;r.Missing=evidence.Missing;
                 foreach(string handle in evidence.References){ObjectId obj;if(x.Handles.TryGetValue(handle,out obj)){r.Ids.Add(obj);r.RawIds.Add(obj);}else r.Missing++;}
             }}
