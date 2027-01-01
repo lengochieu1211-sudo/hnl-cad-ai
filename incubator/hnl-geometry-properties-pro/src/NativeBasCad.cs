@@ -8,17 +8,17 @@ using Autodesk.AutoCAD.EditorInput;
 using CadApp=Autodesk.AutoCAD.ApplicationServices.Application;
 namespace HNL.HGP {
     internal static class NativeBasCad {
-        sealed class Scan {
+        internal sealed class Scan {
             public readonly Dictionary<ulong,ObjectId> Ids=new Dictionary<ulong,ObjectId>();
             public readonly Dictionary<string,ObjectId> Handles=new Dictionary<string,ObjectId>(StringComparer.OrdinalIgnoreCase);
             public readonly Dictionary<ObjectId,ObjectId> Parent=new Dictionary<ObjectId,ObjectId>();
             public readonly HashSet<ObjectId> Active=new HashSet<ObjectId>();
             public void Add(DBObject e,ObjectId parent,bool active){ulong token=unchecked((ulong)e.ObjectId.OldIdPtr.ToInt64());if(token!=0)Ids[token]=e.ObjectId;Handles[e.Handle.ToString()]=e.ObjectId;Parent[e.ObjectId]=parent;if(active)Active.Add(parent);}
         }
-        sealed class References {
-            public readonly HashSet<ObjectId> Ids=new HashSet<ObjectId>();public int Missing,Failures;public bool HasNative;
+        internal sealed class References {
+            public readonly HashSet<ObjectId> Ids=new HashSet<ObjectId>();public readonly List<ObjectId> RawIds=new List<ObjectId>();public int Missing,Failures;public bool HasNative,HadError,HadSuspect;
         }
-        static Scan Index(Database db,Transaction tr){
+        internal static Scan Index(Database db,Transaction tr){
             var x=new Scan();var bt=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForRead);
             foreach(ObjectId bid in bt){var btr=(BlockTableRecord)tr.GetObject(bid,OpenMode.ForRead);if(!btr.IsLayout)continue;bool active=bid==db.CurrentSpaceId;
                 foreach(ObjectId id in btr){
@@ -28,24 +28,26 @@ namespace HNL.HGP {
                 }
             }return x;
         }
-        static References Read(DBObject owner,Scan x,Transaction tr){
+        internal static References Read(DBObject owner,Scan x,Transaction tr,IEnumerable<ObjectId> extra=null,bool xdata=true){
             var r=new References();var q=new Queue<ObjectId>();var seen=new HashSet<ObjectId>();
             try{
                 if(!owner.ExtensionDictionary.IsNull){var dict=tr.GetObject(owner.ExtensionDictionary,OpenMode.ForRead) as DBDictionary;if(dict!=null&&dict.Contains("ACAD_FIELD")){q.Enqueue(dict.GetAt("ACAD_FIELD"));r.HasNative=true;}}
                 if(!r.HasNative){var root=owner.GetField();if(!root.IsNull){q.Enqueue(root);r.HasNative=true;}}
             }catch{r.Failures++;r.HasNative=true;}
+            if(extra!=null)foreach(var id in extra)if(!id.IsNull){q.Enqueue(id);r.HasNative=true;}
             while(q.Count>0){
                 var id=q.Dequeue();if(!seen.Add(id))continue;
                 try{
                     var obj=tr.GetObject(id,OpenMode.ForRead,false);var dict=obj as DBDictionary;if(dict!=null){foreach(DBDictionaryEntry entry in dict)q.Enqueue(entry.Value);continue;}
                     var field=obj as Field;if(field==null){r.Failures++;continue;}
+                    var es=field.EvaluationStatus.Status;if(es==FieldEvaluationStatus.NotYetEvaluated)r.HadSuspect=true;else if(es!=FieldEvaluationStatus.Success)r.HadError=true;
                     string code=field.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);
-                    foreach(ulong token in NativeFields.ObjectTokens(code)){ObjectId source;if(x.Ids.TryGetValue(token,out source))r.Ids.Add(source);else r.Missing++;}
+                    foreach(ulong token in NativeFields.ObjectTokens(code)){ObjectId source;if(x.Ids.TryGetValue(token,out source)){r.Ids.Add(source);r.RawIds.Add(source);}else r.Missing++;}
                     Field[] children=field.GetChildren();if(children!=null)foreach(var child in children)using(child){if(!child.ObjectId.IsNull)q.Enqueue(child.ObjectId);else r.Failures++;}
                 }catch{r.Failures++;}
             }
-            if(!r.HasNative){
-                try{using(var xd=owner.GetXDataForApplication("HNL_ATT_LINK_V1"))if(xd!=null)foreach(TypedValue t in xd){if(t.TypeCode!=(int)DxfCode.ExtendedDataHandle)continue;ObjectId id;if(x.Handles.TryGetValue(Convert.ToString(t.Value,CultureInfo.InvariantCulture),out id))r.Ids.Add(id);else r.Missing++;}}catch{r.Failures++;}
+            if(!r.HasNative&&xdata){
+                try{using(var xd=owner.GetXDataForApplication("HNL_ATT_LINK_V1"))if(xd!=null)foreach(TypedValue t in xd){if(t.TypeCode!=(int)DxfCode.ExtendedDataHandle)continue;ObjectId id;if(x.Handles.TryGetValue(Convert.ToString(t.Value,CultureInfo.InvariantCulture),out id)){r.Ids.Add(id);r.RawIds.Add(id);}else r.Missing++;}}catch{r.Failures++;}
             }return r;
         }
         internal static void Run(Document doc,bool diagnostics){

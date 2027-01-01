@@ -51,9 +51,29 @@ static class Program {
         var cp=TktTable.Build(ts,new[]{new TktColumn("STT","STT"),new TktColumn("DT","DIỆN TÍCH"),new TktColumn("CUST1","CT","[RONG]*[DAI]",true)},0.001,5,"P","",true,new TktSortKey[0],true);
         Require(cp.Rows[0][0].Text.StartsWith("P5")&&cp.Total[1].Text=="3.0000"&&cp.Total[1].Field.Contains("%ct8[0.000001]")&&NativeFields.ObjectTokens(cp.Total[1].Field).Length==2,"TKT area scale once and linked total");
         Require(cp.Rows[0][2].Text=="10.0000"&&cp.Rows[0][2].Field.Contains("701"),"custom formula cell Field");
+        var faRows=new[]{
+            new FieldOwnerRow("t1","t1","TEXT","","","A Measurement","active",AuditFieldState.Healthy,new[]{"g1","b1-a"}),
+            new FieldOwnerRow("t2","t2","MTEXT","","","B","active",AuditFieldState.Error,new[]{"g1"}),
+            new FieldOwnerRow("g1","g1","LINE","","","","active",AuditFieldState.None,new string[0]),
+            new FieldOwnerRow("g2","g2","LINE","","","","active",AuditFieldState.None,new string[0]),
+            new FieldOwnerRow("b1","b1","INSERT","B","", "", "active",AuditFieldState.None,new string[0]),
+            new FieldOwnerRow("b1-a","b1","INSERT","B","A","foo","active",AuditFieldState.None,new string[0]),
+            new FieldOwnerRow("b1-b","b1","INSERT","B","B","bar","active",AuditFieldState.None,new string[0])};
+        var fo=new FieldAuditOptions{MissingGeometry=true,MissingBlock=true,AllMatchingAttributes=true};
+        var fsrc=new System.Collections.Generic.HashSet<string>{"t1","t2","b1"};
+        var fgeo=new System.Collections.Generic.HashSet<string>{"g1","g2"};var fblocks=new System.Collections.Generic.HashSet<string>{"b1"};
+        var fa=FieldAudit.Run(faRows,fsrc,fgeo,fblocks,fo);
+        Require(fa.Errors.SequenceEqual(new[]{"t2"})&&fa.Duplicates.SequenceEqual(new[]{"g1","t1","t2"})&&fa.MissingGeometry.SequenceEqual(new[]{"g2"})&&fa.MissingBlocks.SequenceEqual(new[]{"b1"}),"CFE/CFA/CFL/CFB strict all-ATT");
+        fo.Tag="A";Require(FieldAudit.Run(faRows,fsrc,fgeo,fblocks,fo).MissingBlocks.Length==0,"CFB exact TAG link");
+        fo.Tag="B";Require(FieldAudit.Run(faRows,fsrc,fgeo,fblocks,fo).MissingBlocks.Length==1,"CFB missing TAG not satisfied by other ATT");
+        fo.Filter=true;fo.FieldCondition=1;fo.Content="measurement";fo.ContentMode=1;Require(FieldAudit.Run(faRows,fsrc,fgeo,fblocks,fo).Filtered.SequenceEqual(new[]{"t1"}),"CFS AND case-insensitive content state");
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};var dest=args.Length>0?args[0]:"evidence";Directory.CreateDirectory(dest);
         var w=new HgpWindow(rows,0.001,true,"");w.Show();Drain(w);Require(w.Title==BuildInfo.Title&&BuildInfo.Stamp==Environment.GetEnvironmentVariable("HGP_EXPECTED_STAMP"),"build title");Require(w.Current!=null&&w.LegacyEnabled,"native preview valid");Save(w,Path.Combine(dest,"HGP-native-totals.png"));Require(!w.TestAreaLabel.EndsWith("m²"),"do not guess drawing units");w.TestUnits(true);Drain(w);Require(w.TestAreaLabel.EndsWith("m²"),"explicit mm units");SaveNativeWindow(w,Path.Combine(dest,"HGP-native-window.png"));w.TestScrollEnd();Drain(w);Save(w,Path.Combine(dest,"HGP-native-extension-groups.png"));SaveNativeWindow(w,Path.Combine(dest,"HGP-native-extension-window.png"));
         w.TestToggleSettings();Drain(w);Require(w.TestSettingsOpen&&w.TestRailVisible(),"settings and HCF 34 rail reachable");SaveNativeWindow(w,Path.Combine(dest,"HGP-settings-dark.png"));w.TestTheme(false);Drain(w);SaveNativeWindow(w,Path.Combine(dest,"HGP-settings-light.png"));w.TestPrecision(2);Drain(w);Require(w.TestAreaLabel.Contains("15.14 m²"),"precision changes without changing geometry");w.TestPrecision(4);w.TestNativeTrial(true);Require(w.TestNativeMode,"native mode explicit opt-in");w.TestNativeTrial(false);Require(!w.TestNativeMode,"legacy preserved default");w.TestTheme(true);w.TestToggleSettings();Drain(w);Require(!w.TestSettingsOpen&&w.Current!=null,"settings retained");w.Width=540;w.Height=420;Drain(w);Require(w.TestRailVisible(),"rail visible at minimum");SaveNativeWindow(w,Path.Combine(dest,"HGP-compact-window.png"));w.Width=620;w.Height=710;w.TestScale("0");Drain(w);Require(w.Current==null&&!w.LegacyEnabled,"invalid scale gates");Save(w,Path.Combine(dest,"HGP-invalid-scale.png"));w.Close();
+        var route=new HgpWindow(rows,0.001,true,"");route.TestNativeTrial(true);route.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>route.TestClickTkt()));route.ShowDialog();Require(route.Action==HgpAction.Native&&route.LegacyCommand=="TKT","actual TKT native button click route");
+        var tw=new TktNativeWindow(ts);tw.Show();Drain(tw);Require(tw.CanCreate&&tw.Plan.Rows.Length==2,"actual native TKT preview");Save(tw,Path.Combine(dest,"HGP-TKT-native-preview.png"));SaveNativeWindow(tw,Path.Combine(dest,"HGP-TKT-native-window.png"));tw.TestScale("0");Drain(tw);Require(!tw.CanCreate&&!tw.Build(),"TKT invalid preview disarms create");tw.Close();
+        var fieldRoute=new HgpWindow(rows,0.001,true,"");fieldRoute.TestNativeTrial(true);fieldRoute.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>fieldRoute.TestClickCommand("CFM")));fieldRoute.ShowDialog();Require(fieldRoute.Action==HgpAction.Native&&fieldRoute.LegacyCommand=="CFM","actual CFM native button click route");
+        var fw=new FieldAuditWindow("CFM");fw.Show();Drain(fw);fw.Capture();Require(fw.Options.Error&&fw.Options.Duplicate&&!fw.Options.MissingGeometry&&!fw.Options.MissingBlock&&!fw.Options.Filter,"CFM original defaults");Save(fw,Path.Combine(dest,"HGP-native-field-manager.png"));SaveNativeWindow(fw,Path.Combine(dest,"HGP-native-field-manager-window.png"));fw.Close();
         var missing=new HgpWindow(rows,0.001,false,"Thiếu dữ liệu V101 đã xác minh.");missing.Show();Drain(missing);Require(!missing.LegacyEnabled&&missing.Current!=null,"missing payload gates original but native totals usable");Save(missing,Path.Combine(dest,"HGP-payload-missing.png"));missing.Close();app.Shutdown();
         Console.WriteLine("HGP core + native WPF "+checks+"/"+checks+" PASS");Console.WriteLine(BuildInfo.Title);return 0;
     }
@@ -63,7 +83,7 @@ static class Program {
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd,IntPtr hdc,uint flags);
     static void SaveNativeWindow(Window w,string file){
         IntPtr hwnd=new WindowInteropHelper(w).Handle;var title=new StringBuilder(200);GetWindowText(hwnd,title,title.Capacity);
-        Require(title.ToString()==BuildInfo.Title,"HWND native title");
+        Require(title.ToString()==w.Title,"HWND native title");
         WinRect r;if(!GetWindowRect(hwnd,out r))throw new Exception("Window bounds unavailable");
         using(var bmp=new System.Drawing.Bitmap(r.Right-r.Left,r.Bottom-r.Top))
         using(var g=System.Drawing.Graphics.FromImage(bmp)){var hdc=g.GetHdc();bool ok=false;try{ok=PrintWindow(hwnd,hdc,2);}finally{g.ReleaseHdc(hdc);}if(ok)bmp.Save(file,System.Drawing.Imaging.ImageFormat.Png);}
