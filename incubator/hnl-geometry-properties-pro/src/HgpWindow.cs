@@ -13,7 +13,7 @@ namespace HNL.HGP
 {
     public static class BuildInfo
     {
-        public const string Version="v0.1.43 TEST";
+        public const string Version="v0.1.44 TEST";
         public static readonly string Stamp=Read();
         static string Read(){foreach(AssemblyDescriptionAttribute a in typeof(BuildInfo).Assembly.GetCustomAttributes(typeof(AssemblyDescriptionAttribute),false)){string s=a.Description??"";DateTime d;if(s.StartsWith("HGP_BUILD:",StringComparison.Ordinal)&&DateTime.TryParseExact(s.Substring(10),"dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out d))return d.ToString("dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture);}return "--/--/---- --:--";}
         public static string Title{get{return "HNL Geometry Properties Pro • "+Stamp;}}
@@ -47,7 +47,7 @@ namespace HNL.HGP
             contentGrid=new Grid{Margin=new Thickness(9)};outer.Children.Add(contentGrid);
             var rail=new Grid{Margin=new Thickness(2,5,2,5)};
             var railBorder=new Border{Background=Card,BorderBrush=CardBorder,BorderThickness=new Thickness(1,0,0,0),Child=rail};Grid.SetColumn(railBorder,1);outer.Children.Add(railBorder);
-            stop=RailButton(HgpText.T("Tắt HGP","Close HGP"),"M10,2 L10,10 M5,5 A8,8 0 1 0 15,5",true);stop.VerticalAlignment=VerticalAlignment.Top;stop.Margin=new Thickness(0,224,0,0);stop.Click+=(s,e)=>Close();rail.Children.Add(stop);
+            stop=RailButton(HgpText.T("Tắt HGP","Close HGP"),"M10,2 L10,10 M5,5 A8,8 0 1 0 15,5",true);stop.VerticalAlignment=VerticalAlignment.Top;stop.Margin=new Thickness(0,224,0,0);stop.Click+=(s,e)=>{if(PaletteAction!=null)Exit(HgpAction.Close);else Close();};rail.Children.Add(stop);
             gear=RailButton(HgpText.T("Cài đặt","Settings"),"M10 3 L14 3 L14.7 6.2 L16.2 7.1 L19.3 6.2 L21.3 9.7 L19 12 L19 13 L21.3 15.3 L19.3 18.8 L16.2 17.9 L14.7 18.8 L14 22 L10 22 L9.3 18.8 L7.8 17.9 L4.7 18.8 L2.7 15.3 L5 13 L5 12 L2.7 9.7 L4.7 6.2 L7.8 7.1 L9.3 6.2 Z M9 12.5 A3 3 0 1 0 15 12.5 A3 3 0 1 0 9 12.5",false);
             gear.VerticalAlignment=VerticalAlignment.Bottom;gear.Margin=new Thickness(0,5,0,5);gear.Click+=(s,e)=>ToggleSettings();rail.Children.Add(gear);
             tktToggle=NavButton(HgpText.T("Khối lượng","Quantities"),HgpText.T("Tổng diện tích, chu vi, thể tích (TKT)","Area, perimeter, volume (TKT)"));tktToggle.VerticalAlignment=VerticalAlignment.Top;tktToggle.Margin=new Thickness(0,4,0,0);tktToggle.Click+=(sender,e)=>Navigate(false);rail.Children.Add(tktToggle);
@@ -197,7 +197,8 @@ namespace HNL.HGP
 #endif
             }catch(Exception e){Current=null;area.Text=length.Text=volume.Text="--";status.Text=e.Message;status.Foreground=B("#E65D64");settingsStatus.Visibility=Visibility.Visible;settingsStatus.Text=e.Message;status.ToolTip=e.Message;settingsStatus.Foreground=B("#E65D64");ca.IsEnabled=cl.IsEnabled=cv.IsEnabled=all.IsEnabled=legacy.IsEnabled=false;foreach(var b in routes)b.IsEnabled=false;}}
         void Copy(string s){try{Clipboard.SetText(s);status.Text=HgpText.T("Đã chép.","Copied.");status.Foreground=Muted;}catch(Exception ex){status.Text=HgpText.T("Không chép được: ","Unable to copy: ")+ex.Message;}}
-        void Exit(HgpAction a){if(a==HgpAction.Legacy&&!LegacyEnabled)return;Action=a;DialogResult=true;}
+        public Action<HgpAction> PaletteAction;public FrameworkElement TakePaletteContent(){Content=null;foreach(var key in Resources.Keys)surface.Resources[key]=Resources[key];surface.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,FontFamily);surface.SetValue(System.Windows.Documents.TextElement.FontSizeProperty,FontSize);surface.UseLayoutRounding=true;return surface;}
+        void Exit(HgpAction a){if(a==HgpAction.Legacy&&!LegacyEnabled)return;Action=a;if(PaletteAction!=null)PaletteAction(a);else DialogResult=true;}
         TextBlock Value(){return new TextBlock{Foreground=Fg,FontSize=13,FontWeight=FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center,TextAlignment=TextAlignment.Right};}
         void Row(StackPanel p,string name,TextBlock value,Button copy){var g=new Grid{Margin=new Thickness(0,3,0,3)};g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(180)});g.ColumnDefinitions.Add(new ColumnDefinition());g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(72)});g.Children.Add(new TextBlock{Text=name,Foreground=Muted,VerticalAlignment=VerticalAlignment.Center});var valueSurface=new Border{Background=Field,CornerRadius=new CornerRadius(5),Padding=new Thickness(6,0,6,0),MinHeight=30,Child=value};Grid.SetColumn(valueSurface,1);g.Children.Add(valueSurface);Grid.SetColumn(copy,2);g.Children.Add(copy);p.Children.Add(g);}
         Tuple<Border,StackPanel> Panel(string title){var p=new StackPanel();p.Children.Add(new TextBlock{Text=title,Foreground=Accent,FontSize=13,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,8)});return Tuple.Create(new Border{Background=Card,BorderBrush=CardBorder,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(5),Padding=new Thickness(8),Margin=new Thickness(0,0,0,6),Child=p},p);}
