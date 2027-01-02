@@ -17,7 +17,7 @@ namespace HNL.HGP {
             public void Known(DBObject e){ulong token=unchecked((ulong)e.ObjectId.OldIdPtr.ToInt64());if(token!=0)Ids[token]=e.ObjectId;Handles[e.Handle.ToString()]=e.ObjectId;}public void Add(DBObject e,ObjectId parent,bool active){Known(e);Parent[e.ObjectId]=parent;if(active)Active.Add(parent);}
         }
         internal sealed class References {
-            public readonly HashSet<ObjectId> Ids=new HashSet<ObjectId>();public readonly List<ObjectId> RawIds=new List<ObjectId>();public readonly List<ObjectId> FieldIds=new List<ObjectId>();public readonly List<string> Diagnostic=new List<string>();public int Missing,Failures;public bool HasNative,HadError,HadSuspect;
+            public readonly HashSet<ObjectId> Ids=new HashSet<ObjectId>();public readonly List<ObjectId> RawIds=new List<ObjectId>();public readonly List<ObjectId> FieldIds=new List<ObjectId>();public readonly List<string> Diagnostic=new List<string>();public int Missing,Failures,ManagedWarnings;public bool HasNative,HadError,HadSuspect;
         }
         internal static Scan Index(Database db,Transaction tr,bool tolerate=false){
             var x=new Scan();var bt=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForRead);
@@ -28,12 +28,12 @@ namespace HNL.HGP {
                 }catch(Autodesk.AutoCAD.Runtime.Exception){if(!tolerate)throw;x.Failures++;}
             }catch(Autodesk.AutoCAD.Runtime.Exception){if(!tolerate)throw;x.Failures++;}return x;
         }
-        internal static References Read(DBObject owner,Scan x,Transaction tr,IEnumerable<ObjectId> extra=null,bool xdata=true,DxfFieldGraph graph=null,bool diagnostic=false,bool exactRoot=false){
+        internal static References Read(DBObject owner,Scan x,Transaction tr,IEnumerable<ObjectId> extra=null,bool xdata=true,DxfFieldGraph graph=null,bool diagnostic=false,bool exactRoot=false,bool basOnly=false){
             var r=new References();var q=new Queue<ObjectId>();var seen=new HashSet<ObjectId>();
             if(!exactRoot)try{
                 if(!owner.ExtensionDictionary.IsNull){var dict=tr.GetObject(owner.ExtensionDictionary,OpenMode.ForRead) as DBDictionary;if(dict!=null&&dict.Contains("ACAD_FIELD")){q.Enqueue(dict.GetAt("ACAD_FIELD"));r.HasNative=true;}}
-                if(!r.HasNative){var root=owner.GetField();if(!root.IsNull){q.Enqueue(root);r.HasNative=true;}}
-            }catch{r.Failures++;r.HasNative=true;}
+                if(!r.HasNative&&owner.HasFields){var root=owner.GetField();if(!root.IsNull){q.Enqueue(root);r.HasNative=true;}}
+            }catch(System.Exception ex){r.Failures++;r.HasNative=true;if(diagnostic)r.Diagnostic.Add("Root #"+owner.Handle+": "+ex.Message);}
             if(extra!=null)foreach(var id in extra)if(!id.IsNull){q.Enqueue(id);r.HasNative=true;}
             while(q.Count>0){
                 var id=q.Dequeue();if(!seen.Add(id))continue;
@@ -42,14 +42,14 @@ namespace HNL.HGP {
                     var field=obj as Field;if(field==null){r.Failures++;continue;}r.FieldIds.Add(id);
                     var es=field.EvaluationStatus.Status;if(es==FieldEvaluationStatus.NotYetEvaluated)r.HadSuspect=true;else if(es!=FieldEvaluationStatus.Success)r.HadError=true;
                     string code=field.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);if(diagnostic)r.Diagnostic.Add("Field #"+id.Handle+" · "+es+" · "+code);
-                    int invalid;var tokens=NativeFields.ReadValidObjectTokens(code,out invalid);r.Missing+=invalid;
+                    int invalid=0;var tokens=basOnly?NativeFields.ReadValidObjectTokens(code,out invalid):NativeFields.ObjectTokens(code);r.Missing+=invalid;
                     foreach(ulong token in tokens){ObjectId source;if(x.Ids.TryGetValue(token,out source)){r.Ids.Add(source);r.RawIds.Add(source);}else r.Missing++;}
                     Field[] children=field.GetChildren();if(children!=null)foreach(var child in children)using(child){if(!child.ObjectId.IsNull)q.Enqueue(child.ObjectId);else r.Failures++;}
-                }catch{r.Failures++;}
+                }catch(System.Exception ex){r.Failures++;if(diagnostic)r.Diagnostic.Add("Field #"+id.Handle+": "+ex.Message);}
             }
             if(graph!=null&&(graph.Get(owner.Handle.ToString())!=null||extra!=null&&extra.Any(id=>!id.IsNull))){var roots=(extra??new ObjectId[0]).Where(id=>!id.IsNull).Select(id=>id.Handle.ToString());var evidence=exactRoot?graph.WalkMany(roots):graph.FromOwnerAndRoots(owner.Handle.ToString(),roots);if(!evidence.StructureValid||!evidence.Native&&r.HasNative){r.Failures++;r.HadSuspect=true;if(diagnostic)r.Diagnostic.Add(HgpText.T("Cấu trúc DXF chưa xác minh; giữ kết quả đọc CAD có sẵn.","DXF structure unverified; retaining managed CAD observations."));}
               else if(evidence.Native||evidence.Missing>0){
-                if(evidence.Missing==0){r.Ids.Clear();r.RawIds.Clear();r.Missing=0;}else{r.HadSuspect=true;r.Missing=Math.Max(r.Missing,evidence.Missing);}
+                if(!basOnly||evidence.Missing==0){r.Ids.Clear();r.RawIds.Clear();r.Missing=evidence.Missing;if(basOnly){r.ManagedWarnings+=r.Failures;r.Failures=0;}}else{r.HadSuspect=true;r.Missing=Math.Max(r.Missing,evidence.Missing);}
                 r.HasNative=r.HasNative||evidence.Native;
                 foreach(string handle in evidence.References){ObjectId obj;if(x.Handles.TryGetValue(handle,out obj)){r.Ids.Add(obj);r.RawIds.Add(obj);}else r.Missing++;}
             }}
@@ -81,7 +81,7 @@ namespace HNL.HGP {
                 var output=new HashSet<ObjectId>();var outside=new HashSet<ObjectId>();int rejected=0,missing=0,failures=0;
                 using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
                     var table=(Table)tr.GetObject(tableId,OpenMode.ForRead,false);if(table.OwnerId!=db.CurrentSpaceId||row>=table.Rows.Count||col>=table.Columns.Count||table.Cells[row,col].Contents.Count==0||table.Cells[row,col].Contents[0].FieldId!=fieldId)throw new InvalidOperationException(HgpText.T("Ô bảng đã thay đổi; chạy lại BASC.","Table cell changed; rerun BASC."));
-                    var ix=Index(db,tr,true);var refs=Read(table,ix,tr,new[]{fieldId},false,graph,true,true);missing=refs.Missing;failures=refs.Failures+ix.Failures;
+                    var ix=Index(db,tr,true);var refs=Read(table,ix,tr,new[]{fieldId},false,graph,true,true,true);missing=refs.Missing;failures=refs.Failures+ix.Failures;
                     foreach(var source in refs.Ids){ObjectId parent;if(!ix.Parent.TryGetValue(source,out parent)||!LinkedSelectionPlanner.CellSourceAllowed(parent.ObjectClass.DxfName)){rejected++;continue;}if(ix.Active.Contains(parent))output.Add(parent);else outside.Add(parent);}tr.Commit();
                 }
                 ed.SetImpliedSelection(output.ToArray());applied=true;
@@ -95,9 +95,9 @@ namespace HNL.HGP {
             try{
                 ObjectId[] targets=prior.Where(id=>!id.IsNull&&id.IsValid&&!id.IsErased&&id.Database==db&&new[]{"INSERT","TEXT","MTEXT"}.Contains(id.ObjectClass.DxfName)).Distinct().ToArray();
                 if(targets.Length==0){var opt=new PromptSelectionOptions{MessageForAdding=HgpText.T("\nChọn Block ATT, TEXT, MTEXT (ô bảng: BASC): ","\nSelect block attributes, TEXT, MTEXT (table cell: BASC): ")};var sel=ed.GetSelection(opt,new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"INSERT,TEXT,MTEXT")}));if(sel.Status!=PromptStatus.OK||sel.Value==null)return;targets=sel.Value.GetObjectIds();}
-                string tag=null;if(!diagnostics){var opt=new PromptKeywordOptions(HgpText.T("\nLọc theo [All/Tag] <All>: ","\nFilter by [All/Tag] <All>: ")){AllowNone=true};opt.Keywords.Add("All");opt.Keywords.Add("Tag");opt.Keywords.Default="All";var c=ed.GetKeywords(opt);if(c.Status==PromptStatus.Cancel||c.Status==PromptStatus.Error)return;if(c.StringResult=="Tag"){var t=ed.GetString(new PromptStringOptions(HgpText.T("\nTên TAG: ","\nTAG name: ")){AllowSpaces=true});if(t.Status!=PromptStatus.OK)return;tag=t.StringResult;}}
+                string tag=null;if(!diagnostics){var opt=new PromptKeywordOptions(HgpText.T("\nLọc theo: ","\nFilter by: ")){AllowNone=true};opt.Keywords.Add("All");opt.Keywords.Add("Tag");opt.Keywords.Default="All";var c=ed.GetKeywords(opt);if(c.Status==PromptStatus.Cancel||c.Status==PromptStatus.Error)return;if(c.StringResult=="Tag"){var t=ed.GetString(new PromptStringOptions(HgpText.T("\nTên TAG: ","\nTAG name: ")){AllowSpaces=true});if(t.Status!=PromptStatus.OK)return;tag=t.StringResult;}}
                 DxfFieldGraph graph=null;if(System.Windows.MessageBox.Show(HgpText.T("BAS: đọc đầy đủ liên kết Field 331 bằng DXF tạm cục bộ (khuyến nghị). Không gửi mạng, tự xóa sau khi đọc. Tiếp tục?","BAS: read complete Field 331 references through a temporary local DXF (recommended). No network transfer, automatic deletion. Continue?"),"BAS C# TEST",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.Yes)==System.Windows.MessageBoxResult.Yes)try{graph=NativeDxfSnapshot.Read(doc);}catch(System.Exception ex){ed.WriteMessage(HgpText.T("\nKhông đọc được DXF; tiếp tục đọc Field code và báo kết quả giới hạn: ","\nDXF unavailable; continuing with limited field-code results: ")+ex.Message);}
-                var output=new HashSet<ObjectId>();var outside=new HashSet<ObjectId>();int miss=0,fail=0,rejected=0,match=0,linked=0,blockFields=0,valid=0;
+                var output=new HashSet<ObjectId>();var outside=new HashSet<ObjectId>();int miss=0,fail=0,rejected=0,match=0,linked=0,blockFields=0,valid=0,warnings=0;
                 using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
                     var ix=Index(db,tr,true);fail+=ix.Failures;
                     foreach(var id in targets.Distinct()){
@@ -108,15 +108,15 @@ namespace HNL.HGP {
                         var scan=atts.ToList();if(tag==null)scan.Insert(0,id);
                         foreach(var aid in scan){var owner=tr.GetObject(aid,OpenMode.ForRead,false);var att=owner as AttributeReference;
                             if(tag!=null&&(att==null||!string.Equals(att.Tag,tag,StringComparison.OrdinalIgnoreCase)))continue;
-                            if(att!=null)match++;var refs=Read(owner,ix,tr,null,true,graph,diagnostics);if(att!=null&&refs.Ids.Count>0)linked++;if(b!=null&&att==null&&refs.HasNative)blockFields++;
-                            miss+=refs.Missing;fail+=refs.Failures;
-                            if(diagnostics){ed.WriteMessage("\n  "+(att==null?entity.GetRXClass().DxfName:att.Tag)+" #"+owner.Handle+" Field="+refs.HasNative+" refs="+refs.Ids.Count+" raw="+refs.RawIds.Count+" unresolved="+refs.Missing+" failures="+refs.Failures);foreach(var line in refs.Diagnostic)ed.WriteMessage("\n    "+line);foreach(var source in refs.RawIds){ObjectId parent;bool selectable=ix.Parent.TryGetValue(source,out parent);ed.WriteMessage("\n    "+source.ObjectClass.DxfName+" #"+source.Handle+" → "+(selectable?parent.ObjectClass.DxfName+" #"+parent.Handle+" · "+(ix.Active.Contains(parent)?HgpText.T("layout hiện tại","current layout"):HgpText.T("layout khác","other layout")):HgpText.T("không chọn được (định nghĩa/đối tượng con)","not selectable (definition/subentity)")));}}
+                            if(att!=null)match++;var refs=Read(owner,ix,tr,null,true,graph,diagnostics,false,true);if(att!=null&&refs.Ids.Count>0)linked++;if(b!=null&&att==null&&refs.HasNative)blockFields++;
+                            miss+=refs.Missing;fail+=refs.Failures;warnings+=refs.ManagedWarnings;
+                            if(diagnostics){ed.WriteMessage("\n  "+(att==null?entity.GetRXClass().DxfName:att.Tag)+" #"+owner.Handle+" Field="+refs.HasNative+" refs="+refs.Ids.Count+" raw="+refs.RawIds.Count+" unresolved="+refs.Missing+" failures="+refs.Failures+" managed warnings="+refs.ManagedWarnings);foreach(var line in refs.Diagnostic)ed.WriteMessage("\n    "+line);foreach(var source in refs.RawIds){ObjectId parent;bool selectable=ix.Parent.TryGetValue(source,out parent);ed.WriteMessage("\n    "+source.ObjectClass.DxfName+" #"+source.Handle+" → "+(selectable?parent.ObjectClass.DxfName+" #"+parent.Handle+" · "+(ix.Active.Contains(parent)?HgpText.T("layout hiện tại","current layout"):HgpText.T("layout khác","other layout")):HgpText.T("không chọn được (định nghĩa/đối tượng con)","not selectable (definition/subentity)")));}}
                             foreach(var source in refs.Ids){ObjectId parent;if(!ix.Parent.TryGetValue(source,out parent)){rejected++;continue;}if(ix.Active.Contains(parent))output.Add(parent);else outside.Add(parent);}
                         }
                     }tr.Commit();
                 }
                 if(valid==0)ed.WriteMessage(HgpText.T("\nKhông có Block ATT/TEXT/MTEXT hợp lệ trong không gian hiện tại.","\nNo valid attributed block/TEXT/MTEXT in the current space."));if(!diagnostics&&valid>0&&output.Count==valid)ed.WriteMessage(HgpText.T("\nKhông tìm thấy đối tượng liên kết mới; dùng HGP_BASD để xem chi tiết. Chọn Có khi kiểm tra DXF.","\nNo additional linked objects found; run HGP_BASD for diagnostics and choose Yes for the DXF audit."));if(!diagnostics&&tag!=null&&match==0)ed.WriteMessage(HgpText.T("\nKhông tìm thấy TAG; vẫn giữ đối tượng gốc.","\nTAG not found; original target objects remain selected."));if(!diagnostics&&valid>0){ed.SetImpliedSelection(output.ToArray());applied=true;if(Convert.ToInt32(CadApp.GetSystemVariable("PICKFIRST"),CultureInfo.InvariantCulture)==0)ed.WriteMessage(HgpText.T("\nPICKFIRST = 0; bật PICKFIRST để dùng tập chọn.","\nPICKFIRST = 0; enable PICKFIRST to reuse selection."));}
-                ed.WriteMessage("\nHGP BAS C# TEST: "+HgpText.T("đối tượng gốc ","target objects ")+valid+HgpText.T("; đối tượng ","; objects ")+output.Count+"; ATT "+match+HgpText.T("; ATT có link ","; linked attributes ")+linked+"; Field INSERT "+blockFields+HgpText.T("; khác layout ","; other layout ")+outside.Count+"; unresolved "+miss+HgpText.T("; lỗi ","; errors ")+fail+HgpText.T("; loại ","; excluded ")+rejected+".");
+                ed.WriteMessage("\nHGP BAS C# TEST: "+HgpText.T("đối tượng gốc ","target objects ")+valid+HgpText.T("; đối tượng ","; objects ")+output.Count+"; ATT "+match+HgpText.T("; ATT có link ","; linked attributes ")+linked+"; Field INSERT "+blockFields+HgpText.T("; khác layout ","; other layout ")+outside.Count+"; unresolved "+miss+HgpText.T("; lỗi ","; errors ")+fail+HgpText.T("; cảnh báo API đã đối chiếu DXF ","; API warnings verified by DXF ")+warnings+HgpText.T("; loại ","; excluded ")+rejected+".");
                 ed.WriteMessage(graph==null?HgpText.T("\nC# TEST đọc Field code và XData; chưa chứng minh đủ mọi con trỏ DXF 331/97.","\nC# TEST reads field codes and XData; not all DXF 331/97 references are verified."):HgpText.T("\nĐã đọc bằng bản sao DXF tạm, kiểm tra đếm con trỏ 331/97 và Field con. Chưa nghiệm thu AutoCAD thực tế.","\nRead temporary DXF, counting 331/97 references and child fields. Live AutoCAD acceptance pending."));
             }finally{
                 if(!diagnostics&&!applied)try{ed.SetImpliedSelection(prior.Where(id=>!id.IsNull&&id.IsValid&&!id.IsErased&&id.Database==db).ToArray());}catch{ed.WriteMessage(HgpText.T("\nKhông khôi phục được lựa chọn ban đầu.","\nUnable to restore original selection."));}

@@ -48,3 +48,6 @@ CFE picked cell now uses shared visible layer/viewport test and final root owner
 
 ## 0.1.56 TEST
 BAS read-only parser retains verified sibling IDs when one invalid token occurs; DXF path recommended/default Yes, explicit consent retained, incomplete graph preserves managed evidence, index read failures isolated. Actual user failure requires host log.
+
+## 0.1.57 TEST
+TKT sample ATT no-field guard, source LayerId, database-resident style setup and phase diagnostics; BAS no-field guard preserves XData fallback. User eKeyNotFound report requires physical host confirmation.

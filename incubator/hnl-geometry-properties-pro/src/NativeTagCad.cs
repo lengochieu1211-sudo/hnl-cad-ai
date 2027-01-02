@@ -34,7 +34,7 @@ namespace HNL.HGP {
         }
         static TagRect Extents(BlockReference br){var e=br.GeometricExtents;return new TagRect(e.MinPoint.X,e.MinPoint.Y,e.MaxPoint.X,e.MaxPoint.Y);}
         static void WriteAttribute(Database db,Transaction tr,AttributeReference a,TktCell cell){
-            if(!a.GetField().IsNull){a.RemoveField();if(!a.GetField().IsNull)throw new InvalidOperationException(HgpText.T("Không thể bỏ Field mặc định trên ATT mới.","Unable to remove default field from new attribute."));}
+            if(a.HasFields&&!a.GetField().IsNull){a.RemoveField();if(a.HasFields&&!a.GetField().IsNull)throw new InvalidOperationException(HgpText.T("Không thể bỏ Field mặc định trên ATT mới.","Unable to remove default field from new attribute."));}
             if(cell.Field==null){a.TextString=cell.Text;if(a.IsMTextAttribute)a.UpdateMTextAttribute();return;}
             using(var field=new Field(cell.Field)){field.Evaluate((int)FieldEvaluationContext.Preview,db);if(field.EvaluationStatus.Status!=FieldEvaluationStatus.Success)throw new InvalidOperationException(HgpText.T("Không xác minh được Field ký hiệu ","Unable to verify annotation field ")+a.Tag);ObjectId fid=a.SetField(field);if(fid.IsNull||a.GetField()!=fid)throw new InvalidOperationException(HgpText.T("Field ATT chưa gắn đúng.","Attribute field was not attached correctly."));tr.AddNewlyCreatedDBObject(field,true);if(a.IsMTextAttribute)a.UpdateMTextAttribute();}
         }
@@ -47,10 +47,10 @@ namespace HNL.HGP {
             for(int i=0;i<plan.RowKeys.Length;i++){var row=byKey[plan.RowKeys[i]];if(row.IsText)continue;
                 if(!layerTable.Has(row.Layer)||((LayerTableRecord)tr.GetObject(layerTable[row.Layer],OpenMode.ForRead)).IsLocked)throw new InvalidOperationException(HgpText.T("Layer nguồn không ghi được ký hiệu: ","Cannot write annotation to source layer: ")+row.Layer);
                 using(var br=new BlockReference(row.HasCenter?new Point3d(row.X,row.Y,0):fallback,defId)){
-                    br.SetDatabaseDefaults(db);br.Layer=row.Layer;space.AppendEntity(br);tr.AddNewlyCreatedDBObject(br,true);var references=new Dictionary<string,ObjectId>(StringComparer.Ordinal);
+                    br.SetDatabaseDefaults(db);space.AppendEntity(br);tr.AddNewlyCreatedDBObject(br,true);br.LayerId=layerTable[row.Layer];var references=new Dictionary<string,ObjectId>(StringComparer.Ordinal);
                     foreach(var ad in defs)using(var at=new AttributeReference()){at.SetAttributeFromBlock(ad,br.BlockTransform);br.AttributeCollection.AppendAttribute(at);tr.AddNewlyCreatedDBObject(at,true);var col=required.FirstOrDefault(c=>string.Equals(c.Tag,at.Tag,StringComparison.OrdinalIgnoreCase));if(col==null)continue;int ci=Array.FindIndex(plan.Columns,x=>x.Id==col.Id);bool q=col.Id=="DT"||col.Id=="CD"||col.Id=="TT";
                         // Geometry quantity ATT is linked even when the table itself is static. Missing quantities leave sample defaults intact.
-                        if(!q||!string.IsNullOrWhiteSpace(fieldPlan.Rows[i][ci].Text)||sample==null)WriteAttribute(db,tr,at,q?fieldPlan.Rows[i][ci]:new TktCell(plan.Rows[i][ci].Text));
+                        try{if(!q||!string.IsNullOrWhiteSpace(fieldPlan.Rows[i][ci].Text)||sample==null)WriteAttribute(db,tr,at,q?fieldPlan.Rows[i][ci]:new TktCell(plan.Rows[i][ci].Text));}catch(Autodesk.AutoCAD.Runtime.Exception ex){throw new InvalidOperationException(HgpText.T("Ký hiệu dòng ","Annotation row ")+(i+1)+" · TAG "+at.Tag+": "+ex.ErrorStatus,ex);}
                         references.Add(col.Id,at.ObjectId);}
                     br.RecordGraphicsModified(true);var rect=Extents(br);var pos=TagPlacement.Place(rect,occupy,h);if(pos.X!=0||pos.Y!=0)br.TransformBy(Matrix3d.Displacement(new Vector3d(pos.X,pos.Y,0)));var actual=Extents(br);double gap=Math.Max(.85*h,.01);if(occupy.Any(x=>!actual.Clear(x,gap-1e-8*Math.Max(1,h))))throw new InvalidOperationException(HgpText.T("Không xác minh được khoảng cách ký hiệu; toàn bộ giao dịch hủy.","Unable to verify annotation spacing; entire transaction rolled back."));occupy.Add(actual);result.Add(row.Key,references);
                 }
