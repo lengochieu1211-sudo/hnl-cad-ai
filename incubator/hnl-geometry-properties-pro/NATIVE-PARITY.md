@@ -51,3 +51,6 @@ BAS read-only parser retains verified sibling IDs when one invalid token occurs;
 
 ## 0.1.57 TEST
 TKT sample ATT no-field guard, source LayerId, database-resident style setup and phase diagnostics; BAS no-field guard preserves XData fallback. User eKeyNotFound report requires physical host confirmation.
+
+## 0.1.58 TEST
+BAS/BASC direct aliases and HGP palette wrapper use Modal/UsePickSet/Redraw for selection persistence, check current implied pickset before success, first-cell managed/ActiveX compatibility fallback, independently read Field metadata/code/children; preserve original native-only INSERT root, no hidden legacy execution. TKT BTBL now refuses creation on typed formula errors and excludes Attribute-less INSERT in mixed/exact mode. See AUDIT-0.1.58.md; AutoCAD host verification pending; not 100% parity.

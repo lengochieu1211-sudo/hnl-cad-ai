@@ -46,6 +46,7 @@ namespace HNL.HGP {
             }
             else if(w.AnnotationRequested!=0){if(w.AnnotationRequested==2){tagSample=NativeTagCad.SelectSample(doc);if(tagSample==null)return;}annotation=new BlockAnnotationWindow(src,w,tagSample==null?null:tagSample.Attributes,tagSample==null?"":tagSample.Name,dark);CadApp.ShowModalWindow(annotation);if(annotation.SavedConfig!=null)memory.Config=annotation.SavedConfig;if(!annotation.Confirmed||annotation.Plan==null)return;if(!annotation.UseSample)tagSample=null;plan=annotation.Plan;}
             else if(!w.Confirmed||plan==null)return;
+            if(plan.FormulaErrors>0)throw new InvalidOperationException(HgpText.T("Còn công thức lỗi; chưa tạo bảng.","Formula errors remain; table not created."));
             var pos=ed.GetPoint(HgpText.T("\nChọn vị trí bảng: ","\nChoose table position: "));if(pos.Status!=PromptStatus.OK)return;
             var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);List<string> freshStyles;var fresh=ReadSource(db,ids,out freshStyles);if(!TktSnapshot.Same(src,fresh))throw new InvalidOperationException(HgpText.T("Nguồn đã thay đổi sau xem trước; chạy lại.","Source changed after preview. Run again."));
             // All generated annotations, style, table and Fields share one transaction; original entities untouched.

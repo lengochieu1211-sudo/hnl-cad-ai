@@ -110,7 +110,7 @@ namespace HNL.HGP
             var initial=ed.SelectImplied();if(initial.Status==PromptStatus.OK&&initial.Value!=null){ids.Clear();foreach(var id in initial.Value.GetObjectIds())ids.Add(id);if(ReferenceEquals(doc,viewDoc))PaintPalette(doc);}ShowPalette(doc);
         }
 #endif
-        [CommandMethod("HGP",CommandFlags.Modal|CommandFlags.UsePickSet)]
+        [CommandMethod("HGP",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)]
         public void Open(){
             var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;
 #if HGP_NATIVE_ONLY
@@ -185,12 +185,12 @@ namespace HNL.HGP
         [CommandMethod("HGP_CFS",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFS(){Direct("CFS");}
         [CommandMethod("HGP_CFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFM(){Direct("CFM");}
         [CommandMethod("HGP_APFIELD",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunAPFIELD(){Direct("APFIELD");}
-        [CommandMethod("HGP_HNLATTSEL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunHNLATTSEL(){Direct("HNLATTSEL");}
-        [CommandMethod("HGP_BASC",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunBASC(){Direct("BASC");}
-        [CommandMethod("HGP_NATIVE_BASC",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeBASC(){Direct("BASC");}
-        [CommandMethod("HGP_BASD",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunBASD(){Direct("BASD");}
-        [CommandMethod("HGP_BAS",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunBAS(){Direct("BAS");}
-        [CommandMethod("HGP_HNLSEL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunHNLSEL(){Direct("HNLSEL");}
+        [CommandMethod("HGP_HNLATTSEL",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunHNLATTSEL(){Direct("HNLATTSEL");}
+        [CommandMethod("HGP_BASC",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunBASC(){Direct("BASC");}
+        [CommandMethod("HGP_NATIVE_BASC",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeBASC(){Direct("BASC");}
+        [CommandMethod("HGP_BASD",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunBASD(){Direct("BASD");}
+        [CommandMethod("HGP_BAS",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunBAS(){Direct("BAS");}
+        [CommandMethod("HGP_HNLSEL",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunHNLSEL(){Direct("HNLSEL");}
         [CommandMethod("HGP_LFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunLFM(){Direct("LFM");}
         [CommandMethod("HGP_LF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunLF(){Direct("LF");}
         [CommandMethod("HGP_AFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunAFM(){Direct("AFM");}
@@ -207,10 +207,10 @@ namespace HNL.HGP
         [CommandMethod("HGP_NATIVE_LF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeLF(){NativeMeasure(FieldMeasure.LengthConverted);}
         [CommandMethod("HGP_NATIVE_LFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeLFM(){NativeMeasure(FieldMeasure.LengthRaw);}
         [CommandMethod("HGP_NATIVE_BF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeBF(){NativeMeasure(FieldMeasure.BlockCount);}
-        [CommandMethod("HGP_NATIVE_BAS",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeBAS(){NativeSelect(false);}
-        [CommandMethod("HGP_NATIVE_HNLATTSEL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeHNLATTSEL(){NativeSelect(false);}
-        [CommandMethod("HGP_NATIVE_HNLSEL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeHNLSEL(){NativeSelect(false);}
-        [CommandMethod("HGP_NATIVE_BASD",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeBASD(){NativeSelect(true);}
+        [CommandMethod("HGP_NATIVE_BAS",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeBAS(){NativeSelect(false);}
+        [CommandMethod("HGP_NATIVE_HNLATTSEL",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeHNLATTSEL(){NativeSelect(false);}
+        [CommandMethod("HGP_NATIVE_HNLSEL",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeHNLSEL(){NativeSelect(false);}
+        [CommandMethod("HGP_NATIVE_BASD",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeBASD(){NativeSelect(true);}
         static void NativeAudit(string entry){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{NativeFieldAuditCad.Run(doc,entry);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP C# TEST: "+ex.Message);}}
         [CommandMethod("HGP_NATIVE_CFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeCFM(){NativeAudit("CFM");}
         [CommandMethod("HGP_NATIVE_APFIELD",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeAPFIELD(){NativeAudit("APFIELD");}

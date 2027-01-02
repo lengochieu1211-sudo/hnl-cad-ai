@@ -86,10 +86,10 @@ namespace HNL.HGP {
         public TktColumn(string id,string header,string custom="",bool formula=false,string tag=""){Id=id;Header=header;Custom=custom??"";Formula=formula;Tag=tag??"";}
     }
     public sealed class TktCell {
-        public readonly string Text,Field;public TktCell(string text,string field=null){Text=text??"";Field=field;}
+        public readonly string Text,Field;public readonly bool FormulaError;public TktCell(string text,string field=null,bool formulaError=false){Text=text??"";Field=field;FormulaError=formulaError;}
     }
     public sealed class TktTablePlan {
-        public readonly TktColumn[] Columns;public readonly TktCell[][] Rows;public readonly TktCell[] Total;public readonly string Title;public readonly bool HasTotal,LinkNames;public readonly string[] RowKeys,Names;
+        public readonly TktColumn[] Columns;public readonly TktCell[][] Rows;public readonly TktCell[] Total;public readonly string Title;public readonly bool HasTotal,LinkNames;public readonly string[] RowKeys,Names;public int FormulaErrors{get{return Rows.SelectMany(row=>row).Count(cell=>cell.FormulaError);}}
         public TktTablePlan(TktColumn[] cols,TktCell[][] rows,TktCell[] total,string title="BẢNG THỐNG KÊ",bool hasTotal=true,string[] rowKeys=null,string[] names=null,bool linkNames=false){Columns=cols;Rows=rows;Total=total;Title=title;HasTotal=hasTotal;RowKeys=rowKeys;Names=names;LinkNames=linkNames;}
     }
     public static class TktTable {
