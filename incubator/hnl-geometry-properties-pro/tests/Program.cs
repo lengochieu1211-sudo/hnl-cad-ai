@@ -338,7 +338,7 @@ static class Program {
 #else
         Require(!missing.LegacyEnabled&&missing.Current!=null,"missing payload gates original but native totals usable");
 #endif
-        Save(missing,Path.Combine(dest,"HGP-payload-missing.png"));missing.Close();app.Shutdown();
+        Save(missing,Path.Combine(dest,"HGP-payload-missing.png"));missing.Close();
         // Real WPF windows at both minimum and usual dimensions. DPI render is evidence, not an OS-DPI host test.
         foreach(var uiSkin in HgpSkins.Names)foreach(bool uiDark in new[]{false,true})foreach(bool uiEnglish in new[]{false,true}){
             HgpText.Set(uiEnglish);HgpSkins.Current=uiSkin;string uiKey=uiSkin.Replace(" ","-")+"-"+(uiDark?"dark":"light")+"-"+(uiEnglish?"en":"vi");
@@ -356,7 +356,7 @@ static class Program {
             var uiBt=new BlockTableWindow(bs,uiDark);AuditSizes(uiBt,dest,uiKey+"-BTBL",720,460,1000,690,true);
             foreach(string uiEntry in new[]{"CFM","CFE","CFA","CFL","CFB","CFS","APFIELD"}){var uiFm=new FieldAuditWindow(uiEntry,uiDark);AuditSizes(uiFm,dest,uiKey+"-"+uiEntry,510,420,610,670,true);}
             var uiRepair=new RepairPlanWindow(new[]{slotA,slotB},0,true,uiDark);AuditSizes(uiRepair,dest,uiKey+"-CFE-repair",620,420,830,560,true);
-        }HgpText.Set(false);HgpSkins.Current=HgpSkins.Names[0];
+        }HgpText.Set(false);HgpSkins.Current=HgpSkins.Names[0];app.Shutdown();
         Console.WriteLine("HGP core + native WPF "+checks+"/"+checks+" PASS");Console.WriteLine(BuildInfo.Title);return 0;
     }
     [StructLayout(LayoutKind.Sequential)] struct WinRect {public int Left,Top,Right,Bottom;}
