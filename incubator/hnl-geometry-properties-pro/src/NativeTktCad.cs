@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Diagnostics;
 using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
@@ -8,6 +9,20 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using CadApp=Autodesk.AutoCAD.ApplicationServices.Application;
 namespace HNL.HGP {
+    internal sealed class TktPerfTrace {
+        readonly Stopwatch watch=Stopwatch.StartNew(),phase=Stopwatch.StartNew();readonly List<string> phases=new List<string>();
+        internal int Annotations,Attributes,AttributeFields,TableFields,CellCount,WidthCalls,HeightCalls,WidthHits,HeightHits;internal long CollisionChecks;
+        internal void Start(){phase.Restart();}
+        internal void Mark(string label){phases.Add(label+"="+phase.Elapsed.TotalMilliseconds.ToString("F0",CultureInfo.InvariantCulture)+" ms");phase.Restart();}
+        internal void Measure(TktTextMeasureCache cache){WidthCalls+=cache.WidthCalls;HeightCalls+=cache.HeightCalls;WidthHits+=cache.WidthHits;HeightHits+=cache.HeightHits;}
+        internal void Report(Editor ed,int source,TktTablePlan plan,long snapshot,long preview,long fresh,bool success){
+            ed.WriteMessage(HgpText.T("\nTKT thời gian (không tính thời gian người dùng chọn): ","\nTKT timings (excluding user interaction): ")+
+                HgpText.T("nguồn ","source ")+source+" · "+plan.Rows.Length+HgpText.T(" dòng / "," rows / ")+plan.Columns.Length+HgpText.T(" cột · "," columns · ")+
+                HgpText.T("đọc nguồn ","source read ")+snapshot+" ms · "+HgpText.T("xem trước ","preview ")+preview+" ms · "+HgpText.T("đối chiếu lại ","fresh validation ")+fresh+" ms · "+
+                string.Join(" | ",phases)+" · "+HgpText.T("tạo thực tế ","actual creation ")+watch.ElapsedMilliseconds+" ms"+(success?"":HgpText.T(" (đã hủy)"," (rolled back)")));
+            ed.WriteMessage(HgpText.T("\nTKT khối lượng xử lý: ","\nTKT workload: ")+Annotations+HgpText.T(" ký hiệu, "," annotations, ")+Attributes+" ATT, "+AttributeFields+HgpText.T(" Field ATT, "," attribute fields, ")+TableFields+HgpText.T(" Field bảng, "," table fields, ")+CellCount+HgpText.T(" ô dữ liệu, "," data cells, ")+WidthCalls+"/"+HeightCalls+HgpText.T(" đo chữ thực, "," actual text measurements, ")+(WidthHits+HeightHits)+HgpText.T(" lần dùng lại số đo, "," cached measurements, ")+CollisionChecks+HgpText.T(" kiểm tra khoảng cách."," spacing comparisons."));
+        }
+    }
     internal static class NativeTktCad {
         sealed class ConfigMemory {public TktConfig Config=TktConfig.Defaults();}
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Database,ConfigMemory> configs=new System.Runtime.CompilerServices.ConditionalWeakTable<Database,ConfigMemory>();
@@ -71,7 +86,7 @@ namespace HNL.HGP {
             try{
                 ClearPick(doc);
                 while(Active(doc)){
-                    List<string> styles;var mainSource=Snapshot(db,ref mainIds,out styles);
+                    List<string> styles;var sourceClock=Stopwatch.StartNew();var mainSource=Snapshot(db,ref mainIds,out styles);long sourceMs=sourceClock.ElapsedMilliseconds;
                     if(initial&&measuredSource!=null)ed.WriteMessage(HgpText.T("\nTKT · Đã tiếp nhận ","\nTKT · Received ")+mainSource.Count+HgpText.T(" đối tượng hợp lệ từ bảng đo HGP."," valid measured objects from HGP."));
                     initial=false;
                     var w=new TktNativeWindow(mainSource,dark,styles,config);ShowHighlighted(doc,mainIds,w);
@@ -83,9 +98,9 @@ namespace HNL.HGP {
                         if(w.ExcelRequested){ClearPick(doc);NativeExcelCad.Run(doc);continue;}
                         // BTBL has a separate working pickset; rescan must never
                         // replace the geometry measured on the main TKT screen.
-                        var ids=mainIds.ToList();var src=mainSource;TktTablePlan plan=w.Plan;BlockAnnotationWindow annotation=null;TagSample tagSample=null;
+                        var ids=mainIds.ToList();var src=mainSource;long previewMs=w.LastBuildMilliseconds;TktTablePlan plan=w.Plan;BlockAnnotationWindow annotation=null;TagSample tagSample=null;
                         if(w.BlockTableRequested){
-                            ids=ids.Where(id=>id.ObjectClass.DxfName=="INSERT").ToList();src=Snapshot(db,ref ids,out styles);TktSource external=null;var btConfig=config.Clone();
+                            ids=ids.Where(id=>id.ObjectClass.DxfName=="INSERT").ToList();sourceClock.Restart();src=Snapshot(db,ref ids,out styles);sourceMs+=sourceClock.ElapsedMilliseconds;TktSource external=null;var btConfig=config.Clone();
                             string saved=btConfig.String("*BTTEMPLATENAME*");
                             var eligible=TktBlockTable.AttributedRows(src);
                             if(!eligible.Any()||!string.IsNullOrEmpty(saved)&&!eligible.Any(r=>string.Equals(r.BlockName,saved,StringComparison.OrdinalIgnoreCase))){
@@ -105,14 +120,14 @@ namespace HNL.HGP {
                                     var sel=Pick(doc,2,new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"INSERT"),new TypedValue(66,1)}));
                                     if(sel.Status==PromptStatus.OK&&sel.Value!=null){
                                         var candidate=TktSessionPolicy.ChangeSelection(ids,sel.Value.GetObjectIds(),2,true).ToList();
-                                        var candidateSource=Snapshot(db,ref candidate,out styles);TktSource[] accepted;
+                                        sourceClock.Restart();var candidateSource=Snapshot(db,ref candidate,out styles);sourceMs+=sourceClock.ElapsedMilliseconds;TktSource[] accepted;
                                         if(TktBlockTable.TryRescan(candidateSource,out accepted)){
                                             var keys=new HashSet<string>(accepted.Select(r=>r.Key),StringComparer.Ordinal);
                                             ids=candidate.Where(id=>keys.Contains(id.Handle.ToString())).ToList();src=accepted.ToList();
                                         }else ed.WriteMessage(HgpText.T("\nKhông có Block có Attribute; giữ nguồn và mẫu trước đó.","\nNo attributed blocks; previous source and sample retained."));
                                     }continue;}
                                 if(blockWindow.SavedOnly||blockWindow.Confirmed&&blockWindow.Plan!=null){config=btConfig.Clone();memory.Config=config.Clone();}
-                                if(blockWindow.Confirmed&&blockWindow.Plan!=null){plan=blockWindow.Plan;createBt=true;}
+                                if(blockWindow.Confirmed&&blockWindow.Plan!=null){plan=blockWindow.Plan;previewMs=blockWindow.LastBuildMilliseconds;createBt=true;}
                                 break;
                             }
                             if(!createBt)continue;
@@ -133,12 +148,12 @@ namespace HNL.HGP {
                                     var sel=Pick(doc,annotation.SelectionAction);
                                     if(sel.Status==PromptStatus.OK&&sel.Value!=null){
                                         ids=TktSessionPolicy.ChangeSelection(ids,sel.Value.GetObjectIds(),annotation.SelectionAction,true).ToList();
-                                        src=Snapshot(db,ref ids,out styles);mainIds=ids.ToList();if(updateMeasured!=null)updateMeasured(mainIds.ToArray());
+                                        sourceClock.Restart();src=Snapshot(db,ref ids,out styles);sourceMs+=sourceClock.ElapsedMilliseconds;mainIds=ids.ToList();if(updateMeasured!=null)updateMeasured(mainIds.ToArray());
                                     }continue;
                                 }
                                 if(annotation.SampleRequested){ClearPick(doc);var picked=NativeTagCad.SelectSample(doc);if(picked!=null)tagSample=picked;continue;}
                                 if(annotation.SavedOnly||annotation.Confirmed&&annotation.Plan!=null){config=annoConfig.Clone();memory.Config=config.Clone();}
-                                if(annotation.Confirmed&&annotation.Plan!=null){plan=annotation.Plan;createAnnotation=true;}
+                                if(annotation.Confirmed&&annotation.Plan!=null){plan=annotation.Plan;previewMs=annotation.LastBuildMilliseconds;createAnnotation=true;}
                                 break;
                             }
                             if(!createAnnotation)continue;
@@ -147,9 +162,9 @@ namespace HNL.HGP {
                         if(plan.FormulaErrors>0)throw new InvalidOperationException(HgpText.T("Còn công thức lỗi; chưa tạo bảng.","Formula errors remain; table not created."));
                         ClearPick(doc);var pos=ed.GetPoint(HgpText.T("\nChọn vị trí bảng: ","\nChoose table position: "));if(pos.Status!=PromptStatus.OK)continue;
                         if(!Active(doc))return;
-                        var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);List<string> freshStyles;var fresh=ReadSource(db,ids,out freshStyles);
+                        var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);List<string> freshStyles;sourceClock.Restart();var fresh=ReadSource(db,ids,out freshStyles);
                         if(!TktSnapshot.Same(src,fresh))throw new InvalidOperationException(HgpText.T("Nguồn đã thay đổi sau xem trước; chạy lại.","Source changed after preview. Run again."));
-                        CheckUndo();CreateTable(doc,w,ids,src,plan,annotation,tagSample,point);
+                        long freshMs=sourceClock.ElapsedMilliseconds;CheckUndo();CreateTable(doc,w,ids,src,plan,annotation,tagSample,point,sourceMs,previewMs,freshMs);
                     }catch(System.Exception ex){
                         if(!Active(doc))return;
                         ed.WriteMessage("\nHGP TKT: "+ex.Message);
@@ -159,34 +174,37 @@ namespace HNL.HGP {
                 }
             }finally{try{ClearPick(doc);}catch(System.Exception ex){if(Active(doc))ed.WriteMessage("\nHGP TKT: "+ex.Message);}}
         }
-        static void CreateTable(Document doc,TktNativeWindow w,List<ObjectId> ids,List<TktSource> src,TktTablePlan plan,BlockAnnotationWindow annotation,TagSample tagSample,Point3d point){
-            var db=doc.Database;var ed=doc.Editor;
+        static void CreateTable(Document doc,TktNativeWindow w,List<ObjectId> ids,List<TktSource> src,TktTablePlan plan,BlockAnnotationWindow annotation,TagSample tagSample,Point3d point,long sourceMs,long previewMs,long freshMs){
+            var db=doc.Database;var ed=doc.Editor;var perf=new TktPerfTrace();ed.WriteMessage(HgpText.T("\nTKT: đang tạo ","\nTKT: creating ")+plan.Rows.Length+HgpText.T(" dòng; giữ nguyên Field và UNDO."," rows; retaining fields and UNDO."));
             // All generated annotations, style, table and Fields share one transaction; original entities untouched.
             string phase=HgpText.T("kiểm tra nguồn","verify source");try{using(var tr=db.TransactionManager.StartTransaction()){
                 foreach(var id in ids)if(id.IsNull||!id.IsValid||id.IsErased||id.Database!=db)throw new InvalidOperationException(HgpText.T("Nguồn đã thay đổi; tạo lại bản xem trước.","Source changed. Rebuild preview."));
                 var space=(BlockTableRecord)tr.GetObject(db.CurrentSpaceId,OpenMode.ForWrite);
                 var styleTable=(TextStyleTable)tr.GetObject(db.TextStyleTableId,OpenMode.ForRead);if(!styleTable.Has(w.StyleName))throw new InvalidOperationException(HgpText.T("Kiểu chữ đã đổi; chọn lại.","Text style changed. Select again."));ObjectId textStyle=styleTable[w.StyleName];
-                phase=HgpText.T("tạo ký hiệu","create annotations");var names=new Dictionary<string,ObjectId>(StringComparer.Ordinal);Dictionary<string,Dictionary<string,ObjectId>> tagRefs=null;if(annotation!=null)tagRefs=NativeTagCad.Create(db,tr,space,src.ToArray(),annotation.AnnotationColumns,plan,annotation.FieldPlan,tagSample,point,w.ObjectHeight,textStyle);else if(plan.RowKeys!=null){var byKey=src.ToDictionary(x=>x.Key,StringComparer.Ordinal);for(int i=0;i<plan.RowKeys.Length;i++){var row=byKey[plan.RowKeys[i]];if(row.IsText)continue;using(var note=new MText()){note.SetDatabaseDefaults(db);note.TextStyleId=textStyle;note.TextHeight=w.ObjectHeight;note.Attachment=AttachmentPoint.MiddleCenter;note.Location=row.HasCenter?new Point3d(row.X,row.Y,0):point;note.Width=0;note.Contents=EscapeMText(plan.Names[i]);space.AppendEntity(note);tr.AddNewlyCreatedDBObject(note,true);names.Add(row.Key,note.ObjectId);}}}
-                phase=HgpText.T("tạo kiểu bảng","create table style");ObjectId styleId;
+                perf.Mark(HgpText.T("kiểm tra nguồn","source validation"));phase=HgpText.T("tạo ký hiệu","create annotations");var names=new Dictionary<string,ObjectId>(StringComparer.Ordinal);Dictionary<string,Dictionary<string,ObjectId>> tagRefs=null;if(annotation!=null)tagRefs=NativeTagCad.Create(db,tr,space,src.ToArray(),annotation.AnnotationColumns,plan,annotation.FieldPlan,tagSample,point,w.ObjectHeight,textStyle,perf);else if(plan.RowKeys!=null){var byKey=src.ToDictionary(x=>x.Key,StringComparer.Ordinal);for(int i=0;i<plan.RowKeys.Length;i++){var row=byKey[plan.RowKeys[i]];if(row.IsText)continue;using(var note=new MText()){note.SetDatabaseDefaults(db);note.TextStyleId=textStyle;note.TextHeight=w.ObjectHeight;note.Attachment=AttachmentPoint.MiddleCenter;note.Location=row.HasCenter?new Point3d(row.X,row.Y,0):point;note.Width=0;note.Contents=EscapeMText(plan.Names[i]);space.AppendEntity(note);tr.AddNewlyCreatedDBObject(note,true);names.Add(row.Key,note.ObjectId);perf.Annotations++;}}}
+                perf.Mark(HgpText.T("ký hiệu","annotations"));phase=HgpText.T("tạo kiểu bảng","create table style");ObjectId styleId;
                 using(var style=new TableStyle()){var dict=(DBDictionary)tr.GetObject(db.TableStyleDictionaryId,OpenMode.ForRead);string styleName=TktResourceNames.Next("TKT_STYLE_V101_",name=>dict.Contains(name));styleId=style.PostTableStyleToDatabase(db,styleName);tr.AddNewlyCreatedDBObject(style,true);style.SetTextStyle(textStyle,7);style.SetTextHeight(w.TableHeight,7);style.SetAlignment(CellAlignment.MiddleCenter,7);}
-                phase=HgpText.T("khởi tạo bảng","initialize table");using(var table=new Table()){
-                    table.SetDatabaseDefaults(db);table.TableStyle=styleId;table.Position=point;table.SetSize(plan.Rows.Length+(plan.HasTotal?3:2),plan.Columns.Length);double h=w.TableHeight;table.SetRowHeight(h*2.0);table.SetColumnWidth(h*16.0);
+                perf.Mark(HgpText.T("kiểu bảng","table style"));phase=HgpText.T("khởi tạo bảng","initialize table");using(var table=new Table()){
+                    table.SetDatabaseDefaults(db);table.SuppressRegenerateTable(true);try{table.TableStyle=styleId;table.Position=point;table.SetSize(plan.Rows.Length+(plan.HasTotal?3:2),plan.Columns.Length);double h=w.TableHeight;table.SetRowHeight(h*2.0);table.SetColumnWidth(h*16.0);
                     space.AppendEntity(table);tr.AddNewlyCreatedDBObject(table,true);table.Cells[0,0].TextString=plan.Title;
-                    for(int c=0;c<plan.Columns.Length;c++){table.Cells[1,c].TextString=plan.Columns[c].Header;for(int r=0;r<plan.Rows.Length;r++){var cell=plan.Rows[r][c];ObjectId nid;if(plan.LinkNames&&plan.Columns[c].Id=="TEN"&&names.TryGetValue(plan.RowKeys[r],out nid))cell=new TktCell(cell.Text,TextReference(nid));Dictionary<string,ObjectId> refs;string colId=plan.Columns[c].Id;if(plan.LinkNames&&tagRefs!=null&&(colId=="STT"||colId=="TEN"||colId.StartsWith("CUST",StringComparison.Ordinal))&&tagRefs.TryGetValue(plan.RowKeys[r],out refs)&&refs.TryGetValue(colId,out nid))cell=new TktCell(cell.Text,TextReference(nid));phase=HgpText.T("ghi ô bảng ","write table cell ")+(r+3)+":"+(c+1);WriteCell(db,tr,table,r+2,c,cell);}if(plan.HasTotal)WriteCell(db,tr,table,plan.Rows.Length+2,c,plan.Total[c]);}
-                    phase=HgpText.T("căn kích thước bảng","fit table");FitTable(db,table,plan,h,textStyle);table.GenerateLayout();
-                }tr.Commit();
+                    for(int c=0;c<plan.Columns.Length;c++){table.Cells[1,c].TextString=plan.Columns[c].Header;for(int r=0;r<plan.Rows.Length;r++){var cell=plan.Rows[r][c];ObjectId nid;if(plan.LinkNames&&plan.Columns[c].Id=="TEN"&&names.TryGetValue(plan.RowKeys[r],out nid))cell=new TktCell(cell.Text,TextReference(nid));Dictionary<string,ObjectId> refs;string colId=plan.Columns[c].Id;if(plan.LinkNames&&tagRefs!=null&&(colId=="STT"||colId=="TEN"||colId.StartsWith("CUST",StringComparison.Ordinal))&&tagRefs.TryGetValue(plan.RowKeys[r],out refs)&&refs.TryGetValue(colId,out nid))cell=new TktCell(cell.Text,TextReference(nid));phase=HgpText.T("ghi ô bảng ","write table cell ")+(r+3)+":"+(c+1);WriteCell(db,tr,table,r+2,c,cell);perf.CellCount++;if(cell.Field!=null)perf.TableFields++;}if(plan.HasTotal){WriteCell(db,tr,table,plan.Rows.Length+2,c,plan.Total[c]);perf.CellCount++;if(plan.Total[c].Field!=null)perf.TableFields++;}}
+                    perf.Mark(HgpText.T("ghi ô và kiểm Field","write cells and verify fields"));phase=HgpText.T("căn kích thước bảng","fit table");FitTable(db,table,plan,h,textStyle,perf);perf.Mark(HgpText.T("căn bảng","fit table"));
+                    }finally{table.SuppressRegenerateTable(false);}
+                    phase=HgpText.T("tạo bố cục bảng","generate table layout");table.GenerateLayout();perf.Mark(HgpText.T("tạo bố cục","generate layout"));
+                }tr.Commit();perf.Mark(HgpText.T("lưu giao dịch","commit"));
             }
-            }catch(System.Exception ex){throw new InvalidOperationException("TKT · "+phase+": "+ex.Message+HgpText.T(" (giao dịch đã hủy)."," (transaction rolled back)."),ex);}
-            ed.Regen();ed.WriteMessage(HgpText.T("\nHGP TKT C# TEST: đã tạo bảng riêng.","\nHGP TKT C# TEST: separate table created."));
+            }catch(System.Exception ex){perf.Mark(phase);perf.Report(ed,src.Count,plan,sourceMs,previewMs,freshMs,false);throw new InvalidOperationException("TKT · "+phase+": "+ex.Message+HgpText.T(" (giao dịch đã hủy)."," (transaction rolled back)."),ex);}
+            ed.Regen();perf.Mark(HgpText.T("làm mới CAD","CAD regen"));perf.Report(ed,src.Count,plan,sourceMs,previewMs,freshMs,true);ed.WriteMessage(HgpText.T("\nHGP TKT C# TEST: đã tạo bảng riêng.","\nHGP TKT C# TEST: separate table created."));
         }
         static string EscapeMText(string s){return (s??"").Replace("\\","\\\\").Replace("{","\\{").Replace("}","\\}").Replace("\r","").Replace("\n","\\P");}
         static string TextReference(ObjectId id){return "%<\\AcObjProp Object(%<\\_ObjId "+unchecked((ulong)id.OldIdPtr.ToInt64()).ToString(CultureInfo.InvariantCulture)+">%).TextString>%";}
         internal static double TextWidth(Database db,string text,double h,ObjectId style){using(var m=new MText()){m.SetDatabaseDefaults(db);m.TextStyleId=style;m.TextHeight=h;m.Width=0;m.Contents=EscapeMText(text);try{double w=m.ActualWidth;if(!double.IsNaN(w)&&!double.IsInfinity(w)&&w>=0)return w;}catch{}}return Math.Max(1,(text??"").Length)*h*0.8;}
         static double TextHeight(Database db,string text,double h,double width,ObjectId style){using(var m=new MText()){m.SetDatabaseDefaults(db);m.TextStyleId=style;m.TextHeight=h;m.Width=Math.Max(h,width-1.6*h);m.Contents=EscapeMText(text);try{double v=m.ActualHeight;if(!double.IsNaN(v)&&!double.IsInfinity(v)&&v>=0)return Math.Max(1.25*h,v)+1.15*h;}catch{}}return h*(1.15+1.25*Math.Max(1,Math.Ceiling(TextWidth(db,text,h,style)/Math.Max(h,width-1.6*h))));}
-        static void FitTable(Database db,Table table,TktTablePlan plan,double h,ObjectId style){
-            var widths=new double[plan.Columns.Length];for(int c=0;c<widths.Length;c++){var col=plan.Columns[c];double min=col.Id=="STT"?5:col.Id=="LAYER"?8:col.Id=="DT"||col.Id=="CD"||col.Id=="TT"?10:9;double max=col.Id=="STT"?8.5:col.Id=="LAYER"?23:col.Id=="TEN"?26:col.Id=="DT"||col.Id=="CD"||col.Id=="TT"?19:25;double w=TextWidth(db,col.Header,h,style);foreach(var row in plan.Rows)w=Math.Max(w,TextWidth(db,row[c].Text,h,style));if(plan.HasTotal)w=Math.Max(w,TextWidth(db,plan.Total[c].Text,h,style));table.SetColumnWidth(c,Math.Max(min*h,Math.Min(max*h,w+1.6*h)));widths[c]=table.Columns[c].Width;}
-            table.SetRowHeight(0,Math.Max(h*3,TextHeight(db,plan.Title,h,widths.Sum(),style)));double hh=2.75*h;for(int c=0;c<widths.Length;c++)hh=Math.Max(hh,TextHeight(db,plan.Columns[c].Header,h,widths[c],style));table.SetRowHeight(1,hh);
-            for(int r=0;r<plan.Rows.Length+(plan.HasTotal?1:0);r++){var row=r==plan.Rows.Length?plan.Total:plan.Rows[r];double height=(r==plan.Rows.Length?2.6:2.4)*h;for(int c=0;c<widths.Length;c++)height=Math.Max(height,TextHeight(db,row[c].Text,h,widths[c],style));table.SetRowHeight(r+2,height);}
+        static void FitTable(Database db,Table table,TktTablePlan plan,double h,ObjectId style,TktPerfTrace perf){
+            var measure=new TktTextMeasureCache(text=>TextWidth(db,text,h,style),(text,width)=>TextHeight(db,text,h,width,style));
+            var widths=new double[plan.Columns.Length];for(int c=0;c<widths.Length;c++){var col=plan.Columns[c];double min=col.Id=="STT"?5:col.Id=="LAYER"?8:col.Id=="DT"||col.Id=="CD"||col.Id=="TT"?10:9;double max=col.Id=="STT"?8.5:col.Id=="LAYER"?23:col.Id=="TEN"?26:col.Id=="DT"||col.Id=="CD"||col.Id=="TT"?19:25;double w=measure.Width(col.Header);foreach(var row in plan.Rows)w=Math.Max(w,measure.Width(row[c].Text));if(plan.HasTotal)w=Math.Max(w,measure.Width(plan.Total[c].Text));table.SetColumnWidth(c,Math.Max(min*h,Math.Min(max*h,w+1.6*h)));widths[c]=table.Columns[c].Width;}
+            table.SetRowHeight(0,Math.Max(h*3,measure.Height(plan.Title,widths.Sum())));double hh=2.75*h;for(int c=0;c<widths.Length;c++)hh=Math.Max(hh,measure.Height(plan.Columns[c].Header,widths[c]));table.SetRowHeight(1,hh);
+            for(int r=0;r<plan.Rows.Length+(plan.HasTotal?1:0);r++){var row=r==plan.Rows.Length?plan.Total:plan.Rows[r];double height=(r==plan.Rows.Length?2.6:2.4)*h;for(int c=0;c<widths.Length;c++)height=Math.Max(height,measure.Height(row[c].Text,widths[c]));table.SetRowHeight(r+2,height);}perf.Measure(measure);
         }
         static void WriteCell(Database db,Transaction tr,Table table,int r,int c,TktCell cell){
             if(cell.Field==null){table.Cells[r,c].TextString=cell.Text;return;}

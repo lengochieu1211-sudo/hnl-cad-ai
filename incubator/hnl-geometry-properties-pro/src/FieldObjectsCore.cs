@@ -35,6 +35,21 @@ namespace HNL.HGP {
         }
         public static OutlineSegment Connect(OutlineBox source,OutlineBox target){if(source.Overlaps(target))return null;var a=Boundary(source,target.Center);var b=Boundary(target,source.Center);return new OutlineSegment(a,b,2);}
         static IEnumerable<OutlineSegment> BoxLines(OutlineBox box,short color){var c=box.Corners();for(int i=0;i<4;i++)yield return new OutlineSegment(c[i],c[(i+1)%4],color);}
+        // Stable screen-space emphasis: preserve the original ACI colors and
+        // bounding geometry, add a contrast halo outside the center strokes.
+        // The caller supplies current viewport height in pixels. Large scenes
+        // retain a bounded one-line representation rather than flooding CAD.
+        public static OutlineSegment[] Emphasize(IEnumerable<OutlineSegment> source,double viewHeight,double screenHeight,int budget=60000){
+            var segments=source.ToArray();if(segments.Length>budget)throw new ArgumentException("Outline budget exceeded.");
+            if(segments.Length>budget/5||screenHeight<=0||double.IsNaN(screenHeight)||double.IsInfinity(screenHeight))return segments;
+            double unit=Margin(viewHeight)*50/screenHeight;if(unit<=0||double.IsInfinity(unit)||double.IsNaN(unit))return segments;
+            var halo=new List<OutlineSegment>(segments.Length*2);var foreground=new List<OutlineSegment>(segments.Length*3);
+            foreach(var seg in segments){double dx=seg.End.X-seg.Start.X,dy=seg.End.Y-seg.Start.Y,scale=Math.Max(Math.Abs(dx),Math.Abs(dy));
+                if(scale<=0||double.IsInfinity(scale)||double.IsNaN(scale)){foreground.Add(seg);continue;}dx/=scale;dy/=scale;double len=Math.Sqrt(dx*dx+dy*dy),nx=-dy/len,ny=dx/len;
+                Func<double,short,OutlineSegment> offset=(amount,color)=>new OutlineSegment(new OutlinePoint(seg.Start.X+nx*amount,seg.Start.Y+ny*amount),new OutlinePoint(seg.End.X+nx*amount,seg.End.Y+ny*amount),color);
+                halo.Add(offset(-2*unit,7));halo.Add(offset(2*unit,7));foreground.Add(offset(-unit,seg.Color));foreground.Add(seg);foreground.Add(offset(unit,seg.Color));
+            }halo.AddRange(foreground);return halo.ToArray();
+        }
         public static OutlineSegment[] Build(OutlineBox source,IEnumerable<OutlineBox> references,double viewHeight){
             double m=Margin(viewHeight);var src=source.Expand(m);var result=new List<OutlineSegment>(BoxLines(src,3));foreach(var b in references){var target=b.Expand(m);result.AddRange(BoxLines(target,1));var line=Connect(src,target);if(line!=null)result.Add(line);}return result.ToArray();
         }

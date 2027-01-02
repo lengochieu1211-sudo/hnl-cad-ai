@@ -61,7 +61,7 @@ namespace HNL.HGP {
             indexed.Sort((x,y)=>{int cmp=groupLayer?Compare(x.Item1.Layer,y.Item1.Layer):0;if(cmp!=0)return cmp;foreach(var key in k){cmp=Compare(x.Item1.Values[key.Index],y.Item1.Values[key.Index]);if(cmp!=0)return key.Descending?-Math.Sign(cmp):Math.Sign(cmp);}return x.Item2.CompareTo(y.Item2);});
             return indexed.Select(x=>x.Item1).ToArray();
         }
-        static TktSortRow[] Nearest(TktSortRow[] a,bool grouped){
+        public static TktSortRow[] NearestBaseline(TktSortRow[] a,bool grouped){
             if(a.Length>10000)throw new ArgumentException(HgpText.T("Tập quá lớn cho gần nhất; chọn khóa sắp xếp.","Selection is too large for nearest sort; choose sort keys."));
             var indexed=a.Select((r,i)=>Tuple.Create(r,i));var result=new List<TktSortRow>();
             foreach(var group in indexed.GroupBy(x=>grouped?x.Item1.Layer:"ALL",StringComparer.Ordinal).OrderBy(x=>x.Key,StringComparer.Ordinal)){
@@ -71,6 +71,43 @@ namespace HNL.HGP {
             }
             return result.ToArray();
         }
+        // KD-tree exact nearest-neighbor order, not approximate: rank is the original
+        // Y-desc/X-asc/input order; ties retain that order. Bounds never discard equal
+        // distances unless the subtree cannot improve the tie rank. Non-finite positions
+        // use the previous algorithm unchanged.
+        sealed class NearNode {
+            internal readonly TktSortRow Row;internal readonly int Rank;internal NearNode Left,Right,Parent;
+            internal readonly double MinX,MinY,MaxX,MaxY;internal bool Live=true;internal int MinRank;
+            internal NearNode(TktSortRow row,int rank,NearNode left,NearNode right){Row=row;Rank=rank;Left=left;Right=right;if(left!=null)left.Parent=this;if(right!=null)right.Parent=this;
+                MinX=Math.Min(row.X,Math.Min(left==null?row.X:left.MinX,right==null?row.X:right.MinX));MaxX=Math.Max(row.X,Math.Max(left==null?row.X:left.MaxX,right==null?row.X:right.MaxX));
+                MinY=Math.Min(row.Y,Math.Min(left==null?row.Y:left.MinY,right==null?row.Y:right.MinY));MaxY=Math.Max(row.Y,Math.Max(left==null?row.Y:left.MaxY,right==null?row.Y:right.MaxY));Refresh();}
+            internal void Refresh(){MinRank=Math.Min(Live?Rank:int.MaxValue,Math.Min(Left==null?int.MaxValue:Left.MinRank,Right==null?int.MaxValue:Right.MinRank));}
+            internal void Remove(){Live=false;for(var p=this;p!=null;p=p.Parent)p.Refresh();}
+            internal double Bound(TktSortRow q){double dx=q.X<MinX?MinX-q.X:q.X>MaxX?q.X-MaxX:0,dy=q.Y<MinY?MinY-q.Y:q.Y>MaxY?q.Y-MaxY:0;return dx*dx+dy*dy;}
+        }
+        sealed class NearComparer:IComparer<int>{readonly TktSortRow[] rows;readonly bool x;internal NearComparer(TktSortRow[] a,bool axis){rows=a;x=axis;}public int Compare(int a,int b){int c=(x?rows[a].X:rows[a].Y).CompareTo(x?rows[b].X:rows[b].Y);return c!=0?c:a.CompareTo(b);}}
+        static NearNode BuildNear(TktSortRow[] rows,int[] ranks,int lo,int len,int depth,NearNode[] byRank){
+            if(len==0)return null;bool x=(depth&1)==0;Array.Sort(ranks,lo,len,new NearComparer(rows,x));
+            int mid=lo+len/2,rank=ranks[mid];var left=BuildNear(rows,ranks,lo,mid-lo,depth+1,byRank);var right=BuildNear(rows,ranks,mid+1,lo+len-mid-1,depth+1,byRank);return byRank[rank]=new NearNode(rows[rank],rank,left,right);
+        }
+        static void SearchNear(NearNode node,TktSortRow q,ref NearNode best,ref double distance){
+            if(node==null||node.MinRank==int.MaxValue)return;double bound=node.Bound(q);int rank=best==null?int.MaxValue:best.Rank;
+            if(bound>distance||bound==distance&&node.MinRank>=rank)return;
+            if(node.Live){double dx=node.Row.X-q.X,dy=node.Row.Y-q.Y,d=dx*dx+dy*dy;if(d<distance||d==distance&&(best==null||node.Rank<best.Rank)){best=node;distance=d;}}
+            var a=node.Left;var b=node.Right;if(a==null||(b!=null&&(b.Bound(q)<a.Bound(q)||b.Bound(q)==a.Bound(q)&&b.MinRank<a.MinRank))){a=node.Right;b=node.Left;}
+            SearchNear(a,q,ref best,ref distance);SearchNear(b,q,ref best,ref distance);
+        }
+        static TktSortRow[] Nearest(TktSortRow[] a,bool grouped){
+            if(a.Length>10000)throw new ArgumentException(HgpText.T("Tập quá lớn cho gần nhất; chọn khóa sắp xếp.","Selection is too large for nearest sort; choose sort keys."));
+            if(a.Any(r=>double.IsNaN(r.X)||double.IsNaN(r.Y)||double.IsInfinity(r.X)||double.IsInfinity(r.Y)))return NearestBaseline(a,grouped);
+            var result=new List<TktSortRow>(a.Length);var indexed=a.Select((r,i)=>Tuple.Create(r,i));
+            foreach(var group in indexed.GroupBy(x=>grouped?x.Item1.Layer:"ALL",StringComparer.Ordinal).OrderBy(x=>x.Key,StringComparer.Ordinal)){
+                var rows=group.OrderByDescending(x=>x.Item1.Y).ThenBy(x=>x.Item1.X).ThenBy(x=>x.Item2).Select(x=>x.Item1).ToArray();
+                var byRank=new NearNode[rows.Length];var root=BuildNear(rows,Enumerable.Range(0,rows.Length).ToArray(),0,rows.Length,0,byRank);var last=byRank[0];last.Remove();result.Add(last.Row);
+                for(int i=1;i<rows.Length;i++){NearNode next=null;double best=double.PositiveInfinity;SearchNear(root,last.Row,ref next,ref best);if(next==null)throw new InvalidOperationException("Nearest index exhausted.");next.Remove();result.Add(next.Row);last=next;}
+            }return result.ToArray();
+        }
+
     }
 
     // Keep the measured HGP source independent of AutoCAD's transient PICKFIRST.

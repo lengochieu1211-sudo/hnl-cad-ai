@@ -80,16 +80,17 @@ namespace HNL.HGP {
         public double[] TestNamingLayout(){return HgpDialogTheme.NamingGeometry(start,prefix,suffix);}public bool[] TestSortState(){return HgpDialogTheme.SortState(sorts,desc);}public string TestSortOption(int slot){return Convert.ToString(sorts[slot].Items[0]);}public string TestSortLabel(int n){return Convert.ToString(sorts[0].Items[n]);}
         void Draw(){RefreshSortLabels();RefreshSttWarning();items.Children.Clear();foreach(var e in edits)items.Children.Add(e.Panel);Invalidate();}
         void Move(Edit e,int delta){int i=edits.IndexOf(e),j=i+delta;if(j<0||j>=edits.Count)return;edits.RemoveAt(i);edits.Insert(j,e);Draw();}
-        public bool Build(){try{
+        public long LastBuildMilliseconds{get;private set;}
+        public bool Build(){var buildClock=System.Diagnostics.Stopwatch.StartNew();try{
             int first=ReadStart();
             AnnotationColumns=BlockAnnotation.Validate(edits.Where(e=>e.Enabled.IsChecked==true).Select(e=>new TktColumn(e.Id,e.Header.Text,e.Value.Text,false,e.Tag.Text)),sample);
             var cols=BlockAnnotation.TableColumns(AnnotationColumns);var allSort=edits.Select(e=>new TktColumn(e.Id,e.Header.Text,e.Value.Text)).ToArray();Plan=TktTable.Build(source,cols,globals.ScaleValue,first,prefix.Text,suffix.Text,globals.GroupValue,ReadSort(),globals.LinkValue,allSort,globals.LayerPrefixValue);
-            FieldPlan=TktTable.Build(source,cols,globals.ScaleValue,first,prefix.Text,suffix.Text,globals.GroupValue,ReadSort(),true,allSort,globals.LayerPrefixValue);
+            FieldPlan=globals.LinkValue?Plan:TktTable.Build(source,cols,globals.ScaleValue,first,prefix.Text,suffix.Text,globals.GroupValue,ReadSort(),true,allSort,globals.LayerPrefixValue);
             if(!Plan.RowKeys.SequenceEqual(FieldPlan.RowKeys))throw new InvalidOperationException(HgpText.T("Thứ tự nguồn không khớp.","Source order mismatch."));
             grid.Columns.Clear();for(int i=0;i<Plan.Columns.Length;i++)grid.Columns.Add(new DataGridTextColumn{Header=Plan.Columns[i].Header,Binding=new Binding("["+i+"]"),Width=new DataGridLength(1,DataGridLengthUnitType.Star),MinWidth=Math.Max(84,Math.Min(320,Plan.Columns[i].Header.Length*9+26))});
             var display=Plan.Rows.Select(r=>r.Select(c=>c.Text).ToArray());if(Plan.HasTotal)display=display.Concat(new[]{Plan.Total.Select(c=>c.Text).ToArray()});grid.ItemsSource=display.ToArray();
             status.Text=source.Count(r=>!r.IsText)+HgpText.T(" Block ký hiệu mới · "," new annotation blocks · ")+Plan.Rows.Length+HgpText.T(" dòng bảng."," table rows.");create.IsEnabled=true;return true;
-            }catch(Exception ex){Plan=null;FieldPlan=null;grid.Columns.Clear();grid.ItemsSource=null;status.Text=ex.Message;create.IsEnabled=false;return false;}
+            }catch(Exception ex){Plan=null;FieldPlan=null;grid.Columns.Clear();grid.ItemsSource=null;status.Text=ex.Message;create.IsEnabled=false;return false;}finally{LastBuildMilliseconds=buildClock.ElapsedMilliseconds;}
         }
         public bool TestTableSpacing{get{return grid.MinRowHeight>=24&&HgpDialogTheme.ArrowSpacing(this);}}public bool CanCreate{get{return create.IsEnabled;}}public TktConfig TestSave(){SaveSettings();return SavedConfig;}
     }
