@@ -122,7 +122,7 @@ if($NativeOnly){
    "PASS CAD auto-detection refuses silent ambiguous runtime without explicit choice: $name" | Add-Content $log
    return
   }
-  if($proc.ExitCode -ne 0){throw "Auto-detection fixture install failed: $name exit $($proc.ExitCode)"}
+  if($proc.ExitCode -ne 0){if(Test-Path $trace){Get-Content $trace | Write-Host};throw "Auto-detection fixture install failed: $name exit $($proc.ExitCode)"}
   $manifest=Join-Path $dest 'PackageContents.xml'
   $reference=Join-Path $Root ('artifacts\manifests\PackageContents-'+$expected+'.xml')
   if((Get-FileHash $manifest).Hash -ne (Get-FileHash $reference).Hash){throw "Auto-detected runtime wrong: $name"}

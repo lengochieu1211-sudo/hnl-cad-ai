@@ -89,14 +89,19 @@ begin
   end;
 end;
 #endif
+var RuntimeResolved, Runtime25, Runtime26, DefaultsApplied: Boolean;
+function Selected25: Boolean;
+begin if RuntimeResolved then Result := Runtime25 else Result := WizardIsTaskSelected('cad25net10'); end;
+function Selected26: Boolean;
+begin if RuntimeResolved then Result := Runtime26 else Result := WizardIsTaskSelected('cad26net10'); end;
 function Is88: Boolean;
-begin Result := not WizardIsTaskSelected('cad25net10') and not WizardIsTaskSelected('cad26net10'); end;
+begin Result := not Selected25 and not Selected26; end;
 function Is108: Boolean;
-begin Result := WizardIsTaskSelected('cad25net10') and not WizardIsTaskSelected('cad26net10'); end;
+begin Result := Selected25 and not Selected26; end;
 function Is810: Boolean;
-begin Result := not WizardIsTaskSelected('cad25net10') and WizardIsTaskSelected('cad26net10'); end;
+begin Result := not Selected25 and Selected26; end;
 function Is1010: Boolean;
-begin Result := WizardIsTaskSelected('cad25net10') and WizardIsTaskSelected('cad26net10'); end;
+begin Result := Selected25 and Selected26; end;
 function AcadRunning: Boolean;
 var Code: Integer;
 begin
@@ -223,31 +228,43 @@ end;
 function RuntimeChoiceSummary: String;
 begin
   Result := 'AutoCAD 2025: .NET ';
-  if WizardIsTaskSelected('cad25net10') then Result := Result+'10' else Result := Result+'8';
+  if Selected25 then Result := Result+'10' else Result := Result+'8';
   Result := Result+#13#10+'AutoCAD 2026: .NET ';
-  if WizardIsTaskSelected('cad26net10') then Result := Result+'10' else Result := Result+'8';
+  if Selected26 then Result := Result+'10' else Result := Result+'8';
 end;
 
 function RuntimeChoiceNeedsReview: Boolean;
 begin
   Result :=
     (CadState[12]=-1) or (CadState[13]=-1) or
-    ((CadState[12]=8) and WizardIsTaskSelected('cad25net10')) or
-    ((CadState[12]=10) and not WizardIsTaskSelected('cad25net10')) or
-    ((CadState[13]=8) and WizardIsTaskSelected('cad26net10')) or
-    ((CadState[13]=10) and not WizardIsTaskSelected('cad26net10'));
+    ((CadState[12]=8) and Selected25) or
+    ((CadState[12]=10) and not Selected25) or
+    ((CadState[13]=8) and Selected26) or
+    ((CadState[13]=10) and not Selected26);
+end;
+
+procedure SetDetectedTasks;
+var Tasks: String;
+begin
+  if ExplicitTasks then exit;
+  if CadState[12]=10 then Tasks := 'cad25net10' else Tasks := '!cad25net10';
+  if CadState[13]=10 then Tasks := Tasks+',cad26net10' else Tasks := Tasks+',!cad26net10';
+  WizardSelectTasks(Tasks);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID=wpSelectTasks) and not DefaultsApplied then begin
+    DefaultsApplied := True; SetDetectedTasks;
+  end;
 end;
 
 procedure InitializeWizard;
-var Page: TWizardPage; Memo: TMemo; Tasks: String;
+var Page: TWizardPage; Memo: TMemo;
 begin
   DetectCad;
   ExplicitTasks := ExplicitTaskParameter;
-  if not ExplicitTasks then begin
-    if CadState[12]=10 then Tasks := 'cad25net10' else Tasks := '!cad25net10';
-    if CadState[13]=10 then Tasks := Tasks+',cad26net10' else Tasks := Tasks+',!cad26net10';
-    WizardSelectTasks(Tasks);
-  end;
+  SetDetectedTasks;
   Page := CreateCustomPage(wpWelcome,'AutoCAD trên máy','Nhận diện phiên bản cài đặt. Kiểm tra trước khi tiếp tục.');
   Memo := TMemo.Create(Page);
   Memo.Parent := Page.Surface; Memo.Width := Page.SurfaceWidth; Memo.Height := Page.SurfaceHeight;
@@ -260,7 +277,14 @@ var Msg: String;
 begin
   Result := '';
   if AcadRunning then begin Result := 'Đóng toàn bộ AutoCAD trước khi tiếp tục cài HGP.'; exit; end;
-  Log('HGP runtime choice: '+RuntimeChoiceSummary);
+  // The silent wizard skips task page initialization. Resolve the automatic selection
+  // from measured state, never depend on a hidden checkbox being retained.
+  RuntimeResolved := False;
+  if WizardSilent and not ExplicitTasks then begin
+    Runtime25 := CadState[12]=10; Runtime26 := CadState[13]=10;
+  end else begin Runtime25 := WizardIsTaskSelected('cad25net10'); Runtime26 := WizardIsTaskSelected('cad26net10'); end;
+  RuntimeResolved := True;
+  Log('HGP runtime choice: '+RuntimeChoiceSummary+' states='+IntToStr(CadState[12])+','+IntToStr(CadState[13]));
   if RuntimeChoiceNeedsReview then begin
     Msg := 'Có bản AutoCAD chưa xác minh được hoặc .NET được chọn khác bản nhận diện.'+#13#10+
       RuntimeChoiceSummary+#13#10+#13#10+
