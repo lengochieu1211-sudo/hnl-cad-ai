@@ -4,6 +4,14 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 namespace HNL.HGP {
+    // One documented regeneration at transaction-table completion; no second GenerateLayout.
+    public static class TktTableRegeneration {
+        public static void Apply(Action<bool> suppress,Action edit,Action<bool> beforeRestore,Action afterRestore){
+            suppress(true);bool complete=false;
+            try{edit();complete=true;}finally{try{beforeRestore(complete);}finally{suppress(false);}}
+            afterRestore();
+        }
+    }
     public sealed class FormulaAttribute {
         public readonly string Tag,Text;public readonly ulong ObjectId;
         public FormulaAttribute(string tag,string text,ulong id){Tag=(tag??"").Trim();Text=text??"";ObjectId=id;}

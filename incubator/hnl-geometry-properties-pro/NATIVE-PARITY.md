@@ -88,3 +88,6 @@ V101 create_table / create_table_from_blocks suppress table regeneration during 
 
 ### 0.1.68 isolated candidate
 BTBL skips unused raw sorting formulas, preserves selected keys and tie order, still evaluates visible formulas and blocks #ERR. Same CAD/Excel bridge and transactions as 0.1.67. No runtime speed claim.
+
+### 0.1.69 native table regeneration
+Single suppression restore for resident table in all three modes, documented recompute, no extra in-memory GenerateLayout. Original V101 uses ActiveX false plus explicit RecomputeTableBlock; documented managed false already recomputes, so no forced second call. Field/undo/link/data retained; physical speed and rendering pending.

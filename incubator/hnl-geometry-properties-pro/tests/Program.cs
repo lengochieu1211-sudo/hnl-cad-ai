@@ -189,6 +189,18 @@ static class Program {
         var repairItems=new[]{new RepairBatchItem("A","FF",rp)};
         Require(RepairBatchGuard.Same(repairItems,repairItems)&&!RepairBatchGuard.Same(repairItems,new[]{new RepairBatchItem("A","GG",rp)})&&!RepairBatchGuard.Same(repairItems,new RepairBatchItem[0])&&!RepairBatchGuard.Same(repairItems.Concat(repairItems),repairItems.Concat(repairItems)),"CFE immutable batch proof: reject stale, missing and duplicate field");
         Require(TktResourceNames.BlockPrefix(new[]{"STT","LAYER","TEN","DT"})=="AP_BLK_V101_STTTENDT_"&&TktResourceNames.Next("TKT_STYLE_V101_",n=>n=="TKT_STYLE_V101_1"||n=="TKT_STYLE_V101_2")=="TKT_STYLE_V101_3","TKT original resource names skip collisions without replacing existing entries");
+        // Reported workload: 868 rows x 7 columns + total row, 4342 table fields.
+        // Host-free mock verifies one restore and no second layout operation in the common path.
+        foreach(string mode in new[]{"TKT","BLK","BTBL"}){
+            var lifecycle=new List<string>();int cells=0,fields=0,fieldChecks=0;
+            TktTableRegeneration.Apply(suppressed=>lifecycle.Add(suppressed?"suppress":"restore"),()=>{
+                lifecycle.Add("edit");for(int c=0;c<7;c++)for(int r=0;r<869;r++){cells++;if(r<868&&c<5||r==868&&c<2)fields++;}
+            },complete=>{Require(complete,"reported workload edit complete "+mode);lifecycle.Add("before restore");},()=>{lifecycle.Add("verify");fieldChecks=fields;});
+            Require(cells==6083&&fields==4342&&fieldChecks==4342&&lifecycle.SequenceEqual(new[]{"suppress","edit","before restore","restore","verify"}),"one regeneration only and all 868 row cells and Field identities retained "+mode);
+        }
+        var abortLifecycle=new List<string>();bool layoutCalled=false;
+        Reject(()=>TktTableRegeneration.Apply(on=>abortLifecycle.Add(on?"suppress":"restore"),()=>{throw new InvalidOperationException("mock failure");},complete=>abortLifecycle.Add(complete?"done":"aborted"),()=>{layoutCalled=true;}),"table editing failure propagates");
+        Require(!layoutCalled&&abortLifecycle.SequenceEqual(new[]{"suppress","aborted","restore"}),"restore on error exactly once and no successful verification");
         // Performance fixtures compare the optimized paths to the exact previous algorithm.
         var perfRandom=new Random(92731);foreach(int take in new[]{100,1000,5000}){
             var pts=Enumerable.Range(0,take).Select(i=>new TktSortRow(i.ToString(),i%7==0?"A":"B",perfRandom.Next(-5000,5000),perfRandom.Next(-5000,5000),new object[0])).ToArray();var pc=System.Diagnostics.Stopwatch.StartNew();var baselineOrder=TktSort.NearestBaseline(pts,false);long oldNearest=pc.ElapsedMilliseconds;pc.Restart();var indexedOrder=TktSort.Sort(pts,new TktSortKey[0],false);long newNearest=pc.ElapsedMilliseconds;

@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.68 TEST
+# HNL Geometry Properties Pro — 0.1.69 TEST
 
 Current delivery: standalone native C# AutoCAD extension with HCF installer icon and WPF dockable palette. No LISP files/runtime required in the native-only setup. Original supplied LISP files are kept privately for parity comparison, never published here.
 
@@ -149,3 +149,6 @@ Bấm lệnh từ HGP có log F2 xếp hàng/bắt đầu/chạy/kết thúc ho�
 
 ### 0.1.68 TEST candidate (hold)
 BTBL chỉ đánh giá giá trị sắp xếp thô của các cột được chọn. Giữ nguyên công thức hiển thị, lỗi công thức, thứ tự gần nhất, dữ liệu và Field. Chưa phát hành; chờ kiểm thử CAD thật.
+
+### 0.1.69 TEST: dựng bảng một lần
+CAD2023 868 dòng: phase dựng bảng .67 mất 713 giây, gồm cả bỏ suppress và GenerateLayout. Dùng một lần khôi phục tái tạo theo API Autodesk; đối chiếu kích thước và các liên kết Field sau dựng; log trước từng bước. Chờ thử lại cùng bản vẽ.
