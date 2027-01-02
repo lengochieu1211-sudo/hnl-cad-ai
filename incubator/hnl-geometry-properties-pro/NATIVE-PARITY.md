@@ -85,3 +85,6 @@ Original commands preserved; new typed relay state diagnostics, focus current dr
 
 ### 0.1.67 performance and Excel/FIELDOBJECTS
 V101 create_table / create_table_from_blocks suppress table regeneration during editing, restore before RecomputeTableBlock; native .66 omitted suppression. Native .67 restores this in a transaction with finally, one GenerateLayout, per-field attach/eval checks unchanged. Nearest and tag placement exact previous order, test baseline incl ties/extreme/dense; no guarantee of timing on actual licensed AutoCAD. Original export creates unsaved workbook, reads CAD GetText, writes cells; native .67 retains that route and adds read fallback, A1 bulk/chunk/per-cell compatibility and precise phase/member/HRESULT. FIELDOBJECTS original ACI 3/1/2 and viewHeight/50; original redraw on every grread mouse movement flickers, native stable on actual view/size changes with bounded contrast emphasis; no entity mutation. Real CAD + Excel host acceptance remains pending.
+
+### 0.1.68 isolated candidate
+BTBL skips unused raw sorting formulas, preserves selected keys and tie order, still evaluates visible formulas and blocks #ERR. Same CAD/Excel bridge and transactions as 0.1.67. No runtime speed claim.

@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.67 TEST
+# HNL Geometry Properties Pro — 0.1.68 TEST
 
 Current delivery: standalone native C# AutoCAD extension with HCF installer icon and WPF dockable palette. No LISP files/runtime required in the native-only setup. Original supplied LISP files are kept privately for parity comparison, never published here.
 
@@ -146,3 +146,6 @@ Bấm lệnh từ HGP có log F2 xếp hàng/bắt đầu/chạy/kết thúc ho�
 - Ghi bảng theo lô, tạm dừng tái tạo bảng đúng V101 rồi khôi phục trong finally, vẫn kiểm Field và giao dịch UNDO đầy đủ. Tìm gần nhất và tránh đè ký hiệu theo chỉ mục chính xác, không đổi thứ tự/tọa độ. Bộ nhớ đệm đo chữ theo phạm vi xuất. Nhật ký F2 đo từng giai đoạn, số ô/Field/ký hiệu và lần dùng lại số đo.
 - Excel giữ bảng CAD, workbook mới chưa lưu, đọc GetText như gốc, đọc thay thế khi lỗi; ghi vùng A1/Value2 theo lô, phương án tương thích có giới hạn và lỗi COM chi tiết. Không tự lưu hoặc đóng Excel của người dùng.
 - FIELDOBJECTS giữ màu xanh/đỏ/vàng và khoảng viền VIEWSIZE/50, thêm đường viền tương phản theo kích thước khung nhìn, không nhấp nháy theo chuột; giới hạn số đường tạm.
+
+### 0.1.68 TEST candidate (hold)
+BTBL chỉ đánh giá giá trị sắp xếp thô của các cột được chọn. Giữ nguyên công thức hiển thị, lỗi công thức, thứ tự gần nhất, dữ liệu và Field. Chưa phát hành; chờ kiểm thử CAD thật.

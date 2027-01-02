@@ -54,7 +54,7 @@ foreach($case in $cases){
  [xml]$xml=Get-Content -Raw $manifest
  $entries=@($xml.SelectNodes('//ComponentEntry'))
  if($entries.Count -ne 9){throw 'Runtime groups incorrect'}
- if($xml.ApplicationPackage.AppVersion -ne '0.1.67' -or @($entries|Where-Object{$_.Version -ne '0.1.67' -or $_.AppDescription -notlike "*$stamp*"}).Count -gt 0){throw 'Manifest version or stamp mismatch'}
+ if($xml.ApplicationPackage.AppVersion -ne '0.1.68' -or @($entries|Where-Object{$_.Version -ne '0.1.68' -or $_.AppDescription -notlike "*$stamp*"}).Count -gt 0){throw 'Manifest version or stamp mismatch'}
  foreach($entry in $entries){
   $commands=@($entry.SelectNodes('Commands/Command'))
   $originalNames=@('TKT','CFM','APFIELD','CFA','CFE','CFL','CFB','CFS','BAS','HNLATTSEL','HNLSEL','BASD','BASC','AF','AFM','LF','LFM','BF','OFT','FIELDOBJECTS')
