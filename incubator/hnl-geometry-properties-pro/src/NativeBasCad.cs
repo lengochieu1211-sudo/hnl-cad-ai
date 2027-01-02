@@ -19,7 +19,7 @@ namespace HNL.HGP {
             public void Known(DBObject e){ulong token=unchecked((ulong)e.ObjectId.OldIdPtr.ToInt64());if(token!=0)Ids[token]=e.ObjectId;Handles[e.Handle.ToString()]=e.ObjectId;}public void Add(DBObject e,ObjectId parent,bool active){Known(e);Parent[e.ObjectId]=parent;if(active)Active.Add(parent);}
         }
         internal sealed class References {
-            public readonly HashSet<ObjectId> Ids=new HashSet<ObjectId>();public readonly List<ObjectId> RawIds=new List<ObjectId>();public readonly List<ObjectId> FieldIds=new List<ObjectId>();public readonly List<string> Diagnostic=new List<string>();public int Missing,Failures,ManagedWarnings;public bool HasNative,HadError,HadSuspect;
+            public readonly HashSet<ObjectId> Ids=new HashSet<ObjectId>();public readonly List<ObjectId> RawIds=new List<ObjectId>();public readonly List<ObjectId> FieldIds=new List<ObjectId>();public readonly List<string> Diagnostic=new List<string>();public int Missing,Failures,ManagedWarnings;public bool HasNative,HadError,HadSuspect,ObservedRoot,ManagedEvalError;
         }
         internal static ObjectId KnownFieldRoot(DBObject owner){if(owner==null)throw new ArgumentNullException("owner");return NativeFieldReadPolicy.KnownRoot(owner.HasFields,()=>owner.GetField(),ObjectId.Null);}
         internal static Scan Index(Database db,Transaction tr,bool tolerate=false){
@@ -34,7 +34,7 @@ namespace HNL.HGP {
         internal static References Read(DBObject owner,Scan x,Transaction tr,IEnumerable<ObjectId> extra=null,bool xdata=true,DxfFieldGraph graph=null,bool diagnostic=false,bool exactRoot=false,bool basOnly=false){
             var r=new References();var q=new Queue<ObjectId>();var seen=new HashSet<ObjectId>();bool rootReadFailed=false,observedNativeRoot=false;
             if(!exactRoot)try{
-                if(!owner.ExtensionDictionary.IsNull){var dict=tr.GetObject(owner.ExtensionDictionary,OpenMode.ForRead) as DBDictionary;if(dict!=null&&dict.Contains("ACAD_FIELD")){q.Enqueue(dict.GetAt("ACAD_FIELD"));r.HasNative=true;observedNativeRoot=true;}}
+                if(!owner.ExtensionDictionary.IsNull){var dict=tr.GetObject(owner.ExtensionDictionary,OpenMode.ForRead) as DBDictionary;if(dict!=null&&dict.Contains("ACAD_FIELD")){q.Enqueue(dict.GetAt("ACAD_FIELD"));r.HasNative=true;observedNativeRoot=true;r.ObservedRoot=true;}}
                 if(!r.HasNative&&owner.HasFields){var root=owner.GetField();if(!root.IsNull){q.Enqueue(root);r.HasNative=true;observedNativeRoot=true;}}
             }catch(System.Exception ex){r.Failures++;r.HasNative=true;rootReadFailed=true;if(diagnostic)r.Diagnostic.Add("Root #"+owner.Handle+": "+ex.Message);}
             if(extra!=null)foreach(var id in extra)if(!id.IsNull){q.Enqueue(id);r.HasNative=true;observedNativeRoot=true;}
@@ -46,7 +46,7 @@ namespace HNL.HGP {
                     // Independent observations: unreadable evaluator status never loses
                     // surviving reference tokens or children. Only actual successful Field
                     // evaluations determine Error; unreadable status is Suspect for FM.
-                    try{var es=field.EvaluationStatus.Status;if(es==FieldEvaluationStatus.NotYetEvaluated)r.HadSuspect=true;else if(es!=FieldEvaluationStatus.Success)r.HadError=true;if(diagnostic)r.Diagnostic.Add("Field #"+id.Handle+" · "+es);}catch(System.Exception ex){r.ManagedWarnings++;if(!basOnly)r.HadSuspect=true;if(diagnostic)r.Diagnostic.Add("EvaluationStatus #"+id.Handle+": "+ex.Message);}
+                    try{var es=field.EvaluationStatus.Status;if(es==FieldEvaluationStatus.NotYetEvaluated)r.HadSuspect=true;else if(FieldAudit.EvaluationError((int)es)){r.HadError=true;r.ManagedEvalError=true;}else if(es!=FieldEvaluationStatus.Success)r.HadSuspect=true;if(diagnostic)r.Diagnostic.Add("Field #"+id.Handle+" · "+es);}catch(System.Exception ex){r.ManagedWarnings++;if(!basOnly)r.HadSuspect=true;if(diagnostic)r.Diagnostic.Add("EvaluationStatus #"+id.Handle+": "+ex.Message);}
                     try{string code=field.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);if(diagnostic)r.Diagnostic.Add("Field #"+id.Handle+" · "+code);int invalid;var tokens=NativeFields.ReadValidObjectTokens(code,out invalid);r.Missing+=invalid;foreach(ulong token in tokens){ObjectId source;if(x.Ids.TryGetValue(token,out source)){r.Ids.Add(source);r.RawIds.Add(source);}else r.Missing++;}}catch(System.Exception ex){r.Failures++;if(diagnostic)r.Diagnostic.Add("FieldCode #"+id.Handle+": "+ex.Message);}
                     try{Field[] children=field.GetChildren();if(children!=null)foreach(var child in children)using(child){if(!child.ObjectId.IsNull)q.Enqueue(child.ObjectId);else r.Failures++;}}catch(System.Exception ex){r.Failures++;if(diagnostic)r.Diagnostic.Add("GetChildren #"+id.Handle+": "+ex.Message);}
 

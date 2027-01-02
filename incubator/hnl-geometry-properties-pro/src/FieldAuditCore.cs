@@ -3,11 +3,16 @@ using System.Collections.Generic;
 using System.Linq;
 namespace HNL.HGP {
     public enum AuditFieldState { None,Healthy,Error,Suspect }
+    [Flags] public enum CfeFinding { None=0,MissingReference=1,MissingChild=2,Evaluation=4,DisplayMarker=8,KnownRootUnreadable=16,TableUnreadable=32 }
+    public sealed class CfePhysicalEvidence {
+        public readonly CfeFinding Finding;public readonly bool KnownRoot,HasNodes,Unverified;public readonly string[] References;
+        public CfePhysicalEvidence(CfeFinding finding,bool knownRoot,bool hasNodes,IEnumerable<string> refs,bool unverified){Finding=finding;KnownRoot=knownRoot;HasNodes=hasNodes;References=refs.ToArray();Unverified=unverified;}
+    }
     public sealed class FieldOwnerRow {
         public readonly string Id,Owner,Kind,Name,Tag,Text,Layout;
         public readonly AuditFieldState State;
-        public readonly string[] References;public readonly int Missing,Failures;
-        public FieldOwnerRow(string id,string owner,string kind,string name,string tag,string text,string layout,AuditFieldState state,IEnumerable<string> refs,int missing=0,int failures=0){Missing=missing;Failures=failures;Id=id;Owner=owner;Kind=kind;Name=name??"";Tag=tag??"";Text=text??"";Layout=layout??"";State=state;References=refs.ToArray();}
+        public readonly string[] References,CfeReferences;public readonly int Missing,Failures;public readonly CfeFinding Cfe;public readonly bool CfeUnknown;
+        public FieldOwnerRow(string id,string owner,string kind,string name,string tag,string text,string layout,AuditFieldState state,IEnumerable<string> refs,int missing=0,int failures=0,CfeFinding? cfe=null,bool cfeUnknown=false,IEnumerable<string> cfeRefs=null){Missing=missing;Failures=failures;Id=id;Owner=owner;Kind=kind;Name=name??"";Tag=tag??"";Text=text??"";Layout=layout??"";State=state;References=refs.ToArray();Cfe=cfe??(state==AuditFieldState.Error?CfeFinding.Evaluation:missing>0?CfeFinding.MissingReference:CfeFinding.None);CfeUnknown=cfeUnknown||state==AuditFieldState.Suspect&&Cfe==CfeFinding.None;CfeReferences=(cfeRefs??References).ToArray();}
     }
     public sealed class FieldAuditSettings {
         public readonly Dictionary<string,bool> Flags=new Dictionary<string,bool>(StringComparer.Ordinal);public readonly Dictionary<string,int> Choices=new Dictionary<string,int>(StringComparer.Ordinal);public readonly Dictionary<string,string> Text=new Dictionary<string,string>(StringComparer.Ordinal);
@@ -29,6 +34,7 @@ namespace HNL.HGP {
         static string[] Stable(HashSet<string> set){return set.OrderBy(x=>x,StringComparer.Ordinal).ToArray();}
         static bool Content(string text,string needle,int mode,bool sensitive){if(mode==0||string.IsNullOrEmpty(needle))return true;var cmp=sensitive?StringComparison.Ordinal:StringComparison.OrdinalIgnoreCase;switch(mode){case 1:return text.IndexOf(needle,cmp)>=0;case 2:return string.Equals(text,needle,cmp);case 3:return text.StartsWith(needle,cmp);case 4:return text.EndsWith(needle,cmp);default:throw new ArgumentException("Invalid content mode.");}}
         static bool State(AuditFieldState state,int condition){switch(condition){case 1:return state!=AuditFieldState.None;case 2:return state==AuditFieldState.None;case 3:return state==AuditFieldState.Error||state==AuditFieldState.Suspect;case 4:return state==AuditFieldState.Healthy;default:return true;}}
+        public static bool EvaluationError(int status){return (status&124)!=0;}
         public static bool ErrorMarker(string text){string s=(text??"").Trim();return s.IndexOf("####",StringComparison.Ordinal)>=0||s.IndexOf("----",StringComparison.Ordinal)>=0||string.Equals(s,"#ERR",StringComparison.OrdinalIgnoreCase)||s.Length>0&&s.All(ch=>ch=='#');}
         static int Severity(AuditFieldState x){return x==AuditFieldState.Error?2:x==AuditFieldState.Suspect?1:0;}
         public static Dictionary<string,AuditFieldState> Propagate(IEnumerable<FieldOwnerRow> all){
@@ -37,12 +43,24 @@ namespace HNL.HGP {
             var q=new Queue<string>(rows.Where(r=>Severity(r.State)>0).Select(r=>r.Id));while(q.Count>0){string id=q.Dequeue();List<string> parents;if(!reverse.TryGetValue(id,out parents))continue;foreach(string p in parents)if(Severity(states[p])<Severity(states[id])){states[p]=states[id];q.Enqueue(p);}}
             return states;
         }
+        public static HashSet<string> PropagateCfe(IEnumerable<FieldOwnerRow> all){
+            var rows=all.GroupBy(r=>r.Id,StringComparer.Ordinal).Select(g=>g.First()).ToArray();var reverse=new Dictionary<string,List<string>>(StringComparer.Ordinal);
+            foreach(var r in rows)foreach(var target in r.CfeReferences.Distinct(StringComparer.Ordinal)){List<string> list;if(!reverse.TryGetValue(target,out list)){list=new List<string>();reverse.Add(target,list);}list.Add(r.Id);}
+            var bad=new HashSet<string>(rows.Where(r=>(r.Cfe&~CfeFinding.TableUnreadable)!=CfeFinding.None).Select(r=>r.Id),StringComparer.Ordinal);var queue=new Queue<string>(bad);
+            while(queue.Count>0){List<string> parents;if(!reverse.TryGetValue(queue.Dequeue(),out parents))continue;foreach(var parent in parents)if(bad.Add(parent))queue.Enqueue(parent);}return bad;
+        }
         public static FieldAuditResult Run(IEnumerable<FieldOwnerRow> all,ISet<string> sourceOwners,ISet<string> geometryCandidates,ISet<string> blockCandidates,FieldAuditOptions o,ISet<string> linkSourceOwners=null,ISet<string> blockSourceOwners=null,bool requireGeometryLink=false,bool requireBlockLink=false,bool indexIncomplete=false){
             var rows=all.ToArray();var idMap=rows.GroupBy(r=>r.Id,StringComparer.Ordinal).ToDictionary(g=>g.Key,g=>g.First(),StringComparer.Ordinal);
             var source=rows.Where(r=>sourceOwners.Contains(r.Owner)).ToArray();
             var e=new HashSet<string>(StringComparer.Ordinal);var d=new HashSet<string>(StringComparer.Ordinal);var dupOwners=new HashSet<string>(StringComparer.Ordinal);var gset=new HashSet<string>(StringComparer.Ordinal);var bset=new HashSet<string>(StringComparer.Ordinal);var f=new HashSet<string>(StringComparer.Ordinal);
             var effective=Propagate(rows);bool skippedGeom=false,skippedBlock=false;
-            if(o.Error){var bad=source.Where(r=>Severity(effective[r.Id])>0).ToArray();foreach(var r in bad)e.Add(r.Owner);if(o.IncludeErrorOwners){var q=new Queue<FieldOwnerRow>(bad);var visited=new HashSet<string>(StringComparer.Ordinal);while(q.Count>0){var r=q.Dequeue();if(!visited.Add(r.Id))continue;if(Severity(r.State)>0)e.Add(r.Owner);foreach(var reference in r.References){FieldOwnerRow next;if(idMap.TryGetValue(reference,out next)&&Severity(effective[next.Id])>0)q.Enqueue(next);}}}}
+            if(o.Error){
+                // Original SourceIssues follows linked field owners; a table whose
+                // adapter cannot read cells is selected for inspection only, not propagated.
+                var bad=PropagateCfe(rows);var selected=source.Where(r=>bad.Contains(r.Id)||r.Cfe.HasFlag(CfeFinding.TableUnreadable)).ToArray();
+                foreach(var r in selected)e.Add(r.Owner);
+                if(o.IncludeErrorOwners){var q=new Queue<FieldOwnerRow>(selected);var visited=new HashSet<string>(StringComparer.Ordinal);while(q.Count>0){var r=q.Dequeue();if(!visited.Add(r.Id))continue;if((r.Cfe&~CfeFinding.TableUnreadable)!=CfeFinding.None)e.Add(r.Owner);foreach(var reference in r.CfeReferences){FieldOwnerRow next;if(idMap.TryGetValue(reference,out next)&&bad.Contains(next.Id))q.Enqueue(next);}}}
+            }
             var refs=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal);
             foreach(var r in source){foreach(var t in r.References){HashSet<string> owners;if(!refs.TryGetValue(t,out owners)){owners=new HashSet<string>(StringComparer.Ordinal);refs.Add(t,owners);}owners.Add(r.Owner);}
                 if(o.InternalDuplicate&&r.Failures==0&&r.Missing==0)foreach(var repeat in r.References.GroupBy(x=>x,StringComparer.Ordinal).Where(x=>x.Count()>1)){dupOwners.Add(r.Owner);FieldOwnerRow target;if(o.Duplicate&&o.DuplicateTargets&&idMap.TryGetValue(repeat.Key,out target))d.Add(target.Owner);}}

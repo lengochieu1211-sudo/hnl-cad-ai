@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 namespace HNL.HGP {
     public sealed class DxfObjectRecord {
-        public string Handle,Type,Owner,Extension;public int? DeclaredReferences,DeclaredChildren;
+        public string Handle,Type,Owner,Extension;public int? DeclaredReferences,DeclaredChildren,EvaluationStatus;public string DisplayText;public readonly List<string> TableFieldRoots=new List<string>();
         public readonly List<string> References=new List<string>(),Children=new List<string>(),OtherReferences=new List<string>();
         public readonly Dictionary<string,string> Entries=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         public bool IsField{get{return Type=="FIELD"||Type=="ACAD_FIELD";}}
@@ -40,12 +40,38 @@ namespace HNL.HGP {
                     if(c==93||c==6||c==7)fieldHeaderEnded=true;
                     if(fieldHeaderEnded){if(c>=320&&c<=369&&HandleOk(Key(v)))rec.OtherReferences.Add(Key(v));continue;}
                     if(c==97&&!rec.DeclaredReferences.HasValue){int n;if(!int.TryParse(v.Trim(),out n)||n<0)throw new FormatException("Invalid Field reference count.");rec.DeclaredReferences=n;}
+                    else if(c==95&&!rec.EvaluationStatus.HasValue){int status;if(int.TryParse(v.Trim(),NumberStyles.Integer,CultureInfo.InvariantCulture,out status))rec.EvaluationStatus=status;}
                     else if(c==90&&!rec.DeclaredChildren.HasValue){int n;if(!int.TryParse(v.Trim(),out n)||n<0)throw new FormatException("Invalid Field child count.");rec.DeclaredChildren=n;}
                     else if(c==331)rec.References.Add(Key(v));else if(c==360)rec.Children.Add(Key(v));
-                }else if(rec.IsDictionary){if(c==3)dictKey=v.Trim();else if((c==350||c==360)&&dictKey!=null){if(rec.Entries.ContainsKey(dictKey))throw new FormatException("Duplicate dictionary key.");rec.Entries.Add(dictKey,Key(v));dictKey=null;}}
+                }else if(rec.Type=="ACAD_TABLE"&&c==344){rec.TableFieldRoots.Add(Key(v));}else if(c==1&&rec.DisplayText==null&&!rec.IsDictionary){rec.DisplayText=v;}else if(rec.IsDictionary){if(c==3)dictKey=v.Trim();else if((c==350||c==360)&&dictKey!=null){if(rec.Entries.ContainsKey(dictKey))throw new FormatException("Duplicate dictionary key.");rec.Entries.Add(dictKey,Key(v));dictKey=null;}}
             }
             if(!eof||rec!=null||control.Count!=0)throw new FormatException("Incomplete DXF.");
             return new DxfFieldGraph(d);
+        }
+        // Read-only CFE evidence reproduces original FM NodeIssue: physical group 95
+        // error flags, declared counts, and live child/ref records. No generic API
+        // read failure is a Field error merely because a .NET adapter threw.
+        public CfePhysicalEvidence CfeOwner(string owner,IEnumerable<string> tableSlots=null){
+            var obj=Get(owner);if(obj==null)return new CfePhysicalEvidence(CfeFinding.None,false,false,new string[0],true);
+            var roots=new List<string>();bool knownRoot=false,unverified=false,tableMissing=false;
+            if(!string.IsNullOrEmpty(obj.Extension)){
+                var ext=Get(obj.Extension);if(ext==null||!ext.IsDictionary)unverified=true;
+                else{string field;if(ext.Entries.TryGetValue("ACAD_FIELD",out field)){if(Get(field)!=null){knownRoot=true;roots.Add(field);}else unverified=true;}}
+            }
+            if(obj.Type=="ACAD_TABLE"){
+                foreach(var h in obj.TableFieldRoots){var field=Get(h);if(field!=null&&field.IsField){knownRoot=true;roots.Add(h);}}
+                foreach(var h in tableSlots??new string[0]){if(string.IsNullOrWhiteSpace(h))continue;var field=Get(h);if(field!=null&&field.IsField){knownRoot=true;roots.Add(h);}else tableMissing=true;}
+            }
+            var walk=roots.Count==0?new DxfFieldEvidence(new string[0],new string[0],0,false):WalkMany(roots);var issue=CfeFinding.None;
+            foreach(string handle in walk.Fields){
+                var field=Get(handle);if(field.References.Any(h=>Get(h)==null)||field.DeclaredReferences.HasValue&&field.DeclaredReferences.Value>field.References.Count)issue|=CfeFinding.MissingReference;
+                if(field.Children.Any(h=>{var child=Get(h);return child==null||!child.IsField;})||field.DeclaredChildren.HasValue&&field.DeclaredChildren.Value>field.Children.Count)issue|=CfeFinding.MissingChild;
+                if(field.EvaluationStatus.HasValue&&FieldAudit.EvaluationError(field.EvaluationStatus.Value))issue|=CfeFinding.Evaluation;
+            }
+            if(knownRoot&&FieldAudit.ErrorMarker(obj.DisplayText))issue|=CfeFinding.DisplayMarker;
+            if(knownRoot&&walk.Fields.Length==0)issue|=CfeFinding.KnownRootUnreadable;
+            if(tableMissing)issue|=CfeFinding.TableUnreadable;
+            return new CfePhysicalEvidence(issue,knownRoot,walk.Fields.Length>0,walk.References,unverified||knownRoot&&!walk.StructureValid&&issue==CfeFinding.None);
         }
         public DxfFieldEvidence FromOwner(string owner){var obj=Get(owner);if(obj==null)return new DxfFieldEvidence(new string[0],new string[0],1,false);if(string.IsNullOrEmpty(obj.Extension))return new DxfFieldEvidence(new string[0],new string[0],0,false);
             var ext=Get(obj.Extension);if(ext==null||!ext.IsDictionary)return new DxfFieldEvidence(new string[0],new string[0],1,false);string field;if(!ext.Entries.TryGetValue("ACAD_FIELD",out field))return new DxfFieldEvidence(new string[0],new string[0],0,false);return Walk(field);
