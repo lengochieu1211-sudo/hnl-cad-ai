@@ -20,3 +20,5 @@ Primary SDK references: Autodesk Managed Reference Field.SetFieldCode, DBObject.
 
 ## Native-only candidate
 The independent C# TEST build excludes the Payload implementation and legacy dispatch at compile time. Its 18 original-named aliases are routed to C#; no hidden LISP fallback or payload. Transitional archive remains separate as comparison reference. All host-dependent evidence and unsupported ambiguous operations listed above are still pending, not a 100% sign-off.
+
+0.1.29 restores BT92_ApplyTag behavior via native sample TAG/value and target selectors: direct mapping, formula append, enable column, default custom header. Original 18 commands retained; live CAD acceptance pending.
