@@ -34,6 +34,12 @@ namespace HNL.HGP
         // Only exact ObjectId field tokens, never digit substrings or formatting percentages.
         static readonly Regex IdToken=new Regex(@"%<\\_ObjId\s+([0-9]+)>%",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         public static ulong[] ObjectTokenOccurrences(string field){return IdToken.Matches(field??"").Cast<Match>().Select(m=>{ulong n;if(!ulong.TryParse(m.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out n)||n==0)throw new ArgumentException("Invalid ObjectId token.");return n;}).ToArray();}public static ulong[] ObjectTokens(string field){return ObjectTokenOccurrences(field).Distinct().ToArray();}
+        // A relink must preserve every literal, token multiplicity and order, not merely the token set.
+        public static bool IsExactRelink(string before,string after,ulong oldId,ulong newId){
+            if(oldId==0||newId==0||oldId==newId||string.IsNullOrEmpty(before)||string.IsNullOrEmpty(after))return false;
+            var old=ObjectTokenOccurrences(before);if(!old.Contains(oldId))return false;
+            return after==ReplaceObjectToken(before,oldId,newId)&&ObjectTokenOccurrences(after).SequenceEqual(old.Select(id=>id==oldId?newId:id));
+        }
         public static string ReplaceObjectToken(string field,ulong oldId,ulong newId){if(oldId==0||newId==0)throw new ArgumentException("Invalid ObjectId.");return IdToken.Replace(field??"",m=>{ulong n;if(ulong.TryParse(m.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out n)&&n==oldId)return "%<\\_ObjId "+newId.ToString(CultureInfo.InvariantCulture)+">%";return m.Value;});}
     }
     // Selection planning independent from CAD. Sources are already proven by the reader.

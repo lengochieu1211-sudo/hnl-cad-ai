@@ -39,3 +39,6 @@ BAS 1.2.1 original is newer than 1.1.8 among available private originals. Native
 
 ## 0.1.53 TEST
 AF/LF/BF table point target and BASC share visible/off/frozen/viewport-frozen filter; explicitly reject locked table layer. Actual viewport selection and host acceptance matrix remain NOT RUN; see AUDIT-0.1.53.md.
+
+## 0.1.54 TEST
+OFT Esc at side/Through now terminates, and exact affected Fields re-evaluated after marking source erased but before commit. Any failure rolls back. Actual host 2023 test steps in AUDIT-0.1.54.md, NOT RUN.

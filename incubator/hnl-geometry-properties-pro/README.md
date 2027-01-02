@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.53 TEST
+# HNL Geometry Properties Pro — 0.1.54 TEST
 
 Current delivery: standalone native C# AutoCAD extension with HCF installer icon and WPF dockable palette. No LISP files/runtime required in the native-only setup. Original supplied LISP files are kept privately for parity comparison, never published here.
 
@@ -10,7 +10,7 @@ Current delivery: standalone native C# AutoCAD extension with HCF installer icon
 | Field creation | AF, AFM, LF, LFM, BF |
 | Offset and visual links | OFT, FIELDOBJECTS |
 
-Open HGP to use the palette; all 20 original names available as HGP_<name> and HGP_NATIVE_<name>. Original unprefixed commands are NOT registered/replaced. Optional unknown-command fallback is OFF by default; if enabled, prompts before dispatch to HGP (does not override found original commands). No PGP/registry/startup/trusted-path changes. Native installer works without any LISP payload. 11 SDK bridge groups compile for AutoCAD 2013–2027; not runtime certification. TEST unsigned; do not bypass security blocks. See NATIVE-PARITY.md and AUDIT-0.1.53.md for outstanding differences and actual-host test matrix. Verify on copied DWG; real CAD and Excel host not available in CI.
+Open HGP to use the palette; all 20 original names available as HGP_<name> and HGP_NATIVE_<name>. Original unprefixed commands are NOT registered/replaced. Optional unknown-command fallback is OFF by default; if enabled, prompts before dispatch to HGP (does not override found original commands). No PGP/registry/startup/trusted-path changes. Native installer works without any LISP payload. 11 SDK bridge groups compile for AutoCAD 2013–2027; not runtime certification. TEST unsigned; do not bypass security blocks. See NATIVE-PARITY.md and AUDIT-0.1.53.md / AUDIT-0.1.54.md for outstanding differences and actual-host test matrix. Verify on copied DWG; real CAD and Excel host not available in CI.
 
 ## Historical development notes (superseded)
 Below records old transitional migration state, not the current native-only installer. Historical wrapper required private payloads; do not mix it with the native-only delivery.
