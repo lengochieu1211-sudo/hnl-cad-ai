@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.34 TEST
+# HNL Geometry Properties Pro — 0.1.35 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
@@ -68,19 +68,19 @@ Native OFT supports a deliberately restricted verified direct-leaf path: local D
 
 0.1.28 TEST: actual Button template Padding bindings (previously ignored), 10 px side inset on command chips, 30 px arrows with 3 px gap, minimum 24 px table rows. Added real WPF template/bounds regressions; all commands and settings retained.
 
-0.1.34 TEST: all three main measurement values now use the same 13 pt normal weight as adjacent labels, vertically centered in 30 px rows. Restores BTBL original sample TAG/value list and explicit target mapping, including appending + [TAG] in formula mode, enabling target column and naming an unnamed custom column. Safe preview still required. Rechecked 18 original commands across five private Lisp inputs. No physical CAD host/Excel acceptance yet.
+0.1.35 TEST: all three main measurement values now use the same 13 pt normal weight as adjacent labels, vertically centered in 30 px rows. Restores BTBL original sample TAG/value list and explicit target mapping, including appending + [TAG] in formula mode, enabling target column and naming an unnamed custom column. Safe preview still required. Rechecked 18 original commands across five private Lisp inputs. No physical CAD host/Excel acceptance yet.
 
-### 0.1.34 – Lệnh tắt có điều kiện (native-only)
+### 0.1.35 – Lệnh tắt có điều kiện (native-only)
 Mặc định tắt tất cả. Từng tên LISP giữ nguyên cho AutoCAD phân giải trước. Chỉ sự kiện UnknownCommand của DWG đang dùng mới tạo đề nghị chuyển sang HGP_, hủy khi bắt đầu lệnh/LISP khác hoặc chuyển/đóng DWG; timeout 5 giây, hỏi người dùng trước khi gọi. Không đăng ký lệnh trần, không sửa acad.pgp, không ghi vào LISP/registry/startup người dùng. Cấu hình riêng HGP được lưu nguyên tử trong LocalAppData. Native bridge khởi động cùng CAD để đọc lựa chọn qua các phiên, HGP_ vẫn demand-load như trước. Chưa nghiệm thu thứ tự resolver/late-load trên AutoCAD thật. Tham chiếu Autodesk Document.UnknownCommand (2027), LispWillStart, DocumentCollection events và SendStringToExecute.
 
-### 0.1.34 – Ngôn ngữ & nhóm lệnh
+### 0.1.35 – Ngôn ngữ & nhóm lệnh
 Cài đặt ngôn ngữ Tiếng Việt/English lưu riêng, mở lại giao diện; bản native dùng bản dịch tường minh cho các chuỗi UI, cảnh báo, lỗi và lệnh CAD đã kiểm kê. Tên lệnh/từ khóa CAD, tên layer/block/TAG, dữ liệu người dùng, tiêu đề/cột bảng mặc định V101 được giữ nguyên để đối chiếu LISP/TXT; không dịch dữ liệu bản vẽ. Thu gọn mặc định bốn nhóm lệnh, nút riêng toàn chiều ngang, click/keyboard mở ngay phía dưới. Kiểm thử WPF hai ngôn ngữ với cùng kết quả bảng và lựa chọn. Chưa nghiệm thu trên CAD thực tế.
 
-### 0.1.34 – Nghiệm thu bộ cài lệnh tắt
+### 0.1.35 – Nghiệm thu bộ cài lệnh tắt
 Kiểm tra bộ cài native vẫn cấm LISP và mọi dấu hiệu định tuyến LISP cũ. Thêm kiểm tra mã nguồn chính xác chỉ có một lệnh gửi trong nhánh native, mục tiêu HGP_ từ danh sách 18 tên cho phép, cùng DWG đang dùng, trạng thái idle và xác nhận; kiểm tra 39 command manifest không có tên trần; cả bốn lựa chọn runtime phải cài/gỡ sạch. Việc dùng SendStringToExecute trong nhánh native chỉ gửi tên lệnh CAD thuộc HGP, không nạp/thực thi Lisp. Không sửa gate CAD AI/MCP.
 
-### 0.1.34 – Thanh lệnh dọc bên phải
+### 0.1.35 – Thanh lệnh dọc bên phải
 Bốn nút riêng trên thanh phải nằm giữa nút tắt và cài đặt; mặc định không nhóm nào mở. Chọn nút để hiển thị nội dung nhóm bên trái, chọn nhóm khác đóng nhóm trước, bấm lại để đóng. Nhãn ngắn VI/EN, tooltip tên đầy đủ và viền trạng thái đang chọn. Không còn bốn hàng tiêu đề dưới TKT. Không thay đổi 18 route, phép tính hoặc bộ cài lệnh tắt. Kiểm thử WPF nút nhóm, tối thiểu 650×420, giao diện VI/EN và điều hướng thực.
 
-### 0.1.34 – Hai nút điều hướng dọc
-Thống kê (TKT) và Mở rộng trên thanh phải gọn 66px, sau đó nút tắt đỏ, Cài đặt dưới cùng. TKT mặc định chỉ hiện chọn đối tượng, tổng số và bảng/cấu hình; Mở rộng là màn riêng gồm bốn nhóm lệnh, từng nhóm mở/thu gọn độc lập. TKT quay lại giữ nguyên tổng số/lựa chọn; cài đặt quay về màn trước. Không thay đổi lệnh, số lượng, công thức, ngôn ngữ, cơ chế lệnh tắt hoặc bộ cài. Kiểm thử thực WPF hai ngôn ngữ, kích thước 540×420, render đúng nội dung đã chọn.
+### 0.1.35 – Hai nút điều hướng dọc
+Khối lượng (TKT) và Mở rộng trên thanh phải gọn 66px, sau đó nút tắt đỏ, Cài đặt dưới cùng. TKT mặc định chỉ hiện chọn đối tượng, tổng số và bảng/cấu hình; Mở rộng là màn riêng gồm bốn nhóm lệnh, từng nhóm mở/thu gọn độc lập. TKT quay lại giữ nguyên tổng số/lựa chọn; cài đặt quay về màn trước. Không thay đổi lệnh, số lượng, công thức, ngôn ngữ, cơ chế lệnh tắt hoặc bộ cài. Kiểm thử thực WPF hai ngôn ngữ, kích thước 540×420, render đúng nội dung đã chọn.

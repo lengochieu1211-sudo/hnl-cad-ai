@@ -13,7 +13,7 @@ namespace HNL.HGP
 {
     public static class BuildInfo
     {
-        public const string Version="v0.1.34 TEST";
+        public const string Version="v0.1.35 TEST";
         public static readonly string Stamp=Read();
         static string Read(){foreach(AssemblyDescriptionAttribute a in typeof(BuildInfo).Assembly.GetCustomAttributes(typeof(AssemblyDescriptionAttribute),false)){string s=a.Description??"";DateTime d;if(s.StartsWith("HGP_BUILD:",StringComparison.Ordinal)&&DateTime.TryParseExact(s.Substring(10),"dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out d))return d.ToString("dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture);}return "--/--/---- --:--";}
         public static string Title{get{return "HNL Geometry Properties Pro • "+Stamp;}}
@@ -49,7 +49,7 @@ namespace HNL.HGP
             stop=RailButton(HgpText.T("Tắt HGP","Close HGP"),"M10,2 L10,10 M5,5 A8,8 0 1 0 15,5",true);stop.VerticalAlignment=VerticalAlignment.Top;stop.Margin=new Thickness(0,108,0,0);stop.Click+=(s,e)=>Close();rail.Children.Add(stop);
             gear=RailButton(HgpText.T("Cài đặt","Settings"),"M10 3 L14 3 L14.7 6.2 L16.2 7.1 L19.3 6.2 L21.3 9.7 L19 12 L19 13 L21.3 15.3 L19.3 18.8 L16.2 17.9 L14.7 18.8 L14 22 L10 22 L9.3 18.8 L7.8 17.9 L4.7 18.8 L2.7 15.3 L5 13 L5 12 L2.7 9.7 L4.7 6.2 L7.8 7.1 L9.3 6.2 Z M9 12.5 A3 3 0 1 0 15 12.5 A3 3 0 1 0 9 12.5",false);
             gear.VerticalAlignment=VerticalAlignment.Bottom;gear.Margin=new Thickness(0,5,0,5);gear.Click+=(s,e)=>ToggleSettings();rail.Children.Add(gear);
-            tktToggle=NavButton(HgpText.T("Thống kê","Statistics"),HgpText.T("Tổng diện tích, chu vi, thể tích (TKT)","Area, perimeter, volume (TKT)"),"M3,4 L21,4 L21,20 L3,20 Z M3,10 L21,10 M3,15 L21,15 M10,4 L10,20");tktToggle.VerticalAlignment=VerticalAlignment.Top;tktToggle.Margin=new Thickness(0,4,0,0);tktToggle.Click+=(sender,e)=>Navigate(false);rail.Children.Add(tktToggle);
+            tktToggle=NavButton(HgpText.T("Khối lượng","Quantities"),HgpText.T("Tổng diện tích, chu vi, thể tích (TKT)","Area, perimeter, volume (TKT)"),"M3,4 L21,4 L21,20 L3,20 Z M3,10 L21,10 M3,15 L21,15 M10,4 L10,20");tktToggle.VerticalAlignment=VerticalAlignment.Top;tktToggle.Margin=new Thickness(0,4,0,0);tktToggle.Click+=(sender,e)=>Navigate(false);rail.Children.Add(tktToggle);
             groupToggle=NavButton(HgpText.T("Mở rộng","Extensions"),HgpText.T("Mở nhóm lệnh","Open command groups"),"M3,5 L6,5 M9,5 L21,5 M3,12 L6,12 M9,12 L21,12 M3,19 L6,19 M9,19 L21,19");groupToggle.VerticalAlignment=VerticalAlignment.Top;groupToggle.Margin=new Thickness(0,56,0,0);groupToggle.Click+=(sender,e)=>Navigate(true);rail.Children.Add(groupToggle);
             var body=new StackPanel();scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};contentGrid.Children.Add(scroll);
             var settingsBody=new StackPanel();settingsScroll=new ScrollViewer{Content=settingsBody,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed};contentGrid.Children.Add(settingsScroll);
