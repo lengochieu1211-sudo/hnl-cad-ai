@@ -58,7 +58,7 @@ namespace HNL.HGP {
                         if(tb!=null&&tableUnreadable)cfe|=CfeFinding.TableUnreadable;
                         // Managed-only diagnostics may indicate partial evidence, but do not create
                         // an original CFE match; preserve counts for F2.
-                        refs=read.RawIds.Select(H).ToArray();foreach(var rid in read.Ids)if(!ix.Parent.ContainsKey(rid)&&!seen.Contains(rid))queue.Enqueue(rid);
+                        refs=read.RawIds.Select(H).ToArray();foreach(var rid in read.Ids)if(!ix.Parent.ContainsKey(rid)&&!seen.Contains(rid))queue.Enqueue(rid);if(cfeRefs!=null)foreach(string target in cfeRefs){ObjectId rid;if(ix.Handles.TryGetValue(target,out rid)&&!ix.Parent.ContainsKey(rid)&&!seen.Contains(rid))queue.Enqueue(rid);}
                     }
                     snap.Rows.Add(new FieldOwnerRow(id,root,kind,name,tag,text,!selectable?"definition":ix.Active.Contains(parent)?"active":"outside",state,refs,missing,fail,cfe,cfeUnknown,cfeRefs));
                     }catch(Autodesk.AutoCAD.Runtime.Exception ex){ix.Failures++;if(snap.ReadWarnings.Count<30)snap.ReadWarnings.Add("#"+H(idObj)+": "+ex.Message);try{string kind=idObj.ObjectClass.DxfName;if(kind=="ATTRIB")kind="INSERT";if(selectable&&IsSource(kind)){snap.Sources.Add(H(parent));snap.Rows.Add(new FieldOwnerRow(H(idObj),H(parent),kind,"","","",ix.Active.Contains(parent)?"active":"outside",AuditFieldState.Suspect,new string[0],0,1,kind=="ACAD_TABLE"?CfeFinding.TableUnreadable:CfeFinding.None,true));}}catch{}}

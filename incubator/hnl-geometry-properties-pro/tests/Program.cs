@@ -339,13 +339,20 @@ static class Program {
         Require(!missing.LegacyEnabled&&missing.Current!=null,"missing payload gates original but native totals usable");
 #endif
         Save(missing,Path.Combine(dest,"HGP-payload-missing.png"));missing.Close();
-        // Real WPF windows at both minimum and usual dimensions. DPI render is evidence, not an OS-DPI host test.
+        // Real WPF windows for the shipping native-only candidate. Transitional
+        // compatibility retains its earlier tests; its separate original-LISP aliases are not the shipping UI.
+#if HGP_NATIVE_ONLY
+        // DPI render is evidence, not an OS-DPI host test.
         foreach(var uiSkin in HgpSkins.Names)foreach(bool uiDark in new[]{false,true})foreach(bool uiEnglish in new[]{false,true}){
             HgpText.Set(uiEnglish);HgpSkins.Current=uiSkin;string uiKey=uiSkin.Replace(" ","-")+"-"+(uiDark?"dark":"light")+"-"+(uiEnglish?"en":"vi");
             var uiPrefs=new HgpPreferences{Skin=uiSkin,Dark=uiDark,CadDark=uiDark,ThemeMode=uiDark?"dark":"light"};
             var uiMain=new HgpWindow(rows,0.001,true,"",uiPrefs);uiMain.Width=540;uiMain.Height=420;uiMain.Show();Drain(uiMain);AuditUi(uiMain,uiKey+"-main-min");Require(uiMain.TestGroupRailVisible(),"HGP rail minimum real gap "+uiKey);
             uiMain.Width=620;uiMain.Height=710;Drain(uiMain);AuditUi(uiMain,uiKey+"-main");CaptureUi(uiMain,dest,uiKey+"-main");
-            foreach(string cmd in new[]{"CFM","AF","BAS","HNLSEL"})uiMain.TestOpenGroupFor(cmd);Drain(uiMain);AuditUi(uiMain,uiKey+"-extensions");CaptureUi(uiMain,dest,uiKey+"-extensions");uiMain.Width=540;uiMain.Height=420;AuditUi(uiMain,uiKey+"-extensions-min");uiMain.TestToggleSettings();AuditUi(uiMain,uiKey+"-settings-min");uiMain.Width=620;uiMain.Height=710;Drain(uiMain);AuditUi(uiMain,uiKey+"-settings");CaptureUi(uiMain,dest,uiKey+"-settings");
+            foreach(string cmd in new[]{"CFM","AF","BAS"})uiMain.TestOpenGroupFor(cmd);
+#if HGP_NATIVE_ONLY
+            uiMain.TestOpenGroupFor("HNLSEL");
+#endif
+            Drain(uiMain);AuditUi(uiMain,uiKey+"-extensions");CaptureUi(uiMain,dest,uiKey+"-extensions");uiMain.Width=540;uiMain.Height=420;AuditUi(uiMain,uiKey+"-extensions-min");uiMain.TestToggleSettings();AuditUi(uiMain,uiKey+"-settings-min");uiMain.Width=620;uiMain.Height=710;Drain(uiMain);AuditUi(uiMain,uiKey+"-settings");CaptureUi(uiMain,dest,uiKey+"-settings");
 #if HGP_NATIVE_ONLY
             uiMain.TestShortcutScroll();Drain(uiMain);AuditUi(uiMain,uiKey+"-shortcuts");CaptureUi(uiMain,dest,uiKey+"-shortcuts");
 #endif
@@ -356,7 +363,9 @@ static class Program {
             var uiBt=new BlockTableWindow(bs,uiDark);AuditSizes(uiBt,dest,uiKey+"-BTBL",720,460,1000,690,true);
             foreach(string uiEntry in new[]{"CFM","CFE","CFA","CFL","CFB","CFS","APFIELD"}){var uiFm=new FieldAuditWindow(uiEntry,uiDark);AuditSizes(uiFm,dest,uiKey+"-"+uiEntry,510,420,610,670,true);}
             var uiRepair=new RepairPlanWindow(new[]{slotA,slotB},0,true,uiDark);AuditSizes(uiRepair,dest,uiKey+"-CFE-repair",620,420,830,560,true);
-        }HgpText.Set(false);HgpSkins.Current=HgpSkins.Names[0];app.Shutdown();
+        }HgpText.Set(false);HgpSkins.Current=HgpSkins.Names[0];
+#endif
+        app.Shutdown();
         Console.WriteLine("HGP core + native WPF "+checks+"/"+checks+" PASS");Console.WriteLine(BuildInfo.Title);return 0;
     }
     [StructLayout(LayoutKind.Sequential)] struct WinRect {public int Left,Top,Right,Bottom;}
