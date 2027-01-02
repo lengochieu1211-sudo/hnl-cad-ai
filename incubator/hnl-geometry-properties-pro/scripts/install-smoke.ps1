@@ -12,7 +12,7 @@ if($NativeOnly){
  if(!$nativeSection -or ([regex]::Matches($nativeSection,'SendStringToExecute\(')).Count -ne 1 -or !$nativeSection.Contains('if(target!=null)doc.SendStringToExecute(target+" ",false,false,true);') -or !$nativeSection.Contains('string target=Choices.Fallback(name,revision==token&&ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument),IsIdle(),answer==System.Windows.MessageBoxResult.Yes);')){throw 'Native alias dispatch must use only confirmed allow-listed command'}
  if(!$coreSource.Contains('return active&&idle&&confirmed&&Enabled(name)?"HGP_"+NativeCommands.All.Single(x=>string.Equals(x,name,StringComparison.OrdinalIgnoreCase)):null;')){throw 'Native alias whitelist policy mismatch'}
  $allSource=@(Get-ChildItem (Join-Path $Root 'src') -Filter '*.cs' -File | ForEach-Object { Get-Content -Raw $_.FullName }) -join "`n"
- if(([regex]::Matches($allSource,'SendStringToExecute\(')).Count -ne 3 -or !$allSource.Contains('doc.SendStringToExecute("HGP ",false,false,true);') -or !$allSource.Contains('if(action==HgpAction.Native&&!NativeCommands.All.Contains(window.LegacyCommand))return;') -or !$allSource.Contains('if(!IdleCad())') -or !$allSource.Contains('ReferenceEquals(pendingDocument,doc)&&DateTime.UtcNow-pendingAt<=TimeSpan.FromSeconds(5)')){throw 'Unexpected CAD command dispatch site or missing palette guards'}
+ if(([regex]::Matches($allSource,'SendStringToExecute\(')).Count -ne 3 -or !$allSource.Contains('doc.SendStringToExecute("HGP ",false,false,true);') -or !$allSource.Contains('NativeRoutePolicy.Allowed(action,window.LegacyCommand)') -or !$allSource.Contains('if(!IdleCad())') -or !$allSource.Contains('NativeRoutePolicy.CanRun(action,route,ReferenceEquals(pendingDocument,doc)') -or !$allSource.Contains('doc.Window.Focus()') -or !$allSource.Contains('PendingLifetime=TimeSpan.FromSeconds(10)')){throw 'Unexpected CAD command dispatch site or missing palette guards'}
  New-Item -ItemType Directory -Force (Join-Path $dest 'Resources') | Out-Null
  $sentinel=Join-Path $dest 'Resources\preserve.txt'
  'keep' | Set-Content $sentinel
@@ -54,7 +54,7 @@ foreach($case in $cases){
  [xml]$xml=Get-Content -Raw $manifest
  $entries=@($xml.SelectNodes('//ComponentEntry'))
  if($entries.Count -ne 9){throw 'Runtime groups incorrect'}
- if($xml.ApplicationPackage.AppVersion -ne '0.1.64' -or @($entries|Where-Object{$_.Version -ne '0.1.64' -or $_.AppDescription -notlike "*$stamp*"}).Count -gt 0){throw 'Manifest version or stamp mismatch'}
+ if($xml.ApplicationPackage.AppVersion -ne '0.1.65' -or @($entries|Where-Object{$_.Version -ne '0.1.65' -or $_.AppDescription -notlike "*$stamp*"}).Count -gt 0){throw 'Manifest version or stamp mismatch'}
  foreach($entry in $entries){
   $commands=@($entry.SelectNodes('Commands/Command'))
   $originalNames=@('TKT','CFM','APFIELD','CFA','CFE','CFL','CFB','CFS','BAS','HNLATTSEL','HNLSEL','BASD','BASC','AF','AFM','LF','LFM','BF','OFT','FIELDOBJECTS')

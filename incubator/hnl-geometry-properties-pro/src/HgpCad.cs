@@ -60,21 +60,23 @@ namespace HNL.HGP
         static System.Windows.Controls.ContentControl paletteHost;
         static HgpWindow paletteView;static Document viewDoc;static Database watchedDb;static bool refreshDue,runningAction,refreshFailed;
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Database,HashSet<ObjectId>> pickedByDoc=new System.Runtime.CompilerServices.ConditionalWeakTable<Database,HashSet<ObjectId>>();
-        static HgpAction pendingAction=HgpAction.Close;static Document pendingDocument;static string pendingRoute;static DateTime pendingAt;
+        static HgpAction pendingAction=HgpAction.Close;static Document pendingDocument;static HgpWindow pendingView;static string pendingRoute;static DateTime pendingAt;static bool pendingStarted;static readonly TimeSpan PendingLifetime=TimeSpan.FromSeconds(10);
         static bool IdleCad(){try{return Convert.ToInt32(CadApp.GetSystemVariable("CMDACTIVE"),CultureInfo.InvariantCulture)==0;}catch{return false;}}
         static void StopWatching(){if(watchedDb!=null){try{watchedDb.ObjectModified-=OnChanged;watchedDb.ObjectAppended-=OnChanged;watchedDb.ObjectErased-=OnErased;}catch{}watchedDb=null;}refreshDue=false;refreshFailed=false;}
         static void StartWatching(Database db){if(ReferenceEquals(watchedDb,db))return;StopWatching();watchedDb=db;db.ObjectModified+=OnChanged;db.ObjectAppended+=OnChanged;db.ObjectErased+=OnErased;}
         static void MarkDirty(object sender){if(!ReferenceEquals(sender,watchedDb)||refreshDue)return;refreshDue=true;if(paletteHost!=null&&paletteHost.Dispatcher.CheckAccess())paletteHost.IsEnabled=false;}
         static void OnChanged(object sender,ObjectEventArgs e){MarkDirty(sender);}
         static void OnErased(object sender,ObjectErasedEventArgs e){MarkDirty(sender);}
-        internal static void PaletteCommandStart(Document doc,string command){if(ReferenceEquals(doc,pendingDocument)&&!string.Equals(command,"HGP",StringComparison.OrdinalIgnoreCase))CancelPaletteAction();if(ReferenceEquals(doc,viewDoc)&&paletteHost!=null)paletteHost.IsEnabled=false;}
-        internal static void PaletteCommandEnd(Document doc){if(ReferenceEquals(doc,viewDoc)&&paletteHost!=null&&!runningAction&&pendingDocument==null&&!refreshDue&&!refreshFailed)paletteHost.IsEnabled=true;}
-        internal static void PaletteDocChanged(Document doc){if(ReferenceEquals(pendingDocument,doc))CancelPaletteAction();if(ReferenceEquals(viewDoc,doc)){StopWatching();if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null){paletteHost.Content=null;paletteHost.IsEnabled=false;}}}
-        static void CancelPaletteAction(){pendingDocument=null;pendingRoute=null;pendingAction=HgpAction.Close;}
-        internal static void ReleasePalette(){paletteNamePending=false;CancelPaletteAction();StopWatching();try{CadApp.Idle-=PaletteIdle;}catch{}if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null)paletteHost.Content=null;if(palette!=null){try{palette.Visible=false;palette.Dispose();}catch{}palette=null;}paletteHost=null;}
+        internal static void PaletteCommandStart(Document doc,string command){if(ReferenceEquals(doc,pendingDocument)){if(NativeRoutePolicy.IsRelay(command)){pendingStarted=true;RouteMessage(doc,HgpText.T("Bắt đầu lệnh chờ: ","Queued command started: ")+PendingName());}else CancelPaletteAction(HgpText.T("Lệnh CAD khác bắt đầu.","Another CAD command started."));}if(ReferenceEquals(doc,viewDoc)&&paletteHost!=null)paletteHost.IsEnabled=false;}
+        internal static void PaletteCommandEnd(Document doc){if(ReferenceEquals(doc,pendingDocument)&&pendingStarted)CancelPaletteAction(HgpText.T("CAD kết thúc lệnh trước khi chuyển chức năng.","CAD command ended before dispatch."));if(ReferenceEquals(doc,viewDoc)&&paletteHost!=null&&!runningAction&&pendingDocument==null&&!refreshDue&&!refreshFailed)paletteHost.IsEnabled=true;}
+        internal static void PaletteDocChanged(Document doc){if(ReferenceEquals(pendingDocument,doc))CancelPaletteAction(HgpText.T("Bản vẽ đã thay đổi.","Drawing changed."));if(ReferenceEquals(viewDoc,doc)){StopWatching();if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null){paletteHost.Content=null;paletteHost.IsEnabled=false;}}}
+        static void RouteMessage(Document doc,string message){try{if(doc!=null)doc.Editor.WriteMessage("\nHGP: "+message);}catch{}}
+        static string PendingName(){return pendingAction==HgpAction.Native?pendingRoute:pendingAction.ToString();}
+        static void CancelPaletteAction(string reason=null){var doc=pendingDocument;var route=PendingName();pendingDocument=null;pendingView=null;pendingRoute=null;pendingAction=HgpAction.Close;pendingStarted=false;if(doc!=null&&!string.IsNullOrEmpty(reason))RouteMessage(doc,HgpText.T("Đã hủy lệnh chờ ","Queued action cancelled ")+route+": "+reason);}
+        internal static void ReleasePalette(){paletteNamePending=false;CancelPaletteAction(HgpText.T("Đóng palette.","Palette closed."));StopWatching();try{CadApp.Idle-=PaletteIdle;}catch{}if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null)paletteHost.Content=null;if(palette!=null){try{palette.Visible=false;palette.Dispose();}catch{}palette=null;}paletteHost=null;}
         static DateTime lastThemeCheck;static bool paletteNamePending;
         static void RefreshPaletteTitle(Document doc,string phase){if(palette==null||!palette.Visible)return;try{string before=palette.Name;palette.Name=BuildInfo.Title;string after=palette.Name;if(!string.Equals(before,after,StringComparison.Ordinal)||!string.Equals(after,BuildInfo.Title,StringComparison.Ordinal))doc.Editor.WriteMessage("\nHGP palette title "+phase+": "+before+" -> "+after);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP palette title: "+ex.Message);}}
-        static void PaletteIdle(object sender,EventArgs e){if(palette==null)return;if(!palette.Visible){paletteNamePending=false;CancelPaletteAction();return;}var doc=CadApp.DocumentManager.MdiActiveDocument;if(pendingDocument!=null&&(!ReferenceEquals(doc,pendingDocument)||DateTime.UtcNow-pendingAt>TimeSpan.FromSeconds(5))){CancelPaletteAction();if(paletteHost!=null)paletteHost.IsEnabled=true;}if(doc==null||!IdleCad()||runningAction)return;if(paletteNamePending){paletteNamePending=false;RefreshPaletteTitle(doc,"Idle");}if(ReferenceEquals(doc,viewDoc)){if(refreshDue&&pendingDocument==null&&paletteView!=null){try{paletteHost.IsEnabled=false;paletteView.MarkRowsStale();using(doc.LockDocument()){var ids=pickedByDoc.GetValue(doc.Database,_=>new HashSet<ObjectId>());ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.Database!=doc.Database);paletteView.RefreshRows(ReadRows(doc.Database,ids.Where(id=>!id.IsErased)));}refreshDue=false;}catch(System.Exception ex){refreshDue=false;refreshFailed=true;doc.Editor.WriteMessage("\nHGP: "+ex.Message);return;}}if(pendingDocument==null&&paletteHost!=null&&!refreshFailed)paletteHost.IsEnabled=true;if(DateTime.UtcNow-lastThemeCheck>TimeSpan.FromSeconds(1)){lastThemeCheck=DateTime.UtcNow;if(paletteView!=null)paletteView.RefreshCadTheme(CadDark());}return;}try{using(doc.LockDocument())PaintPalette(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}}
+        static void PaletteIdle(object sender,EventArgs e){if(palette==null)return;if(!palette.Visible){paletteNamePending=false;if(pendingDocument!=null&&!pendingStarted)CancelPaletteAction(HgpText.T("Palette đã ẩn trước khi lệnh bắt đầu.","Palette hidden before command start."));return;}var doc=CadApp.DocumentManager.MdiActiveDocument;if(pendingDocument!=null&&(!ReferenceEquals(doc,pendingDocument)||!pendingStarted&&DateTime.UtcNow-pendingAt>PendingLifetime)){CancelPaletteAction(HgpText.T("Hết thời gian chờ hoặc đổi bản vẽ; bấm lại.","Queue expired or drawing changed; click again."));if(paletteHost!=null)paletteHost.IsEnabled=true;}if(doc==null||!IdleCad()||runningAction)return;if(paletteNamePending){paletteNamePending=false;RefreshPaletteTitle(doc,"Idle");}if(ReferenceEquals(doc,viewDoc)){if(refreshDue&&pendingDocument==null&&paletteView!=null){try{paletteHost.IsEnabled=false;paletteView.MarkRowsStale();using(doc.LockDocument()){var ids=pickedByDoc.GetValue(doc.Database,_=>new HashSet<ObjectId>());ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.Database!=doc.Database);paletteView.RefreshRows(ReadRows(doc.Database,ids.Where(id=>!id.IsErased)));}refreshDue=false;}catch(System.Exception ex){refreshDue=false;refreshFailed=true;doc.Editor.WriteMessage("\nHGP: "+ex.Message);return;}}if(pendingDocument==null&&paletteHost!=null&&!refreshFailed)paletteHost.IsEnabled=true;if(DateTime.UtcNow-lastThemeCheck>TimeSpan.FromSeconds(1)){lastThemeCheck=DateTime.UtcNow;if(paletteView!=null)paletteView.RefreshCadTheme(CadDark());}return;}try{using(doc.LockDocument())PaintPalette(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}}
         static void PaintPalette(Document doc){
             var db=doc.Database;var prefs=preferences.GetValue(db,_=>new HgpPreferences());prefs.CadDark=CadDark();HgpSkins.Load(prefs);prefs.SaveAppearance=HgpSkins.Save;prefs.SaveLanguage=HgpText.SavePreference;prefs.Shortcuts=ShortcutHost.Choices;prefs.SaveShortcuts=ShortcutHost.Save;
             try{int d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
@@ -82,15 +84,18 @@ namespace HNL.HGP
             if(paletteView!=null)paletteView.PaletteAction=null;
             var window=new HgpWindow(ReadRows(db,ids.Where(id=>!id.IsErased)),prefs.Scale,false,"",prefs);
             window.PaletteAction=action=>{
-                if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)||!ReferenceEquals(window,paletteView)||pendingDocument!=null)return;
+                if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)||!ReferenceEquals(window,paletteView)){RouteMessage(CadApp.DocumentManager.MdiActiveDocument,HgpText.T("Palette đã đổi bản vẽ; mở lại HGP.","Palette drawing changed; reopen HGP."));return;}if(pendingDocument!=null){RouteMessage(doc,HgpText.T("Đang chờ lệnh trước.","Another action is queued."));return;}
                 if(window.Current!=null)prefs.Scale=window.Scale;
-                if(action==HgpAction.Close){palette.Visible=false;CancelPaletteAction();return;}if(refreshDue||refreshFailed){doc.Editor.WriteMessage("\n"+HgpText.T("Đang chờ cập nhật số đo; thử lại.","Waiting for measurement refresh; retry."));return;}
+                if(action==HgpAction.Close){palette.Visible=false;CancelPaletteAction(HgpText.T("Đóng palette.","Palette closed."));return;}if(refreshDue||refreshFailed){doc.Editor.WriteMessage("\n"+HgpText.T("Đang chờ cập nhật số đo; thử lại.","Waiting for measurement refresh; retry."));return;}
                 if(action==HgpAction.Reopen){using(doc.LockDocument())PaintPalette(doc);return;}
-                if(action!=HgpAction.Add&&action!=HgpAction.Remove&&action!=HgpAction.Native)return;
-                if(action==HgpAction.Native&&!NativeCommands.All.Contains(window.LegacyCommand))return;
+                if(!NativeRoutePolicy.Allowed(action,window.LegacyCommand)){RouteMessage(doc,HgpText.T("Lệnh chưa hợp lệ: ","Action not allowed: ")+window.LegacyCommand);return;}
                 if(!IdleCad()){doc.Editor.WriteMessage("\n"+HgpText.T("Kết thúc lệnh CAD hiện tại trước.","Finish the active CAD command first."));return;}
-                pendingDocument=doc;pendingAction=action;pendingRoute=window.LegacyCommand;pendingAt=DateTime.UtcNow;paletteHost.IsEnabled=false;
-                try{doc.SendStringToExecute("HGP ",false,false,true);}catch(System.Exception ex){CancelPaletteAction();paletteHost.IsEnabled=true;doc.Editor.WriteMessage("\nHGP: "+ex.Message);}
+                pendingDocument=doc;pendingView=window;pendingAction=action;pendingRoute=window.LegacyCommand;pendingAt=DateTime.UtcNow;pendingStarted=false;paletteHost.IsEnabled=false;
+                RouteMessage(doc,HgpText.T("Đã xếp lệnh: ","Action queued: ")+PendingName());
+                try{bool focused=doc.Window.Focus();if(!focused)RouteMessage(doc,HgpText.T("CAD chưa xác nhận focus; thử chuyển lệnh vào bản vẽ hiện tại.","CAD focus not confirmed; attempting the current drawing relay."));
+                    if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)||!ReferenceEquals(doc,pendingDocument)||!IdleCad()){CancelPaletteAction(HgpText.T("Bản vẽ hoặc trạng thái lệnh đã đổi.","Drawing or command state changed."));paletteHost.IsEnabled=true;return;}
+                    doc.SendStringToExecute("HGP ",false,false,true);
+                }catch(System.Exception ex){CancelPaletteAction(ex.Message);paletteHost.IsEnabled=true;}
             };
             paletteView=window;viewDoc=doc;StartWatching(db);refreshDue=false;refreshFailed=false;paletteHost.Content=window.TakePaletteContent();paletteHost.IsEnabled=true;
         }
@@ -101,13 +106,19 @@ namespace HNL.HGP
         }
         static void OpenPaletteCommand(Document doc){
             var db=doc.Database;var ed=doc.Editor;var ids=pickedByDoc.GetValue(db,_=>new HashSet<ObjectId>());
-            if(pendingDocument!=null){var action=pendingAction;var route=pendingRoute;bool valid=ReferenceEquals(pendingDocument,doc)&&DateTime.UtcNow-pendingAt<=TimeSpan.FromSeconds(5)&&palette!=null&&palette.Visible;CancelPaletteAction();if(paletteHost!=null)paletteHost.IsEnabled=!valid;if(valid){runningAction=true;
+            if(pendingDocument!=null){
+                var action=pendingAction;var route=pendingRoute;string label=PendingName();
+                bool valid=NativeRoutePolicy.CanRun(action,route,ReferenceEquals(pendingDocument,doc),ReferenceEquals(pendingView,paletteView)&&ReferenceEquals(viewDoc,doc),palette!=null&&(palette.Visible||pendingStarted),pendingStarted||DateTime.UtcNow-pendingAt<=PendingLifetime);
+                if(!valid){CancelPaletteAction(HgpText.T("Lệnh chờ không còn hợp lệ; bấm lại.","Queued action is no longer valid; click again."));if(paletteHost!=null&&!refreshDue&&!refreshFailed)paletteHost.IsEnabled=true;return;}
+                CancelPaletteAction();if(paletteHost!=null)paletteHost.IsEnabled=false;runningAction=true;RouteMessage(doc,HgpText.T("Thực hiện: ","Running: ")+label);
                 var prefs=preferences.GetValue(db,_=>new HgpPreferences());
-                try{if(action==HgpAction.Native&&NativeCommands.All.Contains(route)){RunNative(doc,route,prefs.Dark,prefs.Scale,route=="TKT"?ids.ToArray():null,route=="TKT"?(Action<ObjectId[]>)(changed=>{ids.Clear();foreach(var id in changed)ids.Add(id);}):null);}
-                else if(action==HgpAction.Add||action==HgpAction.Remove){var pick=ed.GetSelection();if(pick.Status==PromptStatus.OK&&pick.Value!=null)foreach(var id in pick.Value.GetObjectIds())if(action==HgpAction.Add)ids.Add(id);else ids.Remove(id);}
-                }finally{runningAction=false;if(ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)&&palette!=null&&palette.Visible){try{if(paletteView!=null&&ReferenceEquals(viewDoc,doc)){ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.IsErased||id.Database!=db);paletteView.RefreshRows(ReadRows(db,ids.Where(id=>!id.IsErased)));refreshDue=false;paletteHost.IsEnabled=true;}else PaintPalette(doc);}catch{refreshDue=true;if(paletteHost!=null)paletteHost.IsEnabled=false;throw;}}}
+                try{
+                    if(action==HgpAction.Native){RunNative(doc,route,prefs.Dark,prefs.Scale,route=="TKT"?ids.ToArray():null,route=="TKT"?(Action<ObjectId[]>)(changed=>{ids.Clear();foreach(var id in changed)ids.Add(id);}):null);RouteMessage(doc,HgpText.T("Đã kết thúc giao diện/lệnh: ","Action returned: ")+label+HgpText.T("; xem kết quả ở trên.",": see preceding result."));}
+                    else if(action==HgpAction.Add||action==HgpAction.Remove){var pick=ed.GetSelection();if(pick.Status==PromptStatus.OK&&pick.Value!=null){foreach(var id in pick.Value.GetObjectIds())if(action==HgpAction.Add)ids.Add(id);else ids.Remove(id);RouteMessage(doc,HgpText.T("Đối tượng hiện có: ","Current objects: ")+ids.Count);}else RouteMessage(doc,HgpText.T("Đã hủy chọn đối tượng.","Object selection cancelled."));}
+                }catch(System.Exception ex){RouteMessage(doc,HgpText.T("Lệnh lỗi ","Action failed ")+label+": "+ex.Message);throw;}
+                finally{runningAction=false;if(ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)&&palette!=null&&palette.Visible){try{if(paletteView!=null&&ReferenceEquals(viewDoc,doc)){ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.IsErased||id.Database!=db);paletteView.RefreshRows(ReadRows(db,ids.Where(id=>!id.IsErased)));refreshDue=false;paletteHost.IsEnabled=true;}else PaintPalette(doc);}catch{refreshDue=true;if(paletteHost!=null)paletteHost.IsEnabled=false;throw;}}}
                 return;
-            }}
+            }
             WriteRuntimeIdentity(doc,false);var initial=ed.SelectImplied();if(initial.Status==PromptStatus.OK&&initial.Value!=null){ids.Clear();foreach(var id in initial.Value.GetObjectIds())ids.Add(id);if(ReferenceEquals(doc,viewDoc))PaintPalette(doc);}ShowPalette(doc);
         }
 #endif
@@ -210,13 +221,13 @@ namespace HNL.HGP
 #endif
         }catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}}
         [CommandMethod("HGP_TKT",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunTKT(){Direct("TKT");}
-        [CommandMethod("HGP_CFE",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFE(){Direct("CFE");}
-        [CommandMethod("HGP_CFA",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFA(){Direct("CFA");}
-        [CommandMethod("HGP_CFL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFL(){Direct("CFL");}
-        [CommandMethod("HGP_CFB",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFB(){Direct("CFB");}
-        [CommandMethod("HGP_CFS",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFS(){Direct("CFS");}
-        [CommandMethod("HGP_CFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunCFM(){Direct("CFM");}
-        [CommandMethod("HGP_APFIELD",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunAPFIELD(){Direct("APFIELD");}
+        [CommandMethod("HGP_CFE",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunCFE(){Direct("CFE");}
+        [CommandMethod("HGP_CFA",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunCFA(){Direct("CFA");}
+        [CommandMethod("HGP_CFL",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunCFL(){Direct("CFL");}
+        [CommandMethod("HGP_CFB",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunCFB(){Direct("CFB");}
+        [CommandMethod("HGP_CFS",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunCFS(){Direct("CFS");}
+        [CommandMethod("HGP_CFM",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunCFM(){Direct("CFM");}
+        [CommandMethod("HGP_APFIELD",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunAPFIELD(){Direct("APFIELD");}
         [CommandMethod("HGP_HNLATTSEL",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunHNLATTSEL(){Direct("HNLATTSEL");}
         [CommandMethod("HGP_BASC",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void RunBASC(){Direct("BASC");}
         [CommandMethod("HGP_NATIVE_BASC",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeBASC(){Direct("BASC");}
@@ -244,13 +255,13 @@ namespace HNL.HGP
         [CommandMethod("HGP_NATIVE_HNLSEL",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeHNLSEL(){NativeSelect(false);}
         [CommandMethod("HGP_NATIVE_BASD",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeBASD(){NativeSelect(true);}
         static void NativeAudit(string entry){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{NativeFieldAuditCad.Run(doc,entry);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP C# TEST: "+ex.Message);}}
-        [CommandMethod("HGP_NATIVE_CFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeCFM(){NativeAudit("CFM");}
-        [CommandMethod("HGP_NATIVE_APFIELD",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeAPFIELD(){NativeAudit("APFIELD");}
-        [CommandMethod("HGP_NATIVE_CFE",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeCFE(){NativeAudit("CFE");}
-        [CommandMethod("HGP_NATIVE_CFA",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeCFA(){NativeAudit("CFA");}
-        [CommandMethod("HGP_NATIVE_CFL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeCFL(){NativeAudit("CFL");}
-        [CommandMethod("HGP_NATIVE_CFB",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeCFB(){NativeAudit("CFB");}
-        [CommandMethod("HGP_NATIVE_CFS",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeCFS(){NativeAudit("CFS");}
+        [CommandMethod("HGP_NATIVE_CFM",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeCFM(){NativeAudit("CFM");}
+        [CommandMethod("HGP_NATIVE_APFIELD",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeAPFIELD(){NativeAudit("APFIELD");}
+        [CommandMethod("HGP_NATIVE_CFE",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeCFE(){NativeAudit("CFE");}
+        [CommandMethod("HGP_NATIVE_CFA",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeCFA(){NativeAudit("CFA");}
+        [CommandMethod("HGP_NATIVE_CFL",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeCFL(){NativeAudit("CFL");}
+        [CommandMethod("HGP_NATIVE_CFB",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeCFB(){NativeAudit("CFB");}
+        [CommandMethod("HGP_NATIVE_CFS",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)] public void NativeCFS(){NativeAudit("CFS");}
         [CommandMethod("HGP_NATIVE_OFT",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeOFT(){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{NativeOftCad.Run(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP OFT C# TEST: "+ex.Message);}}
         [CommandMethod("HGP_NATIVE_CFE_PREVIEW",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeCFEPreview(){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{NativeRepairPreviewCad.Run(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP CFE C# TEST: "+ex.Message);}}
         [CommandMethod("HGP_NATIVE_EXCEL",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeExcel(){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{NativeExcelCad.Run(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP Excel C# TEST: "+ex.Message);}}

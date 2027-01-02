@@ -69,4 +69,10 @@ namespace HNL.HGP
             return current.Count==0?PostPicksetAction.Reapply:PostPicksetAction.Skip;
         }
     }
+    public static class NativeFieldReadPolicy {
+        // Explicit absent evidence skips default GetField entirely. Any error reading a
+        // declared existing root propagates; callers may not treat it as an empty slot.
+        public static T KnownRoot<T>(bool hasFields,Func<T> read,T empty){return hasFields?read():empty;}
+        public static bool FirstCellBlank(bool emptyContent,bool comRead){return emptyContent||comRead;}
+    }
 }

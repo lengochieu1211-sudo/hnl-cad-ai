@@ -21,6 +21,7 @@ namespace HNL.HGP {
         internal sealed class References {
             public readonly HashSet<ObjectId> Ids=new HashSet<ObjectId>();public readonly List<ObjectId> RawIds=new List<ObjectId>();public readonly List<ObjectId> FieldIds=new List<ObjectId>();public readonly List<string> Diagnostic=new List<string>();public int Missing,Failures,ManagedWarnings;public bool HasNative,HadError,HadSuspect;
         }
+        internal static ObjectId KnownFieldRoot(DBObject owner){if(owner==null)throw new ArgumentNullException("owner");return NativeFieldReadPolicy.KnownRoot(owner.HasFields,()=>owner.GetField(),ObjectId.Null);}
         internal static Scan Index(Database db,Transaction tr,bool tolerate=false){
             var x=new Scan();var bt=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForRead);
             foreach(ObjectId bid in bt)try{var btr=(BlockTableRecord)tr.GetObject(bid,OpenMode.ForRead);bool selectable=btr.IsLayout,active=bid==db.CurrentSpaceId;
@@ -42,30 +43,28 @@ namespace HNL.HGP {
                 try{
                     var obj=tr.GetObject(id,OpenMode.ForRead,false);var dict=obj as DBDictionary;if(dict!=null){foreach(DBDictionaryEntry entry in dict)q.Enqueue(entry.Value);continue;}
                     var field=obj as Field;if(field==null){r.Failures++;continue;}r.FieldIds.Add(id);
-                    if(basOnly){
-                        try{var es=field.EvaluationStatus.Status;if(es==FieldEvaluationStatus.NotYetEvaluated)r.HadSuspect=true;else if(es!=FieldEvaluationStatus.Success)r.HadError=true;if(diagnostic)r.Diagnostic.Add("Field #"+id.Handle+" · "+es);}catch(System.Exception ex){r.ManagedWarnings++;if(diagnostic)r.Diagnostic.Add("EvaluationStatus #"+id.Handle+": "+ex.Message);}
-                        // A failed evaluation-status/code read must not prevent traversal of child Fields,
-                        // and a failed child read must not discard verified ObjectId tokens.
-                        try{string code=field.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);if(diagnostic)r.Diagnostic.Add("Field #"+id.Handle+" · "+code);int invalid;var tokens=NativeFields.ReadValidObjectTokens(code,out invalid);r.Missing+=invalid;foreach(ulong token in tokens){ObjectId source;if(x.Ids.TryGetValue(token,out source)){r.Ids.Add(source);r.RawIds.Add(source);}else r.Missing++;}}catch(System.Exception ex){r.Failures++;if(diagnostic)r.Diagnostic.Add("FieldCode #"+id.Handle+": "+ex.Message);}
-                        try{Field[] children=field.GetChildren();if(children!=null)foreach(var child in children)using(child){if(!child.ObjectId.IsNull)q.Enqueue(child.ObjectId);else r.Failures++;}}catch(System.Exception ex){r.Failures++;if(diagnostic)r.Diagnostic.Add("GetChildren #"+id.Handle+": "+ex.Message);}
-                    }else{
-                        var es=field.EvaluationStatus.Status;if(es==FieldEvaluationStatus.NotYetEvaluated)r.HadSuspect=true;else if(es!=FieldEvaluationStatus.Success)r.HadError=true;
-                        string code=field.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);if(diagnostic)r.Diagnostic.Add("Field #"+id.Handle+" · "+es+" · "+code);
-                        foreach(ulong token in NativeFields.ObjectTokens(code)){ObjectId source;if(x.Ids.TryGetValue(token,out source)){r.Ids.Add(source);r.RawIds.Add(source);}else r.Missing++;}
-                        Field[] children=field.GetChildren();if(children!=null)foreach(var child in children)using(child){if(!child.ObjectId.IsNull)q.Enqueue(child.ObjectId);else r.Failures++;}
-                    }
+                    // Independent observations: unreadable evaluator status never loses
+                    // surviving reference tokens or children. Only actual successful Field
+                    // evaluations determine Error; unreadable status is Suspect for FM.
+                    try{var es=field.EvaluationStatus.Status;if(es==FieldEvaluationStatus.NotYetEvaluated)r.HadSuspect=true;else if(es!=FieldEvaluationStatus.Success)r.HadError=true;if(diagnostic)r.Diagnostic.Add("Field #"+id.Handle+" · "+es);}catch(System.Exception ex){r.ManagedWarnings++;if(!basOnly)r.HadSuspect=true;if(diagnostic)r.Diagnostic.Add("EvaluationStatus #"+id.Handle+": "+ex.Message);}
+                    try{string code=field.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);if(diagnostic)r.Diagnostic.Add("Field #"+id.Handle+" · "+code);int invalid;var tokens=NativeFields.ReadValidObjectTokens(code,out invalid);r.Missing+=invalid;foreach(ulong token in tokens){ObjectId source;if(x.Ids.TryGetValue(token,out source)){r.Ids.Add(source);r.RawIds.Add(source);}else r.Missing++;}}catch(System.Exception ex){r.Failures++;if(diagnostic)r.Diagnostic.Add("FieldCode #"+id.Handle+": "+ex.Message);}
+                    try{Field[] children=field.GetChildren();if(children!=null)foreach(var child in children)using(child){if(!child.ObjectId.IsNull)q.Enqueue(child.ObjectId);else r.Failures++;}}catch(System.Exception ex){r.Failures++;if(diagnostic)r.Diagnostic.Add("GetChildren #"+id.Handle+": "+ex.Message);}
+
                 }catch(System.Exception ex){r.Failures++;if(diagnostic)r.Diagnostic.Add("Field #"+id.Handle+": "+ex.Message);}
             }
-            if(graph!=null&&(graph.Get(owner.Handle.ToString())!=null||extra!=null&&extra.Any(id=>!id.IsNull))){var roots=(extra??new ObjectId[0]).Where(id=>!id.IsNull).Select(id=>id.Handle.ToString());var evidence=exactRoot?graph.WalkMany(roots):graph.FromOwnerAndRoots(owner.Handle.ToString(),roots);if(basOnly&&!exactRoot&&rootReadFailed&&!observedNativeRoot&&!evidence.Native&&evidence.StructureValid&&evidence.Missing==0){
+            if(graph!=null&&(graph.Get(owner.Handle.ToString())!=null||extra!=null&&extra.Any(id=>!id.IsNull))){var roots=(extra??new ObjectId[0]).Where(id=>!id.IsNull).Select(id=>id.Handle.ToString());var evidence=exactRoot?graph.WalkMany(roots):graph.FromOwnerAndRoots(owner.Handle.ToString(),roots);if(!exactRoot&&rootReadFailed&&!observedNativeRoot&&!evidence.Native&&evidence.StructureValid&&evidence.Missing==0){
                 // A complete DXF owner+extension record positively establishes no native root;
                 // mirrors original native-first/XData-otherwise without treating API failure as a root.
                 r.HasNative=false;r.ManagedWarnings+=r.Failures;r.Failures=0;
                 if(diagnostic)r.Diagnostic.Add(HgpText.T("DXF xác minh không có ACAD_FIELD; cho phép XData dự phòng.","DXF confirms no ACAD_FIELD; eligible for XData fallback."));
               }else if(!evidence.StructureValid||!evidence.Native&&r.HasNative){r.Failures++;r.HadSuspect=true;if(diagnostic)r.Diagnostic.Add(HgpText.T("Cấu trúc DXF chưa xác minh; giữ kết quả đọc CAD có sẵn.","DXF structure unverified; retaining managed CAD observations."));}
               else if(evidence.Native||evidence.Missing>0){
-                if(!basOnly||evidence.Missing==0){r.Ids.Clear();r.RawIds.Clear();r.Missing=evidence.Missing;if(basOnly){r.ManagedWarnings+=r.Failures;r.Failures=0;}}else{r.HadSuspect=true;r.Missing=Math.Max(r.Missing,evidence.Missing);}
+                bool complete=evidence.StructureValid&&evidence.Missing==0;
+                if(complete){r.Ids.Clear();r.RawIds.Clear();r.Missing=0;r.ManagedWarnings+=r.Failures;r.Failures=0;}
+                else{r.HadSuspect=true;r.Failures++;r.Missing=Math.Max(r.Missing,evidence.Missing);}
                 r.HasNative=r.HasNative||evidence.Native;
-                foreach(string handle in evidence.References){ObjectId obj;if(x.Handles.TryGetValue(handle,out obj)){r.Ids.Add(obj);r.RawIds.Add(obj);}else r.Missing++;}
+                var rawSeen=new HashSet<ObjectId>(r.RawIds);foreach(string handle in evidence.References){ObjectId obj;if(x.Handles.TryGetValue(handle,out obj)){r.Ids.Add(obj);if(complete||rawSeen.Add(obj))r.RawIds.Add(obj);}else r.Missing++;}
+                if(!complete&&diagnostic)r.Diagnostic.Add("DXF reference evidence incomplete; verified managed references retained.");
             }}
             if(!exactRoot&&!r.HasNative&&xdata){
                 try{using(var xd=owner.GetXDataForApplication("HNL_ATT_LINK_V1"))if(xd!=null)foreach(TypedValue t in xd){if(t.TypeCode!=(int)DxfCode.ExtendedDataHandle)continue;ObjectId id;if(x.Handles.TryGetValue(Convert.ToString(t.Value,CultureInfo.InvariantCulture),out id)){r.Ids.Add(id);r.RawIds.Add(id);}else r.Missing++;}}catch{r.Failures++;}
@@ -93,20 +92,18 @@ namespace HNL.HGP {
             }finally{ReleaseCom(field);ReleaseCom(doc);ReleaseCom(obj);}
         }
         static ObjectId FirstCellField(Database db,Transaction tr,Table table,int row,int col,out string method){
-            // Cell.FieldId is documented as the Field ID of FIRST content, even for
-            // cells holding several pieces of content. Contents[0] is an independent alternative.
-            ObjectId id=ObjectId.Null;bool managedRead=false;string detail="";
-            try{id=table.Cells[row,col].FieldId;managedRead=true;detail="Cell.FieldId";}catch(System.Exception ex){detail="Cell.FieldId: "+ex.Message;}
-            if(!managedRead||id.IsNull){
-                try{var contents=table.Cells[row,col].Contents;var candidate=contents.Count==0?ObjectId.Null:contents[0].FieldId;if(!candidate.IsNull||!managedRead){id=candidate;detail="Contents[0].FieldId";}managedRead=true;}catch(System.Exception ex){detail+="; Contents[0]: "+ex.Message;}
+            ObjectId id=ObjectId.Null;bool emptyContent=false,comRead=false;string detail="";
+            try{id=table.Cells[row,col].FieldId;detail="Cell.FieldId";}catch(System.Exception ex){detail="Cell.FieldId: "+ex.Message;}
+            if(id.IsNull){
+                try{var contents=table.Cells[row,col].Contents;emptyContent=contents.Count==0;var candidate=emptyContent?ObjectId.Null:contents[0].FieldId;if(!candidate.IsNull){id=candidate;detail="Contents[0].FieldId";}}catch(System.Exception ex){detail+="; Contents[0]: "+ex.Message;}
             }
-            // COM fallback also cross-checks a surprisingly null managed answer.
-            if(!managedRead||id.IsNull){
-                try{var candidate=ComFirstCellField(db,table,row,col);if(!candidate.IsNull||!managedRead){id=candidate;detail="ActiveX GetFieldId";}managedRead=true;}
-                catch(System.Exception ex){if(!managedRead)throw new InvalidOperationException("BASC first cell Field: "+detail+"; GetFieldId: "+ex.Message,ex);detail+="; ActiveX: "+ex.Message;}
+            if(id.IsNull&&!emptyContent){
+                try{var candidate=ComFirstCellField(db,table,row,col);comRead=true;if(!candidate.IsNull){id=candidate;detail="ActiveX GetFieldId";}else detail+="; ActiveX confirmed no Field";}
+                catch(System.Exception ex){detail+="; ActiveX: "+ex.Message;}
             }
+            if(id.IsNull&&!NativeFieldReadPolicy.FirstCellBlank(emptyContent,comRead))throw new InvalidOperationException(HgpText.T("BASC chưa xác minh được Field nội dung đầu; giữ tập chọn cũ: ","BASC first content field unverified; original selection retained: ")+detail);
             if(!id.IsNull&&(id.Database!=db||!id.IsValid||id.IsErased||!(tr.GetObject(id,OpenMode.ForRead,false) is Field)))throw new InvalidOperationException(HgpText.T("ObjectID Field ô không hợp lệ.","Invalid cell Field ObjectID."));
-            method=detail;return id;
+            method=emptyContent?"Contents.Count=0":detail;return id;
         }
         // Autodesk's UsePickSet without Redraw clears the selection at command end.
         // Read back before reporting success; leave PICKFIRST unchanged as in the original.
@@ -114,20 +111,19 @@ namespace HNL.HGP {
         // finishes. Readback while a Modal command is active is not a host acceptance test.
         sealed class PostSelection {
             readonly Document doc;readonly Database db;readonly ObjectId space;readonly ObjectId[] expected;
-            readonly HashSet<ObjectId> expectedSet;DateTime expires=DateTime.UtcNow.AddSeconds(5);
+            readonly HashSet<ObjectId> expectedSet;readonly string label;DateTime expires=DateTime.UtcNow.AddSeconds(5);
             bool ended,disposed;
-            public PostSelection(Document d,ObjectId[] ids){doc=d;db=d.Database;space=db.CurrentSpaceId;expected=ids;expectedSet=new HashSet<ObjectId>(ids);}
-            static bool Route(string name){name=(name??"").TrimStart('_','.').ToUpperInvariant();return name=="HGP"||new[]{"HGP_","HGP_NATIVE_"}.Any(prefix=>new[]{"BAS","BASC","HNLATTSEL","HNLSEL"}.Any(route=>name==prefix+route));}
+            public PostSelection(Document d,ObjectId[] ids,string name){doc=d;db=d.Database;space=db.CurrentSpaceId;expected=ids;expectedSet=new HashSet<ObjectId>(ids);label=name;}
             static bool IdleNow(){return Convert.ToInt32(CadApp.GetSystemVariable("CMDACTIVE"),CultureInfo.InvariantCulture)==0;}
             public void Arm(){try{doc.CommandEnded+=Ended;doc.CommandWillStart+=CancelCommand;doc.CommandCancelled+=CancelCommand;doc.CommandFailed+=CancelCommand;doc.LispWillStart+=CancelLisp;CadApp.DocumentManager.DocumentToBeDeactivated+=CancelDocument;CadApp.DocumentManager.DocumentToBeDestroyed+=CancelDocument;CadApp.Idle+=OnIdle;}catch{Dispose();throw;}}
             void Ended(object sender,CommandEventArgs e){
-                if(disposed)return;if(!Route(e.GlobalCommandName)){Dispose();return;}
+                if(disposed)return;if(!NativeRoutePolicy.SelectionResult(e.GlobalCommandName)){Dispose();return;}
                 if(ended){Dispose();return;}ended=true;expires=DateTime.UtcNow.AddSeconds(2);
                 // Only track changes after command completion. Any new idle selection is
                 // conservatively treated as user intent; never overwrite it.
                 try{doc.ImpliedSelectionChanged+=Changed;}catch{Dispose();}
             }
-            void Changed(object sender,EventArgs e){try{if(ended&&IdleNow()){Dispose();doc.Editor.WriteMessage(HgpText.T("\nBAS/BASC: tập chọn đã thay đổi sau lệnh; không ghi đè.","\nBAS/BASC: selection changed after command; not overwritten."));}}catch{Dispose();}}
+            void Changed(object sender,EventArgs e){try{if(ended&&IdleNow()){Dispose();doc.Editor.WriteMessage("\n"+label+HgpText.T(": tập chọn đã thay đổi sau lệnh; không ghi đè.",": selection changed after command; not overwritten."));}}catch{Dispose();}}
             void CancelCommand(object sender,CommandEventArgs e){Dispose();}
             void CancelLisp(object sender,LispWillStartEventArgs e){Dispose();}
             void CancelDocument(object sender,DocumentCollectionEventArgs e){if(ReferenceEquals(e.Document,doc))Dispose();}
@@ -152,30 +148,30 @@ namespace HNL.HGP {
                                 if(ent==null||ent.OwnerId!=space){valid=false;break;}
                             }tr.Commit();
                         }
-                        if(!valid){doc.Editor.WriteMessage(HgpText.T("\nBAS/BASC: đối tượng đã thay đổi; không chọn lại.","\nBAS/BASC: objects changed; not reselecting."));return;}
+                        if(!valid){doc.Editor.WriteMessage("\n"+label+HgpText.T(": đối tượng đã thay đổi; không chọn lại.",": objects changed; not reselecting."));return;}
                         var ed=doc.Editor;var actual=ReadPickset(ed);
                         var action=PostPicksetPolicy.Check(expectedSet,actual,true,true,true,true,true);
-                        if(action==PostPicksetAction.Skip){if(actual.Count>0)ed.SetImpliedSelection(actual.ToArray());ed.WriteMessage(HgpText.T("\nBAS/BASC: tập chọn mới khác kết quả; giữ tập chọn mới.","\nBAS/BASC: new selection differs; retaining it."));return;}
+                        if(action==PostPicksetAction.Skip){if(actual.Count>0)ed.SetImpliedSelection(actual.ToArray());ed.WriteMessage("\n"+label+HgpText.T(": tập chọn mới khác kết quả; giữ tập chọn mới.",": new selection differs; retaining it."));return;}
                         // SelectImplied can consume the pickset. Reapply even when the
                         // readback was exact, then check again and restore it once.
                         ed.SetImpliedSelection(expected);
                         var confirmed=ReadPickset(ed);
-                        if(confirmed.SetEquals(expectedSet)){ed.SetImpliedSelection(expected);ed.WriteMessage(HgpText.T("\nBAS/BASC: xác minh tập chọn sau khi kết thúc lệnh: ","\nBAS/BASC: verified selection after command completion: ")+confirmed.Count+".");}
-                        else{if(confirmed.Count==0)ed.SetImpliedSelection(expected);else ed.SetImpliedSelection(confirmed.ToArray());ed.WriteMessage(HgpText.T("\nBAS/BASC: chưa xác minh được tập chọn sau lệnh (cần ","\nBAS/BASC: post-command selection unverified (expected ")+expected.Length+HgpText.T(", thực tế ",", actual ")+confirmed.Count+").");}
+                        if(confirmed.SetEquals(expectedSet)){ed.SetImpliedSelection(expected);ed.WriteMessage("\n"+label+HgpText.T(": xác minh tập chọn sau khi kết thúc lệnh: ",": verified selection after command completion: ")+confirmed.Count+".");}
+                        else{if(confirmed.Count==0)ed.SetImpliedSelection(expected);else ed.SetImpliedSelection(confirmed.ToArray());ed.WriteMessage("\n"+label+HgpText.T(": chưa xác minh được tập chọn sau lệnh (cần ",": post-command selection unverified (expected ")+expected.Length+HgpText.T(", thực tế ",", actual ")+confirmed.Count+").");}
                     }
-                }catch(System.Exception ex){Dispose();try{doc.Editor.WriteMessage(HgpText.T("\nBAS/BASC: kiểm tra tập chọn sau lệnh thất bại: ","\nBAS/BASC: post-command selection check failed: ")+ex.Message);}catch{}}
+                }catch(System.Exception ex){Dispose();try{doc.Editor.WriteMessage("\n"+label+HgpText.T(": kiểm tra tập chọn sau lệnh thất bại: ",": post-command selection check failed: ")+ex.Message);}catch{}}
             }
         }
         static PostSelection post;
         static HashSet<ObjectId> ReadPickset(Editor ed){var check=ed.SelectImplied();return new HashSet<ObjectId>(check.Status==PromptStatus.OK&&check.Value!=null?check.Value.GetObjectIds():new ObjectId[0]);}
-        static void ApplySelection(Document doc,IEnumerable<ObjectId> output){
+        internal static void ApplySelection(Document doc,IEnumerable<ObjectId> output,string label="BAS/BASC"){
             if(post!=null)post.Dispose();
             var ed=doc.Editor;var expected=new HashSet<ObjectId>(output);var ids=expected.ToArray();ed.SetImpliedSelection(ids);
             if(Convert.ToInt32(CadApp.GetSystemVariable("PICKFIRST"),CultureInfo.InvariantCulture)==0){ed.WriteMessage(HgpText.T("\nPICKFIRST = 0; bật PICKFIRST = 1 để dùng tập chọn.","\nPICKFIRST = 0; set PICKFIRST = 1 to reuse selection."));return;}
             var actual=ReadPickset(ed);
             if(actual.Count>0&&!actual.SetEquals(expected))throw new InvalidOperationException(HgpText.T("Tập chọn AutoCAD không khớp: cần ","AutoCAD pickset mismatch: expected ")+expected.Count+HgpText.T(", thực tế ",", actual ")+actual.Count+HgpText.T("; khôi phục tập chọn trước.","; restoring prior selection."));
             ed.SetImpliedSelection(ids);
-            if(expected.Count>0){post=new PostSelection(doc,ids);post.Arm();ed.WriteMessage(HgpText.T("\nBAS/BASC: tập chọn trong lệnh ","\nBAS/BASC: in-command selection ")+actual.Count+"/"+expected.Count+HgpText.T("; sẽ xác minh sau khi kết thúc lệnh.","; verifying again after command completion."));}
+            if(expected.Count>0){post=new PostSelection(doc,ids,label);post.Arm();ed.WriteMessage("\n"+label+HgpText.T(": tập chọn trong lệnh ",": in-command selection ")+actual.Count+"/"+expected.Count+HgpText.T("; sẽ xác minh sau khi kết thúc lệnh.","; verifying again after command completion."));}
         }
         // BASC v1.2.1: first content Field of exactly one clicked table cell.
         // No whole-table roots, no XData fallback, never output any TABLE.
@@ -197,13 +193,14 @@ namespace HNL.HGP {
                 }
                 ed.WriteMessage("\nBASC: Row="+(row+1)+"; Col="+(col+1)+" (1-based); #"+tableId.Handle+"; "+fieldMethod+(fieldId.IsNull?"":"; Field #"+fieldId.Handle)+".");
                 if(fieldId.IsNull){ApplySelection(doc,new ObjectId[0]);applied=true;ed.WriteMessage(HgpText.T("\nÔ không có Field nội dung đầu.","\nFirst cell content has no Field."));return;}
-                DxfFieldGraph graph=null;if(System.Windows.MessageBox.Show(HgpText.T("Kiểm tra sâu con trỏ Field bằng DXF tạm cục bộ?","Deeply audit field pointers using a temporary local DXF?"),"BASC C# TEST",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No)==System.Windows.MessageBoxResult.Yes)try{graph=NativeDxfSnapshot.Read(doc);}catch(System.Exception ex){ed.WriteMessage(HgpText.T("\nKhông đọc được DXF; tiếp tục đọc Field code và báo kết quả giới hạn: ","\nDXF unavailable; continuing with limited field-code results: ")+ex.Message);}
+                DxfFieldGraph graph=null;if(System.Windows.MessageBox.Show(HgpText.T("Kiểm tra sâu con trỏ Field bằng DXF tạm cục bộ?","Deeply audit field pointers using a temporary local DXF?"),"BASC C# TEST",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.Yes)==System.Windows.MessageBoxResult.Yes)try{graph=NativeDxfSnapshot.Read(doc);}catch(System.Exception ex){ed.WriteMessage(HgpText.T("\nKhông đọc được DXF; tiếp tục đọc Field code và báo kết quả giới hạn: ","\nDXF unavailable; continuing with limited field-code results: ")+ex.Message);}
                 var output=new HashSet<ObjectId>();var outside=new HashSet<ObjectId>();int rejected=0,missing=0,failures=0;
                 using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
                     var table=(Table)tr.GetObject(tableId,OpenMode.ForRead,false);if(table.OwnerId!=db.CurrentSpaceId||row>=table.Rows.Count||col>=table.Columns.Count||FirstCellField(db,tr,table,row,col,out fieldMethod)!=fieldId)throw new InvalidOperationException(HgpText.T("Ô bảng đã thay đổi; chạy lại BASC.","Table cell changed; rerun BASC."));
                     var ix=Index(db,tr,true);var refs=Read(table,ix,tr,new[]{fieldId},false,graph,true,true,true);missing=refs.Missing;failures=refs.Failures+ix.Failures;
                     foreach(var source in refs.Ids){ObjectId parent;if(!ix.Parent.TryGetValue(source,out parent)||!LinkedSelectionPlanner.CellSourceAllowed(parent.ObjectClass.DxfName)){rejected++;continue;}if(ix.Active.Contains(parent))output.Add(parent);else outside.Add(parent);}tr.Commit();
                 }
+                if(output.Count==0&&missing+failures>0){ed.WriteMessage(HgpText.T("\nBASC: không đủ dữ liệu Field để chọn; giữ tập chọn cũ.","\nBASC: incomplete Field evidence; original selection retained."));return;}
                 ApplySelection(doc,output);applied=true;
                 ed.WriteMessage("\nBASC: "+HgpText.T("nguồn chọn ","selected sources ")+output.Count+"; "+HgpText.T("khác layout ","other layout ")+outside.Count+"; "+HgpText.T("loại ","excluded ")+rejected+"; "+HgpText.T("thiếu/lỗi ","missing/errors ")+(missing+failures)+".");
                 if(graph==null||missing+failures+rejected+outside.Count>0)ed.WriteMessage(HgpText.T("\nKết quả có thể thiếu liên kết; kiểm tra Field ô đã chọn.","\nLinks may be incomplete; inspect the selected cell field."));

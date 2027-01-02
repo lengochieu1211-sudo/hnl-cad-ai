@@ -66,6 +66,13 @@ namespace HNL.HGP
         public string Fallback(string name,bool active,bool idle,bool confirmed){return active&&idle&&confirmed&&Enabled(name)?"HGP_"+NativeCommands.All.Single(x=>string.Equals(x,name,StringComparison.OrdinalIgnoreCase)):null;}
     }
     public static class NativeCommands { public static readonly string[] All={"TKT","CFM","APFIELD","CFA","CFE","CFL","CFB","CFS","BAS","BASC","HNLATTSEL","HNLSEL","BASD","AF","AFM","LF","LFM","BF","OFT","FIELDOBJECTS"}; }
+    public static class NativeRoutePolicy {
+        public static string Normalize(string command){return (command??"").Trim().TrimStart('_','.').ToUpperInvariant();}
+        public static bool IsRelay(string command){return Normalize(command)=="HGP";}
+        public static bool Allowed(HgpAction action,string route){return action==HgpAction.Add||action==HgpAction.Remove||action==HgpAction.Native&&NativeCommands.All.Contains(route,StringComparer.Ordinal);}
+        public static bool CanRun(HgpAction action,string route,bool sameDocument,bool sameView,bool alive,bool unexpired){return sameDocument&&sameView&&alive&&unexpired&&Allowed(action,route);}
+        public static bool SelectionResult(string command){var name=Normalize(command);return name=="HGP"||new[]{"HGP_","HGP_NATIVE_"}.Any(prefix=>new[]{"BAS","BASC","HNLATTSEL","HNLSEL","CFM","APFIELD","CFE","CFA","CFL","CFB","CFS"}.Any(route=>name==prefix+route));}
+    }
 #if !HGP_NATIVE_ONLY
     public static class Payload
     {
