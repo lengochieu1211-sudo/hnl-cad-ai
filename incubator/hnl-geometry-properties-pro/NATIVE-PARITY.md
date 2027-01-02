@@ -54,3 +54,7 @@ TKT sample ATT no-field guard, source LayerId, database-resident style setup and
 
 ## 0.1.58 TEST
 BAS/BASC direct aliases and HGP palette wrapper use Modal/UsePickSet/Redraw for selection persistence, check current implied pickset before success, first-cell managed/ActiveX compatibility fallback, independently read Field metadata/code/children; preserve original native-only INSERT root, no hidden legacy execution. TKT BTBL now refuses creation on typed formula errors and excludes Attribute-less INSERT in mixed/exact mode. See AUDIT-0.1.58.md; AutoCAD host verification pending; not 100% parity.
+
+
+## 0.1.59 TEST
+TKT receives explicit measured HGP ObjectIds without PickFirst handoff; direct commands still use implied selection. Main workflow returns after per-action create/Excel/save/cancel; BTBL selection independent. Scoped source highlight cleanup and saved exact Block definition reuse, with source reselection and change-sample in annotation subwindow. Context-specific BLK sort UI shares original V101 TBL/BLK SortK/O, BTBL separate; .58 remaining-gap wording on independent BLK keys was mistaken. Generated STT default and explicit exact-sample mapping, clear warning when sample lacks STT. See AUDIT-0.1.59.md; no host acceptance claim.

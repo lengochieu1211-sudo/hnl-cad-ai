@@ -19,6 +19,22 @@ namespace HNL.HGP {
                 var attrs=new List<FormulaAttribute>();foreach(ObjectId aid in br.AttributeCollection){var a=tr.GetObject(aid,OpenMode.ForRead,false) as AttributeReference;if(a!=null&&!a.IsConstant)attrs.Add(new FormulaAttribute(a.Tag,a.TextString,unchecked((ulong)aid.OldIdPtr.ToInt64())));}if(attrs.Count==0)throw new InvalidOperationException(HgpText.T("Block mẫu không có Attribute chỉnh sửa được.","Sample block has no editable attributes."));tr.Commit();return new TagSample(def.ObjectId,br.ObjectId,def.Name,attrs.ToArray());
             }
         }
+        internal static TagSample SavedDefinition(Document doc,string name){
+            // Read by exact stored name; preserve configured mapping and custom values.
+            // No new instance is created and no substitute is inferred when missing.
+            if(string.IsNullOrWhiteSpace(name))return null;
+            var db=doc.Database;
+            using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
+                var table=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForRead);
+                if(!table.Has(name))return null;
+                var def=tr.GetObject(table[name],OpenMode.ForRead,false) as BlockTableRecord;
+                if(def==null||def.IsFromExternalReference||def.IsLayout||!string.Equals(def.Name,name,StringComparison.OrdinalIgnoreCase))return null;
+                var attrs=new List<FormulaAttribute>();
+                foreach(ObjectId id in def){var a=tr.GetObject(id,OpenMode.ForRead,false) as AttributeDefinition;if(a!=null&&!a.Constant)attrs.Add(new FormulaAttribute(a.Tag,a.TextString,unchecked((ulong)id.OldIdPtr.ToInt64())));}
+                if(attrs.Count==0)return null;
+                var result=new TagSample(def.ObjectId,ObjectId.Null,def.Name,attrs.ToArray());tr.Commit();return result;
+            }
+        }
         static void Line(BlockTableRecord def,Transaction tr,Point3d a,Point3d b){using(var l=new Line(a,b)){l.Layer="0";l.ColorIndex=0;def.AppendEntity(l);tr.AddNewlyCreatedDBObject(l,true);}}
         static ObjectId NewDefinition(Database db,Transaction tr,TktColumn[] columns,TktTablePlan plan,double h,ObjectId style){
             var blockTable=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForWrite);using(var def=new BlockTableRecord()){
@@ -40,9 +56,9 @@ namespace HNL.HGP {
         }
         internal static Dictionary<string,Dictionary<string,ObjectId>> Create(Database db,Transaction tr,BlockTableRecord space,TktSource[] source,TktColumn[] cols,TktTablePlan plan,TktTablePlan fieldPlan,TagSample sample,Point3d fallback,double h,ObjectId textStyle){
             var result=new Dictionary<string,Dictionary<string,ObjectId>>(StringComparer.Ordinal);if(source.All(r=>r.IsText))return result;
-            ObjectId defId=sample==null?NewDefinition(db,tr,cols,plan,h,textStyle):sample.Definition;var def=(BlockTableRecord)tr.GetObject(defId,OpenMode.ForRead,false);if(def==null||def.IsFromExternalReference||def.IsLayout)throw new InvalidOperationException(HgpText.T("Block mẫu không còn phù hợp.","Sample block is no longer valid."));
+            ObjectId defId=sample==null?NewDefinition(db,tr,cols,plan,h,textStyle):sample.Definition;var def=(BlockTableRecord)tr.GetObject(defId,OpenMode.ForRead,false);if(def==null||def.IsFromExternalReference||def.IsLayout||sample!=null&&!string.Equals(def.Name,sample.Name,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException(HgpText.T("Block mẫu không còn phù hợp.","Sample block is no longer valid."));
             var defs=new List<AttributeDefinition>();foreach(ObjectId id in def){var a=tr.GetObject(id,OpenMode.ForRead,false) as AttributeDefinition;if(a!=null&&!a.Constant)defs.Add(a);}
-            var required=cols.Where(c=>c.Id!="LAYER").ToArray();foreach(var c in required)if(defs.Count(a=>string.Equals(a.Tag,c.Tag,StringComparison.OrdinalIgnoreCase))!=1)throw new InvalidOperationException(HgpText.T("TAG định nghĩa thiếu hoặc trùng: ","Missing or duplicate TAG definition: ")+c.Tag);
+            var required=cols.Where(c=>c.Id!="LAYER"&&!(c.Id=="STT"&&string.IsNullOrWhiteSpace(c.Tag))).ToArray();foreach(var c in required)if(defs.Count(a=>string.Equals(a.Tag,c.Tag,StringComparison.OrdinalIgnoreCase))!=1)throw new InvalidOperationException(HgpText.T("TAG định nghĩa thiếu hoặc trùng: ","Missing or duplicate TAG definition: ")+c.Tag);
             var byKey=source.ToDictionary(r=>r.Key,StringComparer.Ordinal);var occupy=new List<TagRect>();var layerTable=(LayerTable)tr.GetObject(db.LayerTableId,OpenMode.ForRead);
             for(int i=0;i<plan.RowKeys.Length;i++){var row=byKey[plan.RowKeys[i]];if(row.IsText)continue;
                 if(!layerTable.Has(row.Layer)||((LayerTableRecord)tr.GetObject(layerTable[row.Layer],OpenMode.ForRead)).IsLocked)throw new InvalidOperationException(HgpText.T("Layer nguồn không ghi được ký hiệu: ","Cannot write annotation to source layer: ")+row.Layer);

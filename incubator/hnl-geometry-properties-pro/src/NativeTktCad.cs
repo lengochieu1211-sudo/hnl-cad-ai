@@ -26,29 +26,129 @@ namespace HNL.HGP {
                 }tr.Commit();}
             return src;
         }
-        internal static void Run(Document doc,bool dark=true,double? initialScale=null){
-            var db=doc.Database;var ed=doc.Editor;int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException(HgpText.T("Cần UNDO đầy đủ, không có nhóm UNDO đang mở.","Full UNDO required with no open UNDO group."));
+        static void CheckUndo(){int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException(HgpText.T("Cần UNDO đầy đủ, không có nhóm UNDO đang mở.","Full UNDO required with no open UNDO group."));}
+        static bool Active(Document doc){return ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument);}
+        static void ClearPick(Document doc){if(Active(doc))doc.Editor.SetImpliedSelection(new ObjectId[0]);}
+        static List<ObjectId> CurrentIds(Database db,IEnumerable<ObjectId> ids){
+            var input=ids.Take(10001).ToArray();if(input.Length>10000)throw new InvalidOperationException(HgpText.T("Quá nhiều đối tượng; chia phạm vi thống kê.","Too many objects; divide the takeoff selection."));
+            var result=new List<ObjectId>();var seen=new HashSet<ObjectId>();
+            using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
+                foreach(var id in input)try{if(id.IsNull||!id.IsValid||id.IsErased||id.Database!=db||!seen.Add(id))continue;var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;if(e!=null&&e.OwnerId==db.CurrentSpaceId)result.Add(id);}catch(Autodesk.AutoCAD.Runtime.Exception){}
+                tr.Commit();
+            }return result;
+        }
+        static List<TktSource> Snapshot(Database db,ref List<ObjectId> ids,out List<string> styles){
+            ids=CurrentIds(db,ids);var rows=ReadSource(db,ids,out styles);var allowed=new HashSet<string>(rows.Select(x=>x.Key),StringComparer.Ordinal);ids=ids.Where(id=>allowed.Contains(id.Handle.ToString())).ToList();return rows;
+        }
+        static void Highlight(Document doc,ObjectId[] ids,bool on){
+            int errors=0;var db=doc.Database;
+            try{using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
+                foreach(var id in ids)try{if(id.IsNull||!id.IsValid||id.IsErased||id.Database!=db)continue;var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;if(e==null)continue;
+                    // Clear even if a saved source's owner/layout changed while the dialog was open.
+                    if(on){if(e.OwnerId==db.CurrentSpaceId)e.Highlight();}else e.Unhighlight();
+                }catch(System.Exception){errors++;}tr.Commit();
+            }}catch(System.Exception){errors++;}
+            if(errors>0){
+                doc.Editor.WriteMessage(on?HgpText.T("\nMột số đối tượng không tô sáng được.","\nSome sources could not be highlighted."):HgpText.T("\nMột số đối tượng không bỏ tô sáng được; làm mới hiển thị.","\nSome highlights could not be cleared; regenerating display."));
+                if(!on&&Active(doc))try{doc.Editor.Regen();}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP TKT: "+ex.Message);}
+            }
+        }
+        static void ShowHighlighted(Document doc,IEnumerable<ObjectId> ids,System.Windows.Window window){
+            TktSessionPolicy.WithHighlight(ids,a=>Highlight(doc,a,true),a=>Highlight(doc,a,false),()=>{CadApp.ShowModalWindow(window);});
+        }
+        static PromptSelectionResult Pick(Document doc,int action,SelectionFilter filter=null){
+            ClearPick(doc);var options=new PromptSelectionOptions{MessageForAdding=action<0?HgpText.T("\nChọn đối tượng cần bỏ: ","\nSelect objects to remove: "):HgpText.T("\nQuét chọn đối tượng: ","\nSelect objects: ")};
+            return filter==null?doc.Editor.GetSelection(options):doc.Editor.GetSelection(options,filter);
+        }
+        internal static void Run(Document doc,bool dark=true,double? initialScale=null,IEnumerable<ObjectId> measuredSource=null,Action<ObjectId[]> updateMeasured=null){
+            var db=doc.Database;var ed=doc.Editor;CheckUndo();
             var memory=configs.GetValue(db,_=>new ConfigMemory());var config=memory.Config.Clone();if(initialScale.HasValue)config.Set("*GEOMSCALEFACTOR*",initialScale.Value);
-            var implied=ed.SelectImplied();var ids=(implied.Status==PromptStatus.OK&&implied.Value!=null?implied.Value.GetObjectIds():new ObjectId[0]).Distinct().ToList();TktNativeWindow w;List<TktSource> src;List<string> styles;
-            while(true){
-                ids.RemoveAll(id=>id.IsNull||!id.IsValid||id.IsErased||id.Database!=db);src=ReadSource(db,ids,out styles);w=new TktNativeWindow(src,dark,styles,config);CadApp.ShowModalWindow(w);
-                if(w.SelectionAction==0)break;config=w.WorkingConfig;memory.Config=config.Clone();var sel=ed.GetSelection(new PromptSelectionOptions{MessageForAdding=w.SelectionAction<0?HgpText.T("\nChọn đối tượng cần bỏ: ","\nSelect objects to remove: "):HgpText.T("\nQuét chọn đối tượng: ","\nSelect objects: ")});if(sel.Status!=PromptStatus.OK||sel.Value==null)continue;if(w.SelectionAction==2)ids.Clear();var picked=new HashSet<ObjectId>(sel.Value.GetObjectIds());if(w.SelectionAction<0)ids.RemoveAll(picked.Contains);else{var existing=new HashSet<ObjectId>(ids);foreach(var id in sel.Value.GetObjectIds())if(existing.Add(id))ids.Add(id);}
-            }
-            if(w.Confirmed||w.BlockTableRequested||w.AnnotationRequested!=0||w.ExcelRequested)memory.Config=w.WorkingConfig;
-            if(w.ExcelRequested){NativeExcelCad.Run(doc);return;}TktTablePlan plan=w.Plan;BlockAnnotationWindow annotation=null;TagSample tagSample=null;
-            if(w.BlockTableRequested){
-                ids=ids.Where(id=>id.ObjectClass.DxfName=="INSERT").ToList();src=ReadSource(db,ids,out styles);TktSource external=null;var btConfig=memory.Config.Clone();
-                if(!src.Any(r=>!string.IsNullOrWhiteSpace(r.BlockName)&&r.Attributes.Length>0)){var picked=NativeTagCad.SelectSample(doc);if(picked==null)return;external=ReadSource(db,new[]{picked.Source},out styles).Single();}
-                while(true){var blockWindow=new BlockTableWindow(src,dark,btConfig,external);CadApp.ShowModalWindow(blockWindow);if(blockWindow.SavedConfig!=null){btConfig=blockWindow.SavedConfig;memory.Config=btConfig.Clone();}
-                    if(blockWindow.SampleRequested){var picked=NativeTagCad.SelectSample(doc);if(picked!=null)external=ReadSource(db,new[]{picked.Source},out styles).Single();continue;}
-                    if(blockWindow.RescanRequested){var sel=ed.GetSelection(new PromptSelectionOptions{MessageForAdding=HgpText.T("\nQuét chọn Block Attribute: ","\nSelect block attributes: ")},new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"INSERT")}));if(sel.Status==PromptStatus.OK&&sel.Value!=null){ids=sel.Value.GetObjectIds().Distinct().ToList();src=ReadSource(db,ids,out styles);}continue;}
-                    if(!blockWindow.Confirmed||blockWindow.Plan==null)return;plan=blockWindow.Plan;break;}
-            }
-            else if(w.AnnotationRequested!=0){if(w.AnnotationRequested==2){tagSample=NativeTagCad.SelectSample(doc);if(tagSample==null)return;}annotation=new BlockAnnotationWindow(src,w,tagSample==null?null:tagSample.Attributes,tagSample==null?"":tagSample.Name,dark);CadApp.ShowModalWindow(annotation);if(annotation.SavedConfig!=null)memory.Config=annotation.SavedConfig;if(!annotation.Confirmed||annotation.Plan==null)return;if(!annotation.UseSample)tagSample=null;plan=annotation.Plan;}
-            else if(!w.Confirmed||plan==null)return;
-            if(plan.FormulaErrors>0)throw new InvalidOperationException(HgpText.T("Còn công thức lỗi; chưa tạo bảng.","Formula errors remain; table not created."));
-            var pos=ed.GetPoint(HgpText.T("\nChọn vị trí bảng: ","\nChoose table position: "));if(pos.Status!=PromptStatus.OK)return;
-            var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);List<string> freshStyles;var fresh=ReadSource(db,ids,out freshStyles);if(!TktSnapshot.Same(src,fresh))throw new InvalidOperationException(HgpText.T("Nguồn đã thay đổi sau xem trước; chạy lại.","Source changed after preview. Run again."));
+            // HGP palette route passes exact measurement IDs. Do not consume a
+            // transient PickFirst or ask for the same source again. Direct commands
+            // still capture the ordinary implied selection (null source).
+            var mainIds=TktSessionPolicy.Initial(measuredSource,()=>{var implied=ed.SelectImplied();return implied.Status==PromptStatus.OK&&implied.Value!=null?implied.Value.GetObjectIds():new ObjectId[0];}).ToList();
+            bool initial=true;
+            try{
+                ClearPick(doc);
+                while(Active(doc)){
+                    List<string> styles;var mainSource=Snapshot(db,ref mainIds,out styles);
+                    if(initial&&measuredSource!=null)ed.WriteMessage(HgpText.T("\nTKT · Đã tiếp nhận ","\nTKT · Received ")+mainSource.Count+HgpText.T(" đối tượng hợp lệ từ bảng đo HGP."," valid measured objects from HGP."));
+                    initial=false;
+                    var w=new TktNativeWindow(mainSource,dark,styles,config);ShowHighlighted(doc,mainIds,w);
+                    if(!Active(doc))return;
+                    if(w.SelectionAction==0&&!w.Confirmed&&!w.BlockTableRequested&&w.AnnotationRequested==0&&!w.ExcelRequested)return;
+                    config=w.WorkingConfig;memory.Config=config.Clone();
+                    try{
+                        if(w.SelectionAction!=0){var sel=Pick(doc,w.SelectionAction);if(sel.Status==PromptStatus.OK&&sel.Value!=null){var candidate=TktSessionPolicy.ChangeSelection(mainIds,sel.Value.GetObjectIds(),w.SelectionAction,true).ToList();Snapshot(db,ref candidate,out styles);mainIds=candidate;if(updateMeasured!=null)updateMeasured(mainIds.ToArray());}continue;}
+                        if(w.ExcelRequested){ClearPick(doc);NativeExcelCad.Run(doc);continue;}
+                        // BTBL has a separate working pickset; rescan must never
+                        // replace the geometry measured on the main TKT screen.
+                        var ids=mainIds.ToList();var src=mainSource;TktTablePlan plan=w.Plan;BlockAnnotationWindow annotation=null;TagSample tagSample=null;
+                        if(w.BlockTableRequested){
+                            ids=ids.Where(id=>id.ObjectClass.DxfName=="INSERT").ToList();src=Snapshot(db,ref ids,out styles);TktSource external=null;var btConfig=config.Clone();
+                            string saved=btConfig.String("*BTTEMPLATENAME*");
+                            var eligible=src.Where(r=>!string.IsNullOrWhiteSpace(r.BlockName)&&r.Attributes.Length>0);
+                            if(!eligible.Any()||!string.IsNullOrEmpty(saved)&&!eligible.Any(r=>string.Equals(r.BlockName,saved,StringComparison.OrdinalIgnoreCase))){
+                                if(!string.IsNullOrEmpty(saved))ed.WriteMessage(HgpText.T("\nKhông có Block mẫu đã lưu trong nguồn đang quét: ","\nSaved sample block is not in current selection: ")+saved+HgpText.T(". Chọn mẫu rõ ràng hoặc Esc để quay lại.",". Explicitly select a sample, or Esc to return."));
+                                ClearPick(doc);var picked=NativeTagCad.SelectSample(doc);if(picked==null)continue;external=ReadSource(db,new[]{picked.Source},out styles).Single();
+                            }
+                            bool createBt=false;
+                            while(Active(doc)){
+                                var blockWindow=new BlockTableWindow(src,dark,btConfig,external);ShowHighlighted(doc,ids,blockWindow);
+                                if(!Active(doc))return;
+                                if(blockWindow.SavedConfig!=null)btConfig=blockWindow.SavedConfig.Clone();
+                                if(blockWindow.SampleRequested){ClearPick(doc);var picked=NativeTagCad.SelectSample(doc);if(picked!=null)external=ReadSource(db,new[]{picked.Source},out styles).Single();continue;}
+                                if(blockWindow.RescanRequested){var sel=Pick(doc,2,new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"INSERT")}));if(sel.Status==PromptStatus.OK&&sel.Value!=null){ids=TktSessionPolicy.ChangeSelection(ids,sel.Value.GetObjectIds(),2,true).ToList();src=Snapshot(db,ref ids,out styles);}continue;}
+                                if(blockWindow.SavedOnly||blockWindow.Confirmed&&blockWindow.Plan!=null){config=btConfig.Clone();memory.Config=config.Clone();}
+                                if(blockWindow.Confirmed&&blockWindow.Plan!=null){plan=blockWindow.Plan;createBt=true;}
+                                break;
+                            }
+                            if(!createBt)continue;
+                        }
+                        else if(w.AnnotationRequested!=0){
+                            if(w.AnnotationRequested==2){ClearPick(doc);tagSample=NativeTagCad.SelectSample(doc);if(tagSample==null)continue;}
+                            else if(w.AnnotationRequested==3){
+                                string stored=config.String("*BLKTEMPLATENAME*");tagSample=NativeTagCad.SavedDefinition(doc,stored);
+                                if(tagSample==null){ed.WriteMessage(HgpText.T("\nBlock mẫu đã lưu không còn hợp lệ: ","\nSaved block definition is missing or invalid: ")+stored+HgpText.T(". Chọn Block mẫu khác; cấu hình cũ vẫn giữ.",". Select another sample; saved settings remain unchanged."));continue;}
+                            }
+                            var annoConfig=config.Clone();bool createAnnotation=false;
+                            while(Active(doc)){
+                                annotation=new BlockAnnotationWindow(src,w,tagSample==null?null:tagSample.Attributes,tagSample==null?"":tagSample.Name,dark,annoConfig);
+                                ShowHighlighted(doc,ids,annotation);if(!Active(doc))return;
+                                if(annotation.SavedConfig!=null)annoConfig=annotation.SavedConfig.Clone();
+                                if(!annotation.UseSample)tagSample=null;
+                                if(annotation.SelectionAction!=0){
+                                    var sel=Pick(doc,annotation.SelectionAction);
+                                    if(sel.Status==PromptStatus.OK&&sel.Value!=null){
+                                        ids=TktSessionPolicy.ChangeSelection(ids,sel.Value.GetObjectIds(),annotation.SelectionAction,true).ToList();
+                                        src=Snapshot(db,ref ids,out styles);mainIds=ids.ToList();if(updateMeasured!=null)updateMeasured(mainIds.ToArray());
+                                    }continue;
+                                }
+                                if(annotation.SampleRequested){ClearPick(doc);var picked=NativeTagCad.SelectSample(doc);if(picked!=null)tagSample=picked;continue;}
+                                if(annotation.SavedOnly||annotation.Confirmed&&annotation.Plan!=null){config=annoConfig.Clone();memory.Config=config.Clone();}
+                                if(annotation.Confirmed&&annotation.Plan!=null){plan=annotation.Plan;createAnnotation=true;}
+                                break;
+                            }
+                            if(!createAnnotation)continue;
+                        }
+                        else if(!w.Confirmed||plan==null)continue;
+                        if(plan.FormulaErrors>0)throw new InvalidOperationException(HgpText.T("Còn công thức lỗi; chưa tạo bảng.","Formula errors remain; table not created."));
+                        ClearPick(doc);var pos=ed.GetPoint(HgpText.T("\nChọn vị trí bảng: ","\nChoose table position: "));if(pos.Status!=PromptStatus.OK)continue;
+                        if(!Active(doc))return;
+                        var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);List<string> freshStyles;var fresh=ReadSource(db,ids,out freshStyles);
+                        if(!TktSnapshot.Same(src,fresh))throw new InvalidOperationException(HgpText.T("Nguồn đã thay đổi sau xem trước; chạy lại.","Source changed after preview. Run again."));
+                        CheckUndo();CreateTable(doc,w,ids,src,plan,annotation,tagSample,point);
+                    }catch(System.Exception ex){
+                        if(!Active(doc))return;
+                        ed.WriteMessage("\nHGP TKT: "+ex.Message);
+                        // Individual exports use a transaction; an error/cancel returns
+                        // to a fresh main preview without replaying a previous write.
+                    }
+                }
+            }finally{try{ClearPick(doc);}catch(System.Exception ex){if(Active(doc))ed.WriteMessage("\nHGP TKT: "+ex.Message);}}
+        }
+        static void CreateTable(Document doc,TktNativeWindow w,List<ObjectId> ids,List<TktSource> src,TktTablePlan plan,BlockAnnotationWindow annotation,TagSample tagSample,Point3d point){
+            var db=doc.Database;var ed=doc.Editor;
             // All generated annotations, style, table and Fields share one transaction; original entities untouched.
             string phase=HgpText.T("kiểm tra nguồn","verify source");try{using(var tr=db.TransactionManager.StartTransaction()){
                 foreach(var id in ids)if(id.IsNull||!id.IsValid||id.IsErased||id.Database!=db)throw new InvalidOperationException(HgpText.T("Nguồn đã thay đổi; tạo lại bản xem trước.","Source changed. Rebuild preview."));

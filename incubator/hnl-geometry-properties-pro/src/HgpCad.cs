@@ -102,7 +102,7 @@ namespace HNL.HGP
             var db=doc.Database;var ed=doc.Editor;var ids=pickedByDoc.GetValue(db,_=>new HashSet<ObjectId>());
             if(pendingDocument!=null){var action=pendingAction;var route=pendingRoute;bool valid=ReferenceEquals(pendingDocument,doc)&&DateTime.UtcNow-pendingAt<=TimeSpan.FromSeconds(5)&&palette!=null&&palette.Visible;CancelPaletteAction();if(paletteHost!=null)paletteHost.IsEnabled=!valid;if(valid){runningAction=true;
                 var prefs=preferences.GetValue(db,_=>new HgpPreferences());
-                try{if(action==HgpAction.Native&&NativeCommands.All.Contains(route)){if(route=="TKT")ed.SetImpliedSelection(ids.Where(id=>!id.IsNull&&id.IsValid&&!id.IsErased&&id.Database==db).ToArray());RunNative(doc,route,prefs.Dark,prefs.Scale);}
+                try{if(action==HgpAction.Native&&NativeCommands.All.Contains(route)){RunNative(doc,route,prefs.Dark,prefs.Scale,route=="TKT"?ids.ToArray():null,route=="TKT"?(Action<ObjectId[]>)(changed=>{ids.Clear();foreach(var id in changed)ids.Add(id);}):null);}
                 else if(action==HgpAction.Add||action==HgpAction.Remove){var pick=ed.GetSelection();if(pick.Status==PromptStatus.OK&&pick.Value!=null)foreach(var id in pick.Value.GetObjectIds())if(action==HgpAction.Add)ids.Add(id);else ids.Remove(id);}
                 }finally{runningAction=false;if(ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)&&palette!=null&&palette.Visible){try{if(paletteView!=null&&ReferenceEquals(viewDoc,doc)){ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.IsErased||id.Database!=db);paletteView.RefreshRows(ReadRows(db,ids.Where(id=>!id.IsErased)));refreshDue=false;paletteHost.IsEnabled=true;}else PaintPalette(doc);}catch{refreshDue=true;if(paletteHost!=null)paletteHost.IsEnabled=false;throw;}}}
                 return;
@@ -136,7 +136,7 @@ namespace HNL.HGP
                     if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument))return;
                     if(window.Action==HgpAction.Close)return;if(window.Action==HgpAction.Reopen)continue;
                     if(window.Action==HgpAction.Native){
-                        if(window.LegacyCommand=="TKT")ed.SetImpliedSelection(ids.ToArray());RunNative(doc,window.LegacyCommand,prefs.Dark,scale);return;
+                        RunNative(doc,window.LegacyCommand,prefs.Dark,scale,window.LegacyCommand=="TKT"?ids.ToArray():null);return;
                     }
 #if !HGP_NATIVE_ONLY
                     if(window.Action==HgpAction.Legacy){
@@ -155,7 +155,7 @@ namespace HNL.HGP
 #endif
         }
         static bool CadDark(){try{return Convert.ToInt32(CadApp.GetSystemVariable("COLORTHEME"),CultureInfo.InvariantCulture)==0;}catch{return true;}}
-        static void RunNative(Document doc,string command,bool dark=true,double scale=0.001){switch(command){case "TKT":NativeTktCad.Run(doc,dark,scale);break;case "AF":NativeFieldCad.Run(doc,FieldMeasure.AreaConverted);break;case "AFM":NativeFieldCad.Run(doc,FieldMeasure.AreaRaw);break;case "LF":NativeFieldCad.Run(doc,FieldMeasure.LengthConverted);break;case "LFM":NativeFieldCad.Run(doc,FieldMeasure.LengthRaw);break;case "BF":NativeFieldCad.Run(doc,FieldMeasure.BlockCount);break;case "BAS":case "HNLATTSEL":case "HNLSEL":NativeBasCad.Run(doc,false);break;case "BASC":NativeBasCad.RunCell(doc);break;case "BASD":NativeBasCad.Run(doc,true);break;case "CFM":case "APFIELD":case "CFA":case "CFE":case "CFL":case "CFB":case "CFS":NativeFieldAuditCad.Run(doc,command,dark);break;case "OFT":NativeOftCad.Run(doc);break;case "FIELDOBJECTS":NativeFieldObjectsCad.Run(doc);break;default:throw new InvalidOperationException(HgpText.T("Lệnh không hợp lệ.","Invalid command."));}}
+        static void RunNative(Document doc,string command,bool dark=true,double scale=0.001,IEnumerable<ObjectId> measuredSource=null,Action<ObjectId[]> updateMeasured=null){switch(command){case "TKT":NativeTktCad.Run(doc,dark,scale,measuredSource,updateMeasured);break;case "AF":NativeFieldCad.Run(doc,FieldMeasure.AreaConverted);break;case "AFM":NativeFieldCad.Run(doc,FieldMeasure.AreaRaw);break;case "LF":NativeFieldCad.Run(doc,FieldMeasure.LengthConverted);break;case "LFM":NativeFieldCad.Run(doc,FieldMeasure.LengthRaw);break;case "BF":NativeFieldCad.Run(doc,FieldMeasure.BlockCount);break;case "BAS":case "HNLATTSEL":case "HNLSEL":NativeBasCad.Run(doc,false);break;case "BASC":NativeBasCad.RunCell(doc);break;case "BASD":NativeBasCad.Run(doc,true);break;case "CFM":case "APFIELD":case "CFA":case "CFE":case "CFL":case "CFB":case "CFS":NativeFieldAuditCad.Run(doc,command,dark);break;case "OFT":NativeOftCad.Run(doc);break;case "FIELDOBJECTS":NativeFieldObjectsCad.Run(doc);break;default:throw new InvalidOperationException(HgpText.T("Lệnh không hợp lệ.","Invalid command."));}}
 #if !HGP_NATIVE_ONLY
         static string Resources(){return Path.Combine(Directory.GetParent(Path.GetDirectoryName(typeof(Commands).Assembly.Location)).Parent.FullName,"Resources");}
         static void Route(Document doc,string command,double scale){

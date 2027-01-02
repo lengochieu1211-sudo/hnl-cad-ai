@@ -44,6 +44,11 @@ namespace HNL.HGP {
             var a=columns.ToArray();if(!a.Any(c=>c.Id!="LAYER")||a.Length>11||a.Any(c=>!TktTable.ColumnIds.Contains(c.Id)||string.IsNullOrWhiteSpace(c.Header)||c.Formula)||a.Select(c=>c.Id).Distinct().Count()!=a.Length)throw new ArgumentException(HgpText.T("Cột ký hiệu không hợp lệ.","Invalid annotation column."));
             var tags=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var sampleTags=sample==null?null:new HashSet<string>(sample.Select(s=>s.Tag),StringComparer.OrdinalIgnoreCase);
             var result=new List<TktColumn>();foreach(var c in a){if(c.Id=="LAYER"){result.Add(c);continue;}int n=Array.IndexOf(Ids,c.Id);string tag=sample==null&&n>=0?Tags[n]:c.Tag;
+                // A table STT is a sequence, never a required sample attribute.
+                // Link/write an optional existing STT ATT only when the mapping exists.
+                if(c.Id=="STT"&&sampleTags!=null&&(string.IsNullOrWhiteSpace(tag)||!sampleTags.Contains(tag))){
+                    result.Add(new TktColumn(c.Id,c.Header,c.Custom,false,""));continue;
+                }
                 if(string.IsNullOrWhiteSpace(tag)||tag.Any(ch=>char.IsWhiteSpace(ch)||ch=='!')||!tags.Add(tag)||sampleTags!=null&&!sampleTags.Contains(tag))throw new ArgumentException(HgpText.T("TAG thiếu, trùng, không hợp lệ hoặc không có trong Block mẫu: ","Missing, duplicate, invalid or absent TAG in sample block: ")+tag);
                 result.Add(new TktColumn(c.Id,c.Header,c.Custom,false,tag));}
             return result.ToArray();

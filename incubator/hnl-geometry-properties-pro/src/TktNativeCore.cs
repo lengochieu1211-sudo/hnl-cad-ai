@@ -73,6 +73,25 @@ namespace HNL.HGP {
         }
     }
 
+    // Keep the measured HGP source independent of AutoCAD's transient PICKFIRST.
+    public static class TktSessionPolicy {
+        static T[] Unique<T>(IEnumerable<T> source){var seen=new HashSet<T>();return source.Where(seen.Add).ToArray();}
+        public static T[] Initial<T>(IEnumerable<T> measuredSource,Func<IEnumerable<T>> readPickFirst){
+            // Null = direct CAD command; explicitly empty = HGP supplied no measured objects.
+            return Unique(measuredSource??readPickFirst());
+        }
+        public static T[] ChangeSelection<T>(IEnumerable<T> current,IEnumerable<T> picked,int action,bool accepted){
+            var previous=Unique(current);if(!accepted)return previous;var incoming=Unique(picked);
+            if(action==2)return incoming;
+            if(action==1)return Unique(previous.Concat(incoming));
+            if(action<0){var removed=new HashSet<T>(incoming);return previous.Where(x=>!removed.Contains(x)).ToArray();}
+            throw new ArgumentException("Invalid TKT selection action.");
+        }
+        public static void WithHighlight<T>(IEnumerable<T> source,Action<T[]> mark,Action<T[]> clear,Action show){
+            var ids=Unique(source);
+            try{mark(ids);show();}finally{clear(ids);}
+        }
+    }
     public sealed class TktSource {
         public readonly ulong ObjectId;public readonly string Key,Name,Layer,LengthProperty,BlockName;
         public readonly bool IsText,HasCenter;public readonly double X,Y;public readonly double? Area,Length,Volume,SortLength;public readonly FormulaAttribute[] Attributes;
