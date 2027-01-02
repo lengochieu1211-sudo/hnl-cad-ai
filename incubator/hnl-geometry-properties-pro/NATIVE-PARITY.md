@@ -42,3 +42,6 @@ AF/LF/BF table point target and BASC share visible/off/frozen/viewport-frozen fi
 
 ## 0.1.54 TEST
 OFT Esc at side/Through now terminates, and exact affected Fields re-evaluated after marking source erased but before commit. Any failure rolls back. Actual host 2023 test steps in AUDIT-0.1.54.md, NOT RUN.
+
+## 0.1.55 TEST
+CFE picked cell now uses shared visible layer/viewport test and final root ownership/code checks after recompute before commit. CAD host acceptance still NOT RUN.
