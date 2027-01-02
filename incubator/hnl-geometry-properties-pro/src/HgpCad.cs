@@ -56,7 +56,7 @@ namespace HNL.HGP
         [CommandMethod("HGP",CommandFlags.Modal|CommandFlags.UsePickSet)]
         public void Open(){
             var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;var db=doc.Database;var ed=doc.Editor;
-            var ids=new HashSet<ObjectId>();var prefs=preferences.GetValue(db,_=>new HgpPreferences());prefs.SaveLanguage=HgpText.SavePreference;double scale=prefs.Scale;try{var d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
+            var ids=new HashSet<ObjectId>();var prefs=preferences.GetValue(db,_=>new HgpPreferences());HgpSkins.Load(prefs);prefs.SaveAppearance=HgpSkins.Save;prefs.SaveLanguage=HgpText.SavePreference;double scale=prefs.Scale;try{var d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
             try{
                 var initial=ed.SelectImplied();if(initial.Status==PromptStatus.OK&&initial.Value!=null)foreach(var id in initial.Value.GetObjectIds())ids.Add(id);
 #if !HGP_NATIVE_ONLY
@@ -109,7 +109,7 @@ namespace HNL.HGP
 #endif
         static void Direct(string command){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{if(command=="FIELDOBJECTS"){NativeFieldObjectsCad.Run(doc);return;}
 #if HGP_NATIVE_ONLY
-            var prefs=preferences.GetValue(doc.Database,_=>new HgpPreferences());RunNative(doc,command,prefs.Dark,prefs.Scale);
+            var prefs=preferences.GetValue(doc.Database,_=>new HgpPreferences());HgpSkins.Load(prefs);HgpSkins.Current=prefs.Skin;RunNative(doc,command,prefs.Dark,prefs.Scale);
 #else
             Route(doc,command,0.001);
 #endif
