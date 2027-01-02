@@ -9,6 +9,10 @@ namespace HNL.HGP {
         public readonly string[] References;public readonly int Missing,Failures;
         public FieldOwnerRow(string id,string owner,string kind,string name,string tag,string text,string layout,AuditFieldState state,IEnumerable<string> refs,int missing=0,int failures=0){Missing=missing;Failures=failures;Id=id;Owner=owner;Kind=kind;Name=name??"";Tag=tag??"";Text=text??"";Layout=layout??"";State=state;References=refs.ToArray();}
     }
+    public sealed class FieldAuditSettings {
+        public readonly Dictionary<string,bool> Flags=new Dictionary<string,bool>(StringComparer.Ordinal);public readonly Dictionary<string,int> Choices=new Dictionary<string,int>(StringComparer.Ordinal);public readonly Dictionary<string,string> Text=new Dictionary<string,string>(StringComparer.Ordinal);
+        public FieldAuditSettings Clone(){var c=new FieldAuditSettings();foreach(var v in Flags)c.Flags.Add(v.Key,v.Value);foreach(var v in Choices)c.Choices.Add(v.Key,v.Value);foreach(var v in Text)c.Text.Add(v.Key,v.Value);return c;}
+    }
     public sealed class FieldAuditOptions {
         public bool Error=true,Duplicate=true,MissingGeometry,MissingBlock,Filter;
         public bool IncludeErrorOwners,DuplicateTargets=true,InternalDuplicate,LinkChain,BlockChain=true,SkipInternalLink=true,SkipInternalBlock=true,AllMatchingAttributes;

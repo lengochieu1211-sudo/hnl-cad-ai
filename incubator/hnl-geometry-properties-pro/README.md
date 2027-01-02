@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.51 TEST
+# HNL Geometry Properties Pro — 0.1.52 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
@@ -119,3 +119,5 @@ Tích hợp lệnh FIELDOBJECTS trong Mở rộng → Kiểm tra và quản lý 
 0.1.50 TEST: native BAS 1.2.1 functionality, adds BASC (one table cell/first Field only), expands BAS/BASD to TEXT/MTEXT, no table selection in BASC. Native 20 commands; transition private original BAS 1.1.8 remains unchanged, new BASC always native.
 
 0.1.51 TEST: preserve original CFE repair mode validation and follow-up error-selection pass using same source selection. No broad repair expansion beyond verified original semantics.
+
+0.1.52 TEST: original Field Manager session options remembered per DWG, quick command does not overwrite CFM action set, CFS input validation and independent cancellation/selection preservation.
