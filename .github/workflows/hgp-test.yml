@@ -32,18 +32,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Native-only Core/WPF failed" }
       - uses: actions/upload-artifact@v4
         with:
-          name: HGP-0.1.45-CORE-WPF-TEST
+          name: HGP-0.1.46-CORE-WPF-TEST
           path: evidence/
           if-no-files-found: error
   source:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: git archive --format=zip -o HGP-0.1.45-TRACKED-SOURCE.zip HEAD incubator/hnl-geometry-properties-pro .github/workflows/hgp-test.yml
+      - run: git archive --format=zip -o HGP-0.1.46-TRACKED-SOURCE.zip HEAD incubator/hnl-geometry-properties-pro .github/workflows/hgp-test.yml
       - uses: actions/upload-artifact@v4
         with:
-          name: HGP-0.1.45-TRACKED-SOURCE
-          path: HGP-0.1.45-TRACKED-SOURCE.zip
+          name: HGP-0.1.46-TRACKED-SOURCE
+          path: HGP-0.1.46-TRACKED-SOURCE.zip
           if-no-files-found: error
   bridges:
     needs: [identity]
@@ -112,13 +112,13 @@ jobs:
         run: |
           dotnet build "incubator/hnl-geometry-properties-pro/src/HgpCad.csproj" -c Release -o out "-p:HgpFramework=${{ matrix.framework }}" "-p:HgpSdk=${{ matrix.sdk }}" "-p:LegacySdkDir=$env:HGP_LEGACY_SDK" "-p:HgpBuildStamp=${{ needs.identity.outputs.stamp }}"
           if ($LASTEXITCODE -ne 0) { throw 'CAD SDK compile failed' }
-          if ((Get-Item out/HNL.HGP.AutoCAD.dll).VersionInfo.FileVersion -ne "0.1.45.0") { throw "Bridge file version mismatch" }
+          if ((Get-Item out/HNL.HGP.AutoCAD.dll).VersionInfo.FileVersion -ne "0.1.46.0") { throw "Bridge file version mismatch" }
           New-Item -ItemType Directory -Force bridge | Out-Null
           Copy-Item out/HNL.HGP.AutoCAD.dll bridge/
           Get-FileHash bridge/HNL.HGP.AutoCAD.dll -Algorithm SHA256 | Format-List
           dotnet build "incubator/hnl-geometry-properties-pro/src/HgpCad.csproj" -c Release -o native-out "-p:HgpFramework=${{ matrix.framework }}" "-p:HgpSdk=${{ matrix.sdk }}" "-p:LegacySdkDir=$env:HGP_LEGACY_SDK" "-p:HgpBuildStamp=${{ needs.identity.outputs.stamp }}" "-p:HgpNativeOnly=true"
           if ($LASTEXITCODE -ne 0) { throw "Native-only CAD SDK compile failed" }
-          if ((Get-Item native-out/HNL.HGP.AutoCAD.dll).VersionInfo.FileVersion -ne "0.1.45.0") { throw "Native bridge file version mismatch" }
+          if ((Get-Item native-out/HNL.HGP.AutoCAD.dll).VersionInfo.FileVersion -ne "0.1.46.0") { throw "Native bridge file version mismatch" }
           New-Item -ItemType Directory -Force native-bridge | Out-Null
           Copy-Item native-out/HNL.HGP.AutoCAD.dll native-bridge/
           if ((Get-FileHash bridge/HNL.HGP.AutoCAD.dll).Hash -eq (Get-FileHash native-bridge/HNL.HGP.AutoCAD.dll).Hash) { throw "Native bridge and transitional bridge identical" }
@@ -156,14 +156,14 @@ jobs:
           $stamp = '${{ needs.identity.outputs.stamp }}'
           python "$root/scripts/manifests.py" $root $stamp
           if ($LASTEXITCODE -ne 0) { throw "Manifest generation failed" }
-          "Version: 0.1.45 TEST`nBuild (ICT): $stamp`nCommit: ${{ github.sha }}" | Set-Content "$root/artifacts/BUILD.txt"
+          "Version: 0.1.46 TEST`nBuild (ICT): $stamp`nCommit: ${{ github.sha }}" | Set-Content "$root/artifacts/BUILD.txt"
           if ($LASTEXITCODE -ne 0) { throw 'Manifest generation failed' }
           & "$root/scripts/branding.ps1" -Root $root
           choco install innosetup -y --no-progress --limit-output
           if ($LASTEXITCODE -ne 0) { throw 'Inno install failed' }
           & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" "/DBuildStamp=$stamp" "$root/installer/HGP.Setup.iss"
           if ($LASTEXITCODE -ne 0) { throw 'Inno build failed' }
-          $exe = Get-Item "$root/artifacts/installer/HNL_Geometry_Properties_Pro_0.1.45_TEST_Setup_x64.exe"
+          $exe = Get-Item "$root/artifacts/installer/HNL_Geometry_Properties_Pro_0.1.46_TEST_Setup_x64.exe"
           if ($exe.Length -lt 50000) { throw 'Installer unexpectedly small' }
           $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
           Copy-Item "$root/artifacts/BUILD.txt" "$root/artifacts/installer/BUILD.txt"
@@ -187,10 +187,10 @@ jobs:
           }
           python "$root/scripts/manifests.py" $root $stamp native
           if ($LASTEXITCODE -ne 0) { throw "Native manifest generation failed" }
-          "Version: 0.1.45 C# NATIVE TEST`nBuild (ICT): $stamp`nCommit: ${{ github.sha }}" | Set-Content "$root/artifacts/BUILD.txt"
-          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" "/DBuildStamp=$stamp" "/DNativeOnly=1" "/DSetupOutput=HNL_Geometry_Properties_Pro_0.1.45_NATIVE_ONLY_TEST_Setup_x64" "$root/installer/HGP.Setup.iss"
+          "Version: 0.1.46 C# NATIVE TEST`nBuild (ICT): $stamp`nCommit: ${{ github.sha }}" | Set-Content "$root/artifacts/BUILD.txt"
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" "/DBuildStamp=$stamp" "/DNativeOnly=1" "/DSetupOutput=HNL_Geometry_Properties_Pro_0.1.46_NATIVE_ONLY_TEST_Setup_x64" "$root/installer/HGP.Setup.iss"
           if ($LASTEXITCODE -ne 0) { throw "Native-only installer build failed" }
-          $nativeExe = Get-Item "$root/artifacts/installer/HNL_Geometry_Properties_Pro_0.1.45_NATIVE_ONLY_TEST_Setup_x64.exe"
+          $nativeExe = Get-Item "$root/artifacts/installer/HNL_Geometry_Properties_Pro_0.1.46_NATIVE_ONLY_TEST_Setup_x64.exe"
           Write-Host "Native setup identity: description=$($nativeExe.VersionInfo.FileDescription); product=$($nativeExe.VersionInfo.ProductName); version=$($nativeExe.VersionInfo.FileVersion); expected stamp=$stamp"
           if ($nativeExe.Length -lt 50000 -or -not $nativeExe.VersionInfo.FileDescription.Contains("NATIVE TEST") -or -not $nativeExe.VersionInfo.FileDescription.Contains($stamp)) { throw "Native-only installer identity mismatch" }
           $standaloneDir=Join-Path $env:RUNNER_TEMP "hgp-native-standalone"
@@ -201,11 +201,11 @@ jobs:
           "$((Get-FileHash $nativeExe.FullName).Hash)  $($nativeExe.Name)" | Set-Content "$root/artifacts/installer/SHA256.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: HGP-0.1.45-TEST-SETUP
+          name: HGP-0.1.46-TEST-SETUP
           path: incubator/hnl-geometry-properties-pro/artifacts/installer-transition/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: HGP-0.1.45-NATIVE-ONLY-TEST-SETUP
+          name: HGP-0.1.46-NATIVE-ONLY-TEST-SETUP
           path: incubator/hnl-geometry-properties-pro/artifacts/installer/
           if-no-files-found: error

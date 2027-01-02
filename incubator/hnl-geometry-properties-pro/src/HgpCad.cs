@@ -64,9 +64,10 @@ namespace HNL.HGP
         internal static void PaletteDocChanged(Document doc){if(ReferenceEquals(pendingDocument,doc))CancelPaletteAction();if(ReferenceEquals(viewDoc,doc)){if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null){paletteHost.Content=null;paletteHost.IsEnabled=false;}}}
         static void CancelPaletteAction(){pendingDocument=null;pendingRoute=null;pendingAction=HgpAction.Close;}
         internal static void ReleasePalette(){CancelPaletteAction();try{CadApp.Idle-=PaletteIdle;}catch{}if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null)paletteHost.Content=null;if(palette!=null){try{palette.Visible=false;palette.Dispose();}catch{}palette=null;}paletteHost=null;}
-        static void PaletteIdle(object sender,EventArgs e){if(palette==null||!palette.Visible)return;var doc=CadApp.DocumentManager.MdiActiveDocument;if(pendingDocument!=null&&(!ReferenceEquals(doc,pendingDocument)||DateTime.UtcNow-pendingAt>TimeSpan.FromSeconds(5))){CancelPaletteAction();if(paletteHost!=null)paletteHost.IsEnabled=true;}if(doc==null||!IdleCad()||ReferenceEquals(doc,viewDoc))return;try{using(doc.LockDocument())PaintPalette(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}}
+        static DateTime lastThemeCheck;
+        static void PaletteIdle(object sender,EventArgs e){if(palette==null||!palette.Visible)return;var doc=CadApp.DocumentManager.MdiActiveDocument;if(pendingDocument!=null&&(!ReferenceEquals(doc,pendingDocument)||DateTime.UtcNow-pendingAt>TimeSpan.FromSeconds(5))){CancelPaletteAction();if(paletteHost!=null)paletteHost.IsEnabled=true;}if(doc==null||!IdleCad())return;if(ReferenceEquals(doc,viewDoc)){if(DateTime.UtcNow-lastThemeCheck>TimeSpan.FromSeconds(1)){lastThemeCheck=DateTime.UtcNow;if(paletteView!=null)paletteView.RefreshCadTheme(CadDark());}return;}try{using(doc.LockDocument())PaintPalette(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}}
         static void PaintPalette(Document doc){
-            var db=doc.Database;var prefs=preferences.GetValue(db,_=>new HgpPreferences());HgpSkins.Load(prefs);prefs.SaveAppearance=HgpSkins.Save;prefs.SaveLanguage=HgpText.SavePreference;prefs.Shortcuts=ShortcutHost.Choices;prefs.SaveShortcuts=ShortcutHost.Save;
+            var db=doc.Database;var prefs=preferences.GetValue(db,_=>new HgpPreferences());prefs.CadDark=CadDark();HgpSkins.Load(prefs);prefs.SaveAppearance=HgpSkins.Save;prefs.SaveLanguage=HgpText.SavePreference;prefs.Shortcuts=ShortcutHost.Choices;prefs.SaveShortcuts=ShortcutHost.Save;
             try{int d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
             var ids=pickedByDoc.GetValue(db,_=>new HashSet<ObjectId>());ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.IsErased||id.Database!=db);
             if(paletteView!=null)paletteView.PaletteAction=null;
@@ -108,7 +109,7 @@ namespace HNL.HGP
             try{OpenPaletteCommand(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}return;
 #else
             var db=doc.Database;var ed=doc.Editor;
-            var ids=new HashSet<ObjectId>();var prefs=preferences.GetValue(db,_=>new HgpPreferences());HgpSkins.Load(prefs);prefs.SaveAppearance=HgpSkins.Save;prefs.SaveLanguage=HgpText.SavePreference;double scale=prefs.Scale;try{var d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
+            var ids=new HashSet<ObjectId>();var prefs=preferences.GetValue(db,_=>new HgpPreferences());prefs.CadDark=CadDark();HgpSkins.Load(prefs);prefs.SaveAppearance=HgpSkins.Save;prefs.SaveLanguage=HgpText.SavePreference;double scale=prefs.Scale;try{var d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
             try{
                 var initial=ed.SelectImplied();if(initial.Status==PromptStatus.OK&&initial.Value!=null)foreach(var id in initial.Value.GetObjectIds())ids.Add(id);
 #if !HGP_NATIVE_ONLY
@@ -145,6 +146,7 @@ namespace HNL.HGP
             }catch(System.Exception ex){ed.WriteMessage("\nHGP: "+ex.Message);}
 #endif
         }
+        static bool CadDark(){try{return Convert.ToInt32(CadApp.GetSystemVariable("COLORTHEME"),CultureInfo.InvariantCulture)==0;}catch{return true;}}
         static void RunNative(Document doc,string command,bool dark=true,double scale=0.001){switch(command){case "TKT":NativeTktCad.Run(doc,dark,scale);break;case "AF":NativeFieldCad.Run(doc,FieldMeasure.AreaConverted);break;case "AFM":NativeFieldCad.Run(doc,FieldMeasure.AreaRaw);break;case "LF":NativeFieldCad.Run(doc,FieldMeasure.LengthConverted);break;case "LFM":NativeFieldCad.Run(doc,FieldMeasure.LengthRaw);break;case "BF":NativeFieldCad.Run(doc,FieldMeasure.BlockCount);break;case "BAS":case "HNLATTSEL":case "HNLSEL":NativeBasCad.Run(doc,false);break;case "BASD":NativeBasCad.Run(doc,true);break;case "CFM":case "APFIELD":case "CFA":case "CFE":case "CFL":case "CFB":case "CFS":NativeFieldAuditCad.Run(doc,command,dark);break;case "OFT":NativeOftCad.Run(doc);break;case "FIELDOBJECTS":NativeFieldObjectsCad.Run(doc);break;default:throw new InvalidOperationException(HgpText.T("Lệnh không hợp lệ.","Invalid command."));}}
 #if !HGP_NATIVE_ONLY
         static string Resources(){return Path.Combine(Directory.GetParent(Path.GetDirectoryName(typeof(Commands).Assembly.Location)).Parent.FullName,"Resources");}
@@ -162,7 +164,7 @@ namespace HNL.HGP
 #endif
         static void Direct(string command){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{if(command=="FIELDOBJECTS"){NativeFieldObjectsCad.Run(doc);return;}
 #if HGP_NATIVE_ONLY
-            var prefs=preferences.GetValue(doc.Database,_=>new HgpPreferences());HgpSkins.Load(prefs);HgpSkins.Current=prefs.Skin;RunNative(doc,command,prefs.Dark,prefs.Scale);
+            var prefs=preferences.GetValue(doc.Database,_=>new HgpPreferences());prefs.CadDark=CadDark();HgpSkins.Load(prefs);prefs.Dark=prefs.ThemeMode=="auto"?prefs.CadDark:prefs.ThemeMode=="dark";HgpSkins.Current=prefs.Skin;RunNative(doc,command,prefs.Dark,prefs.Scale);
 #else
             Route(doc,command,0.001);
 #endif

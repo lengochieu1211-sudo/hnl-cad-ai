@@ -13,12 +13,12 @@ namespace HNL.HGP
 {
     public static class BuildInfo
     {
-        public const string Version="v0.1.45 TEST";
+        public const string Version="v0.1.46 TEST";
         public static readonly string Stamp=Read();
         static string Read(){foreach(AssemblyDescriptionAttribute a in typeof(BuildInfo).Assembly.GetCustomAttributes(typeof(AssemblyDescriptionAttribute),false)){string s=a.Description??"";DateTime d;if(s.StartsWith("HGP_BUILD:",StringComparison.Ordinal)&&DateTime.TryParseExact(s.Substring(10),"dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out d))return d.ToString("dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture);}return "--/--/---- --:--";}
         public static string Title{get{return "HNL Geometry Properties Pro • "+Stamp;}}
     }
-    public sealed class HgpPreferences { public bool Millimeters,Dark=true;public string Skin="Cổ điển";public Action<string,bool> SaveAppearance;
+    public sealed class HgpPreferences { public bool Millimeters,Dark=true,CadDark=true;public string Skin="Cổ điển",ThemeMode="auto";public Action<string,string> SaveAppearance;
 #if !HGP_NATIVE_ONLY
         public bool NativeTrial;
 #endif
@@ -33,7 +33,7 @@ namespace HNL.HGP
 #if !HGP_NATIVE_ONLY
         readonly CheckBox nativeTrial;
 #endif
-        readonly Button stop,gear;readonly Grid contentGrid;readonly TextBox precision;readonly RadioButton darkMode,lightMode;readonly Dictionary<string,RadioButton> skins=new Dictionary<string,RadioButton>();readonly HgpPreferences preferences;readonly TextBlock area,length,volume,count,status,settingsStatus;
+        readonly Button stop,gear;readonly Grid contentGrid;readonly TextBox precision;readonly ComboBox skinSelector,modeSelector;readonly SolidColorBrush selectorHover=B("#323941");readonly HgpPreferences preferences;readonly TextBlock area,length,volume,count,status,settingsStatus;
         readonly Button legacy,ca,cl,cv,all;readonly Dictionary<string,Border> groupContents=new Dictionary<string,Border>();readonly Dictionary<string,Path> groupArrows=new Dictionary<string,Path>();readonly StackPanel additionalGroups;readonly Button groupToggle,tktToggle;bool groupView;readonly Dictionary<string,Button> groupHeaders=new Dictionary<string,Button>();readonly Dictionary<bool,Button> languageButtons=new Dictionary<bool,Button>();
 #if HGP_NATIVE_ONLY
         readonly Dictionary<string,CheckBox> shortcutBoxes=new Dictionary<string,CheckBox>();readonly TextBlock shortcutStatus;bool updatingShortcuts;
@@ -66,11 +66,14 @@ namespace HNL.HGP
             var fmtRow=new DockPanel();var fmtLabel=new TextBlock{Text=HgpText.T("Số chữ số thập phân (0–6)","Decimal places (0–6)"),Width=180,Foreground=Muted,VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(fmtLabel,Dock.Left);fmtRow.Children.Add(fmtLabel);fmtRow.Children.Add(precision);fmt.Item2.Children.Add(fmtRow);
             var langPanel=Panel(HgpText.T("Ngôn ngữ","Language"));settingsBody.Children.Add(langPanel.Item1);
             var language=new StackPanel{Orientation=Orientation.Horizontal};langPanel.Item2.Children.Add(language);
-            foreach(bool english in new[]{false,true}){bool choice=english;var lang=Button(english?"English":"Tiếng Việt",HgpText.English==english);lang.MinWidth=110;lang.IsEnabled=HgpText.English!=english;lang.Click+=(sender,args)=>{try{preferences.SaveLanguage?.Invoke(choice);HgpText.Set(choice);Exit(HgpAction.Reopen);}catch{System.Windows.MessageBox.Show(HgpText.T("Không lưu được ngôn ngữ.","Unable to save language."),"HGP");}};language.Children.Add(lang);languageButtons[choice]=lang;}
+            foreach(bool english in new[]{false,true}){bool choice=english;var lang=Button(english?"English":"Tiếng Việt",HgpText.English==english);lang.MinWidth=110;lang.Click+=(sender,args)=>{if(HgpText.English==choice)return;try{preferences.SaveLanguage?.Invoke(choice);HgpText.Set(choice);Exit(HgpAction.Reopen);}catch{System.Windows.MessageBox.Show(HgpText.T("Không lưu được ngôn ngữ.","Unable to save language."),"HGP");}};language.Children.Add(lang);languageButtons[choice]=lang;}
             var appearance=Panel(HgpText.T("Giao diện","Appearance"));settingsBody.Children.Add(appearance.Item1);
-            darkMode=new RadioButton{Content=HgpText.T("Tối","Dark"),GroupName="HgpTheme",IsChecked=preferences.Dark,Foreground=Fg,Margin=new Thickness(0,4,0,4)};
-            lightMode=new RadioButton{Content=HgpText.T("Sáng","Light"),GroupName="HgpTheme",IsChecked=!preferences.Dark,Foreground=Fg,Margin=new Thickness(0,4,0,4)};
-            foreach(string kind in HgpSkins.Names){string choice=kind;var rb=new RadioButton{Content=choice=="Cổ điển"?HgpText.T("Cổ điển","Classic"):choice,GroupName="HgpSkin",Foreground=Fg,Margin=new Thickness(0,3,0,3),IsChecked=preferences.Skin==choice};skins.Add(choice,rb);appearance.Item2.Children.Add(rb);rb.Checked+=(sender,args)=>{preferences.Skin=choice;ApplyTheme(preferences.Dark);PersistAppearance();};}appearance.Item2.Children.Add(darkMode);appearance.Item2.Children.Add(lightMode);settingsStatus=new TextBlock{Foreground=Muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5,4,5,5)};HgpDialogTheme.CompactStatus(settingsStatus);settingsBody.Children.Add(settingsStatus);
+            var selectorTheme=new HgpDialogTheme(preferences.Dark,Fg,Field,InputBorder,selectorHover);
+            skinSelector=selectorTheme.Combo(HgpSkins.Names.Select(k=>k=="Cổ điển"?HgpText.T("Cổ điển","Classic"):k).ToArray());
+            modeSelector=selectorTheme.Combo(HgpText.T("Theo AutoCAD","Follow AutoCAD"),HgpText.T("Tối","Dark"),HgpText.T("Sáng","Light"));
+            skinSelector.SelectedIndex=Math.Max(0,Array.IndexOf(HgpSkins.Names,preferences.Skin));modeSelector.SelectedIndex=preferences.ThemeMode=="dark"?1:preferences.ThemeMode=="light"?2:0;
+            appearance.Item2.Children.Add(AppearanceRow(HgpText.T("Kiểu giao diện","Appearance style"),skinSelector));appearance.Item2.Children.Add(AppearanceRow(HgpText.T("Chế độ màu","Color mode"),modeSelector));
+            settingsStatus=new TextBlock{Foreground=Muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5,4,5,5)};HgpDialogTheme.CompactStatus(settingsStatus);settingsBody.Children.Add(settingsStatus);
  #if !HGP_NATIVE_ONLY
             var trialPanel=Panel(HgpText.T("Chuyển đổi C#","C# migration"));settingsBody.Children.Add(trialPanel.Item1);nativeTrial=new CheckBox{Content=HgpText.T("Thử các lệnh đang chuyển đổi sang C#","Try commands being migrated to C#"),IsChecked=preferences.NativeTrial,Foreground=Fg,Margin=new Thickness(0,5,0,5)};trialPanel.Item2.Children.Add(nativeTrial);nativeTrial.ToolTip=HgpText.T("Chế độ chuyển đổi TEST; tắt để dùng lệnh gốc. Không tự chuyển ngầm.","Migration TEST mode; turn off to use original commands. No silent switching.");nativeTrial.Checked+=(s,e)=>Update();nativeTrial.Unchecked+=(s,e)=>Update();
 #endif
@@ -102,7 +105,7 @@ namespace HNL.HGP
             Group(additionalGroups,"aliases",HgpText.T("Tên lệnh tương đương","Equivalent commands"),new[]{HgpText.T("APFIELD|Quản lý Field","APFIELD|Field manager"),HgpText.T("HNLATTSEL|Chọn liên kết ATT","HNLATTSEL|Select ATT links"),HgpText.T("HNLSEL|Chọn liên kết ATT","HNLSEL|Select ATT links")});
 #endif
             status=new TextBlock{Foreground=Muted,Margin=new Thickness(0,4,0,0)};HgpDialogTheme.CompactStatus(status);totals.Item2.Children.Add(status);
-            Navigate(false);PayloadReady=payloadReady;scale.TextChanged+=(s,e)=>Update();precision.TextChanged+=(s,e)=>Update();darkMode.Checked+=(s,e)=>{ApplyTheme(true);PersistAppearance();};lightMode.Checked+=(s,e)=>{ApplyTheme(false);PersistAppearance();};ApplyTheme(preferences.Dark);Update();b.IsEnabled=this.rows.Any(x=>x.Included);
+            Navigate(false);PayloadReady=payloadReady;scale.TextChanged+=(s,e)=>Update();precision.TextChanged+=(s,e)=>Update();skinSelector.SelectionChanged+=(s,e)=>{if(skinSelector.SelectedIndex<0)return;preferences.Skin=HgpSkins.Names[skinSelector.SelectedIndex];ApplyTheme(preferences.Dark);PersistAppearance();};modeSelector.SelectionChanged+=(s,e)=>{if(modeSelector.SelectedIndex<0)return;preferences.ThemeMode=modeSelector.SelectedIndex==1?"dark":modeSelector.SelectedIndex==2?"light":"auto";ApplyTheme(preferences.ThemeMode=="auto"?preferences.CadDark:preferences.ThemeMode=="dark");PersistAppearance();};ApplyTheme(preferences.ThemeMode=="auto"?preferences.CadDark:preferences.ThemeMode=="dark");Update();b.IsEnabled=this.rows.Any(x=>x.Included);
         }
 #if HGP_NATIVE_ONLY
         void SetShortcuts(bool enabled){preferences.Shortcuts.SetAll(enabled);RefreshShortcuts();PersistShortcuts();}
@@ -154,10 +157,13 @@ namespace HNL.HGP
         public bool PayloadReady{get;private set;}public bool LegacyEnabled{get{return legacy.IsEnabled;}}
         string Number(double value){return value.ToString("F"+preferences.Precision,CultureInfo.InvariantCulture).Replace('.',preferences.Decimal);}
         void ApplyTheme(bool dark){
-            preferences.Dark=dark;HgpSkins.Current=preferences.Skin;var colors=HgpSkins.Resolve(preferences.Skin,dark);Change(Bg,colors[0],colors[1]);Change(Card,colors[2],colors[3]);Change(CardBorder,colors[6]);Change(Fg,dark?"#F1F5F9":"#172033");Change(Muted,dark?"#AEB8C4":"#64748B");Change(Field,colors[4],colors[5]);Change(InputBorder,colors[7]);Change(Accent,dark?"#38BDF8":"#0284C7");Change(ActionText,dark?"#0B1118":"#FFFFFF");Change(NavSoft,dark?"#233B4A":"#DCEFF8");
+            preferences.Dark=dark;HgpSkins.Current=preferences.Skin;var colors=HgpSkins.Resolve(preferences.Skin,dark);Change(Bg,colors[0],colors[1]);Change(Card,colors[2],colors[3]);Change(CardBorder,colors[6]);Change(Fg,dark?"#F1F5F9":"#172033");Change(Muted,dark?"#AEB8C4":"#64748B");Change(Field,colors[4],colors[5]);Change(InputBorder,colors[7]);Change(selectorHover,colors[8]);Change(Accent,dark?"#38BDF8":"#0284C7");Change(ActionText,dark?"#0B1118":"#FFFFFF");Change(NavSoft,dark?"#233B4A":"#DCEFF8");
         }
-        void PersistAppearance(){try{preferences.SaveAppearance?.Invoke(preferences.Skin,preferences.Dark);}catch{settingsStatus.Text=HgpText.T("Không lưu được giao diện.","Unable to save appearance.");settingsStatus.Visibility=Visibility.Visible;}}
-        public void TestSkin(string name){skins[name].IsChecked=true;}public string TestSkinName{get{return preferences.Skin;}}public Color TestSkinTop{get{return Bg.GradientStops[0].Color;}}
+        void PersistAppearance(){try{preferences.SaveAppearance?.Invoke(preferences.Skin,preferences.ThemeMode);}catch{settingsStatus.Text=HgpText.T("Không lưu được giao diện.","Unable to save appearance.");settingsStatus.Visibility=Visibility.Visible;}}
+        UIElement AppearanceRow(string label,ComboBox c){var row=new DockPanel{Margin=new Thickness(0,3,0,3)};var text=new TextBlock{Text=label,Width=180,Foreground=Muted,VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(text,Dock.Left);row.Children.Add(text);row.Children.Add(c);return row;}
+        public void RefreshCadTheme(bool dark){preferences.CadDark=dark;if(preferences.ThemeMode=="auto"&&preferences.Dark!=dark)ApplyTheme(dark);}
+        public void TestFollowCad(){modeSelector.SelectedIndex=0;}public void TestThemeSettingsView(){skinSelector.BringIntoView();}
+        public void TestSkin(string name){skinSelector.SelectedIndex=Array.IndexOf(HgpSkins.Names,name);}public string TestSkinName{get{return preferences.Skin;}}public Color TestSkinTop{get{return Bg.GradientStops[0].Color;}}
         static void Change(LinearGradientBrush b,string top,string bottom){b.GradientStops[0].Color=(Color)ColorConverter.ConvertFromString(top);b.GradientStops[1].Color=(Color)ColorConverter.ConvertFromString(bottom);}
         static void Change(SolidColorBrush b,string hex){b.Color=(Color)ColorConverter.ConvertFromString(hex);}
         void ToggleSettings(){if(TestSettingsOpen){Navigate(groupView);return;}settingsScroll.Visibility=Visibility.Visible;scroll.Visibility=Visibility.Collapsed;groupsScroll.Visibility=Visibility.Collapsed;SetNav(tktToggle,false);SetNav(groupToggle,false);SetNav(gear,true);}
@@ -178,7 +184,7 @@ namespace HNL.HGP
         public void TestNativeTrial(bool on){nativeTrial.IsChecked=on;}
         public bool TestNativeMode{get{return preferences.NativeTrial;}}
 #endif
-        public void TestTheme(bool dark){if(dark)darkMode.IsChecked=true;else lightMode.IsChecked=true;}
+        public void TestTheme(bool dark){modeSelector.SelectedIndex=dark?1:2;}
         public void TestPrecision(int n){precision.Text=n.ToString(CultureInfo.InvariantCulture);}
         public bool TestRailVisible(){var r=stop.TransformToAncestor(surface).TransformBounds(new Rect(0,0,stop.ActualWidth,stop.ActualHeight));var g=gear.TransformToAncestor(surface).TransformBounds(new Rect(0,0,gear.ActualWidth,gear.ActualHeight));return r.Width>=33&&r.Height>=33&&g.Width>=33&&g.Height>=33&&r.Bottom<=g.Top&&g.Bottom<=surface.ActualHeight&&r.Top>=0;}
         public void TestScale(string s){scale.Text=s;}
