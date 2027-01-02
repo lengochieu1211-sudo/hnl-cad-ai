@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.47 TEST
+# HNL Geometry Properties Pro — 0.1.48 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
@@ -111,3 +111,5 @@ Tích hợp lệnh FIELDOBJECTS trong Mở rộng → Kiểm tra và quản lý 
 0.1.46 TEST: compact HCF skin/color mode selectors, follow COLORTHEME when active and idle, persisted manual/auto choice, embedded and skin images rendered directly from WPF with pixel checks. Physical CAD frame/pin still unverified.
 
 0.1.47: dropdown templates own fresh theme brushes; avoid WPF freezing shared live drawing brushes.
+
+0.1.48: palette lifecycle invalidates stale measurements on observed database mutations, refreshes in idle under doc lock, cancels queued actions on other CAD commands, keeps panel disabled during active command, retains navigation and valid scale. Actual host event/undo remains acceptance-required.

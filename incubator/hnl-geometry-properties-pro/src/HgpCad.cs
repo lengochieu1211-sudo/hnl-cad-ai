@@ -25,14 +25,15 @@ namespace HNL.HGP
         internal static void Save(ShortcutChoices choices){try{choices.Save(FilePath);Choices=choices;}catch{Choices.SetAll(false);throw;}}
         public void Initialize(){try{var docs=CadApp.DocumentManager;docs.DocumentCreated+=Created;docs.DocumentToBeDestroyed+=Destroyed;docs.DocumentToBeDeactivated+=Deactivated;foreach(Document doc in docs)Attach(doc);CadApp.Idle+=Idle;}catch{Terminate();}}
         public void Terminate(){try{Commands.ReleasePalette();}catch{}try{CadApp.Idle-=Idle;}catch{}try{var docs=CadApp.DocumentManager;docs.DocumentCreated-=Created;docs.DocumentToBeDestroyed-=Destroyed;docs.DocumentToBeDeactivated-=Deactivated;}catch{}foreach(var doc in attached.ToArray())Detach(doc);Cancel();}
-        void Attach(Document doc){if(doc==null||!attached.Add(doc))return;doc.UnknownCommand+=Unknown;doc.CommandWillStart+=CommandStarted;doc.LispWillStart+=LispStarted;}
-        void Detach(Document doc){if(doc==null||!attached.Remove(doc))return;try{doc.UnknownCommand-=Unknown;doc.CommandWillStart-=CommandStarted;doc.LispWillStart-=LispStarted;}catch{}}
+        void Attach(Document doc){if(doc==null||!attached.Add(doc))return;doc.UnknownCommand+=Unknown;doc.CommandWillStart+=CommandStarted;doc.LispWillStart+=LispStarted;doc.CommandEnded+=CommandFinished;doc.CommandCancelled+=CommandFinished;doc.CommandFailed+=CommandFinished;}
+        void Detach(Document doc){if(doc==null||!attached.Remove(doc))return;try{doc.UnknownCommand-=Unknown;doc.CommandWillStart-=CommandStarted;doc.LispWillStart-=LispStarted;doc.CommandEnded-=CommandFinished;doc.CommandCancelled-=CommandFinished;doc.CommandFailed-=CommandFinished;}catch{}}
         void Created(object sender,DocumentCollectionEventArgs e){try{Attach(e.Document);}catch{}}
         void Destroyed(object sender,DocumentCollectionEventArgs e){Cancel();Commands.PaletteDocChanged(e.Document);Detach(e.Document);}
         void Deactivated(object sender,DocumentCollectionEventArgs e){Cancel();Commands.PaletteDocChanged(e.Document);}
         void Cancel(){pendingDoc=null;pendingCommand=null;revision++;}
-        void CommandStarted(object sender,CommandEventArgs e){Cancel();}
-        void LispStarted(object sender,LispWillStartEventArgs e){Cancel();}
+        void CommandStarted(object sender,CommandEventArgs e){Cancel();Commands.PaletteCommandStart(sender as Document,e.GlobalCommandName);}
+        void CommandFinished(object sender,CommandEventArgs e){Commands.PaletteCommandEnd(sender as Document);}
+        void LispStarted(object sender,LispWillStartEventArgs e){Cancel();Commands.PaletteCommandStart(sender as Document,"");}
         void Unknown(object sender,UnknownCommandEventArgs e){try{Cancel();var doc=sender as Document;var name=e.GlobalCommandName;if(prompting||doc==null||!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)||!Choices.Enabled(name))return;pendingDoc=doc;pendingCommand=name;pendingTime=DateTime.UtcNow;}catch{Cancel();}}
         static bool IsIdle(){try{return Convert.ToInt32(CadApp.GetSystemVariable("CMDACTIVE"),CultureInfo.InvariantCulture)==0;}catch{return false;}}
         void Idle(object sender,EventArgs e){
@@ -57,25 +58,32 @@ namespace HNL.HGP
 #if HGP_NATIVE_ONLY
         static Autodesk.AutoCAD.Windows.PaletteSet palette;
         static System.Windows.Controls.ContentControl paletteHost;
-        static HgpWindow paletteView;static Document viewDoc;
+        static HgpWindow paletteView;static Document viewDoc;static Database watchedDb;static bool refreshDue,runningAction,refreshFailed;
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Database,HashSet<ObjectId>> pickedByDoc=new System.Runtime.CompilerServices.ConditionalWeakTable<Database,HashSet<ObjectId>>();
         static HgpAction pendingAction=HgpAction.Close;static Document pendingDocument;static string pendingRoute;static DateTime pendingAt;
         static bool IdleCad(){try{return Convert.ToInt32(CadApp.GetSystemVariable("CMDACTIVE"),CultureInfo.InvariantCulture)==0;}catch{return false;}}
-        internal static void PaletteDocChanged(Document doc){if(ReferenceEquals(pendingDocument,doc))CancelPaletteAction();if(ReferenceEquals(viewDoc,doc)){if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null){paletteHost.Content=null;paletteHost.IsEnabled=false;}}}
+        static void StopWatching(){if(watchedDb!=null){try{watchedDb.ObjectModified-=OnChanged;watchedDb.ObjectAppended-=OnChanged;watchedDb.ObjectErased-=OnErased;}catch{}watchedDb=null;}refreshDue=false;refreshFailed=false;}
+        static void StartWatching(Database db){if(ReferenceEquals(watchedDb,db))return;StopWatching();watchedDb=db;db.ObjectModified+=OnChanged;db.ObjectAppended+=OnChanged;db.ObjectErased+=OnErased;}
+        static void MarkDirty(object sender){if(!ReferenceEquals(sender,watchedDb)||refreshDue)return;refreshDue=true;if(paletteHost!=null&&paletteHost.Dispatcher.CheckAccess())paletteHost.IsEnabled=false;}
+        static void OnChanged(object sender,ObjectEventArgs e){MarkDirty(sender);}
+        static void OnErased(object sender,ObjectErasedEventArgs e){MarkDirty(sender);}
+        internal static void PaletteCommandStart(Document doc,string command){if(ReferenceEquals(doc,pendingDocument)&&!string.Equals(command,"HGP",StringComparison.OrdinalIgnoreCase))CancelPaletteAction();if(ReferenceEquals(doc,viewDoc)&&paletteHost!=null)paletteHost.IsEnabled=false;}
+        internal static void PaletteCommandEnd(Document doc){if(ReferenceEquals(doc,viewDoc)&&paletteHost!=null&&!runningAction&&pendingDocument==null&&!refreshDue&&!refreshFailed)paletteHost.IsEnabled=true;}
+        internal static void PaletteDocChanged(Document doc){if(ReferenceEquals(pendingDocument,doc))CancelPaletteAction();if(ReferenceEquals(viewDoc,doc)){StopWatching();if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null){paletteHost.Content=null;paletteHost.IsEnabled=false;}}}
         static void CancelPaletteAction(){pendingDocument=null;pendingRoute=null;pendingAction=HgpAction.Close;}
-        internal static void ReleasePalette(){CancelPaletteAction();try{CadApp.Idle-=PaletteIdle;}catch{}if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null)paletteHost.Content=null;if(palette!=null){try{palette.Visible=false;palette.Dispose();}catch{}palette=null;}paletteHost=null;}
+        internal static void ReleasePalette(){CancelPaletteAction();StopWatching();try{CadApp.Idle-=PaletteIdle;}catch{}if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null)paletteHost.Content=null;if(palette!=null){try{palette.Visible=false;palette.Dispose();}catch{}palette=null;}paletteHost=null;}
         static DateTime lastThemeCheck;
-        static void PaletteIdle(object sender,EventArgs e){if(palette==null||!palette.Visible)return;var doc=CadApp.DocumentManager.MdiActiveDocument;if(pendingDocument!=null&&(!ReferenceEquals(doc,pendingDocument)||DateTime.UtcNow-pendingAt>TimeSpan.FromSeconds(5))){CancelPaletteAction();if(paletteHost!=null)paletteHost.IsEnabled=true;}if(doc==null||!IdleCad())return;if(ReferenceEquals(doc,viewDoc)){if(DateTime.UtcNow-lastThemeCheck>TimeSpan.FromSeconds(1)){lastThemeCheck=DateTime.UtcNow;if(paletteView!=null)paletteView.RefreshCadTheme(CadDark());}return;}try{using(doc.LockDocument())PaintPalette(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}}
+        static void PaletteIdle(object sender,EventArgs e){if(palette==null)return;if(!palette.Visible){CancelPaletteAction();return;}var doc=CadApp.DocumentManager.MdiActiveDocument;if(pendingDocument!=null&&(!ReferenceEquals(doc,pendingDocument)||DateTime.UtcNow-pendingAt>TimeSpan.FromSeconds(5))){CancelPaletteAction();if(paletteHost!=null)paletteHost.IsEnabled=true;}if(doc==null||!IdleCad()||runningAction)return;if(ReferenceEquals(doc,viewDoc)){if(refreshDue&&pendingDocument==null&&paletteView!=null){try{paletteHost.IsEnabled=false;paletteView.MarkRowsStale();using(doc.LockDocument()){var ids=pickedByDoc.GetValue(doc.Database,_=>new HashSet<ObjectId>());ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.Database!=doc.Database);paletteView.RefreshRows(ReadRows(doc.Database,ids.Where(id=>!id.IsErased)));}refreshDue=false;}catch(System.Exception ex){refreshDue=false;refreshFailed=true;doc.Editor.WriteMessage("\nHGP: "+ex.Message);return;}}if(pendingDocument==null&&paletteHost!=null&&!refreshFailed)paletteHost.IsEnabled=true;if(DateTime.UtcNow-lastThemeCheck>TimeSpan.FromSeconds(1)){lastThemeCheck=DateTime.UtcNow;if(paletteView!=null)paletteView.RefreshCadTheme(CadDark());}return;}try{using(doc.LockDocument())PaintPalette(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}}
         static void PaintPalette(Document doc){
             var db=doc.Database;var prefs=preferences.GetValue(db,_=>new HgpPreferences());prefs.CadDark=CadDark();HgpSkins.Load(prefs);prefs.SaveAppearance=HgpSkins.Save;prefs.SaveLanguage=HgpText.SavePreference;prefs.Shortcuts=ShortcutHost.Choices;prefs.SaveShortcuts=ShortcutHost.Save;
             try{int d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
-            var ids=pickedByDoc.GetValue(db,_=>new HashSet<ObjectId>());ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.IsErased||id.Database!=db);
+            var ids=pickedByDoc.GetValue(db,_=>new HashSet<ObjectId>());ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.Database!=db);
             if(paletteView!=null)paletteView.PaletteAction=null;
-            var window=new HgpWindow(ReadRows(db,ids),prefs.Scale,false,"",prefs);
+            var window=new HgpWindow(ReadRows(db,ids.Where(id=>!id.IsErased)),prefs.Scale,false,"",prefs);
             window.PaletteAction=action=>{
                 if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)||!ReferenceEquals(window,paletteView)||pendingDocument!=null)return;
                 if(window.Current!=null)prefs.Scale=window.Scale;
-                if(action==HgpAction.Close){palette.Visible=false;CancelPaletteAction();return;}
+                if(action==HgpAction.Close){palette.Visible=false;CancelPaletteAction();return;}if(refreshDue||refreshFailed){doc.Editor.WriteMessage("\n"+HgpText.T("Đang chờ cập nhật số đo; thử lại.","Waiting for measurement refresh; retry."));return;}
                 if(action==HgpAction.Reopen){using(doc.LockDocument())PaintPalette(doc);return;}
                 if(action!=HgpAction.Add&&action!=HgpAction.Remove&&action!=HgpAction.Native)return;
                 if(action==HgpAction.Native&&!NativeCommands.All.Contains(window.LegacyCommand))return;
@@ -83,20 +91,20 @@ namespace HNL.HGP
                 pendingDocument=doc;pendingAction=action;pendingRoute=window.LegacyCommand;pendingAt=DateTime.UtcNow;paletteHost.IsEnabled=false;
                 try{doc.SendStringToExecute("HGP ",false,false,true);}catch(System.Exception ex){CancelPaletteAction();paletteHost.IsEnabled=true;doc.Editor.WriteMessage("\nHGP: "+ex.Message);}
             };
-            paletteView=window;viewDoc=doc;paletteHost.Content=window.TakePaletteContent();paletteHost.IsEnabled=true;
+            paletteView=window;viewDoc=doc;StartWatching(db);refreshDue=false;refreshFailed=false;paletteHost.Content=window.TakePaletteContent();paletteHost.IsEnabled=true;
         }
         static void ShowPalette(Document doc){
             if(palette==null){paletteHost=new System.Windows.Controls.ContentControl();palette=new Autodesk.AutoCAD.Windows.PaletteSet(BuildInfo.Title,new Guid("D9DDF44E-9D7D-4A9C-AF84-2DBBAA4E137C")){Style=Autodesk.AutoCAD.Windows.PaletteSetStyles.ShowAutoHideButton|Autodesk.AutoCAD.Windows.PaletteSetStyles.ShowCloseButton|Autodesk.AutoCAD.Windows.PaletteSetStyles.ShowPropertiesMenu,DockEnabled=Autodesk.AutoCAD.Windows.DockSides.Left|Autodesk.AutoCAD.Windows.DockSides.Right,MinimumSize=new System.Drawing.Size(540,420),Size=new System.Drawing.Size(620,710),KeepFocus=false};palette.AddVisual("HGP",paletteHost);CadApp.Idle+=PaletteIdle;}
-            if(!ReferenceEquals(viewDoc,doc)||paletteHost.Content==null)PaintPalette(doc);
-            palette.Name=BuildInfo.Title;palette.Visible=true;
+            if(!ReferenceEquals(viewDoc,doc)||paletteHost.Content==null||refreshFailed)PaintPalette(doc);
+            palette.Name=BuildInfo.Title;palette.Visible=true;if(paletteHost!=null&&pendingDocument==null&&!runningAction)paletteHost.IsEnabled=true;
         }
         static void OpenPaletteCommand(Document doc){
             var db=doc.Database;var ed=doc.Editor;var ids=pickedByDoc.GetValue(db,_=>new HashSet<ObjectId>());
-            if(pendingDocument!=null){var action=pendingAction;var route=pendingRoute;bool valid=ReferenceEquals(pendingDocument,doc)&&DateTime.UtcNow-pendingAt<=TimeSpan.FromSeconds(5)&&palette!=null&&palette.Visible;CancelPaletteAction();if(paletteHost!=null)paletteHost.IsEnabled=true;if(valid){
+            if(pendingDocument!=null){var action=pendingAction;var route=pendingRoute;bool valid=ReferenceEquals(pendingDocument,doc)&&DateTime.UtcNow-pendingAt<=TimeSpan.FromSeconds(5)&&palette!=null&&palette.Visible;CancelPaletteAction();if(paletteHost!=null)paletteHost.IsEnabled=!valid;if(valid){runningAction=true;
                 var prefs=preferences.GetValue(db,_=>new HgpPreferences());
                 try{if(action==HgpAction.Native&&NativeCommands.All.Contains(route)){if(route=="TKT")ed.SetImpliedSelection(ids.Where(id=>!id.IsNull&&id.IsValid&&!id.IsErased&&id.Database==db).ToArray());RunNative(doc,route,prefs.Dark,prefs.Scale);}
                 else if(action==HgpAction.Add||action==HgpAction.Remove){var pick=ed.GetSelection();if(pick.Status==PromptStatus.OK&&pick.Value!=null)foreach(var id in pick.Value.GetObjectIds())if(action==HgpAction.Add)ids.Add(id);else ids.Remove(id);}
-                }finally{if(ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)&&palette!=null&&palette.Visible)PaintPalette(doc);}
+                }finally{runningAction=false;if(ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)&&palette!=null&&palette.Visible){try{if(paletteView!=null&&ReferenceEquals(viewDoc,doc)){ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.IsErased||id.Database!=db);paletteView.RefreshRows(ReadRows(db,ids.Where(id=>!id.IsErased)));refreshDue=false;paletteHost.IsEnabled=true;}else PaintPalette(doc);}catch{refreshDue=true;if(paletteHost!=null)paletteHost.IsEnabled=false;throw;}}}
                 return;
             }}
             var initial=ed.SelectImplied();if(initial.Status==PromptStatus.OK&&initial.Value!=null){ids.Clear();foreach(var id in initial.Value.GetObjectIds())ids.Add(id);if(ReferenceEquals(doc,viewDoc))PaintPalette(doc);}ShowPalette(doc);
