@@ -12,6 +12,7 @@ namespace HNL.HGP
         public FieldTerm(ulong id,string property){if(id==0)throw new ArgumentException("Object ID is zero.");if(!new[]{"Area","Length","ArcLength","Circumference","XScaleFactor"}.Contains(property))throw new ArgumentException("Unsupported Field property.");Id=id;Property=property;}
     }
     public static class NativeFields {
+        public static bool VisibleTable(bool visible,bool layerOff,bool layerFrozen,bool viewportFrozen){return visible&&!layerOff&&!layerFrozen&&!viewportFrozen;}
         public static bool AllowsSubtract(FieldMeasure mode){return mode==FieldMeasure.AreaRaw||mode==FieldMeasure.LengthRaw;}
         public static string Format(FieldMeasure mode){switch(mode){case FieldMeasure.AreaConverted:return "%lu6%qf1%ct8[1e-6]";case FieldMeasure.AreaRaw:return "%lu6%qf1";case FieldMeasure.LengthConverted:return "%lu6%ct8[0.001]";case FieldMeasure.LengthRaw:return "%lu6";case FieldMeasure.BlockCount:return "%lu2%pr0";default:throw new ArgumentException("Unknown Field mode");}}
         static string ObjectField(FieldTerm term){return "%<\\AcObjProp Object(%<\\_ObjId "+term.Id.ToString(CultureInfo.InvariantCulture)+">%)."+term.Property+">%";}

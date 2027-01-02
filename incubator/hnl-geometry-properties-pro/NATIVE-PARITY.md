@@ -36,3 +36,6 @@ BAS 1.2.1 original is newer than 1.1.8 among available private originals. Native
 0.1.51: original CFE manager rejected repair with other simultaneous audit actions and confirmed repair outside manual selection. Native now restores both guards instead of silently dropping selected functions. Preview/apply uses same selected scope for subsequent CFE audit/result selection, including nonrepairable source types. Individual cell mode retains independent loop. Real CAD transaction and result selection require host. FIELDOBJECTS any-key remains bounded Enter/Esc/click; no unsafe global keyboard hooks or arbitrary CAD command injection. OFT ambiguous/nonField dependencies remain explicit refusal, not silent omission.
 
 0.1.52: Field Manager original session options now remembered per DWG, direct command does not overwrite CFM action choices, risky repair/refresh/deep mode resets. CFS empty filter validation and independent canceled-scope behavior restored. See AUDIT-0.1.52.md for per-command gap inventory; actual CAD remains unverified.
+
+## 0.1.53 TEST
+AF/LF/BF table point target and BASC share visible/off/frozen/viewport-frozen filter; explicitly reject locked table layer. Actual viewport selection and host acceptance matrix remain NOT RUN; see AUDIT-0.1.53.md.

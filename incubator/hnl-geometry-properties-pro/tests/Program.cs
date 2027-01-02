@@ -49,6 +49,7 @@ static class Program {
         Reject(()=>FieldOutline.Build(new OutlineBox(0,0,10,10),new OutlineBox[0],0),"invalid zero view height");Reject(()=>new OutlineBox(double.NaN,0,1,1),"nonfinite bounds rejected");
         var empty=new FieldTerm[0];var x1=new FieldTerm(123,"Area");var x2=new FieldTerm(1234,"Area");
         var maxTerms=Enumerable.Range(1,NativeFields.SourceLimit).Select(i=>new FieldTerm((ulong)i,"Area")).ToArray();Require(NativeFields.ObjectTokens(NativeFields.Build(FieldMeasure.AreaRaw,maxTerms,empty)).Length==NativeFields.SourceLimit,"bounded 10000 reference expression");Reject(()=>NativeFields.Build(FieldMeasure.AreaRaw,maxTerms,new[]{new FieldTerm(999999,"Area")}),"combined Field reference limit");Reject(()=>NativeFields.Build(FieldMeasure.AreaRaw,maxTerms.Concat(new[]{new FieldTerm(999999,"Area")}),empty),"pre-materialization Field reference limit");
+        for(int flags=0;flags<16;flags++){bool visible=(flags&1)!=0,off=(flags&2)!=0,frozen=(flags&4)!=0,viewportFrozen=(flags&8)!=0;Require(NativeFields.VisibleTable(visible,off,frozen,viewportFrozen)==(flags==1),"table point-hit layer visibility flags "+flags);}
         var simple=NativeFields.Build(FieldMeasure.AreaConverted,new[]{x1,x1},empty);
         Require(simple=="%<\\AcObjProp Object(%<\\_ObjId 123>%).Area \\f \"%lu6%qf1%ct8[1e-6]\">%"&&NativeFields.ObjectTokens(simple).SequenceEqual(new[]{123UL}),"AF single format, dedupe");
         var sum=NativeFields.Build(FieldMeasure.AreaRaw,new[]{x1,x2},new[]{x1});

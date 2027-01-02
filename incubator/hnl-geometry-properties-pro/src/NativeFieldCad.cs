@@ -58,13 +58,28 @@ namespace HNL.HGP
                 if(e.GetField()!=fid)throw new InvalidOperationException(HgpText.T("Không xác minh được Field trên đối tượng đích.","Unable to verify the field on the target object."));
             }
         }
+        // The picked point is in WCS. Do not treat invisible or viewport-frozen tables as targets.
+        internal static HashSet<ObjectId> FrozenTableLayers(Document doc,Transaction tr){
+            if(doc.Database.TileMode||Convert.ToInt32(CadApp.GetSystemVariable("CVPORT"),CultureInfo.InvariantCulture)<=1)return new HashSet<ObjectId>();
+            var id=doc.Editor.CurrentViewportObjectId;
+            if(id.IsNull)throw new InvalidOperationException(HgpText.T("Không xác minh được khung nhìn hiện tại.","Unable to verify the current viewport."));
+            var viewport=tr.GetObject(id,OpenMode.ForRead,false) as Viewport;
+            if(viewport==null)throw new InvalidOperationException(HgpText.T("Không xác minh được lớp đóng băng trong khung nhìn.","Unable to verify frozen layers in the viewport."));
+            return new HashSet<ObjectId>(viewport.GetFrozenLayers().Cast<ObjectId>());
+        }
+        internal static bool VisibleTable(Transaction tr,Table table,HashSet<ObjectId> frozen){
+            if(table==null||!table.Visible)return false;
+            var layer=tr.GetObject(table.LayerId,OpenMode.ForRead,false) as LayerTableRecord;
+            if(layer==null)throw new InvalidOperationException(HgpText.T("Không xác minh được lớp bảng.","Unable to verify the table layer."));
+            return NativeFields.VisibleTable(table.Visible,layer.IsOff,layer.IsFrozen,frozen.Contains(table.LayerId));
+        }
         static bool HitTable(Document doc,Transaction tr,Point3d point,string code,ObjectId? only=null){
             var db=doc.Database;var space=(BlockTableRecord)tr.GetObject(db.CurrentSpaceId,OpenMode.ForRead);Vector3d view;
             using(var v=doc.Editor.GetCurrentView())view=v.ViewDirection;
-            var hits=new List<Tuple<ObjectId,int,int>>();
-            foreach(ObjectId id in space){if(only.HasValue&&id!=only.Value||id.ObjectClass.DxfName!="ACAD_TABLE")continue;var t=(Table)tr.GetObject(id,OpenMode.ForRead);var hit=t.HitTest(point,view);if(hit.Type==TableHitTestType.Cell&&hit.Row>=0&&hit.Column>=0&&hit.Row<t.Rows.Count&&hit.Column<t.Columns.Count)hits.Add(Tuple.Create(id,hit.Row,hit.Column));}
+            var hits=new List<Tuple<ObjectId,int,int>>();var frozen=FrozenTableLayers(doc,tr);
+            foreach(ObjectId id in space){if(only.HasValue&&id!=only.Value||id.ObjectClass.DxfName!="ACAD_TABLE")continue;var t=(Table)tr.GetObject(id,OpenMode.ForRead);if(!VisibleTable(tr,t,frozen))continue;var hit=t.HitTest(point,view);if(hit.Type==TableHitTestType.Cell&&hit.Row>=0&&hit.Column>=0&&hit.Row<t.Rows.Count&&hit.Column<t.Columns.Count)hits.Add(Tuple.Create(id,hit.Row,hit.Column));}
             if(hits.Count==0)return false;if(hits.Count!=1)throw new InvalidOperationException(HgpText.T("Nhiều bảng chồng nhau; chọn ô riêng.","Multiple overlapping tables; select an individual cell."));
-            var h=hits[0];var table=(Table)tr.GetObject(h.Item1,OpenMode.ForWrite);
+            var h=hits[0];var table=(Table)tr.GetObject(h.Item1,OpenMode.ForRead);var layer=(LayerTableRecord)tr.GetObject(table.LayerId,OpenMode.ForRead);if(layer.IsLocked)throw new InvalidOperationException(HgpText.T("Bảng nằm trên lớp bị khóa.","The table is on a locked layer."));table.UpgradeOpen();
             if(!table.IsContentEditable(h.Item2,h.Item3))throw new InvalidOperationException(HgpText.T("Ô bảng bị khóa hoặc chỉ đọc.","The table cell is locked or read-only."));var contents=table.Cells[h.Item2,h.Item3].Contents;int at=0;
             if(contents.Count>1){for(int i=0;i<contents.Count;i++)doc.Editor.WriteMessage("\n"+(i+1)+HgpText.T(" · nội dung ô "," · cell content ")+contents[i].TextString);var opt=new PromptIntegerOptions(HgpText.T("\nChọn số nội dung ô (Enter bỏ qua): ","\nChoose cell content number (Enter to skip): ")){AllowNone=true,AllowNegative=false,AllowZero=false,LowerLimit=1,UpperLimit=contents.Count};var choice=doc.Editor.GetInteger(opt);if(choice.Status!=PromptStatus.OK)throw new OperationCanceledException(HgpText.T("Bỏ qua ô nhiều nội dung.","Multiple-content cell skipped."));at=choice.Value-1;}
             ObjectId existing=contents.Count==0?ObjectId.Null:contents[at].FieldId;

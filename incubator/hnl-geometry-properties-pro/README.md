@@ -1,21 +1,19 @@
-# HNL Geometry Properties Pro — 0.1.52 TEST
+# HNL Geometry Properties Pro — 0.1.53 TEST
 
-Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
+Current delivery: standalone native C# AutoCAD extension with HCF installer icon and WPF dockable palette. No LISP files/runtime required in the native-only setup. Original supplied LISP files are kept privately for parity comparison, never published here.
 
-| Group | Original commands | Original behavior |
-|---|---|---|
-| Measurements and output | TKT | Full V101 DCL, layer grouping, sorting, text/attribute block, Field, table/Excel export, saved TXT settings, custom columns and formulas, preview |
-| Field management | CFM, APFIELD, CFA, CFE, CFL, CFB, CFS | Unified manager and duplicate/error/link/block/filter views |
-| Attribute selection | BAS, HNLATTSEL, HNLSEL, BASD | Field-linked source selection from block attributes and diagnostics |
-| Field creation | AF, AFM, LF, LFM, BF | Area/length (AF/LF mm conversion, AFM/LFM raw) and block count; linked text/field insertion |
-| Offset | OFT | Replaces entity, relinks Field, deletes original; explicit consent |
+| Group | Original command names (native prefixed routing) |
+|---|---|
+| Measurements/output | TKT |
+| Field management | CFM, APFIELD, CFA, CFE, CFL, CFB, CFS |
+| Attribute selection | BAS, BASC, HNLATTSEL, HNLSEL, BASD |
+| Field creation | AF, AFM, LF, LFM, BF |
+| Offset and visual links | OFT, FIELDOBJECTS |
 
-## Private install
+Open HGP to use the palette; all 20 original names available as HGP_<name> and HGP_NATIVE_<name>. Original unprefixed commands are NOT registered/replaced. Optional unknown-command fallback is OFF by default; if enabled, prompts before dispatch to HGP (does not override found original commands). No PGP/registry/startup/trusted-path changes. Native installer works without any LISP payload. 11 SDK bridge groups compile for AutoCAD 2013–2027; not runtime certification. TEST unsigned; do not bypass security blocks. See NATIVE-PARITY.md and AUDIT-0.1.53.md for outstanding differences and actual-host test matrix. Verify on copied DWG; real CAD and Excel host not available in CI.
 
-Run `python scripts/prepare-private.py <private-payload-dir>` with exact original file names. Include 10 payload files and setup EXE in same extracted directory. Installer refuses missing or changed SHA. No private originals/derived Lisp in GitHub. No SECURELOAD, trusted-path, PGP edits. 2013–2027 x64 SDK bridges; confirm .NET update choice. Unsigned TEST. Do not bypass security blocks.
-
-## Test / limitations
-Native WPF and geometry fixtures are not AutoCAD host verification. Legacy DCL behavior and Field/COM/Excel/load trusted location require real AutoCAD. Original source logic remains private and is preserved through namespace-only execution copies; helper namespace, command aliases, and TKT state scope require host coexistence test. No claim of 100% native UI parity, crash-free execution or full CAD runtime; test on copied DWG. OFT mutation can be undone only if host behavior succeeds; check copied DWG and Field updates before relying. Existing UNDO group rejected, no silent source changes by native measurement. Users should verify existing TKT/CFM etc still run separately, native totals with known rectangle and circle, each 18 prefix aliases, table/Excel output, offset links and undo. 
+## Historical development notes (superseded)
+Below records old transitional migration state, not the current native-only installer. Historical wrapper required private payloads; do not mix it with the native-only delivery.
 
 ## C# migration preview
 In Settings, explicitly enable the experimental native paths for AF/AFM/LF/LFM/BF/BAS/BASD, or use HGP_NATIVE_* keyboard commands. Existing original routes remain default. Native areas still require host acceptance; see NATIVE-PARITY.md. No silent fallback; no assertion of full parity.
