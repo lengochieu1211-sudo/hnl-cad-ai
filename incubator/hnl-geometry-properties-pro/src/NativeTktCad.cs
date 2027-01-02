@@ -12,6 +12,7 @@ namespace HNL.HGP {
         sealed class ConfigMemory {public TktConfig Config=TktConfig.Defaults();}
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Database,ConfigMemory> configs=new System.Runtime.CompilerServices.ConditionalWeakTable<Database,ConfigMemory>();
         static List<TktSource> ReadSource(Database db,IEnumerable<ObjectId> ids,out List<string> styles){
+            var bounded=ids.Take(10001).ToArray();if(bounded.Length>10000)throw new InvalidOperationException(HgpText.T("Quá nhiều đối tượng; chia phạm vi thống kê.","Too many objects; divide the takeoff selection."));ids=bounded;
             var measures=Commands.ReadRows(db,ids).Where(x=>x.Included).ToDictionary(x=>x.Handle,StringComparer.Ordinal);var src=new List<TktSource>();styles=new List<string>();
             using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
                 var styleTable=(TextStyleTable)tr.GetObject(db.TextStyleTableId,OpenMode.ForRead);foreach(ObjectId sid in styleTable){var st=(TextStyleTableRecord)tr.GetObject(sid,OpenMode.ForRead);if(!string.IsNullOrWhiteSpace(st.Name)&&!st.Name.Contains("|"))styles.Add(st.Name);}

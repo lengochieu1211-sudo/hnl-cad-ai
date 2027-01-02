@@ -15,8 +15,9 @@ namespace HNL.HGP {
         static void Release(object o){if(o!=null&&Marshal.IsComObject(o))try{Marshal.ReleaseComObject(o);}catch{}}
         internal static void Run(Document doc){
             var ed=doc.Editor;var db=doc.Database;var opt=new PromptSelectionOptions{MessageForAdding=HgpText.T("\nChọn các bảng CAD xuất Excel: ","\nSelect CAD tables to export to Excel: ")};var sel=ed.GetSelection(opt,new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"ACAD_TABLE")}));if(sel.Status!=PromptStatus.OK||sel.Value==null)return;
-            var tables=new List<string[,]>();long count=0;using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
-                foreach(var id in sel.Value.GetObjectIds()){var tb=tr.GetObject(id,OpenMode.ForRead,false) as Table;if(tb==null)continue;int nr=tb.Rows.Count,nc=tb.Columns.Count;count+=(long)nr*nc;if(count>2000000)throw new InvalidOperationException(HgpText.T("Quá nhiều ô; chia đợt xuất.","Too many cells. Export in smaller batches."));
+            var tables=new List<string[,]>();var shape=new NativeExcelCore.ShapeBudget();using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
+                var selected=new List<Table>();foreach(var id in sel.Value.GetObjectIds()){var tb=tr.GetObject(id,OpenMode.ForRead,false) as Table;if(tb==null)continue;shape.Add(tb.Rows.Count,tb.Columns.Count);selected.Add(tb);}
+                foreach(var tb in selected){int nr=tb.Rows.Count,nc=tb.Columns.Count;
                     var cells=new string[nr,nc];object com=null;try{com=tb.AcadObject;for(int r=0;r<nr;r++)for(int c=0;c<nc;c++){object value=Call(com,"GetText",BindingFlags.InvokeMethod,r,c);cells[r,c]=Convert.ToString(value,CultureInfo.InvariantCulture)??"";}}finally{Release(com);}tables.Add(cells);
                 }tr.Commit();}
             var matrix=NativeExcelCore.Build(tables);object excel=null,books=null,book=null,sheet=null,range=null,cellsObj=null,first=null,last=null;bool delivered=false,ownedExcel=false;

@@ -12,11 +12,13 @@ namespace HNL.HGP {
             if("=+-@".IndexOf(trim[0])>=0){double n;if(!double.TryParse(trim.Trim().Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out n)||double.IsNaN(n)||double.IsInfinity(n))return "'"+text;}
             return text;
         }
+        public sealed class ShapeBudget {
+            int rows,cols;public int Rows{get{return rows;}}public int Columns{get{return cols;}}
+            public void Add(int nr,int nc){if(nr<=0||nc<=0)throw new ArgumentException(HgpText.T("Bảng không có ô.","Table has no cells."));long next=(long)rows+nr+(rows==0?0:2);int width=Math.Max(cols,nc);if(next>1048576||width>16384||next*width>2000000)throw new ArgumentException(HgpText.T("Dữ liệu Excel quá lớn; chia bảng để xuất.","Excel data is too large; split tables for export."));rows=(int)next;cols=width;}
+        }
         public static object[,] Build(IEnumerable<string[,]> tables){
-            var a=tables.ToArray();if(a.Length==0)throw new ArgumentException(HgpText.T("Chưa chọn bảng.","No table selected."));int rows=0,cols=0;
-            foreach(var table in a){checked{rows+=table.GetLength(0)+2;}cols=Math.Max(cols,table.GetLength(1));}rows-=2;
-            if(rows<=0||cols<=0||rows>1048576||cols>16384||(long)rows*cols>2000000)throw new ArgumentException(HgpText.T("Dữ liệu Excel quá lớn; chia bảng để xuất.","Excel data is too large; split tables for export."));
-            var output=new object[rows,cols];int offset=0;foreach(var table in a){for(int r=0;r<table.GetLength(0);r++)for(int c=0;c<table.GetLength(1);c++)output[r+offset,c]=SafeText(table[r,c]);offset+=table.GetLength(0)+2;}return output;
+            var a=tables.ToArray();if(a.Length==0)throw new ArgumentException(HgpText.T("Chưa chọn bảng.","No table selected."));var budget=new ShapeBudget();foreach(var table in a)budget.Add(table.GetLength(0),table.GetLength(1));
+            var output=new object[budget.Rows,budget.Columns];int offset=0;foreach(var table in a){for(int r=0;r<table.GetLength(0);r++)for(int c=0;c<table.GetLength(1);c++)output[r+offset,c]=SafeText(table[r,c]);offset+=table.GetLength(0)+2;}return output;
         }
     }
 }

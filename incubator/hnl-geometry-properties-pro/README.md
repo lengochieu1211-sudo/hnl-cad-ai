@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.41 TEST
+# HNL Geometry Properties Pro — 0.1.42 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
@@ -99,3 +99,5 @@ Tích hợp lệnh FIELDOBJECTS trong Mở rộng → Kiểm tra và quản lý 
 0.1.40 TEST: FIELDOBJECTS bounded all attempted references (including missing), bounded large attribute selections, parallel-view-only projection and active viewport validation, retained unconfirmed transient cleanup rather than disposing live graphics. See AUDIT-0.1.40.md.
 
 0.1.41 TEST: smoke harness compile import only; same .40 audit.
+
+0.1.42 TEST: preflight Excel rectangular cell capacity before any cell reads, early TKT selection cap, atomic TXT config export. See AUDIT-0.1.42.md.
