@@ -33,6 +33,9 @@ namespace HNL.HGP
         public static bool IsSingleExpression(string input){if(string.IsNullOrEmpty(input)||!Regex.IsMatch(input,@"^%<\\(?:AcObjProp|AcExpr)(?:\.[0-9.]+)?\s",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)||!input.EndsWith(">%",StringComparison.Ordinal))return false;int depth=0;for(int i=0;i<input.Length-1;i++){if(input[i]=='%'&&input[i+1]=='<'){depth++;i++;}else if(input[i]=='>'&&input[i+1]=='%'){depth--;i++;if(depth==0&&i!=input.Length-1||depth<0)return false;}}return depth==0;}
         // Only exact ObjectId field tokens, never digit substrings or formatting percentages.
         static readonly Regex IdToken=new Regex(@"%<\\_ObjId\s+([0-9]+)>%",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        // Read-only BAS diagnostics retain valid siblings when one token is zero or overflows.
+        // Mutating OFT/CFE continue using the strict parser below.
+        public static ulong[] ReadValidObjectTokens(string field,out int invalid){invalid=0;var ids=new List<ulong>();foreach(Match m in IdToken.Matches(field??"")){ulong n;if(!ulong.TryParse(m.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out n)||n==0){invalid++;continue;}ids.Add(n);}return ids.Distinct().ToArray();}
         public static ulong[] ObjectTokenOccurrences(string field){return IdToken.Matches(field??"").Cast<Match>().Select(m=>{ulong n;if(!ulong.TryParse(m.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out n)||n==0)throw new ArgumentException("Invalid ObjectId token.");return n;}).ToArray();}public static ulong[] ObjectTokens(string field){return ObjectTokenOccurrences(field).Distinct().ToArray();}
         // A relink must preserve every literal, token multiplicity and order, not merely the token set.
         public static bool IsExactRelink(string before,string after,ulong oldId,ulong newId){
