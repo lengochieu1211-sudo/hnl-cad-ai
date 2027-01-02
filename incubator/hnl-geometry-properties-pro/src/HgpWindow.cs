@@ -13,7 +13,7 @@ namespace HNL.HGP
 {
     public static class BuildInfo
     {
-        public const string Version="v0.1.49 TEST";
+        public const string Version="v0.1.50 TEST";
         public static readonly string Stamp=Read();
         static string Read(){foreach(AssemblyDescriptionAttribute a in typeof(BuildInfo).Assembly.GetCustomAttributes(typeof(AssemblyDescriptionAttribute),false)){string s=a.Description??"";DateTime d;if(s.StartsWith("HGP_BUILD:",StringComparison.Ordinal)&&DateTime.TryParseExact(s.Substring(10),"dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out d))return d.ToString("dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture);}return "--/--/---- --:--";}
         public static string Title{get{return "HNL Geometry Properties Pro • "+Stamp;}}
@@ -100,7 +100,7 @@ namespace HNL.HGP
             additionalGroups=new StackPanel();groupsScroll=new ScrollViewer{Content=additionalGroups,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed};contentGrid.Children.Add(groupsScroll);
             Group(additionalGroups,"audit",HgpText.T("Kiểm tra và quản lý Field","Field audit and management"),new[]{HgpText.T("CFM|Quản lý tổng hợp","CFM|Field manager"),HgpText.T("CFA|Trùng lặp","CFA|Duplicates"),HgpText.T("CFE|Lỗi","CFE|Errors"),HgpText.T("CFL|Liên kết","CFL|Links"),"CFB|Block",HgpText.T("CFS|Lọc Field","CFS|Filter fields"),HgpText.T("FIELDOBJECTS|Khoanh vùng đối tượng","FIELDOBJECTS|Outline linked objects")});
             Group(additionalGroups,"create",HgpText.T("Tạo Field","Create fields"),new[]{HgpText.T("AF|Diện tích mm → m²","AF|Area mm → m²"),HgpText.T("AFM|Diện tích gốc","AFM|Raw area"),HgpText.T("LF|Chiều dài mm → m","LF|Length mm → m"),HgpText.T("LFM|Chiều dài gốc","LFM|Raw length"),HgpText.T("BF|Đếm block","BF|Block count")});
-            Group(additionalGroups,"geometry",HgpText.T("Thuộc tính và hình học","Attributes and geometry"),new[]{HgpText.T("BAS|Chọn đối tượng từ ATT","BAS|Select objects from ATT"),HgpText.T("BASD|Chẩn đoán ATT","BASD|ATT diagnostics"),HgpText.T("OFT|Offset giữ liên kết","OFT|Offset and retain links")});
+            Group(additionalGroups,"geometry",HgpText.T("Thuộc tính và hình học","Attributes and geometry"),new[]{HgpText.T("BAS|Chọn từ ATT/Text","BAS|Select from ATT/Text"),HgpText.T("BASC|Chọn liên kết ô bảng","BASC|Select cell links"),HgpText.T("BASD|Chẩn đoán ATT","BASD|ATT diagnostics"),HgpText.T("OFT|Offset giữ liên kết","OFT|Offset and retain links")});
 #if HGP_NATIVE_ONLY
             Group(additionalGroups,"aliases",HgpText.T("Tên lệnh tương đương","Equivalent commands"),new[]{HgpText.T("APFIELD|Quản lý Field","APFIELD|Field manager"),HgpText.T("HNLATTSEL|Chọn liên kết ATT","HNLATTSEL|Select ATT links"),HgpText.T("HNLSEL|Chọn liên kết ATT","HNLSEL|Select ATT links")});
 #endif
@@ -143,11 +143,11 @@ namespace HNL.HGP
         public void TestToggleGroup(string key){groupHeaders[key].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));}
         public bool TestGroupExpanded(string key){return groupContents[key].Visibility==Visibility.Visible;}
         public bool TestGroupRendered(string key){var row=groupContents[key].Child as WrapPanel;return TestGroupExpanded(key)&&groupContents[key].IsVisible&&groupContents[key].ActualHeight>=30&&row!=null&&row.Children.OfType<Button>().All(x=>x.IsVisible&&x.ActualHeight>=30);}
-        public void TestOpenGroupFor(string command){var key=command=="CFM"||command=="CFA"||command=="CFE"||command=="CFL"||command=="CFB"||command=="CFS"||command=="FIELDOBJECTS"?"audit":command=="AF"||command=="AFM"||command=="LF"||command=="LFM"||command=="BF"?"create":command=="BAS"||command=="BASD"||command=="OFT"?"geometry":"aliases";if(!TestGroupsPanelOpen)TestToggleGroups();if(!TestGroupExpanded(key))TestToggleGroup(key);}
+        public void TestOpenGroupFor(string command){var key=command=="CFM"||command=="CFA"||command=="CFE"||command=="CFL"||command=="CFB"||command=="CFS"||command=="FIELDOBJECTS"?"audit":command=="AF"||command=="AFM"||command=="LF"||command=="LFM"||command=="BF"?"create":command=="BAS"||command=="BASC"||command=="BASD"||command=="OFT"?"geometry":"aliases";if(!TestGroupsPanelOpen)TestToggleGroups();if(!TestGroupExpanded(key))TestToggleGroup(key);}
         public bool TestHcfControls{get{return new[]{tktToggle,groupToggle}.All(x=>x.Content is TextBlock&&((TextBlock)x.Content).LayoutTransform is RotateTransform&&((RotateTransform)((TextBlock)x.Content).LayoutTransform).Angle==-90&&((TextBlock)x.Content).FontSize==10.5&&((TextBlock)x.Content).FontWeight==FontWeights.SemiBold)&&groupArrows.All(x=>x.Value.StrokeThickness==1.5&&x.Value.Width==(TestGroupExpanded(x.Key)?10:6)&&x.Value.Height==(TestGroupExpanded(x.Key)?6:10));}}
         public bool TestGroupRailVisible(){var r=groupToggle.TransformToAncestor(surface).TransformBounds(new Rect(0,0,groupToggle.ActualWidth,groupToggle.ActualHeight));var t=tktToggle.TransformToAncestor(surface).TransformBounds(new Rect(0,0,tktToggle.ActualWidth,tktToggle.ActualHeight));var g=gear.TransformToAncestor(surface).TransformBounds(new Rect(0,0,gear.ActualWidth,gear.ActualHeight));var st=stop.TransformToAncestor(surface).TransformBounds(new Rect(0,0,stop.ActualWidth,stop.ActualHeight));return r.Left>surface.ActualWidth-41&&r.Right<=surface.ActualWidth&&t.Top>=0&&r.Top>=t.Bottom&&st.Top>=r.Bottom&&st.Bottom<=g.Top&&r.Width>=33&&r.Height>=99&&t.Width>=33&&t.Height>=99&&Math.Abs((r.Left+r.Right)/2-(st.Left+st.Right)/2)<1&&Math.Abs((r.Left+r.Right)/2-(g.Left+g.Right)/2)<1&&Math.Abs(r.Left-t.Left)<1;}
         static bool CanNative(string command){return NativeCommands.All.Contains(command);}
-        void Choose(string command){LegacyCommand=command;if(command=="FIELDOBJECTS"){Exit(HgpAction.Native);return;}
+        void Choose(string command){LegacyCommand=command;if(command=="FIELDOBJECTS"||command=="BASC"){Exit(HgpAction.Native);return;}
 #if HGP_NATIVE_ONLY
             if(CanNative(command))Exit(HgpAction.Native);
 #else
@@ -202,7 +202,7 @@ namespace HNL.HGP
 #if HGP_NATIVE_ONLY
             legacy.IsEnabled=true;foreach(var b in routes)b.IsEnabled=CanNative((string)b.Tag);
 #else
-            legacy.IsEnabled=PayloadReady||preferences.NativeTrial;foreach(var b in routes)b.IsEnabled=(string)b.Tag=="FIELDOBJECTS"||PayloadReady||(preferences.NativeTrial&&CanNative((string)b.Tag));
+            legacy.IsEnabled=PayloadReady||preferences.NativeTrial;foreach(var b in routes)b.IsEnabled=((string)b.Tag=="FIELDOBJECTS"||(string)b.Tag=="BASC")||PayloadReady||(preferences.NativeTrial&&CanNative((string)b.Tag));
 #endif
             }catch(Exception e){Current=null;area.Text=length.Text=volume.Text="--";status.Text=e.Message;status.Foreground=B("#E65D64");settingsStatus.Visibility=Visibility.Visible;settingsStatus.Text=e.Message;status.ToolTip=e.Message;settingsStatus.Foreground=B("#E65D64");ca.IsEnabled=cl.IsEnabled=cv.IsEnabled=all.IsEnabled=legacy.IsEnabled=false;foreach(var b in routes)b.IsEnabled=false;}}
         void Copy(string s){try{Clipboard.SetText(s);status.Text=HgpText.T("Đã chép.","Copied.");status.Foreground=Muted;}catch(Exception ex){status.Text=HgpText.T("Không chép được: ","Unable to copy: ")+ex.Message;}}

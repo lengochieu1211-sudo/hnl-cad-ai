@@ -65,7 +65,7 @@ namespace HNL.HGP
         public void Save(string path){var dir=Path.GetDirectoryName(path);Directory.CreateDirectory(dir);string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";try{File.WriteAllText(tmp,Encode(),new UTF8Encoding(false));if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);}finally{if(File.Exists(tmp))File.Delete(tmp);}}
         public string Fallback(string name,bool active,bool idle,bool confirmed){return active&&idle&&confirmed&&Enabled(name)?"HGP_"+NativeCommands.All.Single(x=>string.Equals(x,name,StringComparison.OrdinalIgnoreCase)):null;}
     }
-    public static class NativeCommands { public static readonly string[] All={"TKT","CFM","APFIELD","CFA","CFE","CFL","CFB","CFS","BAS","HNLATTSEL","HNLSEL","BASD","AF","AFM","LF","LFM","BF","OFT","FIELDOBJECTS"}; }
+    public static class NativeCommands { public static readonly string[] All={"TKT","CFM","APFIELD","CFA","CFE","CFL","CFB","CFS","BAS","BASC","HNLATTSEL","HNLSEL","BASD","AF","AFM","LF","LFM","BF","OFT","FIELDOBJECTS"}; }
 #if !HGP_NATIVE_ONLY
     public static class Payload
     {

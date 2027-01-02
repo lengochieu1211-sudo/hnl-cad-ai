@@ -41,6 +41,7 @@ namespace HNL.HGP
         public LinkedSelection(string[] selected,int outside,int rejected,int missing){Selected=selected;Outside=outside;Rejected=rejected;Missing=missing;}
     }
     public static class LinkedSelectionPlanner {
+        public static bool CellSourceAllowed(string kind){return !string.Equals(kind,"ACAD_TABLE",StringComparison.OrdinalIgnoreCase);}
         public static LinkedSelection Build(IEnumerable<string> targetBlocks,IEnumerable<string> refs,IDictionary<string,string> selectableOwners,ISet<string> active,ISet<string> knownButOutside){
             var result=new HashSet<string>(targetBlocks,StringComparer.Ordinal);if(result.Any(id=>!active.Contains(id)))throw new ArgumentException("Target outside active layout.");
             var outside=new HashSet<string>(StringComparer.Ordinal);int rejected=0,missing=0;
