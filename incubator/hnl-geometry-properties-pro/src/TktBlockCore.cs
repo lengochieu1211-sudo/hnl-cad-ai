@@ -44,7 +44,7 @@ namespace HNL.HGP {
             var total=new TktCell[cols.Length];bool hasTotal=cols.Any(c=>Quantity(c.Id));
             for(int c=0;c<cols.Length;c++){
                 if(!Quantity(cols[c].Id)){total[c]=new TktCell(cols[c].Id=="TEN"?"TỔNG CỘNG":"");continue;}
-                double sum=0;foreach(var row in rows){double n;if(Number(row[c].Text,out n))sum+=n;}if(double.IsInfinity(sum)||double.IsNaN(sum))throw new ArgumentException(HgpText.T("Tổng vượt phạm vi.","Total exceeds range."));
+                var totalAmount=new QuantityAccumulator();foreach(var row in rows){double n;if(Number(row[c].Text,out n))totalAmount.Add(n);}double sum=totalAmount.Value;
                 string letter=((char)('A'+c)).ToString();string code=linked?"%<\\AcExpr (Sum("+letter+"3:"+letter+(rows.Length+2).ToString(CultureInfo.InvariantCulture)+")) \\f \"%lu2\">%":null;total[c]=new TktCell(sum.ToString("F4",CultureInfo.InvariantCulture),code);
             }
             return new TktTablePlan(cols,rows,total,"BẢNG TỔNG HỢP TỪ BLOCK",hasTotal);

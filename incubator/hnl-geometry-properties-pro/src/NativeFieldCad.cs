@@ -35,7 +35,7 @@ namespace HNL.HGP
                 var sel=ed.GetSelection(o,new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,Filter(mode))}));
                 if(sel.Status!=PromptStatus.OK||sel.Value==null)return null;ids=sel.Value.GetObjectIds();
             }
-            if(ids.Any(id=>!Valid(id,db)))throw new InvalidOperationException(HgpText.T("Tập nguồn không còn hợp lệ. Chọn lại.","Source selection is no longer valid. Reselect."));
+            NativeFields.RequireSourceLimit(ids.Length);if(ids.Any(id=>!Valid(id,db)))throw new InvalidOperationException(HgpText.T("Tập nguồn không còn hợp lệ. Chọn lại.","Source selection is no longer valid. Reselect."));
             return ids.Distinct().ToArray();
         }
         static FieldTerm[] Terms(Database db,IEnumerable<ObjectId> ids,FieldMeasure mode){
@@ -135,9 +135,9 @@ namespace HNL.HGP
             int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException(HgpText.T("Cần UNDO đầy đủ, không đang có nhóm UNDO.","Full UNDO required with no active UNDO group."));
             Memory mem=memories.GetValue(db,_=>new Memory());
             var marked=new HashSet<ObjectId>();try{var add=Select(doc,mode,false,mem);if(add==null||add.Length==0)return;var plus=Terms(db,add,mode);Highlight(db,add,marked,true);
-            var sub=new ObjectId[0];if(NativeFields.AllowsSubtract(mode)){sub=Select(doc,mode,true,mem);if(sub==null)return;Highlight(db,sub,marked,true);}
-            string code=NativeFields.Build(mode,plus,Terms(db,sub,mode));mem.Previous=add;
-            using(var test=Evaluated(code,db)){}
+            var sub=new ObjectId[0];if(NativeFields.AllowsSubtract(mode)){sub=Select(doc,mode,true,mem);if(sub==null)return;NativeFields.RequireSourceLimit(add.Length+sub.Length);Highlight(db,sub,marked,true);}
+            string code=NativeFields.Build(mode,plus,Terms(db,sub,mode));
+            using(var test=Evaluated(code,db)){}mem.Previous=add;
             ed.WriteMessage("\nHGP C# TEST: "+add.Length+HgpText.T(" nguồn cộng, "," addition sources, ")+sub.Length+HgpText.T(" nguồn trừ. Chỉ ghi sau khi đặt đích."," subtraction sources. Writes occur only after choosing a target."));
             bool objectMode=false;
             while(true){

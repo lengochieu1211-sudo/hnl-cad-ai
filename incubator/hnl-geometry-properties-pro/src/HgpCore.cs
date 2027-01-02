@@ -30,16 +30,22 @@ namespace HNL.HGP
         public readonly int Count,WithoutNumbers,Skipped;public readonly double S,L,V;
         public Totals(int n,int without,int skipped,double s,double l,double v){Count=n;WithoutNumbers=without;Skipped=skipped;S=s;L=l;V=v;}
     }
+    public sealed class QuantityAccumulator {
+        double sum,correction;
+        public void Add(double value){if(double.IsNaN(value)||double.IsInfinity(value))throw new ArgumentException(HgpText.T("Kết quả ngoài phạm vi số.","Result is outside numeric range."));double next=sum+value;if(double.IsNaN(next)||double.IsInfinity(next))throw new ArgumentException(HgpText.T("Tổng vượt phạm vi số.","Total exceeds numeric range."));correction+=Math.Abs(sum)>=Math.Abs(value)?(sum-next)+value:(value-next)+sum;sum=next;}
+        public double Value{get{double value=sum+correction;if(double.IsInfinity(value)||double.IsNaN(value))throw new ArgumentException(HgpText.T("Tổng vượt phạm vi số.","Total exceeds numeric range."));return value;}}
+        public static double Scale(double value,double k,int power){for(int i=0;i<power;i++)value*=k;return value;}
+    }
     public static class Geometry
     {
         public static Totals Calculate(IEnumerable<MeasureRow> rows,double k){
             if(double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException(HgpText.T("Hệ số phải dương.","Scale factor must be positive."));
-            double area=0,len=0,vol=0;int count=0,none=0,skip=0;
+            var area=new QuantityAccumulator();var len=new QuantityAccumulator();var vol=new QuantityAccumulator();int count=0,none=0,skip=0;
             foreach(var r in rows.GroupBy(x=>x.Handle).Select(x=>x.First())){
                 if(!r.Included){skip++;continue;}count++;if(!r.Area.HasValue&&!r.Length.HasValue&&!r.Volume.HasValue)none++;
-                area+=r.Area??0;len+=r.Length??0;vol+=r.Volume??0;
+                area.Add(QuantityAccumulator.Scale(r.Area??0,k,2));len.Add(QuantityAccumulator.Scale(r.Length??0,k,1));vol.Add(QuantityAccumulator.Scale(r.Volume??0,k,3));
             }
-            double s=area*k*k,l=len*k,v=vol*k*k*k;
+            double s=area.Value,l=len.Value,v=vol.Value;
             if(double.IsNaN(s)||double.IsInfinity(s)||double.IsNaN(l)||double.IsInfinity(l)||double.IsNaN(v)||double.IsInfinity(v))throw new ArgumentException(HgpText.T("Kết quả ngoài phạm vi số.","Result is outside numeric range."));
             return new Totals(count,none,skip,s,l,v);
         }

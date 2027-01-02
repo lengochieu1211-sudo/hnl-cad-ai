@@ -109,21 +109,21 @@ namespace HNL.HGP {
             var indexed=src.ToDictionary(r=>r.Key,StringComparer.Ordinal);var allCols=(fullColumns??cols).ToArray();
             var sortKeys=keys.ToArray();var needed=new HashSet<int>(sortKeys.Select(s=>s.Index));
             var sort=TktSort.Sort(src.Select(r=>{var vals=new List<object>{r.Name,r.Area??0,r.SortLength??0,r.Volume??0};for(int c=0;c<5;c++){var col=allCols.FirstOrDefault(x=>x.Id=="CUST"+(c+1));object v="";if(col!=null&&needed.Contains(c+4)){if(col.Formula)v=TktFormula.Compute(col.Custom,r.Attributes,false).Value;else v=Custom(r,col,false).Text;}vals.Add(v);}vals.Add(r.X);vals.Add(r.Y);vals.Add(r.Layer);return new TktSortRow(r.Key,r.Layer,r.X,r.Y,vals.ToArray());}),sortKeys,groupLayer||cols.Any(c=>c.Id=="LAYER"));
-            var result=new List<TktCell[]>();var names=new List<string>();double[] totals=new double[cols.Length];
+            var result=new List<TktCell[]>();var names=new List<string>();var totals=cols.Select(_=>new QuantityAccumulator()).ToArray();
             for(int i=0;i<sort.Length;i++){var r=indexed[sort[i].Key];var cells=new List<TktCell>();string number=checked(start+i).ToString(CultureInfo.InvariantCulture);string name=r.IsText?r.Name:(prefix??"")+(layerPrefix?r.Layer+"-":"")+number+(suffix??"");names.Add(name);
                 for(int j=0;j<cols.Length;j++){var c=cols[j];switch(c.Id){
                     case "STT":cells.Add(new TktCell(number));break;
                     case "TEN":cells.Add(new TktCell(name,linked&&r.IsText?Ref(r.ObjectId,"TextString"):null));break;
                     case "LAYER":cells.Add(new TktCell(r.Layer));break;
-                    case "DT":cells.Add(Quantity(r,"Area",r.Area,sk,linked));totals[j]+=(r.Area??0);break;
-                    case "CD":cells.Add(Quantity(r,r.LengthProperty,r.Length,k,linked));totals[j]+=(r.Length??0);break;
-                    case "TT":cells.Add(Quantity(r,"Volume",r.Volume,vk,linked));totals[j]+=(r.Volume??0);break;
+                    case "DT":cells.Add(Quantity(r,"Area",r.Area,sk,linked));totals[j].Add((r.Area??0)*sk);break;
+                    case "CD":cells.Add(Quantity(r,r.LengthProperty,r.Length,k,linked));totals[j].Add((r.Length??0)*k);break;
+                    case "TT":cells.Add(Quantity(r,"Volume",r.Volume,vk,linked));totals[j].Add((r.Volume??0)*vk);break;
                     default:cells.Add(Custom(r,c,linked));break;
                 }}result.Add(cells.ToArray());}
             var total=new TktCell[cols.Length];
             for(int j=0;j<cols.Length;j++){var c=cols[j];double factor=c.Id=="DT"?sk:c.Id=="CD"?k:c.Id=="TT"?vk:0;
                 // Original TKT table total is a range field; cell values are raw geometry with display conversion.
-                if(factor>0){string value=Num(totals[j]*factor);string field=null;if(linked){string letter=((char)('A'+j)).ToString();field="%<\\AcExpr (Sum("+letter+"3:"+letter+(result.Count+2).ToString(CultureInfo.InvariantCulture)+")) \\f \"%lu2%ct8["+Factor(factor)+"]\">%";}total[j]=new TktCell(value,field);}
+                if(factor>0){string value=Num(totals[j].Value);string field=null;if(linked){string letter=((char)('A'+j)).ToString();field="%<\\AcExpr (Sum("+letter+"3:"+letter+(result.Count+2).ToString(CultureInfo.InvariantCulture)+")) \\f \"%lu2%ct8["+Factor(factor)+"]\">%";}total[j]=new TktCell(value,field);}
                 else total[j]=new TktCell(c.Id=="TEN"?"TỔNG CỘNG":"");}
             return new TktTablePlan(cols,result.ToArray(),total,hasTotal:cols.Any(c=>c.Id=="DT"||c.Id=="CD"||c.Id=="TT"),rowKeys:sort.Select(x=>x.Key).ToArray(),names:names.ToArray(),linkNames:linked);
         }

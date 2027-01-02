@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Text;
 namespace HNL.HGP
 {
     public enum FieldMeasure { AreaConverted,AreaRaw,LengthConverted,LengthRaw,BlockCount }
@@ -14,18 +15,18 @@ namespace HNL.HGP
         public static bool AllowsSubtract(FieldMeasure mode){return mode==FieldMeasure.AreaRaw||mode==FieldMeasure.LengthRaw;}
         public static string Format(FieldMeasure mode){switch(mode){case FieldMeasure.AreaConverted:return "%lu6%qf1%ct8[1e-6]";case FieldMeasure.AreaRaw:return "%lu6%qf1";case FieldMeasure.LengthConverted:return "%lu6%ct8[0.001]";case FieldMeasure.LengthRaw:return "%lu6";case FieldMeasure.BlockCount:return "%lu2%pr0";default:throw new ArgumentException("Unknown Field mode");}}
         static string ObjectField(FieldTerm term){return "%<\\AcObjProp Object(%<\\_ObjId "+term.Id.ToString(CultureInfo.InvariantCulture)+">%)."+term.Property+">%";}
+        public const int SourceLimit=10000;
+        public static void RequireSourceLimit(int count){if(count>SourceLimit)throw new ArgumentException(HgpText.T("Quá nhiều liên kết Field; chia phạm vi.","Too many field references; divide the scope."));}
         static FieldTerm[] Unique(IEnumerable<FieldTerm> list,FieldMeasure mode){
-            var a=list.GroupBy(t=>t.Id).Select(g=>{if(g.Select(t=>t.Property).Distinct().Count()!=1)throw new ArgumentException("Conflicting object property.");return g.First();}).ToArray();
+            var map=new Dictionary<ulong,FieldTerm>();var ordered=new List<FieldTerm>();int attempted=0;foreach(var term in list){RequireSourceLimit(++attempted);FieldTerm prior;if(map.TryGetValue(term.Id,out prior)){if(prior.Property!=term.Property)throw new ArgumentException("Conflicting object property.");}else{map.Add(term.Id,term);ordered.Add(term);}}var a=ordered.ToArray();
             foreach(var t in a){bool ok=mode==FieldMeasure.BlockCount?t.Property=="XScaleFactor":mode==FieldMeasure.AreaConverted||mode==FieldMeasure.AreaRaw?t.Property=="Area":new[]{"Length","ArcLength","Circumference"}.Contains(t.Property);if(!ok)throw new ArgumentException("Incompatible object property.");}
             return a;
         }
         public static string Build(FieldMeasure mode,IEnumerable<FieldTerm> add,IEnumerable<FieldTerm> subtract){
-            var a=Unique(add,mode);var b=Unique(subtract,mode);if(a.Length==0)throw new ArgumentException("Select at least one source.");if(b.Length>0&&!AllowsSubtract(mode))throw new ArgumentException("Subtraction unavailable in this mode.");
+            var a=Unique(add,mode);var b=Unique(subtract,mode);RequireSourceLimit(a.Length+b.Length);if(a.Length==0)throw new ArgumentException("Select at least one source.");if(b.Length>0&&!AllowsSubtract(mode))throw new ArgumentException("Subtraction unavailable in this mode.");
             string fmt=" \\f \""+Format(mode)+"\">%";
             if(a.Length==1&&b.Length==0&&mode!=FieldMeasure.BlockCount){string v=ObjectField(a[0]);return v.Substring(0,v.Length-2)+fmt;}
-            var parts=a.Select(t=>(mode==FieldMeasure.BlockCount?"1+0*":"")+ObjectField(t));
-            string expr=string.Join(" + ",parts);foreach(var t in b)expr+=" - "+ObjectField(t);
-            return "%<\\AcExpr "+expr+fmt;
+            var expr=new StringBuilder("%<\\AcExpr ");for(int i=0;i<a.Length;i++){if(i>0)expr.Append(" + ");if(mode==FieldMeasure.BlockCount)expr.Append("1+0*");expr.Append(ObjectField(a[i]));}foreach(var t in b)expr.Append(" - ").Append(ObjectField(t));return expr.Append(fmt).ToString();
         }
         // Restrict in-place replacement to one bare CAD expression, not a text wrapper or multiple fields.
         public static bool IsSingleExpression(string input){if(string.IsNullOrEmpty(input)||!Regex.IsMatch(input,@"^%<\\(?:AcObjProp|AcExpr)(?:\.[0-9.]+)?\s",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)||!input.EndsWith(">%",StringComparison.Ordinal))return false;int depth=0;for(int i=0;i<input.Length-1;i++){if(input[i]=='%'&&input[i+1]=='<'){depth++;i++;}else if(input[i]=='>'&&input[i+1]=='%'){depth--;i++;if(depth==0&&i!=input.Length-1||depth<0)return false;}}return depth==0;}
