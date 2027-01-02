@@ -87,7 +87,7 @@ namespace HNL.HGP {
                         if(w.BlockTableRequested){
                             ids=ids.Where(id=>id.ObjectClass.DxfName=="INSERT").ToList();src=Snapshot(db,ref ids,out styles);TktSource external=null;var btConfig=config.Clone();
                             string saved=btConfig.String("*BTTEMPLATENAME*");
-                            var eligible=src.Where(r=>!string.IsNullOrWhiteSpace(r.BlockName)&&r.Attributes.Length>0);
+                            var eligible=TktBlockTable.AttributedRows(src);
                             if(!eligible.Any()||!string.IsNullOrEmpty(saved)&&!eligible.Any(r=>string.Equals(r.BlockName,saved,StringComparison.OrdinalIgnoreCase))){
                                 if(!string.IsNullOrEmpty(saved))ed.WriteMessage(HgpText.T("\nKhông có Block mẫu đã lưu trong nguồn đang quét: ","\nSaved sample block is not in current selection: ")+saved+HgpText.T(". Chọn mẫu rõ ràng hoặc Esc để quay lại.",". Explicitly select a sample, or Esc to return."));
                                 ClearPick(doc);var picked=NativeTagCad.SelectSample(doc);if(picked==null)continue;external=ReadSource(db,new[]{picked.Source},out styles).Single();
@@ -97,8 +97,20 @@ namespace HNL.HGP {
                                 var blockWindow=new BlockTableWindow(src,dark,btConfig,external);ShowHighlighted(doc,ids,blockWindow);
                                 if(!Active(doc))return;
                                 if(blockWindow.SavedConfig!=null)btConfig=blockWindow.SavedConfig.Clone();
-                                if(blockWindow.SampleRequested){ClearPick(doc);var picked=NativeTagCad.SelectSample(doc);if(picked!=null)external=ReadSource(db,new[]{picked.Source},out styles).Single();continue;}
-                                if(blockWindow.RescanRequested){var sel=Pick(doc,2,new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"INSERT")}));if(sel.Status==PromptStatus.OK&&sel.Value!=null){ids=TktSessionPolicy.ChangeSelection(ids,sel.Value.GetObjectIds(),2,true).ToList();src=Snapshot(db,ref ids,out styles);}continue;}
+                                if(blockWindow.SampleRequested){external=blockWindow.SelectedSample;ClearPick(doc);var picked=NativeTagCad.SelectSample(doc);if(picked!=null)external=ReadSource(db,new[]{picked.Source},out styles).Single();continue;}
+                                if(blockWindow.RescanRequested){
+                                    // Retain the explicitly chosen sample even outside the new source set; 
+                                    // a cancel or invalid/attribute-less scan never replaces the previous result.
+                                    external=blockWindow.SelectedSample;
+                                    var sel=Pick(doc,2,new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"INSERT"),new TypedValue(66,1)}));
+                                    if(sel.Status==PromptStatus.OK&&sel.Value!=null){
+                                        var candidate=TktSessionPolicy.ChangeSelection(ids,sel.Value.GetObjectIds(),2,true).ToList();
+                                        var candidateSource=Snapshot(db,ref candidate,out styles);TktSource[] accepted;
+                                        if(TktBlockTable.TryRescan(candidateSource,out accepted)){
+                                            var keys=new HashSet<string>(accepted.Select(r=>r.Key),StringComparer.Ordinal);
+                                            ids=candidate.Where(id=>keys.Contains(id.Handle.ToString())).ToList();src=accepted.ToList();
+                                        }else ed.WriteMessage(HgpText.T("\nKhông có Block có Attribute; giữ nguồn và mẫu trước đó.","\nNo attributed blocks; previous source and sample retained."));
+                                    }continue;}
                                 if(blockWindow.SavedOnly||blockWindow.Confirmed&&blockWindow.Plan!=null){config=btConfig.Clone();memory.Config=config.Clone();}
                                 if(blockWindow.Confirmed&&blockWindow.Plan!=null){plan=blockWindow.Plan;createBt=true;}
                                 break;

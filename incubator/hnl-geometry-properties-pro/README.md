@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.65 TEST
+# HNL Geometry Properties Pro — 0.1.66 TEST
 
 Current delivery: standalone native C# AutoCAD extension with HCF installer icon and WPF dockable palette. No LISP files/runtime required in the native-only setup. Original supplied LISP files are kept privately for parity comparison, never published here.
 
@@ -136,3 +136,8 @@ Ba ô STT bắt đầu, Tiền tố, Hậu tố trong cả hai chế độ Block
 
 ### 0.1.65 TEST: kiểm tra lại nhóm Field và nút palette
 Bấm lệnh từ HGP có log F2 xếp hàng/bắt đầu/chạy/kết thúc hoặc hủy rõ ràng; focus đúng bản vẽ, chỉ chuyển lệnh native được phép. CFE/CFA/CFL/CFB/CFS/CFM/APFIELD trả tập chọn qua cùng cơ chế xác minh sau lệnh như BAS/BASC. Chỉ đọc các Field đã xác minh; đối tượng chưa có Field không gọi GetField, không coi lỗi đọc là rỗng. BASC không xóa tập chọn cũ nếu chưa chứng minh ô đầu không có Field. DXF tạm chỉ chạy khi người dùng đồng ý; cảnh báo nếu dữ liệu chưa đủ để kết luận thiếu liên kết.
+
+### 0.1.66 TEST: Audit bố trí và quét lại BTBL
+- Dãy nút HCF dọc cách đều; nút chân bảng theo chiều rộng nội dung, nhóm TXT/Excel hai cột; nhãn và ô nhập canh hàng đồng nhất, tránh va chạm tiếng Anh/Việt. Combo dài cắt chữ có tooltip, tiêu đề bảng xuống dòng, ô Field dài có thanh cuộn.
+- Kiểm tra WPF thật các skin, kích thước tối thiểu/thường, tiếng Việt/Anh, sáng/tối; ảnh render 125/150% không phải mô phỏng kiểm tra DPI của Windows/AutoCAD host.
+- Quét lại BTBL chỉ nhận INSERT có ATT; không mất mẫu đã chọn hoặc tập nguồn cũ khi hủy/không có ATT. Chưa nghiệm thu trên CAD thật.

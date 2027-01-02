@@ -6,6 +6,7 @@ using System.Text;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -165,6 +166,9 @@ static class Program {
         var precise=TktBlockTable.Build(preciseRows,preciseRows[0],true,preciseCols,1,new[]{new TktSortKey(4,false)},false);Require(precise.Rows.Select(r=>r[0].Text).SequenceEqual(new[]{"low","high","bad"})&&precise.Rows[0][1].Text=="1.0000"&&precise.Rows[1][1].Text=="1.0000"&&precise.Rows[2][1].Text=="#ERR","BTBL sorts unrounded raw formulas while retaining F4 preview and #ERR");
         Require(precise.FormulaErrors==1&&precise.Rows[2][1].FormulaError,"BTBL formula error provenance");
         var literalRows=new[]{new TktSource(20,"lit","L","L",0,0,null,null,null,null,new[]{new FormulaAttribute("TEN","#ERR",201)},"B"),new TktSource(21,"empty","L","L",0,0,null,null,null,null,new FormulaAttribute[0],"B"),new TktSource(22,"other-empty","L","L",0,0,null,null,null,null,new FormulaAttribute[0],"OTHER")};
+        TktSource[] acceptedRescan;Require(!TktBlockTable.TryRescan(literalRows.Skip(1),out acceptedRescan)&&acceptedRescan.Length==0,"BTBL rescan rejects attribute-less only");
+        Require(!TktBlockTable.TryRescan(new TktSource[0],out acceptedRescan),"BTBL rescan rejects empty");
+        Require(TktBlockTable.TryRescan(literalRows.Concat(new[]{literalRows[0]}),out acceptedRescan)&&acceptedRescan.Length==1&&acceptedRescan[0].Key=="lit","BTBL rescan filters and deduplicates attributed INSERT only");
         foreach(bool exactOnly in new[]{true,false}){var literal=TktBlockTable.Build(literalRows,literalRows[0],exactOnly,new[]{new TktColumn("TEN","Name",tag:"TEN")},1,new TktSortKey[0],false);Require(literal.Rows.Length==1&&literal.Rows[0][0].Text=="#ERR"&&literal.FormulaErrors==0,"BTBL excludes attrless INSERT and retains literal error-looking TAG text");}
         int pickReads=0;Func<IEnumerable<int>> oldPick=()=>{pickReads++;return new[]{9,8};};
         Require(TktSessionPolicy.Initial(new[]{4,2,4},oldPick).SequenceEqual(new[]{4,2})&&pickReads==0,"TKT explicit measured IDs used directly; no PickFirst read");
@@ -254,6 +258,8 @@ static class Program {
         var emptyTkt=new TktNativeWindow(new TktSource[0]);emptyTkt.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>emptyTkt.TestChooseSelection(2)));emptyTkt.ShowDialog();Require(emptyTkt.SelectionAction==2&&emptyTkt.WorkingConfig.Count==91,"TKT opens even empty and rescan requested without writes");
         var blockRoute=new TktNativeWindow(bs);blockRoute.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>blockRoute.TestClickBlockTable()));blockRoute.ShowDialog();Require(blockRoute.BlockTableRequested,"actual TKT block-table button route");
         var bw=new BlockTableWindow(bs);bw.Show();Drain(bw);bw.TestRenameColumn("CUST1","VẬT LIỆU TEST");Require(bw.TestSortLabel(5)=="VẬT LIỆU TEST","BTBL custom header updates sort label");bw.Build();Drain(bw);Require(bw.CanCreate&&bw.Plan.Rows.Length==2&&bw.Plan.HasTotal&&bw.TestTableSpacing,"native BTBL WPF preview");SaveNativeWindow(bw,Path.Combine(dest,"HGP-BTBL-native-window.png"));bw.TestApplySampleTag("RONG","CUST3",true,true);bw.TestApplySampleTag("DAI","CUST3",true);Drain(bw);Require(!bw.CanCreate&&bw.Build(),"BTBL sample TAG formula button invalidates and rebuilds");var mappedFormula=bw.TestSave().ReadMode("BT").Single(c=>c.Id=="CUST3");Require(mappedFormula.Enabled&&mappedFormula.Formula&&mappedFormula.Expression=="[RONG] + [DAI]"&&mappedFormula.Header=="RONG","BTBL sample TAG picker appends formula and enables custom column");SaveNativeWindow(bw,Path.Combine(dest,"HGP-BTBL-tag-picker-window.png"));if(bw.Plan.Columns.Length>4){int count=bw.Plan.Columns.Length;bw.TestPage(1);Drain(bw);Require(bw.TestDisplayedColumns==4&&bw.Plan.Columns.Length==count,"BTBL preview column page does not change export plan");SaveNativeWindow(bw,Path.Combine(dest,"HGP-BTBL-page-one.png"));bw.TestPage(0);Drain(bw);Require(bw.TestDisplayedColumns==count,"BTBL show all columns");}bw.TestExact(false);Drain(bw);Require(!bw.CanCreate&&bw.Build()&&bw.Plan.Rows.Length==3,"BTBL exact-filter switch invalidates & rebuilds");var savedBt=bw.TestSave();Require(savedBt.String("*BTUSEEXACTBLOCK*")=="0"&&savedBt.String("*BTTEMPLATENAME*")=="MẪU"&&savedBt.ReadMode("BT").Single(c=>c.Id=="DT").Tag=="DIENTICH","actual BT config persists sample and exact filter");var bReload=new BlockTableWindow(bs,true,savedBt);bReload.Show();Drain(bReload);Require(bReload.CanCreate&&bReload.Plan.Rows.Length==3,"actual BT settings roundtrip on same sample");bReload.Close();bw.TestResetMode();Drain(bw);Require(bw.TestSave().Number("*BTSTARTNUM*",0)==1&&bw.TestSave().String("*BTUSEEXACTBLOCK*")=="1","BT reset restores own defaults");bw.TestStart("0");Drain(bw);Require(!bw.CanCreate&&!bw.Build(),"BTBL invalid STT blocks writes");bw.Close();
+        var sampleRescanWindow=new BlockTableWindow(bs);sampleRescanWindow.Show();Drain(sampleRescanWindow);sampleRescanWindow.TestSelectSample("C");Require(sampleRescanWindow.SelectedSample.Key=="C","BTBL explicit combo sample retained independently of source");var rescanSaved=sampleRescanWindow.TestSave();var rescanSample=sampleRescanWindow.SelectedSample;sampleRescanWindow.Close();
+        var rescanWindow=new BlockTableWindow(new[]{bs[0],bs[1]},true,rescanSaved,rescanSample);rescanWindow.Show();Drain(rescanWindow);Require(rescanWindow.SelectedSample.Key=="C"&&!rescanWindow.CanCreate,"BTBL exact sample remains even when absent from rescan, no false table");rescanWindow.TestExact(false);Require(rescanWindow.Build()&&rescanWindow.CanCreate&&rescanWindow.Plan.Rows.Length==2,"BTBL rescan can explicitly disable exact filter");rescanWindow.Close();
         var errorBt=new BlockTableWindow(preciseRows);errorBt.Show();Drain(errorBt);errorBt.TestApplySampleTag("RAW","CUST2",true,true);Drain(errorBt);Require(errorBt.Build()&&errorBt.Plan.FormulaErrors==1&&!errorBt.CanCreate,"BTBL shows failed formula preview but disarms Create");SaveNativeWindow(errorBt,Path.Combine(dest,"HGP-BTBL-formula-error-blocked.png"));errorBt.Close();
         var literalBt=new BlockTableWindow(literalRows);literalBt.Show();Drain(literalBt);literalBt.TestExact(false);Drain(literalBt);Require(literalBt.Build()&&literalBt.Plan.Rows.Length==1&&literalBt.Plan.FormulaErrors==0&&literalBt.CanCreate,"BTBL literal #ERR in TAG allowed; empty INSERT excluded");literalBt.Close();
         var ag=new TktNativeWindow(ts);ag.TestCaptureGlobals();var aw=new BlockAnnotationWindow(ts,ag);aw.Show();Drain(aw);Require(aw.CanCreate&&aw.AnnotationColumns.Length==5&&aw.FieldPlan.Rows[0][2].Field!=null&&aw.TestTableSpacing,"native Block annotation preview includes quantity Field");SaveNativeWindow(aw,Path.Combine(dest,"HGP-BLOCK-generated-annotations.png"));aw.Close();
@@ -316,6 +322,20 @@ static class Program {
         Require(!missing.LegacyEnabled&&missing.Current!=null,"missing payload gates original but native totals usable");
 #endif
         Save(missing,Path.Combine(dest,"HGP-payload-missing.png"));missing.Close();app.Shutdown();
+        // Real WPF windows at both minimum and usual dimensions. DPI render is evidence, not an OS-DPI host test.
+        foreach(var uiSkin in HgpSkins.Names)foreach(bool uiDark in new[]{false,true})foreach(bool uiEnglish in new[]{false,true}){
+            HgpText.Set(uiEnglish);HgpSkins.Current=uiSkin;string uiKey=uiSkin.Replace(" ","-")+"-"+(uiDark?"dark":"light")+"-"+(uiEnglish?"en":"vi");
+            var uiPrefs=new HgpPreferences{Skin=uiSkin,Dark=uiDark,CadDark=uiDark,ThemeMode=uiDark?"dark":"light"};
+            var uiMain=new HgpWindow(rows,0.001,true,"",uiPrefs);uiMain.Width=540;uiMain.Height=420;uiMain.Show();Drain(uiMain);AuditUi(uiMain,uiKey+"-main-min");Require(uiMain.TestGroupRailVisible(),"HGP rail minimum real gap "+uiKey);
+            uiMain.Width=620;uiMain.Height=710;Drain(uiMain);AuditUi(uiMain,uiKey+"-main");CaptureUi(uiMain,dest,uiKey+"-main");
+            foreach(string cmd in new[]{"CFM","AF","BAS","HNLSEL"})uiMain.TestOpenGroupFor(cmd);Drain(uiMain);AuditUi(uiMain,uiKey+"-extensions");CaptureUi(uiMain,dest,uiKey+"-extensions");uiMain.Width=540;uiMain.Height=420;AuditUi(uiMain,uiKey+"-extensions-min");uiMain.TestToggleSettings();AuditUi(uiMain,uiKey+"-settings-min");uiMain.Width=620;uiMain.Height=710;Drain(uiMain);AuditUi(uiMain,uiKey+"-settings");CaptureUi(uiMain,dest,uiKey+"-settings");uiMain.TestShortcutScroll();Drain(uiMain);AuditUi(uiMain,uiKey+"-shortcuts");CaptureUi(uiMain,dest,uiKey+"-shortcuts");uiMain.Close();
+            var uiTkt=new TktNativeWindow(ts,uiDark);uiTkt.TestExpanded(true);uiTkt.TestCaptureGlobals();AuditSizes(uiTkt,dest,uiKey+"-TKT",720,460,950,670,false);
+            var uiGenerated=new BlockAnnotationWindow(ts,uiTkt,null,"",uiDark);AuditSizes(uiGenerated,dest,uiKey+"-BLK-generated",720,460,1000,660,true);
+            var uiSample=new BlockAnnotationWindow(ts,uiTkt,bta,"MẪU",uiDark);AuditSizes(uiSample,dest,uiKey+"-BLK-sample",720,460,1000,660,true);uiTkt.Close();
+            var uiBt=new BlockTableWindow(bs,uiDark);AuditSizes(uiBt,dest,uiKey+"-BTBL",720,460,1000,690,true);
+            foreach(string uiEntry in new[]{"CFM","CFE","CFA","CFL","CFB","CFS","APFIELD"}){var uiFm=new FieldAuditWindow(uiEntry,uiDark);AuditSizes(uiFm,dest,uiKey+"-"+uiEntry,510,420,610,670,true);}
+            var uiRepair=new RepairPlanWindow(new[]{slotA,slotB},0,true,uiDark);AuditSizes(uiRepair,dest,uiKey+"-CFE-repair",620,420,830,560,true);
+        }HgpText.Set(false);HgpSkins.Current=HgpSkins.Names[0];
         Console.WriteLine("HGP core + native WPF "+checks+"/"+checks+" PASS");Console.WriteLine(BuildInfo.Title);return 0;
     }
     [StructLayout(LayoutKind.Sequential)] struct WinRect {public int Left,Top,Right,Bottom;}
@@ -333,6 +353,51 @@ static class Program {
     }
     // Real WPF control-tree render is always verified; optional HWND capture is only
     // stored when nonblank. Keep separate names to distinguish native chrome from content.
+    // Test logical controls, never the internal WPF template's intentional overlays. Scroll
+    // content is measured even when not in the viewport; no claim of a real AutoCAD host or OS DPI.
+    static void AuditUi(Window window,string name){
+        Drain(window);var root=(FrameworkElement)window.Content;int controls=0,pairs=0;
+        var visit=new Queue<DependencyObject>();visit.Enqueue(root);
+        while(visit.Count!=0){var node=visit.Dequeue();var fe=node as FrameworkElement;if(fe!=null&&(!fe.IsVisible||fe.ActualWidth<=0||fe.ActualHeight<=0))continue;
+            var ctrl=node as ContentControl;
+            if((node is Button||node is CheckBox)&&ctrl!=null&&ctrl.Content is string&&!string.IsNullOrEmpty((string)ctrl.Content)){
+                var label=new TextBlock{Text=(string)ctrl.Content,FontFamily=ctrl.FontFamily,FontSize=ctrl.FontSize,FontStyle=ctrl.FontStyle,FontWeight=ctrl.FontWeight,FontStretch=ctrl.FontStretch};label.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));double glyph=node is CheckBox?20:0;
+                double available=ctrl.ActualWidth-ctrl.Padding.Left-ctrl.Padding.Right-ctrl.BorderThickness.Left-ctrl.BorderThickness.Right-glyph;
+                if(available+3<label.DesiredSize.Width)throw new InvalidOperationException(name+": clipped control '"+ctrl.Content+"' text="+label.DesiredSize.Width+" available="+available);
+                controls++;
+            }
+            var plain=node as TextBlock;if(plain!=null&&plain.TextWrapping==TextWrapping.NoWrap&&plain.TextTrimming==TextTrimming.None&&!string.IsNullOrEmpty(plain.Text)&&plain.LayoutTransform==Transform.Identity){var probe=new TextBlock{Text=plain.Text,FontFamily=plain.FontFamily,FontSize=plain.FontSize,FontStyle=plain.FontStyle,FontWeight=plain.FontWeight,FontStretch=plain.FontStretch};probe.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));if(probe.DesiredSize.Width>plain.ActualWidth+3)throw new InvalidOperationException(name+": clipped label "+plain.Text+" width="+plain.ActualWidth+" required="+probe.DesiredSize.Width);controls++;}
+            if(node is ComboBox||node is TextBox){if(fe.ActualHeight<29&&!(node is TextBox&&((TextBox)node).IsReadOnly))throw new InvalidOperationException(name+": input below shared row height "+fe.ActualHeight);controls++;}
+            var panel=node as Panel;
+            if(panel!=null&&!panel.IsItemsHost){var occupied=new List<Tuple<Rect,FrameworkElement>>();foreach(var child in panel.Children.OfType<FrameworkElement>().Where(x=>x.IsVisible&&x.ActualWidth>0&&x.ActualHeight>0)){
+                    var r=child.TransformToAncestor(panel).TransformBounds(new Rect(0,0,child.ActualWidth,child.ActualHeight));
+                    // Only direct interactive siblings participate. Border/text in a template and
+                    // collapsed alternate fields are deliberately not mistaken for overlaps.
+                    if(!(child is Button||child is CheckBox||child is ComboBox||child is TextBox))continue;
+                    foreach(var old in occupied){var intersection=Rect.Intersect(r,old.Item1);if(!intersection.IsEmpty&&intersection.Width>1.5&&intersection.Height>1.5)throw new InvalidOperationException(name+": overlapping controls "+child.GetType().Name+" "+old.Item2.GetType().Name+" ("+intersection+")");pairs++;}
+                    occupied.Add(Tuple.Create(r,child));
+                }}
+            if(node is DataGrid||node is ListBox||node is ComboBox||node is TextBox)continue;
+            foreach(object child in LogicalTreeHelper.GetChildren(node)){var d=child as DependencyObject;if(d!=null)visit.Enqueue(d);}
+        }
+        Require(controls>0,name+" actual WPF layout control checks "+controls+"; sibling pairs "+pairs);
+        Console.WriteLine("HGP_LAYOUT "+name+" controls="+controls+" siblingPairs="+pairs+" size="+root.ActualWidth+"x"+root.ActualHeight);
+    }
+    static void CaptureUi(Window w,string dest,string name){
+#if HGP_NATIVE_ONLY
+        // Capture actual rendered control tree (not a generated mock). Keep 96/120/144
+        // render scaling distinct from real OS DPI, and avoid blank PrintWindow frames.
+        bool english=name.Contains("-en-"),dark=name.Contains("-dark-");bool classic=name.Contains("Cổ-điển");if(!classic&&english!=dark)return;
+        if(name.EndsWith("-min")){Save(w,Path.Combine(dest,"UI-"+name+"-125.png"),120);return;}
+        SaveNamingProof(w,Path.Combine(dest,"UI-"+name+".png"));
+        if(name.Contains("Cổ-điển")&&name.EndsWith("-TKT"))Save(w,Path.Combine(dest,"UI-"+name+"-150.png"),144);
+#endif
+    }
+    static void AuditSizes(Window w,string dest,string name,double minW,double minH,double usualW,double usualH,bool close){
+        w.Width=minW;w.Height=minH;w.Show();Drain(w);AuditUi(w,name+"-min");
+        if(name.Contains("Cổ-điển"))CaptureUi(w,dest,name+"-min");
+        w.Width=Math.Min(usualW,SystemParameters.WorkArea.Width-20);w.Height=Math.Min(usualH,SystemParameters.WorkArea.Height-20);Drain(w);AuditUi(w,name);CaptureUi(w,dest,name);if(close)w.Close();else w.Hide();
+    }
     static void SaveNamingProof(Window w,string file){
         Drain(w);w.Dispatcher.Invoke(DispatcherPriority.Render,new Action(()=>{}));w.UpdateLayout();
         var target=(FrameworkElement)w.Content;int width=(int)Math.Ceiling(target.ActualWidth),height=(int)Math.Ceiling(target.ActualHeight);

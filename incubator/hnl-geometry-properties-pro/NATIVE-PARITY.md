@@ -78,3 +78,7 @@ Main/BLK share TKT form row and input factory and STT-prefix-suffix sequence, fi
 
 ### 0.1.65 Field and palette route follow-up
 Original commands preserved; new typed relay state diagnostics, focus current drawing, normalized global HGP name and bounded view/doc checks. Field audit selections share BAS/BASC post-command route guard with Redraw, confirmed absence and readable siblings preserved, negative link results fail closed for incomplete evidence. All user-host comparisons still pending; no 100% claim.
+
+### 0.1.66 UI geometry and BTBL rescan
+- The native-only candidate retains exact .65 field fixes and all alias safeguards. Original BTBL attributed INSERT rescan keeps the previous source on cancellation/no eligible entities and retains the explicitly selected sample across the new independent source selection; no automatic switch to a different sample. Exact mode with no matches disables creation.
+- WPF checks use logical visible controls and actual measured sibling rectangles at minimum/normal sizes, across the five skins, light/dark and VI/EN; rendered screenshots are native WPF fixture evidence, not AutoCAD host screenshots or Windows per-monitor DPI acceptance.
