@@ -18,3 +18,5 @@ Bộ cài TEST chưa ký số; không bỏ qua cảnh báo bảo mật. Hồ sơ
 6. OFT: offset ±/Through, nhiều nhánh chọn tay, nested Field text/AcExpr, XData/passive Xrecord và các phần không biết. Field dẫn về đúng offset; chỉ xóa nguồn khi mọi readback đạt; trường hợp mơ hồ/phụ thuộc khác Field phải từ chối và nguyên DWG. UNDO và save/reopen kiểm chứng Field con.
 
 Không chốt 100% trước khi các ca trên chạy thực tế và đối chiếu với 5 Lisp gốc trên cùng bản sao DWG. AutoCAD 2013–2027 biên dịch SDK không thay thế nghiệm thu host.
+
+7. Cài đặt → Lệnh tắt: mặc định OFF, thử bật riêng AF rồi bật tất cả/tắt tất cả, đóng/mở HGP và CAD. Với LISP thật đã load, lệnh AF/TKT phải chạy bản cũ không hiện đề nghị HGP. Với DWG chưa load LISP, lệnh trần không nhận mới đề nghị chạy HGP_; từ chối không tác động DWG. Thử LISP nạp muộn, PGP/ARX demand-load, đổi DWG, chạy lệnh khác ngay sau lệnh không nhận, Cancel và cấu hình sai định dạng. Không được ghi đè hoặc xóa lệnh ngoài HGP. Nếu CAD/plug-in cho kết quả không rõ, dùng HGP_ và tắt tên gốc. Không đảm bảo nhận biết mọi lệnh demand-load nếu chưa thử host thật.

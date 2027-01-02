@@ -36,6 +36,19 @@ namespace HNL.HGP
         public static double ParseScale(string value){double k;string s=(value??"").Trim();if(s.Contains(".")&&s.Contains(","))throw new ArgumentException("Không dùng dấu hàng nghìn.");if(!double.TryParse(s.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out k)||double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException("Hệ số phải dương.");return k;}
         public static string Display(double x){return x.ToString("F4",CultureInfo.InvariantCulture);}
     }
+    // These choices are requests for fallback, not registrations in the CAD command stack.
+    public sealed class ShortcutChoices {
+        readonly HashSet<string> enabled=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public bool Enabled(string command){return NativeCommands.All.Contains(command,StringComparer.OrdinalIgnoreCase)&&enabled.Contains(command);}
+        public void Set(string command,bool on){if(!NativeCommands.All.Contains(command,StringComparer.OrdinalIgnoreCase))return;if(on)enabled.Add(command);else enabled.Remove(command);}
+        public void SetAll(bool on){enabled.Clear();if(on)foreach(var command in NativeCommands.All)enabled.Add(command);}
+        public string[] Selected{get{return NativeCommands.All.Where(Enabled).ToArray();}}
+        public string Encode(){return "HGP-SHORTCUTS-1\n"+string.Join("\n",Selected)+"\n";}
+        public static ShortcutChoices Decode(string s){var result=new ShortcutChoices();if(string.IsNullOrEmpty(s)||s.Length>512)return result;var names=s.Replace("\r","").Split('\n');if(names[0]!="HGP-SHORTCUTS-1")return result;foreach(var name in names.Skip(1).Where(x=>x!="")){if(!NativeCommands.All.Contains(name,StringComparer.Ordinal))return new ShortcutChoices();result.Set(name,true);}return result;}
+        public static ShortcutChoices Load(string path){try{return File.Exists(path)&&new FileInfo(path).Length<=512?Decode(File.ReadAllText(path)):new ShortcutChoices();}catch{return new ShortcutChoices();}}
+        public void Save(string path){var dir=Path.GetDirectoryName(path);Directory.CreateDirectory(dir);string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";try{File.WriteAllText(tmp,Encode(),new UTF8Encoding(false));if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);}finally{if(File.Exists(tmp))File.Delete(tmp);}}
+        public string Fallback(string name,bool active,bool idle,bool confirmed){return active&&idle&&confirmed&&Enabled(name)?"HGP_"+NativeCommands.All.Single(x=>string.Equals(x,name,StringComparison.OrdinalIgnoreCase)):null;}
+    }
     public static class NativeCommands { public static readonly string[] All={"TKT","CFM","APFIELD","CFA","CFE","CFL","CFB","CFS","BAS","HNLATTSEL","HNLSEL","BASD","AF","AFM","LF","LFM","BF","OFT"}; }
 #if !HGP_NATIVE_ONLY
     public static class Payload

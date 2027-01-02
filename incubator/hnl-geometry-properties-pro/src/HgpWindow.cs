@@ -13,7 +13,7 @@ namespace HNL.HGP
 {
     public static class BuildInfo
     {
-        public const string Version="v0.1.29 TEST";
+        public const string Version="v0.1.30 TEST";
         public static readonly string Stamp=Read();
         static string Read(){foreach(AssemblyDescriptionAttribute a in typeof(BuildInfo).Assembly.GetCustomAttributes(typeof(AssemblyDescriptionAttribute),false)){string s=a.Description??"";DateTime d;if(s.StartsWith("HGP_BUILD:",StringComparison.Ordinal)&&DateTime.TryParseExact(s.Substring(10),"dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out d))return d.ToString("dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture);}return "--/--/---- --:--";}
         public static string Title{get{return "HNL Geometry Properties Pro • "+Stamp;}}
@@ -22,7 +22,7 @@ namespace HNL.HGP
 #if !HGP_NATIVE_ONLY
         public bool NativeTrial;
 #endif
-        public int Precision=4;public char Decimal='.';public double Scale=0.001; }
+        public ShortcutChoices Shortcuts=new ShortcutChoices();public Action<ShortcutChoices> SaveShortcuts;public int Precision=4;public char Decimal='.';public double Scale=0.001; }
     public enum HgpAction{Close,Add,Remove,Legacy,Native}
     public sealed class HgpWindow:Window
     {
@@ -33,7 +33,10 @@ namespace HNL.HGP
         readonly CheckBox nativeTrial;
 #endif
         readonly Button stop,gear;readonly Grid contentGrid;readonly TextBox precision;readonly RadioButton darkMode,lightMode;readonly HgpPreferences preferences;readonly TextBlock area,length,volume,count,status,settingsStatus;
-        readonly Button legacy,ca,cl,cv,all;readonly List<Button> routes=new List<Button>();public string LegacyCommand{get;private set;}readonly Border surface;
+        readonly Button legacy,ca,cl,cv,all;
+#if HGP_NATIVE_ONLY
+        readonly Dictionary<string,CheckBox> shortcutBoxes=new Dictionary<string,CheckBox>();readonly TextBlock shortcutStatus;bool updatingShortcuts;
+#endifreadonly List<Button> routes=new List<Button>();public string LegacyCommand{get;private set;}readonly Border surface;
         public HgpAction Action{get;private set;}public double Scale{get;private set;}public Totals Current{get;private set;}
         public HgpWindow(IEnumerable<MeasureRow> rows,double initialScale,bool payloadReady,string payloadMessage,HgpPreferences options=null){
             this.rows=rows.ToArray();preferences=options??new HgpPreferences();Scale=initialScale;Title=BuildInfo.Title;Width=620;Height=710;MinWidth=540;MinHeight=420;WindowStartupLocation=WindowStartupLocation.CenterScreen;Background=Bg;Foreground=Fg;FontFamily=new FontFamily("Segoe UI");FontSize=13;HgpDialogTheme.Install(this);UseLayoutRounding=true;
@@ -64,6 +67,13 @@ namespace HNL.HGP
  #if !HGP_NATIVE_ONLY
             var trialPanel=Panel("Chuyển đổi C#");settingsBody.Children.Add(trialPanel.Item1);nativeTrial=new CheckBox{Content="Thử các lệnh đang chuyển đổi sang C#",IsChecked=preferences.NativeTrial,Foreground=Fg,Margin=new Thickness(0,5,0,5)};trialPanel.Item2.Children.Add(nativeTrial);nativeTrial.ToolTip="Chế độ chuyển đổi TEST; tắt để dùng lệnh gốc. Không tự chuyển ngầm.";nativeTrial.Checked+=(s,e)=>Update();nativeTrial.Unchecked+=(s,e)=>Update();
 #endif
+#if HGP_NATIVE_ONLY
+            var shortcuts=Panel("Lệnh tắt");settingsBody.Children.Add(shortcuts.Item1);
+            var switches=new StackPanel{Orientation=Orientation.Horizontal};shortcuts.Item2.Children.Add(switches);var on=Button("Bật tất cả",false);var off=Button("Tắt tất cả",false);switches.Children.Add(on);switches.Children.Add(off);on.Click+=(s,e)=>SetShortcuts(true);off.Click+=(s,e)=>SetShortcuts(false);
+            var names=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Margin=new Thickness(0,5,0,0)};shortcuts.Item2.Children.Add(names);
+            foreach(var name in NativeCommands.All){var box=new CheckBox{Content=name,IsChecked=preferences.Shortcuts.Enabled(name),Foreground=Fg,MinHeight=30,VerticalContentAlignment=VerticalAlignment.Center,ToolTip="Nếu CAD không nhận lệnh "+name+", cho phép đề nghị dùng HGP_"+name+". Không ghi đè lệnh có sẵn."};shortcutBoxes.Add(name,box);names.Children.Add(box);box.Checked+=(s,e)=>UpdateShortcut(name,true);box.Unchecked+=(s,e)=>UpdateShortcut(name,false);}
+            shortcutStatus=new TextBlock{Foreground=Muted,FontSize=13,Margin=new Thickness(0,3,0,2),Text="Ưu tiên lệnh có sẵn; hỏi trước khi thay thế.",TextWrapping=TextWrapping.Wrap};shortcutStatus.ToolTip="Chỉ hoạt động sau khi CAD báo không nhận lệnh. Không đăng ký tên trần, không chỉnh PGP hoặc LISP. HGP_ luôn dùng được.";shortcuts.Item2.Children.Add(shortcutStatus);
+#endif
             var returnButton=Button("Quay lại",false);returnButton.Height=30;returnButton.Width=110;returnButton.Click+=(s,e)=>ToggleSettings();settingsBody.Children.Add(returnButton);
             var full=Panel("Bảng và cấu hình");body.Children.Add(full.Item1);
             #if HGP_NATIVE_ONLY
@@ -86,6 +96,16 @@ namespace HNL.HGP
             status=new TextBlock{Foreground=Muted,Margin=new Thickness(0,4,0,0)};HgpDialogTheme.CompactStatus(status);totals.Item2.Children.Add(status);
             PayloadReady=payloadReady;scale.TextChanged+=(s,e)=>Update();precision.TextChanged+=(s,e)=>Update();darkMode.Checked+=(s,e)=>ApplyTheme(true);lightMode.Checked+=(s,e)=>ApplyTheme(false);ApplyTheme(preferences.Dark);Update();b.IsEnabled=this.rows.Any(x=>x.Included);
         }
+#if HGP_NATIVE_ONLY
+        void SetShortcuts(bool enabled){preferences.Shortcuts.SetAll(enabled);RefreshShortcuts();PersistShortcuts();}
+        void RefreshShortcuts(){updatingShortcuts=true;try{foreach(var box in shortcutBoxes)box.Value.IsChecked=preferences.Shortcuts.Enabled(box.Key);}finally{updatingShortcuts=false;}}
+        void UpdateShortcut(string name,bool enabled){if(updatingShortcuts)return;preferences.Shortcuts.Set(name,enabled);PersistShortcuts();}
+        void PersistShortcuts(){try{preferences.SaveShortcuts?.Invoke(preferences.Shortcuts);shortcutStatus.Text="Ưu tiên lệnh có sẵn; hỏi trước khi thay thế.";}catch{preferences.Shortcuts.SetAll(false);RefreshShortcuts();shortcutStatus.Text="Không lưu được. Đã tắt lệnh tắt cho phiên này.";}}
+        public void TestShortcut(string command,bool enabled){shortcutBoxes[command].IsChecked=enabled;}
+        public void TestAllShortcuts(bool enabled){SetShortcuts(enabled);}
+        public void TestShortcutScroll(){settingsScroll.ScrollToEnd();}
+        public int TestShortcutCount{get{return shortcutBoxes.Values.Count(x=>x.IsChecked==true);}}
+#endif
         void Group(StackPanel body,string title,string[] items){
             var g=Panel(title);body.Children.Add(g.Item1);var row=new WrapPanel();g.Item2.Children.Add(row);
             foreach(string item in items){var pair=item.Split('|');string command=pair[0];var b=Button(command+" · "+pair[1],false);b.Padding=new Thickness(10,2,10,2);b.MinWidth=120;b.Margin=new Thickness(3,2,3,2);b.Tag=command;b.ToolTip="Lệnh gốc: "+command+(command=="CFM"?", APFIELD":command=="BAS"?", HNLATTSEL, HNLSEL":"")+" · Lối tắt an toàn: HGP_"+command;b.Click+=(s,e)=>Choose(command);routes.Add(b);row.Children.Add(b);}

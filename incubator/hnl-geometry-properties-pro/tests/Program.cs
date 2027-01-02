@@ -31,6 +31,12 @@ static class Program {
 #else
         Require(typeof(HgpWindow).Assembly.GetType("HNL.HGP.Payload")==null&&NativeCommands.All.Distinct().Count()==18&&typeof(HgpPreferences).GetField("NativeTrial")==null,"native-only assembly absent payload and fallback flag");
 #endif
+        var choices=new ShortcutChoices();Require(choices.Selected.Length==0&&choices.Fallback("AF",true,true,true)==null,"shortcut default OFF");
+        choices.Set("af",true);Require(choices.Selected.SequenceEqual(new[]{"AF"})&&choices.Fallback("AF",true,true,true)=="HGP_AF","allow-listed fallback only");
+        Require(choices.Fallback("AF",false,true,true)==null&&choices.Fallback("AF",true,false,true)==null&&choices.Fallback("AF",true,true,false)==null&&choices.Fallback("AF;ERASE",true,true,true)==null,"inactive busy unconfirmed arbitrary names never dispatch");
+        choices.SetAll(true);Require(choices.Selected.Length==18&&ShortcutChoices.Decode(choices.Encode()).Selected.Length==18,"all shortcut choices roundtrip");
+        Require(ShortcutChoices.Decode("HGP-SHORTCUTS-1\nAF\nNOT_VALID").Selected.Length==0&&ShortcutChoices.Decode("bad\nAF").Selected.Length==0,"corrupt config fails closed");
+        var shortcutPath=Path.Combine(Path.GetTempPath(),"hgp-shortcut-"+Guid.NewGuid().ToString("N"),"choices.txt");try{choices.Save(shortcutPath);Require(ShortcutChoices.Load(shortcutPath).Selected.Length==18,"persisted choices");choices.Set("AF",false);choices.Save(shortcutPath);Require(!ShortcutChoices.Load(shortcutPath).Enabled("AF")&&ShortcutChoices.Load(shortcutPath).Selected.Length==17,"replace persisted state");choices.SetAll(false);choices.Save(shortcutPath);Require(ShortcutChoices.Load(shortcutPath).Selected.Length==0,"persist all off");}finally{if(Directory.Exists(Path.GetDirectoryName(shortcutPath)))Directory.Delete(Path.GetDirectoryName(shortcutPath),true);}
         var empty=new FieldTerm[0];var x1=new FieldTerm(123,"Area");var x2=new FieldTerm(1234,"Area");
         var simple=NativeFields.Build(FieldMeasure.AreaConverted,new[]{x1,x1},empty);
         Require(simple=="%<\\AcObjProp Object(%<\\_ObjId 123>%).Area \\f \"%lu6%qf1%ct8[1e-6]\">%"&&NativeFields.ObjectTokens(simple).SequenceEqual(new[]{123UL}),"AF single format, dedupe");
@@ -131,7 +137,11 @@ static class Program {
         Require(!RepairBatchGuard.Same(new[]{new RepairBatchItem("T","F",rp,0,0,0,"fmtA")},new[]{new RepairBatchItem("T","F",rp,0,0,0,"fmtB")}),"CFE stale Table format/sibling metadata blocks writes");
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};var dest=args.Length>0?args[0]:"evidence";Directory.CreateDirectory(dest);
         var w=new HgpWindow(rows,0.001,true,"");w.Show();Drain(w);Require(w.Title==BuildInfo.Title&&BuildInfo.Stamp==Environment.GetEnvironmentVariable("HGP_EXPECTED_STAMP"),"build title");Require(w.Current!=null&&w.LegacyEnabled,"native preview valid");Require(w.TestCompactNotes&&w.TestButtonPadding,"HGP notes compact with accessible tooltips, uniform font and actual button padding");Save(w,Path.Combine(dest,"HGP-native-totals.png"));Require(!w.TestAreaLabel.EndsWith("m²"),"do not guess drawing units");w.TestUnits(true);Drain(w);Require(w.TestAreaLabel.EndsWith("m²"),"explicit mm units");SaveNativeWindow(w,Path.Combine(dest,"HGP-native-window.png"));w.TestScrollEnd();Drain(w);Save(w,Path.Combine(dest,"HGP-native-extension-groups.png"));SaveNativeWindow(w,Path.Combine(dest,"HGP-native-extension-window.png"));
-        w.TestToggleSettings();Drain(w);Require(w.TestSettingsOpen&&w.TestRailVisible(),"settings and HCF 34 rail reachable");SaveNativeWindow(w,Path.Combine(dest,"HGP-settings-dark.png"));w.TestTheme(false);Drain(w);SaveNativeWindow(w,Path.Combine(dest,"HGP-settings-light.png"));w.TestPrecision(2);Drain(w);Require(w.TestAreaLabel.Contains("15.14 m²"),"precision changes without changing geometry");w.TestPrecision(4);
+        w.TestToggleSettings();Drain(w);Require(w.TestSettingsOpen&&w.TestRailVisible(),"settings and HCF 34 rail reachable");SaveNativeWindow(w,Path.Combine(dest,"HGP-settings-dark.png"));
+#if HGP_NATIVE_ONLY
+        Require(w.TestShortcutCount==0,"native UI default shortcuts off");w.TestShortcut("AF",true);Require(w.TestShortcutCount==1,"individual shortcut toggle");w.TestAllShortcuts(true);Require(w.TestShortcutCount==18,"all shortcuts on");w.TestShortcutScroll();Drain(w);SaveNativeWindow(w,Path.Combine(dest,"HGP-shortcuts-dark.png"));w.TestTheme(false);Drain(w);SaveNativeWindow(w,Path.Combine(dest,"HGP-shortcuts-light.png"));w.TestAllShortcuts(false);Require(w.TestShortcutCount==0,"all shortcuts off");w.TestTheme(true);
+#endif
+        w.TestTheme(false);Drain(w);SaveNativeWindow(w,Path.Combine(dest,"HGP-settings-light.png"));w.TestPrecision(2);Drain(w);Require(w.TestAreaLabel.Contains("15.14 m²"),"precision changes without changing geometry");w.TestPrecision(4);
 #if !HGP_NATIVE_ONLY
         w.TestNativeTrial(true);Require(w.TestNativeMode,"native mode explicit opt-in");w.TestNativeTrial(false);Require(!w.TestNativeMode,"legacy preserved default");
 #endif

@@ -9,9 +9,47 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Runtime;
 using CadApp=Autodesk.AutoCAD.ApplicationServices.Application;
+#if HGP_NATIVE_ONLY
+[assembly:ExtensionApplication(typeof(HNL.HGP.ShortcutHost))]
+#endif
 [assembly:CommandClass(typeof(HNL.HGP.Commands))]
 namespace HNL.HGP
 {
+#if HGP_NATIVE_ONLY
+    // No unprefixed command registration. AutoCAD's normal resolver always runs first.
+    public sealed class ShortcutHost:IExtensionApplication {
+        static readonly string FilePath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","GeometryPropertiesPro","shortcuts-v1.txt");
+        internal static ShortcutChoices Choices=ShortcutChoices.Load(FilePath);
+        readonly HashSet<Document> attached=new HashSet<Document>();
+        Document pendingDoc;string pendingCommand;DateTime pendingTime;long revision;bool prompting;
+        internal static void Save(ShortcutChoices choices){try{choices.Save(FilePath);Choices=choices;}catch{Choices.SetAll(false);throw;}}
+        public void Initialize(){try{var docs=CadApp.DocumentManager;docs.DocumentCreated+=Created;docs.DocumentToBeDestroyed+=Destroyed;docs.DocumentToBeDeactivated+=Deactivated;foreach(Document doc in docs)Attach(doc);CadApp.Idle+=Idle;}catch{Terminate();}}
+        public void Terminate(){try{CadApp.Idle-=Idle;}catch{}try{var docs=CadApp.DocumentManager;docs.DocumentCreated-=Created;docs.DocumentToBeDestroyed-=Destroyed;docs.DocumentToBeDeactivated-=Deactivated;}catch{}foreach(var doc in attached.ToArray())Detach(doc);Cancel();}
+        void Attach(Document doc){if(doc==null||!attached.Add(doc))return;doc.UnknownCommand+=Unknown;doc.CommandWillStart+=CommandStarted;doc.LispWillStart+=LispStarted;}
+        void Detach(Document doc){if(doc==null||!attached.Remove(doc))return;try{doc.UnknownCommand-=Unknown;doc.CommandWillStart-=CommandStarted;doc.LispWillStart-=LispStarted;}catch{}}
+        void Created(object sender,DocumentCollectionEventArgs e){try{Attach(e.Document);}catch{}}
+        void Destroyed(object sender,DocumentCollectionEventArgs e){Cancel();Detach(e.Document);}
+        void Deactivated(object sender,DocumentCollectionEventArgs e){Cancel();}
+        void Cancel(){pendingDoc=null;pendingCommand=null;revision++;}
+        void CommandStarted(object sender,CommandEventArgs e){Cancel();}
+        void LispStarted(object sender,LispWillStartEventArgs e){Cancel();}
+        void Unknown(object sender,UnknownCommandEventArgs e){try{Cancel();var doc=sender as Document;var name=e.GlobalCommandName;if(prompting||doc==null||!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)||!Choices.Enabled(name))return;pendingDoc=doc;pendingCommand=name;pendingTime=DateTime.UtcNow;}catch{Cancel();}}
+        static bool IsIdle(){try{return Convert.ToInt32(CadApp.GetSystemVariable("CMDACTIVE"),CultureInfo.InvariantCulture)==0;}catch{return false;}}
+        void Idle(object sender,EventArgs e){
+            if(prompting||pendingDoc==null)return;
+            try{
+                if(DateTime.UtcNow-pendingTime>TimeSpan.FromSeconds(5)||!ReferenceEquals(pendingDoc,CadApp.DocumentManager.MdiActiveDocument)||!Choices.Enabled(pendingCommand)){Cancel();return;}
+                if(!IsIdle())return;
+                var doc=pendingDoc;var name=pendingCommand;Cancel();long token=revision;prompting=true;
+                try{
+                    var answer=System.Windows.MessageBox.Show("AutoCAD chưa nhận lệnh "+name+". Dùng HGP_"+name.ToUpperInvariant()+" thay thế?","HGP – Lệnh tắt",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No);
+                    string target=Choices.Fallback(name,revision==token&&ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument),IsIdle(),answer==System.Windows.MessageBoxResult.Yes);
+                    if(target!=null)doc.SendStringToExecute(target+" ",false,false,true);
+                }finally{prompting=false;}
+            }catch{Cancel();prompting=false;}
+        }
+    }
+#endif
     public sealed class Commands
     {
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Database,HgpPreferences> preferences=new System.Runtime.CompilerServices.ConditionalWeakTable<Database,HgpPreferences>();
@@ -27,7 +65,7 @@ namespace HNL.HGP
                 while(true){
                     var rows=ReadRows(db,ids);
 #if HGP_NATIVE_ONLY
-                    var window=new HgpWindow(rows,scale,false,"",prefs);
+                    prefs.Shortcuts=ShortcutHost.Choices;prefs.SaveShortcuts=ShortcutHost.Save;var window=new HgpWindow(rows,scale,false,"",prefs);
 #else
                     string exec=null,error="";
                     try{foreach(var m in Payload.Modules)exec=Payload.VerifyInstalled(resource,m.Commands[0]);}catch(System.Exception ex){exec=null;error=ex.Message;}
