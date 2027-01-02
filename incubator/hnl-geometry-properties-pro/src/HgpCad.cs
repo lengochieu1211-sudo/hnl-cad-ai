@@ -23,7 +23,7 @@ namespace HNL.HGP
         readonly HashSet<Document> attached=new HashSet<Document>();
         Document pendingDoc;string pendingCommand;DateTime pendingTime;long revision;bool prompting;
         internal static void Save(ShortcutChoices choices){try{choices.Save(FilePath);Choices=choices;}catch{Choices.SetAll(false);throw;}}
-        public void Initialize(){try{var docs=CadApp.DocumentManager;docs.DocumentCreated+=Created;docs.DocumentToBeDestroyed+=Destroyed;docs.DocumentToBeDeactivated+=Deactivated;foreach(Document doc in docs)Attach(doc);CadApp.Idle+=Idle;}catch{Terminate();}}
+        public void Initialize(){try{var docs=CadApp.DocumentManager;Commands.WriteRuntimeIdentity(docs.MdiActiveDocument,false);docs.DocumentCreated+=Created;docs.DocumentToBeDestroyed+=Destroyed;docs.DocumentToBeDeactivated+=Deactivated;foreach(Document doc in docs)Attach(doc);CadApp.Idle+=Idle;}catch{Terminate();}}
         public void Terminate(){try{Commands.ReleasePalette();}catch{}try{CadApp.Idle-=Idle;}catch{}try{var docs=CadApp.DocumentManager;docs.DocumentCreated-=Created;docs.DocumentToBeDestroyed-=Destroyed;docs.DocumentToBeDeactivated-=Deactivated;}catch{}foreach(var doc in attached.ToArray())Detach(doc);Cancel();}
         void Attach(Document doc){if(doc==null||!attached.Add(doc))return;doc.UnknownCommand+=Unknown;doc.CommandWillStart+=CommandStarted;doc.LispWillStart+=LispStarted;doc.CommandEnded+=CommandFinished;doc.CommandCancelled+=CommandFinished;doc.CommandFailed+=CommandFinished;}
         void Detach(Document doc){if(doc==null||!attached.Remove(doc))return;try{doc.UnknownCommand-=Unknown;doc.CommandWillStart-=CommandStarted;doc.LispWillStart-=LispStarted;doc.CommandEnded-=CommandFinished;doc.CommandCancelled-=CommandFinished;doc.CommandFailed-=CommandFinished;}catch{}}
@@ -71,9 +71,10 @@ namespace HNL.HGP
         internal static void PaletteCommandEnd(Document doc){if(ReferenceEquals(doc,viewDoc)&&paletteHost!=null&&!runningAction&&pendingDocument==null&&!refreshDue&&!refreshFailed)paletteHost.IsEnabled=true;}
         internal static void PaletteDocChanged(Document doc){if(ReferenceEquals(pendingDocument,doc))CancelPaletteAction();if(ReferenceEquals(viewDoc,doc)){StopWatching();if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null){paletteHost.Content=null;paletteHost.IsEnabled=false;}}}
         static void CancelPaletteAction(){pendingDocument=null;pendingRoute=null;pendingAction=HgpAction.Close;}
-        internal static void ReleasePalette(){CancelPaletteAction();StopWatching();try{CadApp.Idle-=PaletteIdle;}catch{}if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null)paletteHost.Content=null;if(palette!=null){try{palette.Visible=false;palette.Dispose();}catch{}palette=null;}paletteHost=null;}
-        static DateTime lastThemeCheck;
-        static void PaletteIdle(object sender,EventArgs e){if(palette==null)return;if(!palette.Visible){CancelPaletteAction();return;}var doc=CadApp.DocumentManager.MdiActiveDocument;if(pendingDocument!=null&&(!ReferenceEquals(doc,pendingDocument)||DateTime.UtcNow-pendingAt>TimeSpan.FromSeconds(5))){CancelPaletteAction();if(paletteHost!=null)paletteHost.IsEnabled=true;}if(doc==null||!IdleCad()||runningAction)return;if(ReferenceEquals(doc,viewDoc)){if(refreshDue&&pendingDocument==null&&paletteView!=null){try{paletteHost.IsEnabled=false;paletteView.MarkRowsStale();using(doc.LockDocument()){var ids=pickedByDoc.GetValue(doc.Database,_=>new HashSet<ObjectId>());ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.Database!=doc.Database);paletteView.RefreshRows(ReadRows(doc.Database,ids.Where(id=>!id.IsErased)));}refreshDue=false;}catch(System.Exception ex){refreshDue=false;refreshFailed=true;doc.Editor.WriteMessage("\nHGP: "+ex.Message);return;}}if(pendingDocument==null&&paletteHost!=null&&!refreshFailed)paletteHost.IsEnabled=true;if(DateTime.UtcNow-lastThemeCheck>TimeSpan.FromSeconds(1)){lastThemeCheck=DateTime.UtcNow;if(paletteView!=null)paletteView.RefreshCadTheme(CadDark());}return;}try{using(doc.LockDocument())PaintPalette(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}}
+        internal static void ReleasePalette(){paletteNamePending=false;CancelPaletteAction();StopWatching();try{CadApp.Idle-=PaletteIdle;}catch{}if(paletteView!=null)paletteView.PaletteAction=null;paletteView=null;viewDoc=null;if(paletteHost!=null)paletteHost.Content=null;if(palette!=null){try{palette.Visible=false;palette.Dispose();}catch{}palette=null;}paletteHost=null;}
+        static DateTime lastThemeCheck;static bool paletteNamePending;
+        static void RefreshPaletteTitle(Document doc,string phase){if(palette==null||!palette.Visible)return;try{string before=palette.Name;if(!string.Equals(before,BuildInfo.Title,StringComparison.Ordinal))palette.Name=BuildInfo.Title;string after=palette.Name;if(!string.Equals(before,after,StringComparison.Ordinal)||!string.Equals(after,BuildInfo.Title,StringComparison.Ordinal))doc.Editor.WriteMessage("\nHGP palette title "+phase+": "+before+" -> "+after);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP palette title: "+ex.Message);}}
+        static void PaletteIdle(object sender,EventArgs e){if(palette==null)return;if(!palette.Visible){paletteNamePending=false;CancelPaletteAction();return;}var doc=CadApp.DocumentManager.MdiActiveDocument;if(pendingDocument!=null&&(!ReferenceEquals(doc,pendingDocument)||DateTime.UtcNow-pendingAt>TimeSpan.FromSeconds(5))){CancelPaletteAction();if(paletteHost!=null)paletteHost.IsEnabled=true;}if(doc==null||!IdleCad()||runningAction)return;if(paletteNamePending){paletteNamePending=false;RefreshPaletteTitle(doc,"Idle");}if(ReferenceEquals(doc,viewDoc)){if(refreshDue&&pendingDocument==null&&paletteView!=null){try{paletteHost.IsEnabled=false;paletteView.MarkRowsStale();using(doc.LockDocument()){var ids=pickedByDoc.GetValue(doc.Database,_=>new HashSet<ObjectId>());ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.Database!=doc.Database);paletteView.RefreshRows(ReadRows(doc.Database,ids.Where(id=>!id.IsErased)));}refreshDue=false;}catch(System.Exception ex){refreshDue=false;refreshFailed=true;doc.Editor.WriteMessage("\nHGP: "+ex.Message);return;}}if(pendingDocument==null&&paletteHost!=null&&!refreshFailed)paletteHost.IsEnabled=true;if(DateTime.UtcNow-lastThemeCheck>TimeSpan.FromSeconds(1)){lastThemeCheck=DateTime.UtcNow;if(paletteView!=null)paletteView.RefreshCadTheme(CadDark());}return;}try{using(doc.LockDocument())PaintPalette(doc);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP: "+ex.Message);}}
         static void PaintPalette(Document doc){
             var db=doc.Database;var prefs=preferences.GetValue(db,_=>new HgpPreferences());prefs.CadDark=CadDark();HgpSkins.Load(prefs);prefs.SaveAppearance=HgpSkins.Save;prefs.SaveLanguage=HgpText.SavePreference;prefs.Shortcuts=ShortcutHost.Choices;prefs.SaveShortcuts=ShortcutHost.Save;
             try{int d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
@@ -96,7 +97,7 @@ namespace HNL.HGP
         static void ShowPalette(Document doc){
             if(palette==null){paletteHost=new System.Windows.Controls.ContentControl();palette=new Autodesk.AutoCAD.Windows.PaletteSet(BuildInfo.Title,new Guid("D9DDF44E-9D7D-4A9C-AF84-2DBBAA4E137C")){Style=Autodesk.AutoCAD.Windows.PaletteSetStyles.ShowAutoHideButton|Autodesk.AutoCAD.Windows.PaletteSetStyles.ShowCloseButton|Autodesk.AutoCAD.Windows.PaletteSetStyles.ShowPropertiesMenu,DockEnabled=Autodesk.AutoCAD.Windows.DockSides.Left|Autodesk.AutoCAD.Windows.DockSides.Right,MinimumSize=new System.Drawing.Size(540,420),Size=new System.Drawing.Size(620,710),KeepFocus=false};palette.AddVisual("HGP",paletteHost);CadApp.Idle+=PaletteIdle;}
             if(!ReferenceEquals(viewDoc,doc)||paletteHost.Content==null||refreshFailed)PaintPalette(doc);
-            palette.Name=BuildInfo.Title;palette.Visible=true;if(paletteHost!=null&&pendingDocument==null&&!runningAction)paletteHost.IsEnabled=true;
+            palette.Visible=true;RefreshPaletteTitle(doc,"Visible");paletteNamePending=true;if(paletteHost!=null&&pendingDocument==null&&!runningAction)paletteHost.IsEnabled=true;
         }
         static void OpenPaletteCommand(Document doc){
             var db=doc.Database;var ed=doc.Editor;var ids=pickedByDoc.GetValue(db,_=>new HashSet<ObjectId>());
@@ -107,9 +108,40 @@ namespace HNL.HGP
                 }finally{runningAction=false;if(ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)&&palette!=null&&palette.Visible){try{if(paletteView!=null&&ReferenceEquals(viewDoc,doc)){ids.RemoveWhere(id=>id.IsNull||!id.IsValid||id.IsErased||id.Database!=db);paletteView.RefreshRows(ReadRows(db,ids.Where(id=>!id.IsErased)));refreshDue=false;paletteHost.IsEnabled=true;}else PaintPalette(doc);}catch{refreshDue=true;if(paletteHost!=null)paletteHost.IsEnabled=false;throw;}}}
                 return;
             }}
-            var initial=ed.SelectImplied();if(initial.Status==PromptStatus.OK&&initial.Value!=null){ids.Clear();foreach(var id in initial.Value.GetObjectIds())ids.Add(id);if(ReferenceEquals(doc,viewDoc))PaintPalette(doc);}ShowPalette(doc);
+            WriteRuntimeIdentity(doc,false);var initial=ed.SelectImplied();if(initial.Status==PromptStatus.OK&&initial.Value!=null){ids.Clear();foreach(var id in initial.Value.GetObjectIds())ids.Add(id);if(ReferenceEquals(doc,viewDoc))PaintPalette(doc);}ShowPalette(doc);
         }
 #endif
+        internal static void WriteRuntimeIdentity(Document doc,bool detailed){
+            if(doc==null)return;
+            var ed=doc.Editor;var asm=typeof(Commands).Assembly;
+            try{
+                string loc=asm.Location;
+                ed.WriteMessage("\nHGP runtime: "+BuildInfo.Version+" | "+BuildInfo.Stamp+" | assembly "+asm.GetName().Version+" | "+loc);
+                if(!detailed)return;
+                ed.WriteMessage("\nHGP MVID: "+asm.ManifestModule.ModuleVersionId);
+                try{ed.WriteMessage("\nHGP ACADVER: "+Convert.ToString(CadApp.GetSystemVariable("ACADVER"),CultureInfo.InvariantCulture));}catch{}
+#if HGP_NATIVE_ONLY
+                ed.WriteMessage("\nHGP palette actual: "+(palette==null?"(not created)":palette.Name));
+                ed.WriteMessage("\nHGP palette expected: "+BuildInfo.Title);
+#endif
+                if(!string.IsNullOrEmpty(loc)&&File.Exists(loc)){
+                    ed.WriteMessage("\nHGP on-disk file version: "+System.Diagnostics.FileVersionInfo.GetVersionInfo(loc).FileVersion);
+                    using(var hash=System.Security.Cryptography.SHA256.Create())using(var stream=File.OpenRead(loc))ed.WriteMessage("\nHGP on-disk SHA256: "+BitConverter.ToString(hash.ComputeHash(stream)).Replace("-","").ToLowerInvariant());
+                    var parent=Directory.GetParent(Path.GetDirectoryName(loc));if(parent!=null&&parent.Parent!=null){
+                        var manifest=Path.Combine(parent.Parent.FullName,"PackageContents.xml");if(File.Exists(manifest)){ed.WriteMessage("\nHGP manifest: "+manifest);if(new FileInfo(manifest).Length<1024*1024){var match=System.Text.RegularExpressions.Regex.Match(File.ReadAllText(manifest),"AppVersion=\"([^\"]+)\"");if(match.Success)ed.WriteMessage("\nHGP manifest version: "+match.Groups[1].Value);}}
+                    }
+                }
+                foreach(var other in AppDomain.CurrentDomain.GetAssemblies()){
+                    if(ReferenceEquals(other,asm)||!string.Equals(other.GetName().Name,asm.GetName().Name,StringComparison.OrdinalIgnoreCase))continue;
+                    try{ed.WriteMessage("\nHGP other loaded assembly: "+other.GetName().Version+" | "+other.ManifestModule.ModuleVersionId+" | "+other.Location);}catch(System.Exception ex){ed.WriteMessage("\nHGP other loaded assembly: "+ex.Message);}
+                }
+#if HGP_NATIVE_ONLY
+                RefreshPaletteTitle(doc,"Diagnostic");
+#endif
+            }catch(System.Exception ex){ed.WriteMessage("\nHGP runtime diagnostic: "+ex.Message);}
+        }
+        [CommandMethod("HGP_DIAG",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)]
+        public void DiagnoseInstall(){WriteRuntimeIdentity(CadApp.DocumentManager.MdiActiveDocument,true);}
         [CommandMethod("HGP",CommandFlags.Modal|CommandFlags.UsePickSet|CommandFlags.Redraw)]
         public void Open(){
             var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;

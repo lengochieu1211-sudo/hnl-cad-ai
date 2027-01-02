@@ -26,3 +26,5 @@ Không chốt 100% trước khi các ca trên chạy thực tế và đối chi�
 FIELDOBJECTS 0.1.40: Use parallel projection (not perspective). Test zoom/pan/orbit, viewport switches, Esc/Enter/click, missing/erased references, nested rotated/scaled blocks, table multi-content cells and repeated selections on a copied DWG. On cleanup warning return to original viewport and retry; if still unresolved, restart AutoCAD. No claim of native graphics-host acceptance.
 
 BASC: test 2 tables and multi-content cells, a cell linked to an entity/ATT/another TABLE, blank cell, duplicate overlapping tables, off/frozen table, rotated UCS, Esc/cancel and PICKFIRST settings. Verify only selected cell's first content sources, no table parent, no writing DWG, restore original OSMODE and selection on cancel. BAS/BASD test mixed block/TEXT/MTEXT and tag filter seed preservation.
+
+HGP_DIAG: lệnh chẩn đoán chỉ đọc phiên bản và đường dẫn DLL AutoCAD thực tế đang nạp, SHA256 tệp, build và tiêu đề palette. Không đổi bản vẽ.

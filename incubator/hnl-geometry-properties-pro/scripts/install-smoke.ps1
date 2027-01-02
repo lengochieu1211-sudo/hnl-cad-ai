@@ -7,6 +7,7 @@ if($NativeOnly){
  # Native command fallback is restricted to exact owned CAD aliases, never AutoLISP.
  $cadSource=Get-Content -Raw (Join-Path $Root 'src\HgpCad.cs')
  $coreSource=Get-Content -Raw (Join-Path $Root 'src\HgpCore.cs')
+ if(!$cadSource.Contains('palette.Visible=true;RefreshPaletteTitle(doc,"Visible");paletteNamePending=true;') -or !$cadSource.Contains('RefreshPaletteTitle(doc,"Idle")') -or !$cadSource.Contains('[CommandMethod("HGP_DIAG"')){throw 'Palette identity refresh or diagnostic route missing'}
  $nativeSection=[regex]::Match($cadSource,'(?s)#if HGP_NATIVE_ONLY\s+// No unprefixed command registration.*?#endif').Value
  if(!$nativeSection -or ([regex]::Matches($nativeSection,'SendStringToExecute\(')).Count -ne 1 -or !$nativeSection.Contains('if(target!=null)doc.SendStringToExecute(target+" ",false,false,true);') -or !$nativeSection.Contains('string target=Choices.Fallback(name,revision==token&&ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument),IsIdle(),answer==System.Windows.MessageBoxResult.Yes);')){throw 'Native alias dispatch must use only confirmed allow-listed command'}
  if(!$coreSource.Contains('return active&&idle&&confirmed&&Enabled(name)?"HGP_"+NativeCommands.All.Single(x=>string.Equals(x,name,StringComparison.OrdinalIgnoreCase)):null;')){throw 'Native alias whitelist policy mismatch'}
@@ -32,6 +33,16 @@ $cases=@(
 )
 $source=@(Get-ChildItem (Join-Path $Root 'artifacts\bridges') -Recurse -Filter HNL.HGP.AutoCAD.dll)
 if($source.Count -ne 11){throw 'Expected 11 bridge DLLs'}
+$buildText=Get-Content -Raw (Join-Path $Root 'artifacts\BUILD.txt')
+$stamp=[regex]::Match($buildText,'Build \(ICT\): ([0-9/ :]{16})').Groups[1].Value
+if(!$stamp){throw 'Missing build stamp'}
+foreach($dll in $source){
+ $ascii=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll.FullName))
+ $embedded=@([regex]::Matches($ascii,'HGP_BUILD:[0-9/ :]{16}')|ForEach-Object {$_.Value})
+ if($embedded.Count -ne 1 -or $embedded[0] -ne ('HGP_BUILD:'+$stamp)){throw "Built bridge stamp mismatch $($dll.Directory.Name): $embedded expected $stamp"}
+}
+"PASS all 11 bridge assembly metadata HGP_BUILD: $stamp" | Add-Content $log
+
 foreach($case in $cases){
  $setupArgs=@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
  if($case.Tasks){$setupArgs+=('/TASKS='+$case.Tasks)}
@@ -43,12 +54,13 @@ foreach($case in $cases){
  [xml]$xml=Get-Content -Raw $manifest
  $entries=@($xml.SelectNodes('//ComponentEntry'))
  if($entries.Count -ne 9){throw 'Runtime groups incorrect'}
+ if($xml.ApplicationPackage.AppVersion -ne '0.1.62' -or @($entries|Where-Object{$_.Version -ne '0.1.62' -or $_.AppDescription -notlike "*$stamp*"}).Count -gt 0){throw 'Manifest version or stamp mismatch'}
  foreach($entry in $entries){
   $commands=@($entry.SelectNodes('Commands/Command'))
   $originalNames=@('TKT','CFM','APFIELD','CFA','CFE','CFL','CFB','CFS','BAS','HNLATTSEL','HNLSEL','BASD','BASC','AF','AFM','LF','LFM','BF','OFT','FIELDOBJECTS')
-  $expected=@('HGP','HGP_NATIVE_CFE_PREVIEW','HGP_NATIVE_EXCEL')+@($originalNames | ForEach-Object { 'HGP_'+$_; 'HGP_NATIVE_'+$_ })
+  $expected=@('HGP','HGP_DIAG','HGP_NATIVE_CFE_PREVIEW','HGP_NATIVE_EXCEL')+@($originalNames | ForEach-Object { 'HGP_'+$_; 'HGP_NATIVE_'+$_ })
   if(@(Compare-Object ($expected|Sort-Object) (@($commands | ForEach-Object { $_.Global })|Sort-Object)).Count -ne 0 -or @($commands|Where-Object{$_.Local -ne $_.Global}).Count -ne 0){throw 'Manifest command identity mismatch'}
-  if($commands.Count -ne 43 -or @($commands | Where-Object { $_.Global -ne 'HGP' -and $_.Global -notmatch '^HGP_(NATIVE_)?[A-Z_]+$' }).Count -gt 0){throw 'Command registrations incorrect or bare alias present'}
+  if($commands.Count -ne 44 -or @($commands | Where-Object { $_.Global -ne 'HGP' -and $_.Global -notmatch '^HGP_(NATIVE_)?[A-Z_]+$' }).Count -gt 0){throw 'Command registrations incorrect or bare alias present'}
   if($NativeOnly -and $entry.LoadOnAutoCADStartup -ne 'True'){throw 'Native fallback startup is not registered'}
   if(!(Test-Path (Join-Path $dest $entry.ModuleName))){throw 'Missing selected runtime DLL'}
  }
@@ -68,7 +80,7 @@ foreach($case in $cases){
  if($u.ExitCode -ne 0){throw 'Uninstall failed'}
  Start-Sleep -Seconds 1
  if(Test-Path $dest){throw 'Bundle remained after uninstall'}
- "PASS $($case.Name) / 9 manifest groups / 43 aliases / 11 DLL hashes / $(if($NativeOnly){'zero LISP, no legacy route and allow-listed HGP-only dispatch'}else{'10 payload hashes'}) / uninstall" | Add-Content $log
+ "PASS $($case.Name) / 9 manifest groups / 43 original aliases + HGP_DIAG / 11 DLL hashes / $(if($NativeOnly){'zero LISP, no legacy route and allow-listed HGP-only dispatch'}else{'10 payload hashes'}) / uninstall" | Add-Content $log
 }
 
 if($NativeOnly){
@@ -128,14 +140,32 @@ if($NativeOnly){
   if((Get-FileHash $manifest).Hash -ne (Get-FileHash $reference).Hash){throw "Auto-detected runtime wrong: $name"}
   $contents=Get-Content -Raw $trace
   if(([regex]::Matches($contents,'HGP verified installed SHA256:')).Count -ne 12){throw 'Installed manifest/DLL verification missing'}
-  if($name -eq 'threshold-mixed' -and ($contents -notmatch 'verified AutoCAD 2013' -or $contents -notmatch 'verified AutoCAD 2023')){throw 'Legacy installed release evidence missing'}
+  if($name -eq 'threshold-mixed'){
+   if($contents -notmatch 'verified AutoCAD 2013' -or $contents -notmatch 'verified AutoCAD 2023'){throw 'Legacy installed release evidence missing'}
+   if($contents -notmatch 'HGP verified owned manifest .*HGP-FIXTURE-OWNED.bundle' -or $contents -notmatch 'HGP demand-load candidate registry .*HGP-FIXTURE'){throw 'HGP duplicate scan evidence missing'}
+   if($contents -match 'HGP verified owned manifest .*HGP-FIXTURE-UNRELATED.bundle'){throw 'Unrelated bundle falsely identified'}
+   if(!(Test-Path $ownedDll) -or (Get-FileHash $ownedDll).Hash -ne $ownedHash -or !(Test-Path $unrelatedManifest)){throw 'Installer modified diagnostic fixture'}
+   "PASS read-only duplicate + demand-load scan; unrelated bundle preserved" | Add-Content $log
+  }
   $un=@(Get-ChildItem $dest -Filter 'unins*.exe' -File)
   $u=Start-Process -FilePath $un[0].FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
   if($u.ExitCode -ne 0 -or (Test-Path $dest)){throw 'Fixture uninstall failed'}
   "PASS CAD auto-detection $name => $expected; manifest+11 DLL verified" | Add-Content $log
  }
+ $owned=Join-Path $env:ProgramData 'Autodesk\ApplicationPlugins\HGP-FIXTURE-OWNED.bundle'
+ $unrelated=Join-Path $env:ProgramData 'Autodesk\ApplicationPlugins\HGP-FIXTURE-UNRELATED.bundle'
+ if((Test-Path $owned) -or (Test-Path $unrelated)){throw 'Refuse pre-existing duplicate-scan fixture'}
  try{
+  New-Item -ItemType Directory -Force $owned,$unrelated | Out-Null
+  $ownedDll=Join-Path $owned 'HNL.HGP.AutoCAD.dll'
+  Copy-Item $source[0].FullName $ownedDll
+  $ownedHash=(Get-FileHash $ownedDll).Hash
+  Copy-Item (Join-Path $Root 'artifacts\manifests\PackageContents-8-8.xml') (Join-Path $owned 'PackageContents.xml')
+  $unrelatedManifest=Join-Path $unrelated 'PackageContents.xml'
+  '<ApplicationPackage ProductCode="{11111111-1111-1111-1111-111111111111}" AppVersion="9.9.9"><ComponentEntry ModuleName="HNL.HGP.AutoCAD.dll" /></ApplicationPackage>' | Set-Content $unrelatedManifest
   Add-CadFixture 'LocalMachine' 'Registry64' 'R25.0' 'ACAD-HGPFIXTURE:409' $new25
+  $reg=$registrations[0];$key=$reg.Base.CreateSubKey($reg.Path+'\'+$reg.Id+'\Applications\HGP-FIXTURE')
+  try{$key.SetValue('LOADER',$ownedDll)}finally{$key.Dispose()}
   Add-CadFixture 'CurrentUser' 'Registry32' 'R25.1' 'ACAD-HGPFIXTURE:409' $old26
   Add-CadFixture 'LocalMachine' 'Registry32' 'R24.2' 'ACAD-HGPFIXTURE:409' $cad23
   Add-CadFixture 'CurrentUser' 'Registry64' 'R19.0' 'ACAD-HGPFIXTURE:409' $cad13
@@ -150,7 +180,7 @@ if($NativeOnly){
   Clear-CadFixtures
   Add-CadFixture 'LocalMachine' 'Registry64' 'R25.0' 'ACAD-HGPFIXTURE:409' (Join-Path $fixtureRoot 'missing')
   Auto-Install 'stale-registry' '' $true
- }finally{Clear-CadFixtures}
+ }finally{Clear-CadFixtures; if(Test-Path $owned){Remove-Item -LiteralPath $owned -Recurse -Force};if(Test-Path $unrelated){Remove-Item -LiteralPath $unrelated -Recurse -Force}}
 }
 
 Get-Content $log

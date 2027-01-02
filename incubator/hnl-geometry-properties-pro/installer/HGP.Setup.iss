@@ -3,9 +3,9 @@
 #else
 #define AppTitle "HNL Geometry Properties Pro TEST"
 #endif
-#define AppVer "0.1.61"
+#define AppVer "0.1.62"
 #ifndef SetupOutput
-#define SetupOutput "HNL_Geometry_Properties_Pro_0.1.61_TEST_Setup_x64"
+#define SetupOutput "HNL_Geometry_Properties_Pro_0.1.62_TEST_Setup_x64"
 #endif
 #ifndef BuildStamp
 #define BuildStamp "--/--/---- --:--"
@@ -15,7 +15,7 @@ AppId={{BB12D193-AB77-458B-8C97-EA30C01C5DA6}
 AppName={#AppTitle}
 AppVersion={#AppVer}
 AppPublisher=HNL Tool
-VersionInfoVersion=0.1.61.0
+VersionInfoVersion=0.1.62.0
 #ifdef NativeOnly
 VersionInfoDescription=HGP C# NATIVE TEST • {#BuildStamp}
 #else
@@ -59,6 +59,7 @@ Source: "..\NATIVE-READ-ME.md"; DestDir: "{app}"; DestName: "README.md"; Flags: 
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 Source: "..\NATIVE-PARITY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\scripts\HGP-Diagnose-Install.ps1"; DestDir: "{app}\Tools"; Flags: ignoreversion
 Source: "..\artifacts\BUILD.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 #ifndef NativeOnly
@@ -259,17 +260,104 @@ begin
   end;
 end;
 
+
+var HgpInstallSummary: String;
+
+function ManifestValue(Text, AttributeName: String): String;
+var StartAt, EndAt: Integer; Tail: String;
+begin
+  Result := '';
+  StartAt := Pos(AttributeName+'="',Text);
+  if StartAt=0 then exit;
+  Tail := Copy(Text,StartAt+Length(AttributeName)+2,Length(Text));
+  EndAt := Pos('"',Tail);
+  if EndAt>0 then Result := Copy(Tail,1,EndAt-1);
+end;
+
+procedure ScanHgpBundles(Root: String; Seen: TStringList);
+var Rec: TFindRec; Bundle, Manifest, Text, Version, BuildLabel, Kind: String; Raw: AnsiString; I: Integer; Duplicate: Boolean;
+begin
+  if not DirExists(Root) then exit;
+  if FindFirst(AddBackslash(Root)+'*.bundle',Rec) then try
+    repeat
+      if ((Rec.Attributes and $10)<>0) and ((Rec.Attributes and $400)=0) then begin
+        Bundle := AddBackslash(Root)+Rec.Name;
+        Manifest := AddBackslash(Bundle)+'PackageContents.xml';
+        Duplicate := False;
+        for I := 0 to Seen.Count-1 do if CompareText(Seen[I],Bundle)=0 then Duplicate := True;
+        if not Duplicate and FileExists(Manifest) and LoadStringFromFile(Manifest,Raw) and (Length(Raw)<1024*1024) then begin
+          Seen.Add(Bundle); Text := Raw;
+          // All three identifiers required. Never classify unknown third-party manifests by a vague name.
+          if (CompareText(ManifestValue(Text,'ProductCode'),'{F041FA9B-7C10-4B4C-B7E6-2579C37DD604}')=0) and
+             (CompareText(ManifestValue(Text,'UpgradeCode'),'{8821B0C1-379B-45CB-BAC4-A5B71E746E9E}')=0) and
+             (Pos('HNL.HGP.AutoCAD.dll',Text)>0) then begin
+            Version := ManifestValue(Text,'AppVersion'); BuildLabel := ManifestValue(Text,'AppDescription');
+            if CompareText(Bundle,ExpandConstant('{commonpf}\Autodesk\ApplicationPlugins\HNL.GeometryPropertiesPro.bundle'))=0 then Kind := 'Đích cập nhật HGP' else Kind := 'Bản HGP khác – kiểm tra';
+            HgpInstallSummary := HgpInstallSummary+Kind+' '+Version+#13#10+'  '+BuildLabel+#13#10+'  '+Bundle+#13#10;
+            Log('HGP verified owned manifest '+Version+' at '+Bundle);
+          end;
+        end;
+      end;
+    until not FindNext(Rec);
+  finally FindClose(Rec); end;
+end;
+
+procedure ScanHgpDemandLoad(Year,RootKey: Integer);
+var Base, Apps, Loader, Key, Version: String; Products, Entries: TArrayOfString; I,J: Integer;
+begin
+  Base := 'SOFTWARE\Autodesk\AutoCAD\'+ReleaseFor(Year);
+  if not RegGetSubkeyNames(RootKey,Base,Products) then exit;
+  for I := 0 to GetArrayLength(Products)-1 do begin
+    Apps := Base+'\'+Products[I]+'\Applications';
+    if RegGetSubkeyNames(RootKey,Apps,Entries) then
+      for J := 0 to GetArrayLength(Entries)-1 do begin
+        Key := Apps+'\'+Entries[J];
+        if RegQueryStringValue(RootKey,Key,'LOADER',Loader) then begin
+          Loader := Trim(Loader);
+          if Length(Loader)>1 then if (Loader[1]='"') and (Loader[Length(Loader)]='"') then Loader := Copy(Loader,2,Length(Loader)-2);
+          if CompareText(ExtractFileName(Loader),'HNL.HGP.AutoCAD.dll')=0 then begin
+          Version := '';
+          if Length(Loader)>2 then
+            if (Loader[2]=':') and (Loader[3]='\') then
+              if FileExists(Loader) then GetVersionNumbersString(Loader,Version);
+          HgpInstallSummary := HgpInstallSummary+'HGP demand-load AutoCAD '+IntToStr(Year)+'  '+Version+#13#10+'  '+Loader+#13#10;
+          Log('HGP demand-load candidate registry '+IntToStr(RootKey)+' '+Key+' -> '+Loader+' '+Version);
+          end;
+        end;
+      end;
+  end;
+end;
+
+procedure DetectHgpInstalls;
+var Seen: TStringList; Year: Integer;
+begin
+  HgpInstallSummary := '';
+  Seen := TStringList.Create;
+  try
+    ScanHgpBundles(ExpandConstant('{commonpf}\Autodesk\ApplicationPlugins'),Seen);
+    ScanHgpBundles(ExpandConstant('{commonappdata}\Autodesk\ApplicationPlugins'),Seen);
+    ScanHgpBundles(ExpandConstant('{userappdata}\Autodesk\ApplicationPlugins'),Seen);
+    ScanHgpBundles(ExpandConstant('{localappdata}\Autodesk\ApplicationPlugins'),Seen);
+  finally Seen.Free; end;
+  for Year := 2013 to 2027 do begin
+    ScanHgpDemandLoad(Year,HKLM64); ScanHgpDemandLoad(Year,HKCU64);
+    ScanHgpDemandLoad(Year,HKLM32); ScanHgpDemandLoad(Year,HKCU32);
+  end;
+  if HgpInstallSummary='' then HgpInstallSummary := 'Không tìm thấy manifest HGP cũ hoặc đăng ký demand-load đã nhận diện.';
+  Log('HGP installation scan: '+HgpInstallSummary);
+end;
+
 procedure InitializeWizard;
 var Page: TWizardPage; Memo: TMemo;
 begin
-  DetectCad;
+  DetectCad; DetectHgpInstalls;
   ExplicitTasks := ExplicitTaskParameter;
   SetDetectedTasks;
   Page := CreateCustomPage(wpWelcome,'AutoCAD trên máy','Nhận diện phiên bản cài đặt. Kiểm tra trước khi tiếp tục.');
   Memo := TMemo.Create(Page);
   Memo.Parent := Page.Surface; Memo.Width := Page.SurfaceWidth; Memo.Height := Page.SurfaceHeight;
   Memo.ReadOnly := True; Memo.ScrollBars := ssVertical; Memo.WordWrap := True;
-  Memo.Text := CadSummary+#13#10+'HGP cài bộ plugin 2013–2027. AutoCAD 2025/2026 dùng đúng phiên bản .NET theo bản cập nhật. Có thể điều chỉnh ở bước tiếp theo.';
+  Memo.Text := CadSummary+#13#10+'Kiểm tra HGP đang cài:'+#13#10+HgpInstallSummary+#13#10+'Không tự xóa hoặc di chuyển các bản khác.'+#13#10+'HGP cài bộ plugin 2013–2027. AutoCAD 2025/2026 dùng đúng phiên bản .NET theo bản cập nhật. Có thể điều chỉnh ở bước tiếp theo.';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
