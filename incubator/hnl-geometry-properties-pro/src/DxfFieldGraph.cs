@@ -61,7 +61,7 @@ namespace HNL.HGP {
         }
         public DxfObjectRecord[] TopRootsForReference(string handle){
             var parents=new Dictionary<string,List<string>>(StringComparer.OrdinalIgnoreCase);foreach(var root in Fields)foreach(var child in root.Children){List<string> p;if(!parents.TryGetValue(child,out p)){p=new List<string>();parents.Add(child,p);}p.Add(root.Handle);}
-            var roots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(var leaf in DirectReferences(handle)){string current=leaf.Handle;var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);while(true){if(!seen.Add(current))throw new InvalidOperationException("Chu trình Field.");List<string> p;if(!parents.TryGetValue(current,out p))break;if(p.Count!=1)throw new InvalidOperationException("Field con có nhiều chủ sở hữu.");current=p[0];}roots.Add(current);}
+            var roots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(var leaf in DirectReferences(handle)){string current=leaf.Handle;var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);while(true){if(!seen.Add(current))throw new InvalidOperationException(HgpText.T("Chu trình Field.","Field cycle detected."));List<string> p;if(!parents.TryGetValue(current,out p))break;if(p.Count!=1)throw new InvalidOperationException(HgpText.T("Field con có nhiều chủ sở hữu.","Child field has multiple owners."));current=p[0];}roots.Add(current);}
             return roots.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).Select(Get).ToArray();
         }
         public DxfObjectRecord[] DirectReferences(string handle){return Fields.Where(r=>r.References.Contains(handle,StringComparer.OrdinalIgnoreCase)).ToArray();}

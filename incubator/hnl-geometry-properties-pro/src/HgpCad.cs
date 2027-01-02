@@ -42,7 +42,7 @@ namespace HNL.HGP
                 if(!IsIdle())return;
                 var doc=pendingDoc;var name=pendingCommand;Cancel();long token=revision;prompting=true;
                 try{
-                    var answer=System.Windows.MessageBox.Show("AutoCAD chưa nhận lệnh "+name+". Dùng HGP_"+name.ToUpperInvariant()+" thay thế?","HGP – Lệnh tắt",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No);
+                    var answer=System.Windows.MessageBox.Show(HgpText.T("AutoCAD chưa nhận lệnh ","AutoCAD did not recognize ")+name+HgpText.T(". Dùng HGP_",". Run HGP_")+name.ToUpperInvariant()+HgpText.T(" thay thế?"," instead?"),HgpText.T("HGP – Lệnh tắt","HGP – Shortcuts"),System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No);
                     string target=Choices.Fallback(name,revision==token&&ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument),IsIdle(),answer==System.Windows.MessageBoxResult.Yes);
                     if(target!=null)doc.SendStringToExecute(target+" ",false,false,true);
                 }finally{prompting=false;}
@@ -56,7 +56,7 @@ namespace HNL.HGP
         [CommandMethod("HGP",CommandFlags.Modal|CommandFlags.UsePickSet)]
         public void Open(){
             var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;var db=doc.Database;var ed=doc.Editor;
-            var ids=new HashSet<ObjectId>();var prefs=preferences.GetValue(db,_=>new HgpPreferences());double scale=prefs.Scale;try{var d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
+            var ids=new HashSet<ObjectId>();var prefs=preferences.GetValue(db,_=>new HgpPreferences());prefs.SaveLanguage=HgpText.SavePreference;double scale=prefs.Scale;try{var d=Convert.ToInt32(CadApp.GetSystemVariable("DIMDSEP"),CultureInfo.InvariantCulture);if(d==44||d==46)prefs.Decimal=(char)d;}catch{}
             try{
                 var initial=ed.SelectImplied();if(initial.Status==PromptStatus.OK&&initial.Value!=null)foreach(var id in initial.Value.GetObjectIds())ids.Add(id);
 #if !HGP_NATIVE_ONLY
@@ -73,7 +73,7 @@ namespace HNL.HGP
 #endif
                     CadApp.ShowModalWindow(window);if(window.Current!=null){scale=window.Scale;prefs.Scale=scale;}
                     if(!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument))return;
-                    if(window.Action==HgpAction.Close)return;
+                    if(window.Action==HgpAction.Close)return;if(window.Action==HgpAction.Reopen)continue;
                     if(window.Action==HgpAction.Native){
                         if(window.LegacyCommand=="TKT")ed.SetImpliedSelection(ids.ToArray());RunNative(doc,window.LegacyCommand,prefs.Dark,scale);return;
                     }
@@ -92,16 +92,16 @@ namespace HNL.HGP
                 }
             }catch(System.Exception ex){ed.WriteMessage("\nHGP: "+ex.Message);}
         }
-        static void RunNative(Document doc,string command,bool dark=true,double scale=0.001){switch(command){case "TKT":NativeTktCad.Run(doc,dark,scale);break;case "AF":NativeFieldCad.Run(doc,FieldMeasure.AreaConverted);break;case "AFM":NativeFieldCad.Run(doc,FieldMeasure.AreaRaw);break;case "LF":NativeFieldCad.Run(doc,FieldMeasure.LengthConverted);break;case "LFM":NativeFieldCad.Run(doc,FieldMeasure.LengthRaw);break;case "BF":NativeFieldCad.Run(doc,FieldMeasure.BlockCount);break;case "BAS":case "HNLATTSEL":case "HNLSEL":NativeBasCad.Run(doc,false);break;case "BASD":NativeBasCad.Run(doc,true);break;case "CFM":case "APFIELD":case "CFA":case "CFE":case "CFL":case "CFB":case "CFS":NativeFieldAuditCad.Run(doc,command,dark);break;case "OFT":NativeOftCad.Run(doc);break;default:throw new InvalidOperationException("Lệnh không hợp lệ.");}}
+        static void RunNative(Document doc,string command,bool dark=true,double scale=0.001){switch(command){case "TKT":NativeTktCad.Run(doc,dark,scale);break;case "AF":NativeFieldCad.Run(doc,FieldMeasure.AreaConverted);break;case "AFM":NativeFieldCad.Run(doc,FieldMeasure.AreaRaw);break;case "LF":NativeFieldCad.Run(doc,FieldMeasure.LengthConverted);break;case "LFM":NativeFieldCad.Run(doc,FieldMeasure.LengthRaw);break;case "BF":NativeFieldCad.Run(doc,FieldMeasure.BlockCount);break;case "BAS":case "HNLATTSEL":case "HNLSEL":NativeBasCad.Run(doc,false);break;case "BASD":NativeBasCad.Run(doc,true);break;case "CFM":case "APFIELD":case "CFA":case "CFE":case "CFL":case "CFB":case "CFS":NativeFieldAuditCad.Run(doc,command,dark);break;case "OFT":NativeOftCad.Run(doc);break;default:throw new InvalidOperationException(HgpText.T("Lệnh không hợp lệ.","Invalid command."));}}
 #if !HGP_NATIVE_ONLY
         static string Resources(){return Path.Combine(Directory.GetParent(Path.GetDirectoryName(typeof(Commands).Assembly.Location)).Parent.FullName,"Resources");}
         static void Route(Document doc,string command,double scale){
             var module=Payload.Resolve(command);var exe=Payload.VerifyInstalled(Resources(),command);
             if(module.Key!="BAS"){
                 int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);
-                if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException("Cần UNDO đầy đủ; kết thúc nhóm UNDO hiện tại trước.");
+                if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException(HgpText.T("Cần UNDO đầy đủ; kết thúc nhóm UNDO hiện tại trước.","Full UNDO is required. Close the current UNDO group first."));
             }
-            if(command=="OFT"&&System.Windows.MessageBox.Show("OFT tạo đối tượng offset, cập nhật Field và xóa đối tượng gốc. Kiểm tra bản sao DWG trước. Tiếp tục?","HGP – Xác nhận",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Warning,System.Windows.MessageBoxResult.No)!=System.Windows.MessageBoxResult.Yes)return;
+            if(command=="OFT"&&System.Windows.MessageBox.Show(HgpText.T("OFT tạo đối tượng offset, cập nhật Field và xóa đối tượng gốc. Kiểm tra bản sao DWG trước. Tiếp tục?","OFT creates offset geometry, updates fields and deletes the original. Test on a copy of the DWG first. Continue?"),HgpText.T("HGP – Xác nhận","HGP – Confirmation"),System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Warning,System.Windows.MessageBoxResult.No)!=System.Windows.MessageBoxResult.Yes)return;
             string lp=exe.Replace('\\','/').Replace("\"","\\\"");
             string argument=command=="TKT"?" "+scale.ToString("G17",CultureInfo.InvariantCulture):"";
             doc.SendStringToExecute("(progn (load \""+lp+"\") ("+module.Call(command)+argument+")) ",true,false,false);

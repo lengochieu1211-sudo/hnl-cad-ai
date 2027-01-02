@@ -15,7 +15,7 @@ namespace HNL.HGP {
             var measures=Commands.ReadRows(db,ids).Where(x=>x.Included).ToDictionary(x=>x.Handle,StringComparer.Ordinal);var src=new List<TktSource>();styles=new List<string>();
             using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
                 var styleTable=(TextStyleTable)tr.GetObject(db.TextStyleTableId,OpenMode.ForRead);foreach(ObjectId sid in styleTable){var st=(TextStyleTableRecord)tr.GetObject(sid,OpenMode.ForRead);if(!string.IsNullOrWhiteSpace(st.Name)&&!st.Name.Contains("|"))styles.Add(st.Name);}
-                foreach(var id in ids){MeasureRow m;if(!measures.TryGetValue(id.Handle.ToString(),out m))continue;var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;if(e==null||e.OwnerId!=db.CurrentSpaceId)throw new InvalidOperationException("Nguồn khác không gian hiện tại.");
+                foreach(var id in ids){MeasureRow m;if(!measures.TryGetValue(id.Handle.ToString(),out m))continue;var e=tr.GetObject(id,OpenMode.ForRead,false) as Entity;if(e==null||e.OwnerId!=db.CurrentSpaceId)throw new InvalidOperationException(HgpText.T("Nguồn khác không gian hiện tại.","Source is outside the current space."));
                     bool hasCenter=true;Point3d center;try{var ex=e.GeometricExtents;center=new Point3d((ex.MinPoint.X+ex.MaxPoint.X)/2,(ex.MinPoint.Y+ex.MaxPoint.Y)/2,0);}catch{hasCenter=false;var block=e as BlockReference;center=block==null?Point3d.Origin:block.Position;}
                     string name=e.Layer;if(e is DBText)name=((DBText)e).TextString;else if(e is MText)name=((MText)e).Contents;
                     string lp=m.LengthProperty;
@@ -26,12 +26,12 @@ namespace HNL.HGP {
             return src;
         }
         internal static void Run(Document doc,bool dark=true,double? initialScale=null){
-            var db=doc.Database;var ed=doc.Editor;int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException("Cần UNDO đầy đủ, không có nhóm UNDO đang mở.");
+            var db=doc.Database;var ed=doc.Editor;int ctl=Convert.ToInt32(CadApp.GetSystemVariable("UNDOCTL"),CultureInfo.InvariantCulture);if((ctl&1)==0||(ctl&2)!=0||(ctl&8)!=0)throw new InvalidOperationException(HgpText.T("Cần UNDO đầy đủ, không có nhóm UNDO đang mở.","Full UNDO required with no open UNDO group."));
             var memory=configs.GetValue(db,_=>new ConfigMemory());var config=memory.Config.Clone();if(initialScale.HasValue)config.Set("*GEOMSCALEFACTOR*",initialScale.Value);
             var implied=ed.SelectImplied();var ids=(implied.Status==PromptStatus.OK&&implied.Value!=null?implied.Value.GetObjectIds():new ObjectId[0]).Distinct().ToList();TktNativeWindow w;List<TktSource> src;List<string> styles;
             while(true){
                 ids.RemoveAll(id=>id.IsNull||!id.IsValid||id.IsErased||id.Database!=db);src=ReadSource(db,ids,out styles);w=new TktNativeWindow(src,dark,styles,config);CadApp.ShowModalWindow(w);
-                if(w.SelectionAction==0)break;config=w.WorkingConfig;memory.Config=config.Clone();var sel=ed.GetSelection(new PromptSelectionOptions{MessageForAdding=w.SelectionAction<0?"\nChọn đối tượng cần bỏ: ":"\nQuét chọn đối tượng: "});if(sel.Status!=PromptStatus.OK||sel.Value==null)continue;if(w.SelectionAction==2)ids.Clear();var picked=new HashSet<ObjectId>(sel.Value.GetObjectIds());if(w.SelectionAction<0)ids.RemoveAll(picked.Contains);else{var existing=new HashSet<ObjectId>(ids);foreach(var id in sel.Value.GetObjectIds())if(existing.Add(id))ids.Add(id);}
+                if(w.SelectionAction==0)break;config=w.WorkingConfig;memory.Config=config.Clone();var sel=ed.GetSelection(new PromptSelectionOptions{MessageForAdding=w.SelectionAction<0?HgpText.T("\nChọn đối tượng cần bỏ: ","\nSelect objects to remove: "):HgpText.T("\nQuét chọn đối tượng: ","\nSelect objects: ")});if(sel.Status!=PromptStatus.OK||sel.Value==null)continue;if(w.SelectionAction==2)ids.Clear();var picked=new HashSet<ObjectId>(sel.Value.GetObjectIds());if(w.SelectionAction<0)ids.RemoveAll(picked.Contains);else{var existing=new HashSet<ObjectId>(ids);foreach(var id in sel.Value.GetObjectIds())if(existing.Add(id))ids.Add(id);}
             }
             if(w.Confirmed||w.BlockTableRequested||w.AnnotationRequested!=0||w.ExcelRequested)memory.Config=w.WorkingConfig;
             if(w.ExcelRequested){NativeExcelCad.Run(doc);return;}TktTablePlan plan=w.Plan;BlockAnnotationWindow annotation=null;TagSample tagSample=null;
@@ -40,18 +40,18 @@ namespace HNL.HGP {
                 if(!src.Any(r=>!string.IsNullOrWhiteSpace(r.BlockName)&&r.Attributes.Length>0)){var picked=NativeTagCad.SelectSample(doc);if(picked==null)return;external=ReadSource(db,new[]{picked.Source},out styles).Single();}
                 while(true){var blockWindow=new BlockTableWindow(src,dark,btConfig,external);CadApp.ShowModalWindow(blockWindow);if(blockWindow.SavedConfig!=null){btConfig=blockWindow.SavedConfig;memory.Config=btConfig.Clone();}
                     if(blockWindow.SampleRequested){var picked=NativeTagCad.SelectSample(doc);if(picked!=null)external=ReadSource(db,new[]{picked.Source},out styles).Single();continue;}
-                    if(blockWindow.RescanRequested){var sel=ed.GetSelection(new PromptSelectionOptions{MessageForAdding="\nQuét chọn Block Attribute: "},new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"INSERT")}));if(sel.Status==PromptStatus.OK&&sel.Value!=null){ids=sel.Value.GetObjectIds().Distinct().ToList();src=ReadSource(db,ids,out styles);}continue;}
+                    if(blockWindow.RescanRequested){var sel=ed.GetSelection(new PromptSelectionOptions{MessageForAdding=HgpText.T("\nQuét chọn Block Attribute: ","\nSelect block attributes: ")},new SelectionFilter(new[]{new TypedValue((int)DxfCode.Start,"INSERT")}));if(sel.Status==PromptStatus.OK&&sel.Value!=null){ids=sel.Value.GetObjectIds().Distinct().ToList();src=ReadSource(db,ids,out styles);}continue;}
                     if(!blockWindow.Confirmed||blockWindow.Plan==null)return;plan=blockWindow.Plan;break;}
             }
             else if(w.AnnotationRequested!=0){if(w.AnnotationRequested==2){tagSample=NativeTagCad.SelectSample(doc);if(tagSample==null)return;}annotation=new BlockAnnotationWindow(src,w,tagSample==null?null:tagSample.Attributes,tagSample==null?"":tagSample.Name,dark);CadApp.ShowModalWindow(annotation);if(annotation.SavedConfig!=null)memory.Config=annotation.SavedConfig;if(!annotation.Confirmed||annotation.Plan==null)return;if(!annotation.UseSample)tagSample=null;plan=annotation.Plan;}
             else if(!w.Confirmed||plan==null)return;
-            var pos=ed.GetPoint("\nChọn vị trí bảng: ");if(pos.Status!=PromptStatus.OK)return;
-            var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);List<string> freshStyles;var fresh=ReadSource(db,ids,out freshStyles);if(!TktSnapshot.Same(src,fresh))throw new InvalidOperationException("Nguồn đã thay đổi sau xem trước; chạy lại.");
+            var pos=ed.GetPoint(HgpText.T("\nChọn vị trí bảng: ","\nChoose table position: "));if(pos.Status!=PromptStatus.OK)return;
+            var point=pos.Value.TransformBy(ed.CurrentUserCoordinateSystem);List<string> freshStyles;var fresh=ReadSource(db,ids,out freshStyles);if(!TktSnapshot.Same(src,fresh))throw new InvalidOperationException(HgpText.T("Nguồn đã thay đổi sau xem trước; chạy lại.","Source changed after preview. Run again."));
             // All generated annotations, style, table and Fields share one transaction; original entities untouched.
             using(var tr=db.TransactionManager.StartTransaction()){
-                foreach(var id in ids)if(id.IsNull||!id.IsValid||id.IsErased||id.Database!=db)throw new InvalidOperationException("Nguồn đã thay đổi; tạo lại bản xem trước.");
+                foreach(var id in ids)if(id.IsNull||!id.IsValid||id.IsErased||id.Database!=db)throw new InvalidOperationException(HgpText.T("Nguồn đã thay đổi; tạo lại bản xem trước.","Source changed. Rebuild preview."));
                 var space=(BlockTableRecord)tr.GetObject(db.CurrentSpaceId,OpenMode.ForWrite);
-                var styleTable=(TextStyleTable)tr.GetObject(db.TextStyleTableId,OpenMode.ForRead);if(!styleTable.Has(w.StyleName))throw new InvalidOperationException("Kiểu chữ đã đổi; chọn lại.");ObjectId textStyle=styleTable[w.StyleName];
+                var styleTable=(TextStyleTable)tr.GetObject(db.TextStyleTableId,OpenMode.ForRead);if(!styleTable.Has(w.StyleName))throw new InvalidOperationException(HgpText.T("Kiểu chữ đã đổi; chọn lại.","Text style changed. Select again."));ObjectId textStyle=styleTable[w.StyleName];
                 var names=new Dictionary<string,ObjectId>(StringComparer.Ordinal);Dictionary<string,Dictionary<string,ObjectId>> tagRefs=null;if(annotation!=null)tagRefs=NativeTagCad.Create(db,tr,space,src.ToArray(),annotation.AnnotationColumns,plan,annotation.FieldPlan,tagSample,point,w.ObjectHeight,textStyle);else if(plan.RowKeys!=null){var byKey=src.ToDictionary(x=>x.Key,StringComparer.Ordinal);for(int i=0;i<plan.RowKeys.Length;i++){var row=byKey[plan.RowKeys[i]];if(row.IsText)continue;using(var note=new MText()){note.SetDatabaseDefaults(db);note.TextStyleId=textStyle;note.TextHeight=w.ObjectHeight;note.Attachment=AttachmentPoint.MiddleCenter;note.Location=row.HasCenter?new Point3d(row.X,row.Y,0):point;note.Width=0;note.Contents=EscapeMText(plan.Names[i]);space.AppendEntity(note);tr.AddNewlyCreatedDBObject(note,true);names.Add(row.Key,note.ObjectId);}}}
                 ObjectId styleId;
                 using(var style=new TableStyle()){style.SetTextStyle(textStyle,7);style.SetTextHeight(w.TableHeight,7);style.SetAlignment(CellAlignment.MiddleCenter,7);var dict=(DBDictionary)tr.GetObject(db.TableStyleDictionaryId,OpenMode.ForRead);string styleName=TktResourceNames.Next("TKT_STYLE_V101_",name=>dict.Contains(name));styleId=style.PostTableStyleToDatabase(db,styleName);tr.AddNewlyCreatedDBObject(style,true);}
@@ -62,7 +62,7 @@ namespace HNL.HGP {
                     FitTable(db,table,plan,h,textStyle);table.GenerateLayout();
                 }tr.Commit();
             }
-            ed.Regen();ed.WriteMessage("\nHGP TKT C# TEST: đã tạo bảng riêng.");
+            ed.Regen();ed.WriteMessage(HgpText.T("\nHGP TKT C# TEST: đã tạo bảng riêng.","\nHGP TKT C# TEST: separate table created."));
         }
         static string EscapeMText(string s){return (s??"").Replace("\\","\\\\").Replace("{","\\{").Replace("}","\\}").Replace("\r","").Replace("\n","\\P");}
         static string TextReference(ObjectId id){return "%<\\AcObjProp Object(%<\\_ObjId "+unchecked((ulong)id.OldIdPtr.ToInt64()).ToString(CultureInfo.InvariantCulture)+">%).TextString>%";}
@@ -76,7 +76,7 @@ namespace HNL.HGP {
         static void WriteCell(Database db,Transaction tr,Table table,int r,int c,TktCell cell){
             if(cell.Field==null){table.Cells[r,c].TextString=cell.Text;return;}
             using(var field=new Field(cell.Field)){
-                db.AddDBObject(field);tr.AddNewlyCreatedDBObject(field,true);table.SetFieldId(r,c,field.ObjectId);if(table.FieldId(r,c)!=field.ObjectId)throw new InvalidOperationException("Field ô bảng không khớp.");field.Evaluate((int)FieldEvaluationContext.Preview,db);if(field.EvaluationStatus.Status!=FieldEvaluationStatus.Success)throw new InvalidOperationException("Không xác minh được Field tại ô "+(r+1)+":"+(c+1));
+                db.AddDBObject(field);tr.AddNewlyCreatedDBObject(field,true);table.SetFieldId(r,c,field.ObjectId);if(table.FieldId(r,c)!=field.ObjectId)throw new InvalidOperationException(HgpText.T("Field ô bảng không khớp.","Table-cell field mismatch."));field.Evaluate((int)FieldEvaluationContext.Preview,db);if(field.EvaluationStatus.Status!=FieldEvaluationStatus.Success)throw new InvalidOperationException(HgpText.T("Không xác minh được Field tại ô ","Unable to verify field in cell ")+(r+1)+":"+(c+1));
             }
         }
     }

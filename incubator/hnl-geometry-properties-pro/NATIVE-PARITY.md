@@ -24,3 +24,5 @@ The independent C# TEST build excludes the Payload implementation and legacy dis
 0.1.29 restores BT92_ApplyTag behavior via native sample TAG/value and target selectors: direct mapping, formula append, enable column, default custom header. Original 18 commands retained; live CAD acceptance pending.
 
 0.1.30: tùy chọn lệnh gốc native-only được lưu riêng; không đăng ký tên trần. HGP chỉ đề nghị chuyển khi AutoCAD báo UnknownCommand, xác nhận rõ rồi mới gửi đúng HGP_ alias trong DWG gốc đang idle. Có thể không đề nghị nếu resolver đang dùng một lệnh khác hoặc không xác minh được trạng thái; đây là giới hạn an toàn. CI kiểm tra policy/chọn từng mục/lưu, không chứng minh thứ tự lệnh AutoCAD, cần nghiệm thu theo NATIVE-READ-ME.md.
+
+0.1.31: tính năng ngôn ngữ bao phủ chuỗi đã kiểm kê trên 13 màn/bridge và core. Không dịch dữ liệu cột/tên bản vẽ được lưu, tên lệnh hoặc keyword CAD. Cần thử thực tế các hộp thoại CAD bản cài VI/EN, chuỗi lỗi SDK/Excel do hệ thống cung cấp không tự dịch. Bốn nhóm lệnh chính được thu gọn mặc định, giữ đủ alias.

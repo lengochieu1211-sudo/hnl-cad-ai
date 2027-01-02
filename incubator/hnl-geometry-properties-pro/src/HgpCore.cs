@@ -7,6 +7,16 @@ using System.Security.Cryptography;
 using System.Text;
 namespace HNL.HGP
 {
+    public static class HgpText {
+        static readonly string LanguagePath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HNL","GeometryPropertiesPro","language-v1.txt");
+        static HgpText(){English=Load(LanguagePath);}
+        public static void SavePreference(bool english){Save(LanguagePath,english);Set(english);}
+        public static bool English{get;private set;}
+        public static string T(string vietnamese,string english){return English?english:vietnamese;}
+        public static void Set(bool english){English=english;}
+        public static bool Load(string path){try{return File.Exists(path)&&new FileInfo(path).Length<8&&File.ReadAllText(path)=="en";}catch{return false;}}
+        public static void Save(string path,bool english){Directory.CreateDirectory(Path.GetDirectoryName(path));var tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";try{File.WriteAllText(tmp,english?"en":"vi",new UTF8Encoding(false));if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);}finally{if(File.Exists(tmp))File.Delete(tmp);}}
+    }
     public sealed class MeasureRow
     {
         public readonly string Handle,Kind;
@@ -23,17 +33,17 @@ namespace HNL.HGP
     public static class Geometry
     {
         public static Totals Calculate(IEnumerable<MeasureRow> rows,double k){
-            if(double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException("Hệ số phải dương.");
+            if(double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException(HgpText.T("Hệ số phải dương.","Scale factor must be positive."));
             double area=0,len=0,vol=0;int count=0,none=0,skip=0;
             foreach(var r in rows.GroupBy(x=>x.Handle).Select(x=>x.First())){
                 if(!r.Included){skip++;continue;}count++;if(!r.Area.HasValue&&!r.Length.HasValue&&!r.Volume.HasValue)none++;
                 area+=r.Area??0;len+=r.Length??0;vol+=r.Volume??0;
             }
             double s=area*k*k,l=len*k,v=vol*k*k*k;
-            if(double.IsNaN(s)||double.IsInfinity(s)||double.IsNaN(l)||double.IsInfinity(l)||double.IsNaN(v)||double.IsInfinity(v))throw new ArgumentException("Kết quả ngoài phạm vi số.");
+            if(double.IsNaN(s)||double.IsInfinity(s)||double.IsNaN(l)||double.IsInfinity(l)||double.IsNaN(v)||double.IsInfinity(v))throw new ArgumentException(HgpText.T("Kết quả ngoài phạm vi số.","Result is outside numeric range."));
             return new Totals(count,none,skip,s,l,v);
         }
-        public static double ParseScale(string value){double k;string s=(value??"").Trim();if(s.Contains(".")&&s.Contains(","))throw new ArgumentException("Không dùng dấu hàng nghìn.");if(!double.TryParse(s.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out k)||double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException("Hệ số phải dương.");return k;}
+        public static double ParseScale(string value){double k;string s=(value??"").Trim();if(s.Contains(".")&&s.Contains(","))throw new ArgumentException(HgpText.T("Không dùng dấu hàng nghìn.","Do not use thousands separators."));if(!double.TryParse(s.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out k)||double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException(HgpText.T("Hệ số phải dương.","Scale factor must be positive."));return k;}
         public static string Display(double x){return x.ToString("F4",CultureInfo.InvariantCulture);}
     }
     // These choices are requests for fallback, not registrations in the CAD command stack.
@@ -62,10 +72,10 @@ namespace HNL.HGP
         public const string Scope="\r\n;; HGP isolated invocation - no definition of c:TKT.\r\n(defun HGP_V101_RUN_3BFC0008 (scale / hgp:key hgp:pair hgp:vars d_chr d_str d_text *AP_SETTINGSLIST* *AP_SORTCONTEXT* *AP_SORTRETURNSTATE* *BLKCUSTCOLCOUNT* *BLKCUSTLBLLIST* *BLKCUSTTAGLIST* *BLKCUSTVALLIST* *BLKDISABLEDCUSTOM* *BLKHDRCD* *BLKHDRDT* *BLKHDRSTT* *BLKHDRTEN* *BLKHDRTT* *BLKROWORDER* *BLKSELECTEDORDERIDX* *BLKSHOWCD* *BLKSHOWDT* *BLKSHOWSTT* *BLKSHOWTEN* *BLKSHOWTT* *BLKTAGCD* *BLKTAGDT* *BLKTAGSTT* *BLKTAGTEN* *BLKTAGTT* *BLKTEMPLATENAME* *BTAVAILABLEIDX* *BTAVAILABLETAGS* *BTAVAILABLEVALS* *BTCUSTCOLCOUNT* *BTCUSTEXPRLIST* *BTCUSTLBLLIST* *BTCUSTMODELIST* *BTCUSTTAGLIST* *BTDISABLEDCUSTOM* *BTEXPRATTRS* *BTEXPRPOS* *BTEXPRTEXT* *BTFORMULAERROR* *BTHDRCD* *BTHDRDT* *BTHDRSTT* *BTHDRTEN* *BTHDRTT* *BTMAPTARGETIDX* *BTPREVIEWCOLCOUNT* *BTPREVIEWERRORCOUNT* *BTPREVIEWFIRSTERROR* *BTPREVIEWHIDDENROWS* *BTPREVIEWLINES* *BTPREVIEWMAXROWS* *BTPREVIEWPAGE* *BTPREVIEWSUMMARY* *BTROWORDER* *BTSELECTEDORDERIDX* *BTSHOWCD* *BTSHOWDT* *BTSHOWSTT* *BTSHOWTEN* *BTSHOWTT* *BTSORTK1* *BTSORTK2* *BTSORTK3* *BTSORTO1* *BTSORTO2* *BTSORTO3* *BTSTARTNUM* *BTTAGCD* *BTTAGDT* *BTTAGSTT* *BTTAGTEN* *BTTAGTT* *BTTEMPLATENAME* *BTUSEEXACTBLOCK* *CD* *CHIEUDAI* *CHIEU_DAI* *CUST* *CUSTCOLCOUNT* *DIENTICH* *DIEN_TICH* *DISABLEDCUSTOM* *DT* *GEOMSCALEFACTOR* *GRPLAYER* *ISEXPANDED* *LAYASCOLUMN* *LAYASPREFIX* *LINKDATATOTBL* *MODELIST* *OBJTEXTHEIGHT* *PREFIXSTR* *ROWORDER* *SHOW* *SORTK1* *SORTK2* *SORTK3* *SORTO1* *SORTO2* *SORTO3* *STARTNUM* *STT* *SUFFIXSTR* *TBLCUSTCOLCOUNT* *TBLCUSTLBLLIST* *TBLCUSTVALLIST* *TBLDISABLEDCUSTOM* *TBLHDRCD* *TBLHDRDT* *TBLHDRSTT* *TBLHDRTEN* *TBLHDRTT* *TBLROWORDER* *TBLSELECTEDORDERIDX* *TBLSHOWCD* *TBLSHOWDT* *TBLSHOWSTT* *TBLSHOWTEN* *TBLSHOWTT* *TBLTEXTHEIGHT* *TEN* *TEXTSTYLEIDX* *THETICH* *THE_TICH* *TT* *USEBLOCKATT* *USEEXACTBLOCK*)\r\n  (setq hgp:vars '(*AP_SETTINGSLIST* *AP_SORTCONTEXT* *AP_SORTRETURNSTATE* *BLKCUSTCOLCOUNT* *BLKCUSTLBLLIST* *BLKCUSTTAGLIST* *BLKCUSTVALLIST* *BLKDISABLEDCUSTOM* *BLKHDRCD* *BLKHDRDT* *BLKHDRSTT* *BLKHDRTEN* *BLKHDRTT* *BLKROWORDER* *BLKSELECTEDORDERIDX* *BLKSHOWCD* *BLKSHOWDT* *BLKSHOWSTT* *BLKSHOWTEN* *BLKSHOWTT* *BLKTAGCD* *BLKTAGDT* *BLKTAGSTT* *BLKTAGTEN* *BLKTAGTT* *BLKTEMPLATENAME* *BTAVAILABLEIDX* *BTAVAILABLETAGS* *BTAVAILABLEVALS* *BTCUSTCOLCOUNT* *BTCUSTEXPRLIST* *BTCUSTLBLLIST* *BTCUSTMODELIST* *BTCUSTTAGLIST* *BTDISABLEDCUSTOM* *BTEXPRATTRS* *BTEXPRPOS* *BTEXPRTEXT* *BTFORMULAERROR* *BTHDRCD* *BTHDRDT* *BTHDRSTT* *BTHDRTEN* *BTHDRTT* *BTMAPTARGETIDX* *BTPREVIEWCOLCOUNT* *BTPREVIEWERRORCOUNT* *BTPREVIEWFIRSTERROR* *BTPREVIEWHIDDENROWS* *BTPREVIEWLINES* *BTPREVIEWMAXROWS* *BTPREVIEWPAGE* *BTPREVIEWSUMMARY* *BTROWORDER* *BTSELECTEDORDERIDX* *BTSHOWCD* *BTSHOWDT* *BTSHOWSTT* *BTSHOWTEN* *BTSHOWTT* *BTSORTK1* *BTSORTK2* *BTSORTK3* *BTSORTO1* *BTSORTO2* *BTSORTO3* *BTSTARTNUM* *BTTAGCD* *BTTAGDT* *BTTAGSTT* *BTTAGTEN* *BTTAGTT* *BTTEMPLATENAME* *BTUSEEXACTBLOCK* *CD* *CHIEUDAI* *CHIEU_DAI* *CUST* *CUSTCOLCOUNT* *DIENTICH* *DIEN_TICH* *DISABLEDCUSTOM* *DT* *GEOMSCALEFACTOR* *GRPLAYER* *ISEXPANDED* *LAYASCOLUMN* *LAYASPREFIX* *LINKDATATOTBL* *MODELIST* *OBJTEXTHEIGHT* *PREFIXSTR* *ROWORDER* *SHOW* *SORTK1* *SORTK2* *SORTK3* *SORTO1* *SORTO2* *SORTO3* *STARTNUM* *STT* *SUFFIXSTR* *TBLCUSTCOLCOUNT* *TBLCUSTLBLLIST* *TBLCUSTVALLIST* *TBLDISABLEDCUSTOM* *TBLHDRCD* *TBLHDRDT* *TBLHDRSTT* *TBLHDRTEN* *TBLHDRTT* *TBLROWORDER* *TBLSELECTEDORDERIDX* *TBLSHOWCD* *TBLSHOWDT* *TBLSHOWSTT* *TBLSHOWTEN* *TBLSHOWTT* *TBLTEXTHEIGHT* *TEN* *TEXTSTYLEIDX* *THETICH* *THE_TICH* *TT* *USEBLOCKATT* *USEEXACTBLOCK*))\r\n  (if (boundp '*HGP_V101_STATE_3BFC0008*) (foreach hgp:pair *HGP_V101_STATE_3BFC0008* (set (car hgp:pair) (cdr hgp:pair))))\r\n  (setq *GeomScaleFactor* scale *IsExpanded* T)\r\n  (HGP_V101_BODY_3BFC0008)\r\n  (setq *HGP_V101_STATE_3BFC0008* (mapcar '(lambda (hgp:key) (cons hgp:key (eval hgp:key))) hgp:vars))\r\n  (princ))\r\n";
         public static string Sha(byte[] bytes){using(var s=SHA256.Create())return BitConverter.ToString(s.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();}
         public static byte[] Transform(byte[] source,string expectedSha){
-            if(!string.Equals(Sha(source),expectedSha,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("LISP gốc sai SHA256. Không thực thi.");
+            if(!string.Equals(Sha(source),expectedSha,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException(HgpText.T("LISP gốc sai SHA256. Không thực thi.","Original LISP SHA256 mismatch. Not executed."));
             var utf=new UTF8Encoding(false,true);string t=utf.GetString(source);
             int i=t.IndexOf(OldDeclaration,StringComparison.Ordinal);
-            if(i<0||i!=t.LastIndexOf(OldDeclaration,StringComparison.Ordinal))throw new InvalidOperationException("Điểm vào TKT không đúng bản đã duyệt.");
+            if(i<0||i!=t.LastIndexOf(OldDeclaration,StringComparison.Ordinal))throw new InvalidOperationException(HgpText.T("Điểm vào TKT không đúng bản đã duyệt.","TKT entry point does not match approved version."));
             return utf.GetBytes(t.Substring(0,i)+NewDeclaration+t.Substring(i+OldDeclaration.Length)+Scope);
         }
         public sealed class Module
@@ -74,7 +84,7 @@ namespace HNL.HGP
             public Module(string key,string origin,string exec,string ns,string[] commands){Key=key;OriginalSha=origin;ExecSha=exec;Namespace=ns;Commands=commands;}
             public string OriginalFile{get{return "HGP_"+Key+"_ORIGINAL.lsp";}}
             public string ExecFile{get{return "HGP_"+Key+"_EXEC.lsp";}}
-            public string Call(string command){if(!Commands.Contains(command,StringComparer.Ordinal))throw new ArgumentException("Lệnh không hợp lệ.");return Key=="TKT_V101"?Namespace:Namespace+":CMD_"+command;}
+            public string Call(string command){if(!Commands.Contains(command,StringComparer.Ordinal))throw new ArgumentException(HgpText.T("Lệnh không hợp lệ.","Invalid command."));return Key=="TKT_V101"?Namespace:Namespace+":CMD_"+command;}
         }
         public static readonly Module[] Modules={
             new Module("TKT_V101","3bfc0008b138aeff573285a133918f60bb977b22a9e1d5feae2db58003a063bf","13a36629edb4d99965e8c1a3b3a348163db51cc94c2d5449ce9fe3d7ff0a530a","HGP_V101_RUN_3BFC0008",new[]{"TKT"}),
@@ -86,8 +96,8 @@ namespace HNL.HGP
         public static Module Resolve(string command){return Modules.Single(m=>m.Commands.Contains(command,StringComparer.Ordinal));}
         public static string VerifyInstalled(string resources,string command="TKT"){
             Module m=Resolve(command);var source=Path.Combine(resources,m.OriginalFile);var exec=Path.Combine(resources,m.ExecFile);
-            if(!File.Exists(source)||!File.Exists(exec))throw new InvalidOperationException("Thiếu payload "+m.Key+"; cài lại từ ZIP riêng đã xác minh.");
-            if(Sha(File.ReadAllBytes(source))!=m.OriginalSha||Sha(File.ReadAllBytes(exec))!=m.ExecSha)throw new InvalidOperationException("Payload "+m.Key+" sai SHA256. Không thực thi.");
+            if(!File.Exists(source)||!File.Exists(exec))throw new InvalidOperationException(HgpText.T("Thiếu payload ","Missing payload ")+m.Key+HgpText.T("; cài lại từ ZIP riêng đã xác minh.","; reinstall from verified private ZIP."));
+            if(Sha(File.ReadAllBytes(source))!=m.OriginalSha||Sha(File.ReadAllBytes(exec))!=m.ExecSha)throw new InvalidOperationException("Payload "+m.Key+HgpText.T(" sai SHA256. Không thực thi."," SHA256 mismatch. Not executed."));
             return exec;
         }
     }

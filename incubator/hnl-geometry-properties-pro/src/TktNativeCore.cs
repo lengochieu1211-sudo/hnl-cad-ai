@@ -15,22 +15,22 @@ namespace HNL.HGP {
     public static class TktFormula {
         static bool Number(string text,out double n){text=(text??"").Trim().Replace(',','.');return double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out n)&&!double.IsNaN(n)&&!double.IsInfinity(n);}
         public static FormulaResult Compute(string expression,IEnumerable<FormulaAttribute> attrs,bool link,bool syntaxOnly=false){
-            var p=new Parser(expression,attrs,link,syntaxOnly);double v=p.Expression(0);p.Space();if(p.Pos!=p.Text.Length)throw new FormatException("Ký tự dư trong công thức.");
+            var p=new Parser(expression,attrs,link,syntaxOnly);double v=p.Expression(0);p.Space();if(p.Pos!=p.Text.Length)throw new FormatException(HgpText.T("Ký tự dư trong công thức.","Extra characters in formula."));
             return new FormulaResult(v,link?"%<\\AcExpr "+p.Code+" \\f \"%lu2%pr4\">%":null);
         }
         sealed class Parser {
             internal readonly string Text;internal int Pos;internal readonly StringBuilder Code=new StringBuilder();readonly Dictionary<string,FormulaAttribute> attrs;readonly bool link,syntaxOnly;int tokens;
-            internal Parser(string text,IEnumerable<FormulaAttribute> list,bool link,bool syntaxOnly){Text=text??"";if(Text.Trim().Length==0||Text.Length>4096)throw new FormatException("Công thức trống hoặc quá dài.");attrs=new Dictionary<string,FormulaAttribute>(StringComparer.OrdinalIgnoreCase);foreach(var item in list){if(item.Tag.Length>0&&!attrs.ContainsKey(item.Tag))attrs.Add(item.Tag,item);}this.link=link;this.syntaxOnly=syntaxOnly;}
+            internal Parser(string text,IEnumerable<FormulaAttribute> list,bool link,bool syntaxOnly){Text=text??"";if(Text.Trim().Length==0||Text.Length>4096)throw new FormatException(HgpText.T("Công thức trống hoặc quá dài.","Formula is empty or too long."));attrs=new Dictionary<string,FormulaAttribute>(StringComparer.OrdinalIgnoreCase);foreach(var item in list){if(item.Tag.Length>0&&!attrs.ContainsKey(item.Tag))attrs.Add(item.Tag,item);}this.link=link;this.syntaxOnly=syntaxOnly;}
             internal void Space(){while(Pos<Text.Length&&(Text[Pos]==' '||Text[Pos]=='\t')){Pos++;Code.Append(' ');}}
             char Peek(){Space();return Pos<Text.Length?Text[Pos]:'\0';}
             bool Take(char c){if(Peek()!=c)return false;Pos++;Code.Append(c);return true;}
-            static double Finite(double x){if(double.IsNaN(x)||double.IsInfinity(x))throw new ArithmeticException("Kết quả ngoài phạm vi.");return x;}
+            static double Finite(double x){if(double.IsNaN(x)||double.IsInfinity(x))throw new ArithmeticException(HgpText.T("Kết quả ngoài phạm vi.","Result out of range."));return x;}
             internal double Expression(int depth){double v=Term(depth);while(true){if(Take('+'))v=Finite(v+Term(depth));else if(Take('-'))v=Finite(v-Term(depth));else return v;}}
             double Term(int depth){double v=Factor(depth);while(true){if(Take('*'))v=Finite(v*Factor(depth));else if(Take('/')){double r=Factor(depth);if(Math.Abs(r)<=1e-12){if(!syntaxOnly)throw new DivideByZeroException("Chia cho 0.");v=0;}else v=Finite(v/r);}else return v;}}
-            double Factor(int depth){if(depth>64||++tokens>2048)throw new FormatException("Công thức quá phức tạp.");if(Take('+'))return Factor(depth+1);if(Take('-'))return -Factor(depth+1);
-                if(Take('(')){double n=Expression(depth+1);if(!Take(')'))throw new FormatException("Thiếu ngoặc đóng.");return n;}
-                if(Peek()=='['){int start=++Pos;while(Pos<Text.Length&&Text[Pos]!=']')Pos++;if(Pos==Text.Length)throw new FormatException("Thiếu dấu ] trong TAG.");string tag=Text.Substring(start,Pos-start).Trim();Pos++;FormulaAttribute a;if(!attrs.TryGetValue(tag,out a))throw new FormatException("Không tìm thấy TAG ["+tag+"].");double n;if(!Number(a.Text,out n))throw new FormatException("TAG ["+tag+"] không phải số.");if(link){if(a.ObjectId==0)throw new FormatException("TAG chưa có ObjectId.");Code.Append("%<\\AcObjProp Object(%<\\_ObjId ").Append(a.ObjectId.ToString(CultureInfo.InvariantCulture)).Append(">%).TextString>%");}return n;}
-                int s=Pos;while(Pos<Text.Length&&((Text[Pos]>='0'&&Text[Pos]<='9')||Text[Pos]=='.'||Text[Pos]==','))Pos++;if(s==Pos)throw new FormatException("Thiếu toán hạng hoặc ký tự không hợp lệ.");string literal=Text.Substring(s,Pos-s);double x;if(!Number(literal,out x))throw new FormatException("Số không hợp lệ.");Code.Append(literal.Replace(',','.'));return x;
+            double Factor(int depth){if(depth>64||++tokens>2048)throw new FormatException(HgpText.T("Công thức quá phức tạp.","Formula is too complex."));if(Take('+'))return Factor(depth+1);if(Take('-'))return -Factor(depth+1);
+                if(Take('(')){double n=Expression(depth+1);if(!Take(')'))throw new FormatException(HgpText.T("Thiếu ngoặc đóng.","Missing closing parenthesis."));return n;}
+                if(Peek()=='['){int start=++Pos;while(Pos<Text.Length&&Text[Pos]!=']')Pos++;if(Pos==Text.Length)throw new FormatException(HgpText.T("Thiếu dấu ] trong TAG.","Missing closing bracket in TAG."));string tag=Text.Substring(start,Pos-start).Trim();Pos++;FormulaAttribute a;if(!attrs.TryGetValue(tag,out a))throw new FormatException(HgpText.T("Không tìm thấy TAG [","TAG not found [")+tag+"].");double n;if(!Number(a.Text,out n))throw new FormatException("TAG ["+tag+HgpText.T("] không phải số.","] is not numeric."));if(link){if(a.ObjectId==0)throw new FormatException(HgpText.T("TAG chưa có ObjectId.","TAG has no ObjectId."));Code.Append("%<\\AcObjProp Object(%<\\_ObjId ").Append(a.ObjectId.ToString(CultureInfo.InvariantCulture)).Append(">%).TextString>%");}return n;}
+                int s=Pos;while(Pos<Text.Length&&((Text[Pos]>='0'&&Text[Pos]<='9')||Text[Pos]=='.'||Text[Pos]==','))Pos++;if(s==Pos)throw new FormatException(HgpText.T("Thiếu toán hạng hoặc ký tự không hợp lệ.","Missing operand or invalid character."));string literal=Text.Substring(s,Pos-s);double x;if(!Number(literal,out x))throw new FormatException(HgpText.T("Số không hợp lệ.","Invalid number."));Code.Append(literal.Replace(',','.'));return x;
             }
         }
     }
@@ -39,8 +39,8 @@ namespace HNL.HGP {
         public TktSortRow(string key,string layer,double x,double y,object[] values){if(double.IsNaN(x)||double.IsNaN(y)||double.IsInfinity(x)||double.IsInfinity(y))throw new ArgumentException("Invalid coordinates.");Key=key;Layer=layer??"";X=x;Y=y;Values=values;}
     }
     public static class TktResourceNames {
-        public static string Next(string prefix,Func<string,bool> exists){if(string.IsNullOrWhiteSpace(prefix)||exists==null)throw new ArgumentException("Tiền tố tài nguyên không hợp lệ.");for(int i=1;i<=1000000;i++){string name=prefix+i.ToString(CultureInfo.InvariantCulture);if(!exists(name))return name;}throw new InvalidOperationException("Không tìm được tên tài nguyên trống.");}
-        public static string BlockPrefix(IEnumerable<string> ids){var a=ids.Where(x=>x!="LAYER").ToArray();if(a.Length==0||a.Any(x=>!TktTable.ColumnIds.Contains(x))||a.Distinct().Count()!=a.Length)throw new ArgumentException("Cột ký hiệu không hợp lệ.");return "AP_BLK_V101_"+string.Concat(a)+"_";}
+        public static string Next(string prefix,Func<string,bool> exists){if(string.IsNullOrWhiteSpace(prefix)||exists==null)throw new ArgumentException(HgpText.T("Tiền tố tài nguyên không hợp lệ.","Invalid resource prefix."));for(int i=1;i<=1000000;i++){string name=prefix+i.ToString(CultureInfo.InvariantCulture);if(!exists(name))return name;}throw new InvalidOperationException(HgpText.T("Không tìm được tên tài nguyên trống.","No unused resource name found."));}
+        public static string BlockPrefix(IEnumerable<string> ids){var a=ids.Where(x=>x!="LAYER").ToArray();if(a.Length==0||a.Any(x=>!TktTable.ColumnIds.Contains(x))||a.Distinct().Count()!=a.Length)throw new ArgumentException(HgpText.T("Cột ký hiệu không hợp lệ.","Invalid annotation column."));return "AP_BLK_V101_"+string.Concat(a)+"_";}
     }
     public sealed class TktSortKey {public readonly int Index;public readonly bool Descending;public TktSortKey(int i,bool down){Index=i;Descending=down;}}
     public static class TktSort {
@@ -54,7 +54,7 @@ namespace HNL.HGP {
         static bool Numeric(object v,out double n){n=0;if(v is double||v is int||v is long||v is float||v is decimal){n=Convert.ToDouble(v,CultureInfo.InvariantCulture);return !double.IsNaN(n)&&!double.IsInfinity(n);}string s=v as string;return s!=null&&double.TryParse(s.Trim().Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out n)&&!double.IsNaN(n)&&!double.IsInfinity(n);}
         public static int Compare(object a,object b){double n,m;bool an=Numeric(a,out n),bn=Numeric(b,out m);if(an&&bn)return n.CompareTo(m);if(an!=bn)return an?-1:1;return Natural(Convert.ToString(a,CultureInfo.InvariantCulture),Convert.ToString(b,CultureInfo.InvariantCulture));}
         public static TktSortRow[] Sort(IEnumerable<TktSortRow> rows,IEnumerable<TktSortKey> keys,bool groupLayer){
-            var a=rows.ToArray();var k=keys.Take(4).ToArray();if(k.Length>3)throw new ArgumentException("Tối đa 3 cấp sắp xếp.");
+            var a=rows.ToArray();var k=keys.Take(4).ToArray();if(k.Length>3)throw new ArgumentException(HgpText.T("Tối đa 3 cấp sắp xếp.","Maximum 3 sort levels."));
             if(k.Length==0)return Nearest(a,groupLayer);
             if(k.Any(x=>x.Index<0||a.Any(r=>r.Values==null||x.Index>=r.Values.Length)))throw new ArgumentException("Sort key unavailable.");
             var indexed=a.Select((r,i)=>Tuple.Create(r,i)).ToList();
@@ -62,7 +62,7 @@ namespace HNL.HGP {
             return indexed.Select(x=>x.Item1).ToArray();
         }
         static TktSortRow[] Nearest(TktSortRow[] a,bool grouped){
-            if(a.Length>10000)throw new ArgumentException("Tập quá lớn cho gần nhất; chọn khóa sắp xếp.");
+            if(a.Length>10000)throw new ArgumentException(HgpText.T("Tập quá lớn cho gần nhất; chọn khóa sắp xếp.","Selection is too large for nearest sort; choose sort keys."));
             var indexed=a.Select((r,i)=>Tuple.Create(r,i));var result=new List<TktSortRow>();
             foreach(var group in indexed.GroupBy(x=>grouped?x.Item1.Layer:"ALL",StringComparer.Ordinal).OrderBy(x=>x.Key,StringComparer.Ordinal)){
                 var list=group.OrderByDescending(x=>x.Item1.Y).ThenBy(x=>x.Item1.X).ThenBy(x=>x.Item2).ToList();
@@ -94,17 +94,17 @@ namespace HNL.HGP {
     }
     public static class TktTable {
         public static readonly string[] ColumnIds={"STT","TEN","DT","CD","TT","LAYER","CUST1","CUST2","CUST3","CUST4","CUST5"};
-        static string Num(double d){if(double.IsNaN(d)||double.IsInfinity(d))throw new ArgumentException("Kết quả ngoài phạm vi.");return d.ToString("F4",CultureInfo.InvariantCulture);}
-        static string Factor(double d){if(double.IsNaN(d)||double.IsInfinity(d)||d<=0)throw new ArgumentException("Hệ số không hợp lệ.");if(d<1e-20||d>1e20)throw new ArgumentException("Hệ số ngoài giới hạn Field.");return d.ToString("0.####################",CultureInfo.InvariantCulture);}
-        static string Ref(ulong id,string prop){if(id==0)throw new ArgumentException("ObjectId không hợp lệ.");return "%<\\AcObjProp Object(%<\\_ObjId "+id.ToString(CultureInfo.InvariantCulture)+">%)."+prop+">%";}
+        static string Num(double d){if(double.IsNaN(d)||double.IsInfinity(d))throw new ArgumentException(HgpText.T("Kết quả ngoài phạm vi.","Result out of range."));return d.ToString("F4",CultureInfo.InvariantCulture);}
+        static string Factor(double d){if(double.IsNaN(d)||double.IsInfinity(d)||d<=0)throw new ArgumentException(HgpText.T("Hệ số không hợp lệ.","Invalid scale factor."));if(d<1e-20||d>1e20)throw new ArgumentException(HgpText.T("Hệ số ngoài giới hạn Field.","Scale factor outside field limits."));return d.ToString("0.####################",CultureInfo.InvariantCulture);}
+        static string Ref(ulong id,string prop){if(id==0)throw new ArgumentException(HgpText.T("ObjectId không hợp lệ.","Invalid ObjectId."));return "%<\\AcObjProp Object(%<\\_ObjId "+id.ToString(CultureInfo.InvariantCulture)+">%)."+prop+">%";}
         static TktCell Quantity(TktSource row,string prop,double? value,double scale,bool link){if(!value.HasValue)return new TktCell("");string text=Num(value.Value*scale);if(!link)return new TktCell(text);string fld=Ref(row.ObjectId,prop);return new TktCell(text,fld.Substring(0,fld.Length-2)+" \\f \"%lu2%ct8["+Factor(scale)+"]\">%");}
         static FormulaAttribute Find(TktSource r,string tag){return r.Attributes.FirstOrDefault(a=>string.Equals(a.Tag,tag.Trim(),StringComparison.OrdinalIgnoreCase));}
         static TktCell Custom(TktSource r,TktColumn c,bool link){if(c.Formula){var v=TktFormula.Compute(c.Custom,r.Attributes,link);return new TktCell(Num(v.Value),v.Field);}if(c.Tag.Length==0)return new TktCell(c.Custom);var a=Find(r,c.Tag);return a==null?new TktCell(""):new TktCell(a.Text,link?Ref(a.ObjectId,"TextString"):null);}
         public static TktTablePlan Build(IEnumerable<TktSource> source,IEnumerable<TktColumn> columns,double k,int start,string prefix,string suffix,bool groupLayer,IEnumerable<TktSortKey> keys,bool linked,IEnumerable<TktColumn> fullColumns=null,bool layerPrefix=false){
-            if(start<1||double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException("Hệ số và số bắt đầu phải dương.");
-            var cols=columns.ToArray();if(cols.Length==0||cols.Length>11||cols.Any(c=>!ColumnIds.Contains(c.Id)||string.IsNullOrWhiteSpace(c.Header))||cols.Select(c=>c.Id).Distinct().Count()!=cols.Length)throw new ArgumentException("Cột không hợp lệ hoặc trùng.");
-            var src=source.GroupBy(r=>r.Key,StringComparer.Ordinal).Select(g=>g.First()).ToArray();if(src.Length==0)throw new ArgumentException("Chưa chọn đối tượng.");
-            if(src.Length>10000||linked&&src.Length*cols.Length>15000)throw new ArgumentException("Quá nhiều ô Field; chia phạm vi để tránh treo CAD.");
+            if(start<1||double.IsNaN(k)||double.IsInfinity(k)||k<=0)throw new ArgumentException(HgpText.T("Hệ số và số bắt đầu phải dương.","Scale factor and starting number must be positive."));
+            var cols=columns.ToArray();if(cols.Length==0||cols.Length>11||cols.Any(c=>!ColumnIds.Contains(c.Id)||string.IsNullOrWhiteSpace(c.Header))||cols.Select(c=>c.Id).Distinct().Count()!=cols.Length)throw new ArgumentException(HgpText.T("Cột không hợp lệ hoặc trùng.","Invalid or duplicate columns."));
+            var src=source.GroupBy(r=>r.Key,StringComparer.Ordinal).Select(g=>g.First()).ToArray();if(src.Length==0)throw new ArgumentException(HgpText.T("Chưa chọn đối tượng.","No objects selected."));
+            if(src.Length>10000||linked&&src.Length*cols.Length>15000)throw new ArgumentException(HgpText.T("Quá nhiều ô Field; chia phạm vi để tránh treo CAD.","Too many field cells. Divide the scope to avoid CAD freezing."));
             double sk=k*k,vk=k*k*k;Factor(k);Factor(sk);Factor(vk);
             var indexed=src.ToDictionary(r=>r.Key,StringComparer.Ordinal);var allCols=(fullColumns??cols).ToArray();
             var sortKeys=keys.ToArray();var needed=new HashSet<int>(sortKeys.Select(s=>s.Index));
