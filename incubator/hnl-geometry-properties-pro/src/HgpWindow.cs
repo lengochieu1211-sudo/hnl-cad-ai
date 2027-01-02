@@ -13,7 +13,7 @@ namespace HNL.HGP
 {
     public static class BuildInfo
     {
-        public const string Version="v0.1.46 TEST";
+        public const string Version="v0.1.47 TEST";
         public static readonly string Stamp=Read();
         static string Read(){foreach(AssemblyDescriptionAttribute a in typeof(BuildInfo).Assembly.GetCustomAttributes(typeof(AssemblyDescriptionAttribute),false)){string s=a.Description??"";DateTime d;if(s.StartsWith("HGP_BUILD:",StringComparison.Ordinal)&&DateTime.TryParseExact(s.Substring(10),"dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out d))return d.ToString("dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture);}return "--/--/---- --:--";}
         public static string Title{get{return "HNL Geometry Properties Pro • "+Stamp;}}
@@ -33,7 +33,7 @@ namespace HNL.HGP
 #if !HGP_NATIVE_ONLY
         readonly CheckBox nativeTrial;
 #endif
-        readonly Button stop,gear;readonly Grid contentGrid;readonly TextBox precision;readonly ComboBox skinSelector,modeSelector;readonly SolidColorBrush selectorHover=B("#323941");readonly HgpPreferences preferences;readonly TextBlock area,length,volume,count,status,settingsStatus;
+        readonly Button stop,gear;readonly Grid contentGrid;readonly TextBox precision;readonly ComboBox skinSelector,modeSelector;readonly HgpPreferences preferences;readonly TextBlock area,length,volume,count,status,settingsStatus;
         readonly Button legacy,ca,cl,cv,all;readonly Dictionary<string,Border> groupContents=new Dictionary<string,Border>();readonly Dictionary<string,Path> groupArrows=new Dictionary<string,Path>();readonly StackPanel additionalGroups;readonly Button groupToggle,tktToggle;bool groupView;readonly Dictionary<string,Button> groupHeaders=new Dictionary<string,Button>();readonly Dictionary<bool,Button> languageButtons=new Dictionary<bool,Button>();
 #if HGP_NATIVE_ONLY
         readonly Dictionary<string,CheckBox> shortcutBoxes=new Dictionary<string,CheckBox>();readonly TextBlock shortcutStatus;bool updatingShortcuts;
@@ -68,7 +68,7 @@ namespace HNL.HGP
             var language=new StackPanel{Orientation=Orientation.Horizontal};langPanel.Item2.Children.Add(language);
             foreach(bool english in new[]{false,true}){bool choice=english;var lang=Button(english?"English":"Tiếng Việt",HgpText.English==english);lang.MinWidth=110;lang.Click+=(sender,args)=>{if(HgpText.English==choice)return;try{preferences.SaveLanguage?.Invoke(choice);HgpText.Set(choice);Exit(HgpAction.Reopen);}catch{System.Windows.MessageBox.Show(HgpText.T("Không lưu được ngôn ngữ.","Unable to save language."),"HGP");}};language.Children.Add(lang);languageButtons[choice]=lang;}
             var appearance=Panel(HgpText.T("Giao diện","Appearance"));settingsBody.Children.Add(appearance.Item1);
-            var selectorTheme=new HgpDialogTheme(preferences.Dark,Fg,Field,InputBorder,selectorHover);
+            var selectorTheme=new HgpDialogTheme(preferences.Dark);
             skinSelector=selectorTheme.Combo(HgpSkins.Names.Select(k=>k=="Cổ điển"?HgpText.T("Cổ điển","Classic"):k).ToArray());
             modeSelector=selectorTheme.Combo(HgpText.T("Theo AutoCAD","Follow AutoCAD"),HgpText.T("Tối","Dark"),HgpText.T("Sáng","Light"));
             skinSelector.SelectedIndex=Math.Max(0,Array.IndexOf(HgpSkins.Names,preferences.Skin));modeSelector.SelectedIndex=preferences.ThemeMode=="dark"?1:preferences.ThemeMode=="light"?2:0;
@@ -157,7 +157,8 @@ namespace HNL.HGP
         public bool PayloadReady{get;private set;}public bool LegacyEnabled{get{return legacy.IsEnabled;}}
         string Number(double value){return value.ToString("F"+preferences.Precision,CultureInfo.InvariantCulture).Replace('.',preferences.Decimal);}
         void ApplyTheme(bool dark){
-            preferences.Dark=dark;HgpSkins.Current=preferences.Skin;var colors=HgpSkins.Resolve(preferences.Skin,dark);Change(Bg,colors[0],colors[1]);Change(Card,colors[2],colors[3]);Change(CardBorder,colors[6]);Change(Fg,dark?"#F1F5F9":"#172033");Change(Muted,dark?"#AEB8C4":"#64748B");Change(Field,colors[4],colors[5]);Change(InputBorder,colors[7]);Change(selectorHover,colors[8]);Change(Accent,dark?"#38BDF8":"#0284C7");Change(ActionText,dark?"#0B1118":"#FFFFFF");Change(NavSoft,dark?"#233B4A":"#DCEFF8");
+            preferences.Dark=dark;HgpSkins.Current=preferences.Skin;var colors=HgpSkins.Resolve(preferences.Skin,dark);Change(Bg,colors[0],colors[1]);Change(Card,colors[2],colors[3]);Change(CardBorder,colors[6]);Change(Fg,dark?"#F1F5F9":"#172033");Change(Muted,dark?"#AEB8C4":"#64748B");Change(Field,colors[4],colors[5]);Change(InputBorder,colors[7]);Change(Accent,dark?"#38BDF8":"#0284C7");Change(ActionText,dark?"#0B1118":"#FFFFFF");Change(NavSoft,dark?"#233B4A":"#DCEFF8");
+            foreach(var selector in new[]{skinSelector,modeSelector}){var style=new HgpDialogTheme(dark).Combo();selector.Template=style.Template;selector.ItemContainerStyle=style.ItemContainerStyle;selector.Background=style.Background;selector.Foreground=style.Foreground;}
         }
         void PersistAppearance(){try{preferences.SaveAppearance?.Invoke(preferences.Skin,preferences.ThemeMode);}catch{settingsStatus.Text=HgpText.T("Không lưu được giao diện.","Unable to save appearance.");settingsStatus.Visibility=Visibility.Visible;}}
         UIElement AppearanceRow(string label,ComboBox c){var row=new DockPanel{Margin=new Thickness(0,3,0,3)};var text=new TextBlock{Text=label,Width=180,Foreground=Muted,VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(text,Dock.Left);row.Children.Add(text);row.Children.Add(c);return row;}
