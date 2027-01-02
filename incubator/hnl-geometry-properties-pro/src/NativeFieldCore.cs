@@ -59,4 +59,14 @@ namespace HNL.HGP
             return new LinkedSelection(result.OrderBy(x=>x,StringComparer.Ordinal).ToArray(),outside.Count,rejected,missing);
         }
     }
+    public enum PostPicksetAction { Skip, Keep, Reapply }
+    public static class PostPicksetPolicy {
+        public static PostPicksetAction Check<T>(IEnumerable<T> expected,IEnumerable<T> actual,bool sameDocument,bool idle,bool untouched,bool valid,bool pickfirst){
+            if(!sameDocument||!idle||!untouched||!valid||!pickfirst)return PostPicksetAction.Skip;
+            var target=new HashSet<T>(expected);var current=new HashSet<T>(actual);
+            if(target.Count==0)return PostPicksetAction.Skip;
+            if(current.SetEquals(target))return PostPicksetAction.Keep;
+            return current.Count==0?PostPicksetAction.Reapply:PostPicksetAction.Skip;
+        }
+    }
 }

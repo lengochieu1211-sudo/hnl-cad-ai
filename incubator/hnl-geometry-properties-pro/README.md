@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.59 TEST
+# HNL Geometry Properties Pro — 0.1.60 TEST
 
 Current delivery: standalone native C# AutoCAD extension with HCF installer icon and WPF dockable palette. No LISP files/runtime required in the native-only setup. Original supplied LISP files are kept privately for parity comparison, never published here.
 

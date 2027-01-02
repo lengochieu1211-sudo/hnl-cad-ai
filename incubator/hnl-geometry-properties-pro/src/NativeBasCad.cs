@@ -110,12 +110,72 @@ namespace HNL.HGP {
         }
         // Autodesk's UsePickSet without Redraw clears the selection at command end.
         // Read back before reporting success; leave PICKFIRST unchanged as in the original.
-        static void ApplySelection(Editor ed,IEnumerable<ObjectId> output){
-            var expected=new HashSet<ObjectId>(output);ed.SetImpliedSelection(expected.ToArray());
+        // The final result is applied once more only after the matching command actually
+        // finishes. Readback while a Modal command is active is not a host acceptance test.
+        sealed class PostSelection {
+            readonly Document doc;readonly Database db;readonly ObjectId space;readonly ObjectId[] expected;
+            readonly HashSet<ObjectId> expectedSet;DateTime expires=DateTime.UtcNow.AddSeconds(5);
+            bool ended,disposed;
+            public PostSelection(Document d,ObjectId[] ids){doc=d;db=d.Database;space=db.CurrentSpaceId;expected=ids;expectedSet=new HashSet<ObjectId>(ids);}
+            static bool Route(string name){name=(name??"").TrimStart('_','.').ToUpperInvariant();return name=="HGP"||new[]{"HGP_","HGP_NATIVE_"}.Any(prefix=>new[]{"BAS","BASC","HNLATTSEL","HNLSEL"}.Any(route=>name==prefix+route));}
+            static bool IdleNow(){return Convert.ToInt32(CadApp.GetSystemVariable("CMDACTIVE"),CultureInfo.InvariantCulture)==0;}
+            public void Arm(){try{doc.CommandEnded+=Ended;doc.CommandWillStart+=CancelCommand;doc.CommandCancelled+=CancelCommand;doc.CommandFailed+=CancelCommand;doc.LispWillStart+=CancelLisp;CadApp.DocumentManager.DocumentToBeDeactivated+=CancelDocument;CadApp.DocumentManager.DocumentToBeDestroyed+=CancelDocument;CadApp.Idle+=OnIdle;}catch{Dispose();throw;}}
+            void Ended(object sender,CommandEventArgs e){
+                if(disposed)return;if(!Route(e.GlobalCommandName)){Dispose();return;}
+                if(ended){Dispose();return;}ended=true;expires=DateTime.UtcNow.AddSeconds(2);
+                // Only track changes after command completion. Any new idle selection is
+                // conservatively treated as user intent; never overwrite it.
+                try{doc.ImpliedSelectionChanged+=Changed;}catch{Dispose();}
+            }
+            void Changed(object sender,EventArgs e){try{if(ended&&IdleNow()){Dispose();doc.Editor.WriteMessage(HgpText.T("\nBAS/BASC: tập chọn đã thay đổi sau lệnh; không ghi đè.","\nBAS/BASC: selection changed after command; not overwritten."));}}catch{Dispose();}}
+            void CancelCommand(object sender,CommandEventArgs e){Dispose();}
+            void CancelLisp(object sender,LispWillStartEventArgs e){Dispose();}
+            void CancelDocument(object sender,DocumentCollectionEventArgs e){if(ReferenceEquals(e.Document,doc))Dispose();}
+            public void Dispose(){if(disposed)return;disposed=true;if(ReferenceEquals(post,this))post=null;
+                try{doc.CommandEnded-=Ended;doc.CommandWillStart-=CancelCommand;doc.CommandCancelled-=CancelCommand;doc.CommandFailed-=CancelCommand;doc.LispWillStart-=CancelLisp;doc.ImpliedSelectionChanged-=Changed;}catch{}
+                try{CadApp.DocumentManager.DocumentToBeDeactivated-=CancelDocument;CadApp.DocumentManager.DocumentToBeDestroyed-=CancelDocument;CadApp.Idle-=OnIdle;}catch{}
+            }
+            void OnIdle(object sender,EventArgs e){
+                if(disposed)return;
+                try{
+                    if(DateTime.UtcNow>expires||!ReferenceEquals(doc,CadApp.DocumentManager.MdiActiveDocument)){Dispose();return;}
+                    if(!ended||!IdleNow())return;
+                    // No future callback/retry may override a later user selection.
+                    Dispose();
+                    if(db.CurrentSpaceId!=space||Convert.ToInt32(CadApp.GetSystemVariable("PICKFIRST"),CultureInfo.InvariantCulture)!=1)return;
+                    using(doc.LockDocument()){
+                        bool valid=true;
+                        using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
+                            foreach(var id in expected){
+                                if(id.IsNull||!id.IsValid||id.IsErased||id.Database!=db){valid=false;break;}
+                                var ent=tr.GetObject(id,OpenMode.ForRead,false) as Entity;
+                                if(ent==null||ent.OwnerId!=space){valid=false;break;}
+                            }tr.Commit();
+                        }
+                        if(!valid){doc.Editor.WriteMessage(HgpText.T("\nBAS/BASC: đối tượng đã thay đổi; không chọn lại.","\nBAS/BASC: objects changed; not reselecting."));return;}
+                        var ed=doc.Editor;var actual=ReadPickset(ed);
+                        var action=PostPicksetPolicy.Check(expectedSet,actual,true,true,true,true,true);
+                        if(action==PostPicksetAction.Skip){if(actual.Count>0)ed.SetImpliedSelection(actual.ToArray());ed.WriteMessage(HgpText.T("\nBAS/BASC: tập chọn mới khác kết quả; giữ tập chọn mới.","\nBAS/BASC: new selection differs; retaining it."));return;}
+                        // SelectImplied can consume the pickset. Reapply even when the
+                        // readback was exact, then check again and restore it once.
+                        ed.SetImpliedSelection(expected);
+                        var confirmed=ReadPickset(ed);
+                        if(confirmed.SetEquals(expectedSet)){ed.SetImpliedSelection(expected);ed.WriteMessage(HgpText.T("\nBAS/BASC: xác minh tập chọn sau khi kết thúc lệnh: ","\nBAS/BASC: verified selection after command completion: ")+confirmed.Count+".");}
+                        else{if(confirmed.Count==0)ed.SetImpliedSelection(expected);else ed.SetImpliedSelection(confirmed.ToArray());ed.WriteMessage(HgpText.T("\nBAS/BASC: chưa xác minh được tập chọn sau lệnh (cần ","\nBAS/BASC: post-command selection unverified (expected ")+expected.Length+HgpText.T(", thực tế ",", actual ")+confirmed.Count+").");}
+                    }
+                }catch(System.Exception ex){Dispose();try{doc.Editor.WriteMessage(HgpText.T("\nBAS/BASC: kiểm tra tập chọn sau lệnh thất bại: ","\nBAS/BASC: post-command selection check failed: ")+ex.Message);}catch{}}
+            }
+        }
+        static PostSelection post;
+        static HashSet<ObjectId> ReadPickset(Editor ed){var check=ed.SelectImplied();return new HashSet<ObjectId>(check.Status==PromptStatus.OK&&check.Value!=null?check.Value.GetObjectIds():new ObjectId[0]);}
+        static void ApplySelection(Document doc,IEnumerable<ObjectId> output){
+            if(post!=null)post.Dispose();
+            var ed=doc.Editor;var expected=new HashSet<ObjectId>(output);var ids=expected.ToArray();ed.SetImpliedSelection(ids);
             if(Convert.ToInt32(CadApp.GetSystemVariable("PICKFIRST"),CultureInfo.InvariantCulture)==0){ed.WriteMessage(HgpText.T("\nPICKFIRST = 0; bật PICKFIRST = 1 để dùng tập chọn.","\nPICKFIRST = 0; set PICKFIRST = 1 to reuse selection."));return;}
-            var check=ed.SelectImplied();var actual=new HashSet<ObjectId>(check.Status==PromptStatus.OK&&check.Value!=null?check.Value.GetObjectIds():new ObjectId[0]);
-            if(!actual.SetEquals(expected))throw new InvalidOperationException(HgpText.T("Tập chọn AutoCAD không khớp: cần ","AutoCAD pickset mismatch: expected ")+expected.Count+HgpText.T(", thực tế ",", actual ")+actual.Count+HgpText.T("; khôi phục tập chọn trước.","; restoring prior selection."));
-            ed.WriteMessage(HgpText.T("\nĐã xác minh tập chọn PICKFIRST: ","\nVerified PICKFIRST selection: ")+actual.Count+".");
+            var actual=ReadPickset(ed);
+            if(actual.Count>0&&!actual.SetEquals(expected))throw new InvalidOperationException(HgpText.T("Tập chọn AutoCAD không khớp: cần ","AutoCAD pickset mismatch: expected ")+expected.Count+HgpText.T(", thực tế ",", actual ")+actual.Count+HgpText.T("; khôi phục tập chọn trước.","; restoring prior selection."));
+            ed.SetImpliedSelection(ids);
+            if(expected.Count>0){post=new PostSelection(doc,ids);post.Arm();ed.WriteMessage(HgpText.T("\nBAS/BASC: tập chọn trong lệnh ","\nBAS/BASC: in-command selection ")+actual.Count+"/"+expected.Count+HgpText.T("; sẽ xác minh sau khi kết thúc lệnh.","; verifying again after command completion."));}
         }
         // BASC v1.2.1: first content Field of exactly one clicked table cell.
         // No whole-table roots, no XData fallback, never output any TABLE.
@@ -136,7 +196,7 @@ namespace HNL.HGP {
                     var table=(Table)tr.GetObject(tableId,OpenMode.ForRead,false);fieldId=FirstCellField(db,tr,table,row,col,out fieldMethod);tr.Commit();
                 }
                 ed.WriteMessage("\nBASC: Row="+(row+1)+"; Col="+(col+1)+" (1-based); #"+tableId.Handle+"; "+fieldMethod+(fieldId.IsNull?"":"; Field #"+fieldId.Handle)+".");
-                if(fieldId.IsNull){ApplySelection(ed,new ObjectId[0]);applied=true;ed.WriteMessage(HgpText.T("\nÔ không có Field nội dung đầu.","\nFirst cell content has no Field."));return;}
+                if(fieldId.IsNull){ApplySelection(doc,new ObjectId[0]);applied=true;ed.WriteMessage(HgpText.T("\nÔ không có Field nội dung đầu.","\nFirst cell content has no Field."));return;}
                 DxfFieldGraph graph=null;if(System.Windows.MessageBox.Show(HgpText.T("Kiểm tra sâu con trỏ Field bằng DXF tạm cục bộ?","Deeply audit field pointers using a temporary local DXF?"),"BASC C# TEST",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No)==System.Windows.MessageBoxResult.Yes)try{graph=NativeDxfSnapshot.Read(doc);}catch(System.Exception ex){ed.WriteMessage(HgpText.T("\nKhông đọc được DXF; tiếp tục đọc Field code và báo kết quả giới hạn: ","\nDXF unavailable; continuing with limited field-code results: ")+ex.Message);}
                 var output=new HashSet<ObjectId>();var outside=new HashSet<ObjectId>();int rejected=0,missing=0,failures=0;
                 using(var tr=db.TransactionManager.StartOpenCloseTransaction()){
@@ -144,7 +204,7 @@ namespace HNL.HGP {
                     var ix=Index(db,tr,true);var refs=Read(table,ix,tr,new[]{fieldId},false,graph,true,true,true);missing=refs.Missing;failures=refs.Failures+ix.Failures;
                     foreach(var source in refs.Ids){ObjectId parent;if(!ix.Parent.TryGetValue(source,out parent)||!LinkedSelectionPlanner.CellSourceAllowed(parent.ObjectClass.DxfName)){rejected++;continue;}if(ix.Active.Contains(parent))output.Add(parent);else outside.Add(parent);}tr.Commit();
                 }
-                ApplySelection(ed,output);applied=true;
+                ApplySelection(doc,output);applied=true;
                 ed.WriteMessage("\nBASC: "+HgpText.T("nguồn chọn ","selected sources ")+output.Count+"; "+HgpText.T("khác layout ","other layout ")+outside.Count+"; "+HgpText.T("loại ","excluded ")+rejected+"; "+HgpText.T("thiếu/lỗi ","missing/errors ")+(missing+failures)+".");
                 if(graph==null||missing+failures+rejected+outside.Count>0)ed.WriteMessage(HgpText.T("\nKết quả có thể thiếu liên kết; kiểm tra Field ô đã chọn.","\nLinks may be incomplete; inspect the selected cell field."));
                 
@@ -176,7 +236,7 @@ namespace HNL.HGP {
                         }
                     }tr.Commit();
                 }
-                if(valid==0)ed.WriteMessage(HgpText.T("\nKhông có Block ATT/TEXT/MTEXT hợp lệ trong không gian hiện tại.","\nNo valid attributed block/TEXT/MTEXT in the current space."));if(!diagnostics&&valid>0&&output.Count==valid)ed.WriteMessage(HgpText.T("\nKhông tìm thấy đối tượng liên kết mới; dùng HGP_BASD để xem chi tiết. Chọn Có khi kiểm tra DXF.","\nNo additional linked objects found; run HGP_BASD for diagnostics and choose Yes for the DXF audit."));if(!diagnostics&&tag!=null&&match==0)ed.WriteMessage(HgpText.T("\nKhông tìm thấy TAG; vẫn giữ đối tượng gốc.","\nTAG not found; original target objects remain selected."));if(!diagnostics&&valid>0){ApplySelection(ed,output);applied=true;}
+                if(valid==0)ed.WriteMessage(HgpText.T("\nKhông có Block ATT/TEXT/MTEXT hợp lệ trong không gian hiện tại.","\nNo valid attributed block/TEXT/MTEXT in the current space."));if(!diagnostics&&valid>0&&output.Count==valid)ed.WriteMessage(HgpText.T("\nKhông tìm thấy đối tượng liên kết mới; dùng HGP_BASD để xem chi tiết. Chọn Có khi kiểm tra DXF.","\nNo additional linked objects found; run HGP_BASD for diagnostics and choose Yes for the DXF audit."));if(!diagnostics&&tag!=null&&match==0)ed.WriteMessage(HgpText.T("\nKhông tìm thấy TAG; vẫn giữ đối tượng gốc.","\nTAG not found; original target objects remain selected."));if(!diagnostics&&valid>0){ApplySelection(doc,output);applied=true;}
                 ed.WriteMessage("\nHGP BAS C# TEST: "+HgpText.T("đối tượng gốc ","target objects ")+valid+HgpText.T("; đối tượng ","; objects ")+output.Count+"; ATT "+match+HgpText.T("; ATT có link ","; linked attributes ")+linked+"; Field INSERT "+blockFields+HgpText.T("; khác layout ","; other layout ")+outside.Count+"; unresolved "+miss+HgpText.T("; lỗi ","; errors ")+fail+HgpText.T("; cảnh báo API đã đối chiếu DXF ","; API warnings verified by DXF ")+warnings+HgpText.T("; loại ","; excluded ")+rejected+".");
                 ed.WriteMessage(graph==null?HgpText.T("\nC# TEST đọc Field code và XData; chưa chứng minh đủ mọi con trỏ DXF 331/97.","\nC# TEST reads field codes and XData; not all DXF 331/97 references are verified."):HgpText.T("\nĐã đọc bằng bản sao DXF tạm, kiểm tra đếm con trỏ 331/97 và Field con. Chưa nghiệm thu AutoCAD thực tế.","\nRead temporary DXF, counting 331/97 references and child fields. Live AutoCAD acceptance pending."));
             }finally{

@@ -17,6 +17,13 @@ static class Program {
     static void Reject(Action a,string text){bool fail=false;try{a();}catch(Exception){fail=true;}Require(fail,text);}
     [STAThread] static int Main(string[] args){
         HgpText.Set(false);
+        var expectedPickset=new[]{7,11};var emptyPickset=new int[0];
+        Require(PostPicksetPolicy.Check(expectedPickset,emptyPickset,true,true,true,true,true)==PostPicksetAction.Reapply,"post-command empty pickset reapply exactly once");
+        Require(PostPicksetPolicy.Check(expectedPickset,new[]{11,7},true,true,true,true,true)==PostPicksetAction.Keep,"post-command exact pickset");
+        Require(PostPicksetPolicy.Check(expectedPickset,new[]{9},true,true,true,true,true)==PostPicksetAction.Skip,"do not overwrite a new user pickset");
+        Require(PostPicksetPolicy.Check(emptyPickset,new[]{9},true,true,true,true,true)==PostPicksetAction.Skip,"empty result never clears future pickset");
+        for(int k=0;k<5;k++){var guards=new[]{true,true,true,true,true};guards[k]=false;Require(PostPicksetPolicy.Check(expectedPickset,emptyPickset,guards[0],guards[1],guards[2],guards[3],guards[4])==PostPicksetAction.Skip,"post-command guard "+k);}
+
         var rows=new[]{new MeasureRow("A","LWPOLYLINE",12000000,14000,null,true),new MeasureRow("B","CIRCLE",Math.PI*1000000,Math.PI*2000,null,true),new MeasureRow("C","3DSOLID",null,null,1000000000,true),new MeasureRow("D","TEXT",null,null,null,true),new MeasureRow("E","INVALID",null,null,null,false),new MeasureRow("A","LWPOLYLINE",12000000,14000,null,true)};
         var preciseSum=new QuantityAccumulator();preciseSum.Add(1e16);for(int i=0;i<1000;i++)preciseSum.Add(1);Require(preciseSum.Value==1e16+1000,"compensated accumulation preserves small quantities");var extreme=Geometry.Calculate(new[]{new MeasureRow("X","RECT",1e308,1e308,1e308,true),new MeasureRow("Y","RECT",1e308,1e308,1e308,true)},0.001);Require(!double.IsInfinity(extreme.S)&&Math.Abs(extreme.S/2e302-1)<1e-12&&Math.Abs(extreme.L/2e305-1)<1e-12&&Math.Abs(extreme.V/2e299-1)<1e-12,"scale before sum prevents premature raw overflow");Reject(()=>Geometry.Calculate(new[]{new MeasureRow("X","RECT",1e308,null,null,true)},10),"actual scaled overflow rejected");
         var z=Geometry.Calculate(rows,0.001);Require(z.Count==4&&z.WithoutNumbers==1&&z.Skipped==1,"selection/filter/dedupe");Require(Math.Abs(z.S-(12+Math.PI))<1e-10&&Math.Abs(z.L-(14+2*Math.PI))<1e-10&&Math.Abs(z.V-1)<1e-10,"TKT geometry unit powers");

@@ -58,3 +58,6 @@ BAS/BASC direct aliases and HGP palette wrapper use Modal/UsePickSet/Redraw for 
 
 ## 0.1.59 TEST
 TKT receives explicit measured HGP ObjectIds without PickFirst handoff; direct commands still use implied selection. Main workflow returns after per-action create/Excel/save/cancel; BTBL selection independent. Scoped source highlight cleanup and saved exact Block definition reuse, with source reselection and change-sample in annotation subwindow. Context-specific BLK sort UI shares original V101 TBL/BLK SortK/O, BTBL separate; .58 remaining-gap wording on independent BLK keys was mistaken. Generated STT default and explicit exact-sample mapping, clear warning when sample lacks STT. See AUDIT-0.1.59.md; no host acceptance claim.
+
+### 0.1.60 BAS/BASC user acceptance follow-up
+Actual AutoCAD: PICKFIRST=1; both direct HGP_BAS and HGP palette returned correct-looking count but no objects remained selected. One-shot managed post-command selection finalization with document/space/object validity and no override of a changed pickset. Native SDK/Core checks cannot establish real AutoCAD behavior. Verify F2 post-command line, highlighted handles and subsequent command reuse.
