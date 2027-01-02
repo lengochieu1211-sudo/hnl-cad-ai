@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.60 TEST
+# HNL Geometry Properties Pro — 0.1.61 TEST
 
 Current delivery: standalone native C# AutoCAD extension with HCF installer icon and WPF dockable palette. No LISP files/runtime required in the native-only setup. Original supplied LISP files are kept privately for parity comparison, never published here.
 
@@ -119,3 +119,6 @@ Tích hợp lệnh FIELDOBJECTS trong Mở rộng → Kiểm tra và quản lý 
 0.1.51 TEST: preserve original CFE repair mode validation and follow-up error-selection pass using same source selection. No broad repair expansion beyond verified original semantics.
 
 0.1.52 TEST: original Field Manager session options remembered per DWG, quick command does not overwrite CFM action set, CFS input validation and independent cancellation/selection preservation.
+
+### 0.1.61 TEST: Nhận diện AutoCAD khi cài
+Setup xác minh acad.exe và version qua HKLM/HKCU 32/64-bit, hiển thị các bản 2013–2027 và tự chọn .NET 8/10 khi rõ ràng. AutoCAD 2025 từ Update 1.4 (25.0.189), 2026 từ Update 1.2 (25.1.179) chọn .NET10. Nếu trạng thái không xác định hoặc nhiều bản cùng đời dùng khác .NET, kiểm tra thủ công; chỉ một runtime mỗi đời trong manifest. Có thể cài trước khi chưa có CAD. Sau cài, kiểm tra SHA256 manifest và 11 DLL với hash đóng trong EXE; cảnh báo bản HGP khác, không tự xóa.

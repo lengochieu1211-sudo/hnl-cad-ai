@@ -70,4 +70,87 @@ foreach($case in $cases){
  if(Test-Path $dest){throw 'Bundle remained after uninstall'}
  "PASS $($case.Name) / 9 manifest groups / 43 aliases / 11 DLL hashes / $(if($NativeOnly){'zero LISP, no legacy route and allow-listed HGP-only dispatch'}else{'10 payload hashes'}) / uninstall" | Add-Content $log
 }
+
+if($NativeOnly){
+ # Test the real installer and real registry API with synthetic PE version resources.
+ # These executable names are never launched; they exist only inside RUNNER_TEMP.
+ $fixtureRoot=Join-Path $env:RUNNER_TEMP 'hgp-cad-detect'
+ $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+ if(!(Test-Path $csc)){throw 'Fixture compiler missing'}
+ New-Item -ItemType Directory -Force $fixtureRoot | Out-Null
+ function Make-CadFixture([string]$label,[string]$version){
+  $dir=Join-Path $fixtureRoot $label; New-Item -ItemType Directory -Force $dir | Out-Null
+  $src=Join-Path $dir 'Fixture.cs'; $bin=Join-Path $dir 'acad.exe'
+  "[assembly:System.Reflection.AssemblyFileVersion(""$version"")] public static class Synthetic { public static void Main() {} }" | Set-Content $src
+  & $csc /nologo /target:exe "/out:$bin" $src
+  if($LASTEXITCODE -ne 0 -or (Get-Item $bin).VersionInfo.FileVersion -ne $version){throw "Synthetic PE version mismatch: $version"}
+  return $dir
+ }
+ $old25=Make-CadFixture 'old25' '25.0.188.0'
+ $new25=Make-CadFixture 'new25' '25.0.189.0'
+ $old26=Make-CadFixture 'old26' '25.1.178.0'
+ $new26=Make-CadFixture 'new26' '25.1.179.0'
+ $cad23=Make-CadFixture 'cad23' '24.2.51.0'
+ $cad13=Make-CadFixture 'cad13' '19.0.55.0'
+ $registrations=[Collections.Generic.List[object]]::new()
+ function Add-CadFixture([string]$hive,[string]$view,[string]$release,[string]$id,[string]$location){
+  $base=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]([Enum]::Parse([Microsoft.Win32.RegistryHive],$hive)),[Microsoft.Win32.RegistryView]([Enum]::Parse([Microsoft.Win32.RegistryView],$view)))
+  $path="SOFTWARE\Autodesk\AutoCAD\$release"
+  $parent=$base.OpenSubKey($path,$true)
+  $created=$null -eq $parent
+  if($parent){$parent.Dispose()}
+  $parent=$base.CreateSubKey($path)
+  if($parent.OpenSubKey($id)){throw 'Refuse pre-existing fixture registry key'}
+  $key=$parent.CreateSubKey($id);$key.SetValue('AcadLocation',$location);$key.Dispose();$parent.Dispose()
+  $registrations.Add(@{Base=$base;Path=$path;Id=$id;Created=$created})
+ }
+ function Clear-CadFixtures {
+  foreach($reg in @($registrations.ToArray())|Sort-Object -Property Created){
+   $key=$reg.Base.OpenSubKey($reg.Path,$true)
+   if($key){$key.DeleteSubKeyTree($reg.Id,$false);$empty=($key.SubKeyCount -eq 0 -and $key.ValueCount -eq 0);$key.Dispose();if($empty -and $reg.Created){$reg.Base.DeleteSubKey($reg.Path,$false)}}
+   $reg.Base.Dispose()
+  }
+  $registrations.Clear()
+ }
+ function Auto-Install([string]$name,[string]$expected,[bool]$deny=$false,[string]$manual=''){
+  $trace=Join-Path $fixtureRoot ($name+'.log')
+  $args=@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$trace+'"'))
+  if($manual){$args+=('/TASKS='+$manual)}
+  $proc=Start-Process -FilePath $Exe -ArgumentList $args -PassThru -Wait
+  if($deny){
+   if($proc.ExitCode -eq 0 -or (Test-Path $dest)){throw "Ambiguous install should stop: $name"}
+   "PASS CAD auto-detection refuses silent ambiguous runtime without explicit choice: $name" | Add-Content $log
+   return
+  }
+  if($proc.ExitCode -ne 0){throw "Auto-detection fixture install failed: $name exit $($proc.ExitCode)"}
+  $manifest=Join-Path $dest 'PackageContents.xml'
+  $reference=Join-Path $Root ('artifacts\manifests\PackageContents-'+$expected+'.xml')
+  if((Get-FileHash $manifest).Hash -ne (Get-FileHash $reference).Hash){throw "Auto-detected runtime wrong: $name"}
+  $contents=Get-Content -Raw $trace
+  if(([regex]::Matches($contents,'HGP verified installed SHA256:')).Count -ne 12){throw 'Installed manifest/DLL verification missing'}
+  if($name -eq 'threshold-mixed' -and ($contents -notmatch 'verified AutoCAD 2013' -or $contents -notmatch 'verified AutoCAD 2023')){throw 'Legacy installed release evidence missing'}
+  $un=@(Get-ChildItem $dest -Filter 'unins*.exe' -File)
+  $u=Start-Process -FilePath $un[0].FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+  if($u.ExitCode -ne 0 -or (Test-Path $dest)){throw 'Fixture uninstall failed'}
+  "PASS CAD auto-detection $name => $expected; manifest+11 DLL verified" | Add-Content $log
+ }
+ try{
+  Add-CadFixture 'LocalMachine' 'Registry64' 'R25.0' 'ACAD-HGPFIXTURE:409' $new25
+  Add-CadFixture 'CurrentUser' 'Registry32' 'R25.1' 'ACAD-HGPFIXTURE:409' $old26
+  Add-CadFixture 'LocalMachine' 'Registry32' 'R24.2' 'ACAD-HGPFIXTURE:409' $cad23
+  Add-CadFixture 'CurrentUser' 'Registry64' 'R19.0' 'ACAD-HGPFIXTURE:409' $cad13
+  Auto-Install 'threshold-mixed' '10-8'
+  Clear-CadFixtures
+  Add-CadFixture 'CurrentUser' 'Registry64' 'R25.0' 'ACAD-HGPFIXTURE:409' $old25
+  Add-CadFixture 'LocalMachine' 'Registry32' 'R25.1' 'ACAD-HGPFIXTURE:409' $new26
+  Auto-Install 'threshold-inverse' '8-10'
+  Add-CadFixture 'LocalMachine' 'Registry64' 'R25.0' 'ACAD-HGPFIXTURE2:409' $new25
+  Auto-Install 'same-year-conflict' '' $true
+  Auto-Install 'manual-conflict-override' '10-10' $false 'cad25net10,cad26net10'
+  Clear-CadFixtures
+  Add-CadFixture 'LocalMachine' 'Registry64' 'R25.0' 'ACAD-HGPFIXTURE:409' (Join-Path $fixtureRoot 'missing')
+  Auto-Install 'stale-registry' '' $true
+ }finally{Clear-CadFixtures}
+}
+
 Get-Content $log

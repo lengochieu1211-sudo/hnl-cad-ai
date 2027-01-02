@@ -3,9 +3,9 @@
 #else
 #define AppTitle "HNL Geometry Properties Pro TEST"
 #endif
-#define AppVer "0.1.60"
+#define AppVer "0.1.61"
 #ifndef SetupOutput
-#define SetupOutput "HNL_Geometry_Properties_Pro_0.1.60_TEST_Setup_x64"
+#define SetupOutput "HNL_Geometry_Properties_Pro_0.1.61_TEST_Setup_x64"
 #endif
 #ifndef BuildStamp
 #define BuildStamp "--/--/---- --:--"
@@ -15,7 +15,7 @@ AppId={{BB12D193-AB77-458B-8C97-EA30C01C5DA6}
 AppName={#AppTitle}
 AppVersion={#AppVer}
 AppPublisher=HNL Tool
-VersionInfoVersion=0.1.60.0
+VersionInfoVersion=0.1.61.0
 #ifdef NativeOnly
 VersionInfoDescription=HGP C# NATIVE TEST • {#BuildStamp}
 #else
@@ -24,6 +24,7 @@ VersionInfoDescription=HNL Geometry Properties Pro TEST • {#BuildStamp}
 DefaultDirName={commonpf}\Autodesk\ApplicationPlugins\HNL.GeometryPropertiesPro.bundle
 DisableDirPage=yes
 UsePreviousAppDir=no
+UsePreviousTasks=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
@@ -42,7 +43,7 @@ SetupLogging=yes
 UninstallDisplayIcon={app}\Assets\HNL-HGP.ico
 
 [Tasks]
-Name: "cad25net10"; Description: "AutoCAD 2025 Update 1.4 trở lên – .NET 10"; GroupDescription: "Chọn đúng bản cập nhật AutoCAD đang dùng (nếu có):"; Flags: unchecked
+Name: "cad25net10"; Description: "AutoCAD 2025 Update 1.4 trở lên – .NET 10"; GroupDescription: "Phiên bản .NET theo bản cập nhật AutoCAD (đã tự nhận diện nếu xác minh được):"; Flags: unchecked
 Name: "cad26net10"; Description: "AutoCAD 2026 Update 1.2 trở lên – .NET 10"; GroupDescription: "Chọn đúng bản cập nhật AutoCAD đang dùng (nếu có):"; Flags: unchecked
 
 [Files]
@@ -103,6 +104,200 @@ begin
   if Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq acad.exe" | find /I "acad.exe" >nul', '', SW_HIDE, ewWaitUntilTerminated, Code) then
     Result := (Code = 0) or (Code > 1);
 end;
+
+var
+  CadSummary: String;
+  CadState: array[0..14] of Integer; // 0 absent, 8/.NET8, 10/.NET10, 1 other confirmed, -1 unresolved/mixed
+  CadRegistry: array[0..14] of Boolean;
+  CadFound: array[0..14] of Boolean;
+  CadUnreadable: array[0..14] of Boolean;
+  ExplicitTasks: Boolean;
+
+function ReleaseFor(Year: Integer): String;
+begin
+  case Year of
+    2013: Result := 'R19.0';
+    2014: Result := 'R19.1';
+    2015: Result := 'R20.0';
+    2016: Result := 'R20.1';
+    2017: Result := 'R21.0';
+    2018: Result := 'R22.0';
+    2019: Result := 'R23.0';
+    2020: Result := 'R23.1';
+    2021: Result := 'R24.0';
+    2022: Result := 'R24.1';
+    2023: Result := 'R24.2';
+    2024: Result := 'R24.3';
+    2025: Result := 'R25.0';
+    2026: Result := 'R25.1';
+    2027: Result := 'R26.0';
+  else Result := '';
+  end;
+end;
+
+function ExplicitTaskParameter: Boolean;
+var I: Integer; Arg: String;
+begin
+  Result := False;
+  for I := 1 to ParamCount do begin
+    Arg := Uppercase(ParamStr(I));
+    if (Pos('/TASKS=',Arg)=1) or (Pos('/MERGETASKS=',Arg)=1) then begin Result := True; exit; end;
+  end;
+end;
+
+procedure InspectAcad(Year: Integer; ExePath: String; Seen: TStringList);
+var MS, LS: Cardinal; Release, Version, Runtime: String; Build, State, I, J: Integer;
+begin
+  I := Year - 2013;
+  // Registry can contain stale or untrusted paths; never inspect UNC/device paths.
+  if Length(ExePath)<3 then exit;
+  if (ExePath[2]<>':') or (ExePath[3]<>'\') then exit;
+  if not FileExists(ExePath) then exit;
+  for J := 0 to Seen.Count-1 do if CompareText(Seen[J],ExePath)=0 then exit;
+  Seen.Add(ExePath);
+  if not GetVersionNumbers(ExePath,MS,LS) then begin
+    CadUnreadable[I] := True;
+    Log('HGP CAD executable has no readable version: '+ExePath);
+    exit;
+  end;
+  Release := 'R'+IntToStr(MS div 65536)+'.'+IntToStr(MS mod 65536);
+  Build := LS div 65536;
+  Version := IntToStr(MS div 65536)+'.'+IntToStr(MS mod 65536)+'.'+IntToStr(Build)+'.'+IntToStr(LS mod 65536);
+  if (Release<>ReleaseFor(Year)) or (((Year=2025) or (Year=2026)) and (Build=0)) then begin
+    CadUnreadable[I] := True;
+    Log('HGP registry release mismatch: '+ExePath+' '+Version+' expected '+ReleaseFor(Year));
+    exit;
+  end;
+  CadFound[I] := True;
+  State := 1; Runtime := '';
+  if (Year=2025) or (Year=2026) then begin
+    State := 8;
+    if ((Year=2025) and (Build>=189)) or ((Year=2026) and (Build>=179)) then State := 10;
+    Runtime := ' – .NET '+IntToStr(State);
+  end;
+  if CadState[I]=0 then CadState[I] := State
+  else if CadState[I]<>State then CadState[I] := -1;
+  CadSummary := CadSummary+'AutoCAD '+IntToStr(Year)+'  ('+Version+')'+Runtime+#13#10+'  '+ExePath+#13#10;
+  Log('HGP verified AutoCAD '+IntToStr(Year)+' '+Version+Runtime+' at '+ExePath);
+end;
+
+procedure ScanRegistry(Year: Integer; RootKey: Integer; Seen: TStringList);
+var BaseKey, ProductKey, Location: String; Names: TArrayOfString; I: Integer;
+begin
+  BaseKey := 'SOFTWARE\Autodesk\AutoCAD\'+ReleaseFor(Year);
+  if not RegKeyExists(RootKey,BaseKey) then exit;
+  CadRegistry[Year-2013] := True;
+  if not RegGetSubkeyNames(RootKey,BaseKey,Names) then exit;
+  for I := 0 to GetArrayLength(Names)-1 do begin
+    ProductKey := BaseKey+'\'+Names[I];
+    if RegQueryStringValue(RootKey,ProductKey,'AcadLocation',Location) and (Trim(Location)<>'') then
+      InspectAcad(Year,AddBackslash(Trim(Location))+'acad.exe',Seen);
+    if RegQueryStringValue(RootKey,ProductKey,'InstallLocation',Location) and (Trim(Location)<>'') then
+      InspectAcad(Year,AddBackslash(Trim(Location))+'acad.exe',Seen);
+  end;
+end;
+
+procedure DetectCad;
+var Year,I: Integer; Seen: TStringList;
+begin
+  CadSummary := '';
+  for Year := 2013 to 2027 do begin
+    I := Year-2013;
+    Seen := TStringList.Create;
+    try
+      ScanRegistry(Year,HKLM64,Seen); ScanRegistry(Year,HKCU64,Seen);
+      ScanRegistry(Year,HKLM32,Seen); ScanRegistry(Year,HKCU32,Seen);
+      InspectAcad(Year,ExpandConstant('{commonpf}\Autodesk\AutoCAD ')+IntToStr(Year)+'\acad.exe',Seen);
+      if CadUnreadable[I] or (CadRegistry[I] and not CadFound[I]) then begin
+        CadState[I] := -1;
+        CadSummary := CadSummary+'AutoCAD '+IntToStr(Year)+': dấu cài đặt chưa xác minh được acad.exe / phiên bản.'+#13#10;
+      end;
+      if CadState[I]=-1 then
+        CadSummary := CadSummary+'  Cần kiểm tra thủ công; không tự phỏng đoán phiên bản .NET.'+#13#10;
+    finally Seen.Free; end;
+  end;
+  if CadSummary='' then CadSummary := 'Chưa phát hiện AutoCAD 2013–2027 có thể xác minh. Có thể cài trước plugin.';
+  Log('HGP CAD detection summary: '+CadSummary);
+end;
+
+function RuntimeChoiceSummary: String;
+begin
+  Result := 'AutoCAD 2025: .NET ';
+  if WizardIsTaskSelected('cad25net10') then Result := Result+'10' else Result := Result+'8';
+  Result := Result+#13#10+'AutoCAD 2026: .NET ';
+  if WizardIsTaskSelected('cad26net10') then Result := Result+'10' else Result := Result+'8';
+end;
+
+function RuntimeChoiceNeedsReview: Boolean;
+begin
+  Result :=
+    (CadState[12]=-1) or (CadState[13]=-1) or
+    ((CadState[12]=8) and WizardIsTaskSelected('cad25net10')) or
+    ((CadState[12]=10) and not WizardIsTaskSelected('cad25net10')) or
+    ((CadState[13]=8) and WizardIsTaskSelected('cad26net10')) or
+    ((CadState[13]=10) and not WizardIsTaskSelected('cad26net10'));
+end;
+
+procedure InitializeWizard;
+var Page: TWizardPage; Memo: TMemo; Tasks: String;
+begin
+  DetectCad;
+  ExplicitTasks := ExplicitTaskParameter;
+  if not ExplicitTasks then begin
+    if CadState[12]=10 then Tasks := 'cad25net10' else Tasks := '!cad25net10';
+    if CadState[13]=10 then Tasks := Tasks+',cad26net10' else Tasks := Tasks+',!cad26net10';
+    WizardSelectTasks(Tasks);
+  end;
+  Page := CreateCustomPage(wpWelcome,'AutoCAD trên máy','Nhận diện phiên bản cài đặt. Kiểm tra trước khi tiếp tục.');
+  Memo := TMemo.Create(Page);
+  Memo.Parent := Page.Surface; Memo.Width := Page.SurfaceWidth; Memo.Height := Page.SurfaceHeight;
+  Memo.ReadOnly := True; Memo.ScrollBars := ssVertical; Memo.WordWrap := True;
+  Memo.Text := CadSummary+#13#10+'HGP cài bộ plugin 2013–2027. AutoCAD 2025/2026 dùng đúng phiên bản .NET theo bản cập nhật. Có thể điều chỉnh ở bước tiếp theo.';
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var Msg: String;
+begin
+  Result := '';
+  if AcadRunning then begin Result := 'Đóng toàn bộ AutoCAD trước khi tiếp tục cài HGP.'; exit; end;
+  Log('HGP runtime choice: '+RuntimeChoiceSummary);
+  if RuntimeChoiceNeedsReview then begin
+    Msg := 'Có bản AutoCAD chưa xác minh được hoặc .NET được chọn khác bản nhận diện.'+#13#10+
+      RuntimeChoiceSummary+#13#10+#13#10+
+      'Cùng một đời AutoCAD chỉ dùng một bộ .NET trong manifest. Kiểm tra About của AutoCAD; không mở bản không tương thích. Tiếp tục theo lựa chọn này?';
+    if WizardSilent then begin
+      if not ExplicitTasks then Result := 'Cần chỉ định /TASKS hoặc kiểm tra bản cập nhật AutoCAD 2025/2026.';
+    end else if MsgBox(Msg,mbConfirmation,MB_YESNO)<>IDYES then Result := 'Hãy quay lại chọn đúng phiên bản .NET.';
+  end;
+end;
+
+procedure VerifyInstalledFile(Path,Hash: String);
+begin
+  if not FileExists(Path) then RaiseException('HGP: thiếu tệp đã cài '+Path);
+  if CompareText(GetSHA256OfFile(Path),Hash)<>0 then RaiseException('HGP: SHA256 tệp đã cài không khớp '+Path);
+  Log('HGP verified installed SHA256: '+Path);
+end;
+
+#include "..\artifacts\installer-verify.iss"
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var Other, Warning: String;
+begin
+  if CurStep<>ssPostInstall then exit;
+  VerifyInstalledPayload;
+  Warning := '';
+  Other := ExpandConstant('{userappdata}\Autodesk\ApplicationPlugins\HNL.GeometryPropertiesPro.bundle');
+  if FileExists(AddBackslash(Other)+'PackageContents.xml') then Warning := Warning+#13#10+'Phát hiện bản HGP khác: '+Other;
+  Other := ExpandConstant('{localappdata}\Autodesk\ApplicationPlugins\HNL.GeometryPropertiesPro.bundle');
+  if FileExists(AddBackslash(Other)+'PackageContents.xml') then Warning := Warning+#13#10+'Phát hiện bản HGP khác: '+Other;
+  if Warning<>'' then Warning := Warning+#13#10+'Kiểm tra đường dẫn DLL đang nạp nếu AutoCAD hiển thị phiên bản cũ. Không tự xóa bản khác.';
+  Log('HGP {#AppVer} • {#BuildStamp}: manifest và 11 DLL đã xác minh SHA256. '+RuntimeChoiceSummary+Warning);
+  if not WizardSilent then
+    MsgBox('Cài đặt HGP {#AppVer} TEST hoàn tất.'+#13#10+'Ngày cập nhật: {#BuildStamp}'+#13#10+
+      'Manifest và 11 DLL đã xác minh SHA256.'+#13#10+RuntimeChoiceSummary+#13#10+
+      'Mở lại AutoCAD, gõ HGP.'+Warning,mbInformation,MB_OK);
+end;
+
 function InitializeSetup: Boolean;
 begin
   Result := not AcadRunning;
