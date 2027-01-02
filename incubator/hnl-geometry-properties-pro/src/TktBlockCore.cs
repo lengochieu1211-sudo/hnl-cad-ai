@@ -24,6 +24,14 @@ namespace HNL.HGP {
             if(Quantity(col.Id))return new TktCell(a.Text,linked&&!string.IsNullOrWhiteSpace(a.Text)?"%<\\AcExpr "+Ref(a)+" \\f \"%lu2\">%":null);
             return new TktCell(a.Text,linked?Ref(a):null);
         }
+        // Sorting uses the original raw formula value, not rounded preview text.
+        // A failed formula sorts as empty, as in V101, while its cell still shows #ERR.
+        static object SortValue(TktSource row,TktColumn col,int start){
+            if(col==null)return "";
+            if(!col.Formula)return Cell(row,col,start,false).Text;
+            try{return TktFormula.Compute(col.Custom,row.Attributes,false).Value;}
+            catch(ArgumentException){return "";}catch(FormatException){return "";}catch(ArithmeticException){return "";}
+        }
         public static TktTablePlan Build(IEnumerable<TktSource> source,TktSource sample,bool exact,IEnumerable<TktColumn> columns,int start,IEnumerable<TktSortKey> keys,bool linked,IEnumerable<TktColumn> fullColumns=null,bool groupLayer=false){
             if(sample==null||sample.Attributes.Length==0||string.IsNullOrWhiteSpace(sample.BlockName))throw new ArgumentException(HgpText.T("Block mẫu thiếu Attribute.","Sample block lacks attributes."));
             var cols=columns.ToArray();if(start<=0||cols.Length<1||cols.Length>11||cols.Any(c=>!TktTable.ColumnIds.Contains(c.Id)||string.IsNullOrWhiteSpace(c.Header))||cols.Select(c=>c.Id).Distinct().Count()!=cols.Length)throw new ArgumentException(HgpText.T("Cột hoặc STT không hợp lệ.","Invalid column or sequence number."));
@@ -31,7 +39,7 @@ namespace HNL.HGP {
             foreach(var c in cols){if(c.Id=="LAYER")continue;if(c.Formula){if(!c.Id.StartsWith("CUST",StringComparison.Ordinal))throw new ArgumentException(HgpText.T("Công thức chỉ dùng cột tùy chỉnh.","Formulas are allowed only in custom columns."));TktFormula.Compute(c.Custom,sample.Attributes.Select(a=>new FormulaAttribute(a.Tag,"1",a.ObjectId)),false,true);}else if(string.IsNullOrWhiteSpace(c.Tag)||!tags.Add(c.Tag.Trim()))throw new ArgumentException(HgpText.T("TAG thiếu hoặc trùng giữa cột.","Missing or duplicate TAG across columns."));}
             var src=source.Where(r=>!string.IsNullOrWhiteSpace(r.BlockName)&&(!exact||string.Equals(sample.BlockName,r.BlockName,StringComparison.OrdinalIgnoreCase))).GroupBy(r=>r.Key,StringComparer.Ordinal).Select(g=>g.First()).ToArray();if(src.Length==0||src.Length>10000||linked&&src.Length*cols.Length>15000)throw new ArgumentException(HgpText.T("Không có Block phù hợp hoặc số lượng quá lớn.","No matching block or too many blocks."));
             var map=src.ToDictionary(r=>r.Key,StringComparer.Ordinal);var sk=keys.ToArray();
-            var sortColumns=(fullColumns??cols).ToArray();var sorted=TktSort.Sort(src.Select(r=>{var values=new List<object>();foreach(var id in new[]{"TEN","DT","CD","TT","CUST1","CUST2","CUST3","CUST4","CUST5"}){var c=sortColumns.FirstOrDefault(x=>x.Id==id);values.Add(c==null?"":Cell(r,c,start,false).Text);}return new TktSortRow(r.Key,r.Layer,r.X,r.Y,values.ToArray());}),sk,groupLayer||cols.Any(c=>c.Id=="LAYER"));
+            var sortColumns=(fullColumns??cols).ToArray();var sorted=TktSort.Sort(src.Select(r=>{var values=new List<object>();foreach(var id in new[]{"TEN","DT","CD","TT","CUST1","CUST2","CUST3","CUST4","CUST5"}){var c=sortColumns.FirstOrDefault(x=>x.Id==id);values.Add(SortValue(r,c,start));}return new TktSortRow(r.Key,r.Layer,r.X,r.Y,values.ToArray());}),sk,groupLayer||cols.Any(c=>c.Id=="LAYER"));
             var rows=sorted.Select((r,i)=>cols.Select(c=>Cell(map[r.Key],c,checked(start+i),linked)).ToArray()).ToArray();
             var total=new TktCell[cols.Length];bool hasTotal=cols.Any(c=>Quantity(c.Id));
             for(int c=0;c<cols.Length;c++){

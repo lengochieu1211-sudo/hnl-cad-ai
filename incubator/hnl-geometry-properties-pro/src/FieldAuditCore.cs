@@ -41,12 +41,12 @@ namespace HNL.HGP {
             if(o.Error){var bad=source.Where(r=>Severity(effective[r.Id])>0).ToArray();foreach(var r in bad)e.Add(r.Owner);if(o.IncludeErrorOwners){var q=new Queue<FieldOwnerRow>(bad);var visited=new HashSet<string>(StringComparer.Ordinal);while(q.Count>0){var r=q.Dequeue();if(!visited.Add(r.Id))continue;if(Severity(r.State)>0)e.Add(r.Owner);foreach(var reference in r.References){FieldOwnerRow next;if(idMap.TryGetValue(reference,out next)&&Severity(effective[next.Id])>0)q.Enqueue(next);}}}}
             var refs=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal);
             foreach(var r in source){foreach(var t in r.References){HashSet<string> owners;if(!refs.TryGetValue(t,out owners)){owners=new HashSet<string>(StringComparer.Ordinal);refs.Add(t,owners);}owners.Add(r.Owner);}
-                if(o.InternalDuplicate)foreach(var repeat in r.References.GroupBy(x=>x,StringComparer.Ordinal).Where(x=>x.Count()>1)){dupOwners.Add(r.Owner);FieldOwnerRow target;if(o.Duplicate&&o.DuplicateTargets&&idMap.TryGetValue(repeat.Key,out target))d.Add(target.Owner);}}
+                if(o.InternalDuplicate&&r.Failures==0)foreach(var repeat in r.References.GroupBy(x=>x,StringComparer.Ordinal).Where(x=>x.Count()>1)){dupOwners.Add(r.Owner);FieldOwnerRow target;if(o.Duplicate&&o.DuplicateTargets&&idMap.TryGetValue(repeat.Key,out target))d.Add(target.Owner);}}
             foreach(var pair in refs.Where(x=>x.Value.Count>1)){dupOwners.UnionWith(pair.Value);if(o.Duplicate&&o.DuplicateTargets){FieldOwnerRow target;if(idMap.TryGetValue(pair.Key,out target))d.Add(target.Owner);}}
             if(o.Duplicate)d.UnionWith(dupOwners);
-            if(o.MissingGeometry){var linked=Linked(linkSourceOwners==null?source:rows.Where(r=>linkSourceOwners.Contains(r.Owner)),idMap,o.LinkChain,o.SkipInternalLink);if(requireGeometryLink&&linked.Count==0)skippedGeom=true;else foreach(var id in geometryCandidates)if(!linked.Contains(id))gset.Add(id);}
-            if(o.MissingBlock){var linked=Linked(blockSourceOwners==null?source:rows.Where(r=>blockSourceOwners.Contains(r.Owner)),idMap,o.BlockChain,o.SkipInternalBlock);
-                if(requireBlockLink&&linked.Count==0)skippedBlock=true;else foreach(var block in rows.Where(r=>blockCandidates.Contains(r.Owner)&&r.Kind=="INSERT").GroupBy(r=>r.Owner,StringComparer.Ordinal)){
+            if(o.MissingGeometry){bool incomplete;var linked=Linked(linkSourceOwners==null?source:rows.Where(r=>linkSourceOwners.Contains(r.Owner)),idMap,o.LinkChain,o.SkipInternalLink,out incomplete);if(incomplete||requireGeometryLink&&linked.Count==0)skippedGeom=true;else foreach(var id in geometryCandidates)if(!linked.Contains(id))gset.Add(id);}
+            if(o.MissingBlock){bool incomplete;var linked=Linked(blockSourceOwners==null?source:rows.Where(r=>blockSourceOwners.Contains(r.Owner)),idMap,o.BlockChain,o.SkipInternalBlock,out incomplete);
+                if(incomplete||requireBlockLink&&linked.Count==0)skippedBlock=true;else foreach(var block in rows.Where(r=>blockCandidates.Contains(r.Owner)&&r.Kind=="INSERT").GroupBy(r=>r.Owner,StringComparer.Ordinal)){
                     if(!string.IsNullOrEmpty(o.BlockName)&&!block.Any(r=>string.Equals(r.Name,o.BlockName,StringComparison.OrdinalIgnoreCase)))continue;
                     var matching=block.Where(r=>r.Id!=r.Owner&&(string.IsNullOrEmpty(o.Tag)||string.Equals(r.Tag,o.Tag,StringComparison.OrdinalIgnoreCase))).ToArray();
                     if(!string.IsNullOrEmpty(o.Tag)&&matching.Length==0)continue;
@@ -59,9 +59,9 @@ namespace HNL.HGP {
             }
             return new FieldAuditResult(Stable(e),Stable(d),Stable(gset),Stable(bset),Stable(f),skippedGeom,skippedBlock);
         }
-        static HashSet<string> Linked(IEnumerable<FieldOwnerRow> rows,IDictionary<string,FieldOwnerRow> all,bool chain,bool skipInternal){
-            var found=new HashSet<string>(StringComparer.Ordinal);
-            foreach(var r in rows){var todo=new Queue<string>(r.References);var seen=new HashSet<string>(StringComparer.Ordinal);while(todo.Count>0){string id=todo.Dequeue();if(!seen.Add(id))continue;FieldOwnerRow next;if(!all.TryGetValue(id,out next)){found.Add(id);continue;}if(!skipInternal||next.Owner!=r.Owner){found.Add(next.Id);}if(chain)foreach(var child in next.References)todo.Enqueue(child);}}
+        static HashSet<string> Linked(IEnumerable<FieldOwnerRow> rows,IDictionary<string,FieldOwnerRow> all,bool chain,bool skipInternal,out bool incomplete){
+            var found=new HashSet<string>(StringComparer.Ordinal);incomplete=false;
+            foreach(var r in rows){if(r.Failures>0)incomplete=true;var todo=new Queue<string>(r.References);var seen=new HashSet<string>(StringComparer.Ordinal);while(todo.Count>0){string id=todo.Dequeue();if(!seen.Add(id))continue;FieldOwnerRow next;if(!all.TryGetValue(id,out next)){found.Add(id);continue;}if(!skipInternal||next.Owner!=r.Owner){found.Add(next.Id);}if(chain){if(next.Failures>0)incomplete=true;foreach(var child in next.References)todo.Enqueue(child);}}}
             return found;
         }
     }

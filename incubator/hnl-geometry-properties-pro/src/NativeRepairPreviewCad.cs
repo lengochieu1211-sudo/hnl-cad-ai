@@ -14,10 +14,10 @@ namespace HNL.HGP {
         static ulong Id(Database db,string h){return unchecked((ulong)Resolve(db,h).OldIdPtr.ToInt64());}
         static string Code(Field f){return f.GetFieldCode(FieldCodeFlags.FieldCode|FieldCodeFlags.AddMarkers);}
         static RestrictedRepairPlan Prove(Database db,DxfFieldGraph graph,Field field,DxfFieldEvidence proof,bool table){
-            if(!proof.Native||proof.Fields.Length==0)return null;bool childOk=true;int dead=0;var live=new List<ulong>();
+            if(!proof.Native||!proof.StructureValid||proof.Fields.Length==0)return null;bool childOk=true;int dead=0;var live=new List<ulong>();
             foreach(string key in proof.Fields){var r=graph.Get(key);if(r==null||!r.IsField){childOk=false;break;}
-                if(r.DeclaredChildren.GetValueOrDefault()!=r.Children.Count||r.Children.Any(h=>graph.Get(h)==null)){childOk=false;break;}
-                if(table&&r.Children.Count>0&&r.References.Count>0){childOk=false;break;}if(r.Children.Count==0){if(!r.DeclaredReferences.HasValue&&r.References.Count>0){childOk=false;break;}
+                if(r.DeclaredChildren.GetValueOrDefault()!=r.Children.Count||r.Children.Any(h=>graph.Get(h)==null||!graph.Get(h).IsField)){childOk=false;break;}
+                if(table&&r.Children.Count>0&&r.References.Count>0){childOk=false;break;}if(r.Children.Count==0){if(r.DeclaredReferences.GetValueOrDefault()<r.References.Count){childOk=false;break;}
                     dead+=Math.Max(0,r.DeclaredReferences.GetValueOrDefault()-r.References.Count);
                     foreach(var h in r.References){if(graph.Get(h)==null)dead++;else live.Add(Id(db,h));}
                 }}
@@ -26,7 +26,7 @@ namespace HNL.HGP {
         static void Add(Document doc,Transaction tr,DxfFieldGraph graph,List<RepairBatchItem> output,Entity owner,ObjectId root,bool diagnostics,int row=-1,int col=-1,int content=-1){
             if(root.IsNull)return;var db=doc.Database;var field=tr.GetObject(root,OpenMode.ForRead,false) as Field;if(field==null)return;
             // An indexed Table slot identifies its own root; never use a table-wide graph as a substitute.
-            var evidence=row>=0?graph.Walk(root.Handle.ToString()):graph.FromOwner(owner.Handle.ToString());if(!evidence.Fields.Contains(root.Handle.ToString(),StringComparer.OrdinalIgnoreCase))return;
+            var rootKey=root.Handle.ToString();if(row<0){var ownership=graph.FromOwner(owner.Handle.ToString());if(!ownership.StructureValid||!ownership.Fields.Contains(rootKey,StringComparer.OrdinalIgnoreCase))return;}var evidence=graph.Walk(rootKey);if(!evidence.Fields.Contains(rootKey,StringComparer.OrdinalIgnoreCase))return;
             var table=owner as Table;if(table!=null&&!table.IsContentEditable(row,col))return;var plan=Prove(db,graph,field,evidence,table!=null);if(plan==null)return;
             var item=new RepairBatchItem(owner.Handle.ToString(),root.Handle.ToString(),plan,row,col,content,table==null?"":CellSignature(table,row,col));output.Add(item);
             if(diagnostics)doc.Editor.WriteMessage("\n#"+item.Key+HgpText.T(" | Bỏ "," | Remove ")+plan.Removed+HgpText.T(" tham chiếu mất; giữ "," missing references; retain ")+plan.Surviving.Length+HgpText.T(".\nTrước: ",".\nBefore: ")+plan.Original+"\nSau: "+plan.Replacement);

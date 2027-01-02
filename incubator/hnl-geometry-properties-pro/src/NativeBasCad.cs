@@ -45,8 +45,9 @@ namespace HNL.HGP {
                     Field[] children=field.GetChildren();if(children!=null)foreach(var child in children)using(child){if(!child.ObjectId.IsNull)q.Enqueue(child.ObjectId);else r.Failures++;}
                 }catch{r.Failures++;}
             }
-            if(graph!=null&&(graph.Get(owner.Handle.ToString())!=null||extra!=null&&extra.Any(id=>!id.IsNull))){var evidence=graph.FromOwnerAndRoots(owner.Handle.ToString(),(extra??new ObjectId[0]).Where(id=>!id.IsNull).Select(id=>id.Handle.ToString()));if(evidence.Native||evidence.Missing>0){
-                r.Ids.Clear();r.RawIds.Clear();r.HasNative=evidence.Native;r.Missing=evidence.Missing;
+            if(graph!=null&&(graph.Get(owner.Handle.ToString())!=null||extra!=null&&extra.Any(id=>!id.IsNull))){var evidence=graph.FromOwnerAndRoots(owner.Handle.ToString(),(extra??new ObjectId[0]).Where(id=>!id.IsNull).Select(id=>id.Handle.ToString()));if(!evidence.StructureValid||!evidence.Native&&r.HasNative){r.Failures++;r.HadSuspect=true;if(diagnostic)r.Diagnostic.Add(HgpText.T("Cấu trúc DXF chưa xác minh; giữ kết quả đọc CAD có sẵn.","DXF structure unverified; retaining managed CAD observations."));}
+              else if(evidence.Native||evidence.Missing>0){
+                r.Ids.Clear();r.RawIds.Clear();r.HasNative=r.HasNative||evidence.Native;r.Missing=evidence.Missing;
                 foreach(string handle in evidence.References){ObjectId obj;if(x.Handles.TryGetValue(handle,out obj)){r.Ids.Add(obj);r.RawIds.Add(obj);}else r.Missing++;}
             }}
             if(!r.HasNative&&xdata){
