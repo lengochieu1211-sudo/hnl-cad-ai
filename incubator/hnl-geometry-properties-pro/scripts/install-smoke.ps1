@@ -45,10 +45,10 @@ foreach($case in $cases){
  if($entries.Count -ne 9){throw 'Runtime groups incorrect'}
  foreach($entry in $entries){
   $commands=@($entry.SelectNodes('Commands/Command'))
-  $originalNames=@('TKT','CFM','APFIELD','CFA','CFE','CFL','CFB','CFS','BAS','HNLATTSEL','HNLSEL','BASD','AF','AFM','LF','LFM','BF','OFT')
+  $originalNames=@('TKT','CFM','APFIELD','CFA','CFE','CFL','CFB','CFS','BAS','HNLATTSEL','HNLSEL','BASD','AF','AFM','LF','LFM','BF','OFT','FIELDOBJECTS')
   $expected=@('HGP','HGP_NATIVE_CFE_PREVIEW','HGP_NATIVE_EXCEL')+@($originalNames | ForEach-Object { 'HGP_'+$_; 'HGP_NATIVE_'+$_ })
   if(@(Compare-Object ($expected|Sort-Object) (@($commands | ForEach-Object { $_.Global })|Sort-Object)).Count -ne 0 -or @($commands|Where-Object{$_.Local -ne $_.Global}).Count -ne 0){throw 'Manifest command identity mismatch'}
-  if($commands.Count -ne 39 -or @($commands | Where-Object { $_.Global -ne 'HGP' -and $_.Global -notmatch '^HGP_(NATIVE_)?[A-Z_]+$' }).Count -gt 0){throw 'Command registrations incorrect or bare alias present'}
+  if($commands.Count -ne 41 -or @($commands | Where-Object { $_.Global -ne 'HGP' -and $_.Global -notmatch '^HGP_(NATIVE_)?[A-Z_]+$' }).Count -gt 0){throw 'Command registrations incorrect or bare alias present'}
   if($NativeOnly -and $entry.LoadOnAutoCADStartup -ne 'True'){throw 'Native fallback startup is not registered'}
   if(!(Test-Path (Join-Path $dest $entry.ModuleName))){throw 'Missing selected runtime DLL'}
  }
@@ -68,6 +68,6 @@ foreach($case in $cases){
  if($u.ExitCode -ne 0){throw 'Uninstall failed'}
  Start-Sleep -Seconds 1
  if(Test-Path $dest){throw 'Bundle remained after uninstall'}
- "PASS $($case.Name) / 9 manifest groups / 39 aliases / 11 DLL hashes / $(if($NativeOnly){'zero LISP, no legacy route and allow-listed HGP-only dispatch'}else{'10 payload hashes'}) / uninstall" | Add-Content $log
+ "PASS $($case.Name) / 9 manifest groups / 41 aliases / 11 DLL hashes / $(if($NativeOnly){'zero LISP, no legacy route and allow-listed HGP-only dispatch'}else{'10 payload hashes'}) / uninstall" | Add-Content $log
 }
 Get-Content $log

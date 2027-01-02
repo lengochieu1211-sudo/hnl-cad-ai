@@ -6,7 +6,7 @@
     <LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <PropertyGroup Condition="'$(HgpNativeOnly)'=='true'"><DefineConstants>$(DefineConstants);HGP_NATIVE_ONLY</DefineConstants></PropertyGroup>
-  <ItemGroup><Compile Include="Program.cs;..\src\HgpCore.cs;..\src\HgpWindow.cs;..\src\NativeFieldCore.cs;..\src\TktNativeCore.cs;..\src\TktNativeWindow.cs;..\src\FieldAuditCore.cs;..\src\FieldAuditWindow.cs;..\src\DxfFieldGraph.cs;..\src\RestrictedRepairCore.cs;..\src\HgpDialogTheme.cs;..\src\TktConfig.cs;..\src\NativeExcelCore.cs;..\src\TktBlockCore.cs;..\src\BlockTableWindow.cs;..\src\RepairPlanWindow.cs;..\src\BlockAnnotationCore.cs;..\src\BlockAnnotationWindow.cs" />
+  <ItemGroup><Compile Include="Program.cs;..\src\HgpCore.cs;..\src\HgpWindow.cs;..\src\NativeFieldCore.cs;..\src\TktNativeCore.cs;..\src\TktNativeWindow.cs;..\src\FieldAuditCore.cs;..\src\FieldAuditWindow.cs;..\src\DxfFieldGraph.cs;..\src\RestrictedRepairCore.cs;..\src\HgpDialogTheme.cs;..\src\TktConfig.cs;..\src\NativeExcelCore.cs;..\src\TktBlockCore.cs;..\src\BlockTableWindow.cs;..\src\RepairPlanWindow.cs;..\src\BlockAnnotationCore.cs;..\src\BlockAnnotationWindow.cs;..\src\FieldObjectsCore.cs" />
     
   </ItemGroup>
 </Project>

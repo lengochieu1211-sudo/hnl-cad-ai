@@ -92,7 +92,7 @@ namespace HNL.HGP
                 }
             }catch(System.Exception ex){ed.WriteMessage("\nHGP: "+ex.Message);}
         }
-        static void RunNative(Document doc,string command,bool dark=true,double scale=0.001){switch(command){case "TKT":NativeTktCad.Run(doc,dark,scale);break;case "AF":NativeFieldCad.Run(doc,FieldMeasure.AreaConverted);break;case "AFM":NativeFieldCad.Run(doc,FieldMeasure.AreaRaw);break;case "LF":NativeFieldCad.Run(doc,FieldMeasure.LengthConverted);break;case "LFM":NativeFieldCad.Run(doc,FieldMeasure.LengthRaw);break;case "BF":NativeFieldCad.Run(doc,FieldMeasure.BlockCount);break;case "BAS":case "HNLATTSEL":case "HNLSEL":NativeBasCad.Run(doc,false);break;case "BASD":NativeBasCad.Run(doc,true);break;case "CFM":case "APFIELD":case "CFA":case "CFE":case "CFL":case "CFB":case "CFS":NativeFieldAuditCad.Run(doc,command,dark);break;case "OFT":NativeOftCad.Run(doc);break;default:throw new InvalidOperationException(HgpText.T("Lệnh không hợp lệ.","Invalid command."));}}
+        static void RunNative(Document doc,string command,bool dark=true,double scale=0.001){switch(command){case "TKT":NativeTktCad.Run(doc,dark,scale);break;case "AF":NativeFieldCad.Run(doc,FieldMeasure.AreaConverted);break;case "AFM":NativeFieldCad.Run(doc,FieldMeasure.AreaRaw);break;case "LF":NativeFieldCad.Run(doc,FieldMeasure.LengthConverted);break;case "LFM":NativeFieldCad.Run(doc,FieldMeasure.LengthRaw);break;case "BF":NativeFieldCad.Run(doc,FieldMeasure.BlockCount);break;case "BAS":case "HNLATTSEL":case "HNLSEL":NativeBasCad.Run(doc,false);break;case "BASD":NativeBasCad.Run(doc,true);break;case "CFM":case "APFIELD":case "CFA":case "CFE":case "CFL":case "CFB":case "CFS":NativeFieldAuditCad.Run(doc,command,dark);break;case "OFT":NativeOftCad.Run(doc);break;case "FIELDOBJECTS":NativeFieldObjectsCad.Run(doc);break;default:throw new InvalidOperationException(HgpText.T("Lệnh không hợp lệ.","Invalid command."));}}
 #if !HGP_NATIVE_ONLY
         static string Resources(){return Path.Combine(Directory.GetParent(Path.GetDirectoryName(typeof(Commands).Assembly.Location)).Parent.FullName,"Resources");}
         static void Route(Document doc,string command,double scale){
@@ -107,7 +107,7 @@ namespace HNL.HGP
             doc.SendStringToExecute("(progn (load \""+lp+"\") ("+module.Call(command)+argument+")) ",true,false,false);
         }
 #endif
-        static void Direct(string command){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{
+        static void Direct(string command){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{if(command=="FIELDOBJECTS"){NativeFieldObjectsCad.Run(doc);return;}
 #if HGP_NATIVE_ONLY
             var prefs=preferences.GetValue(doc.Database,_=>new HgpPreferences());RunNative(doc,command,prefs.Dark,prefs.Scale);
 #else
@@ -131,6 +131,8 @@ namespace HNL.HGP
         [CommandMethod("HGP_AFM",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunAFM(){Direct("AFM");}
         [CommandMethod("HGP_AF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunAF(){Direct("AF");}
         [CommandMethod("HGP_BF",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunBF(){Direct("BF");}
+        [CommandMethod("HGP_FIELDOBJECTS",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunFieldObjects(){Direct("FIELDOBJECTS");}
+        [CommandMethod("HGP_NATIVE_FIELDOBJECTS",CommandFlags.Modal|CommandFlags.UsePickSet)] public void NativeFieldObjects(){Direct("FIELDOBJECTS");}
         [CommandMethod("HGP_OFT",CommandFlags.Modal|CommandFlags.UsePickSet)] public void RunOFT(){Direct("OFT");}
         static void NativeMeasure(FieldMeasure mode){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{NativeFieldCad.Run(doc,mode);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP C# TEST: "+ex.Message);}}
         static void NativeSelect(bool diag){var doc=CadApp.DocumentManager.MdiActiveDocument;if(doc==null)return;try{NativeBasCad.Run(doc,diag);}catch(System.Exception ex){doc.Editor.WriteMessage("\nHGP C# TEST: "+ex.Message);}}
