@@ -13,7 +13,7 @@ namespace HNL.HGP
 {
     public static class BuildInfo
     {
-        public const string Version="v0.1.32 TEST";
+        public const string Version="v0.1.33 TEST";
         public static readonly string Stamp=Read();
         static string Read(){foreach(AssemblyDescriptionAttribute a in typeof(BuildInfo).Assembly.GetCustomAttributes(typeof(AssemblyDescriptionAttribute),false)){string s=a.Description??"";DateTime d;if(s.StartsWith("HGP_BUILD:",StringComparison.Ordinal)&&DateTime.TryParseExact(s.Substring(10),"dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out d))return d.ToString("dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture);}return "--/--/---- --:--";}
         public static string Title{get{return "HNL Geometry Properties Pro • "+Stamp;}}
@@ -33,15 +33,15 @@ namespace HNL.HGP
         readonly CheckBox nativeTrial;
 #endif
         readonly Button stop,gear;readonly Grid contentGrid;readonly TextBox precision;readonly RadioButton darkMode,lightMode;readonly HgpPreferences preferences;readonly TextBlock area,length,volume,count,status,settingsStatus;
-        readonly Button legacy,ca,cl,cv,all;readonly Dictionary<string,StackPanel> groupContents=new Dictionary<string,StackPanel>();readonly Dictionary<string,Button> groupHeaders=new Dictionary<string,Button>();readonly Dictionary<bool,Button> languageButtons=new Dictionary<bool,Button>();
+        readonly Button legacy,ca,cl,cv,all;readonly Dictionary<string,Border> groupContents=new Dictionary<string,Border>();readonly Dictionary<string,TextBlock> groupArrows=new Dictionary<string,TextBlock>();readonly StackPanel groupRail;readonly Dictionary<string,Button> groupHeaders=new Dictionary<string,Button>();readonly Dictionary<bool,Button> languageButtons=new Dictionary<bool,Button>();
 #if HGP_NATIVE_ONLY
         readonly Dictionary<string,CheckBox> shortcutBoxes=new Dictionary<string,CheckBox>();readonly TextBlock shortcutStatus;bool updatingShortcuts;
 #endif
         readonly List<Button> routes=new List<Button>();public string LegacyCommand{get;private set;}readonly Border surface;
         public HgpAction Action{get;private set;}public double Scale{get;private set;}public Totals Current{get;private set;}
         public HgpWindow(IEnumerable<MeasureRow> rows,double initialScale,bool payloadReady,string payloadMessage,HgpPreferences options=null){
-            this.rows=rows.ToArray();preferences=options??new HgpPreferences();Scale=initialScale;Title=BuildInfo.Title;Width=620;Height=710;MinWidth=540;MinHeight=420;WindowStartupLocation=WindowStartupLocation.CenterScreen;Background=Bg;Foreground=Fg;FontFamily=new FontFamily("Segoe UI");FontSize=13;HgpDialogTheme.Install(this);UseLayoutRounding=true;
-            var outer=new Grid();outer.ColumnDefinitions.Add(new ColumnDefinition());outer.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(40)});
+            this.rows=rows.ToArray();preferences=options??new HgpPreferences();Scale=initialScale;Title=BuildInfo.Title;Width=760;Height=710;MinWidth=650;MinHeight=420;WindowStartupLocation=WindowStartupLocation.CenterScreen;Background=Bg;Foreground=Fg;FontFamily=new FontFamily("Segoe UI");FontSize=13;HgpDialogTheme.Install(this);UseLayoutRounding=true;
+            var outer=new Grid();outer.ColumnDefinitions.Add(new ColumnDefinition());outer.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(150)});
             surface=new Border{Background=Bg,Child=outer};Content=surface;
             contentGrid=new Grid{Margin=new Thickness(9)};outer.Children.Add(contentGrid);
             var rail=new Grid{Margin=new Thickness(2,5,2,5)};
@@ -49,6 +49,7 @@ namespace HNL.HGP
             stop=RailButton(HgpText.T("Tắt HGP","Close HGP"),"M10,2 L10,10 M5,5 A8,8 0 1 0 15,5",true);stop.VerticalAlignment=VerticalAlignment.Top;stop.Margin=new Thickness(0,4,0,0);stop.Click+=(s,e)=>Close();rail.Children.Add(stop);
             gear=RailButton(HgpText.T("Cài đặt","Settings"),"M10 3 L14 3 L14.7 6.2 L16.2 7.1 L19.3 6.2 L21.3 9.7 L19 12 L19 13 L21.3 15.3 L19.3 18.8 L16.2 17.9 L14.7 18.8 L14 22 L10 22 L9.3 18.8 L7.8 17.9 L4.7 18.8 L2.7 15.3 L5 13 L5 12 L2.7 9.7 L4.7 6.2 L7.8 7.1 L9.3 6.2 Z M9 12.5 A3 3 0 1 0 15 12.5 A3 3 0 1 0 9 12.5",false);
             gear.VerticalAlignment=VerticalAlignment.Bottom;gear.Margin=new Thickness(0,5,0,5);gear.Click+=(s,e)=>ToggleSettings();rail.Children.Add(gear);
+            groupRail=new StackPanel{Margin=new Thickness(4,48,4,0),VerticalAlignment=VerticalAlignment.Top};rail.Children.Add(groupRail);
             var body=new StackPanel();scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};contentGrid.Children.Add(scroll);
             var settingsBody=new StackPanel();settingsScroll=new ScrollViewer{Content=settingsBody,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed};contentGrid.Children.Add(settingsScroll);
             var group=Panel(HgpText.T("Đối tượng","Objects"));body.Children.Add(group.Item1);var a=Button(HgpText.T("+ Thêm","+ Add"),false);var b=Button(HgpText.T("− Bớt","− Remove"),false);a.Width=b.Width=110;a.Click+=(s,e)=>Exit(HgpAction.Add);b.Click+=(s,e)=>Exit(HgpAction.Remove);var selection=new StackPanel{Orientation=Orientation.Horizontal};selection.Children.Add(a);selection.Children.Add(b);group.Item2.Children.Add(selection);count=new TextBlock{Foreground=Muted,Margin=new Thickness(0,6,0,0)};group.Item2.Children.Add(count);
@@ -111,18 +112,19 @@ namespace HNL.HGP
         public int TestShortcutCount{get{return shortcutBoxes.Values.Count(x=>x.IsChecked==true);}}
 #endif
         void Group(StackPanel body,string key,string title,string[] items){
-            var group=new StackPanel{Margin=new Thickness(0,0,0,6)};body.Children.Add(group);
-            var heading=Button("",false);heading.Height=34;heading.HorizontalAlignment=HorizontalAlignment.Stretch;heading.Margin=new Thickness(0);heading.Padding=new Thickness(10,4,10,4);heading.HorizontalContentAlignment=HorizontalAlignment.Stretch;heading.ToolTip=HgpText.T("Mở/thu gọn nhóm lệnh","Expand/collapse command group");AutomationProperties.SetName(heading,title);
-            var head=new Grid();head.ColumnDefinitions.Add(new ColumnDefinition());head.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(26)});head.Children.Add(new TextBlock{Text=title,Foreground=Accent,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});var chevron=new TextBlock{Text="⌄",FontSize=17,Foreground=Muted,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};Grid.SetColumn(chevron,1);head.Children.Add(chevron);heading.Content=head;group.Children.Add(heading);
-            var holder=new StackPanel{Visibility=Visibility.Collapsed,Margin=new Thickness(3,5,3,2)};group.Children.Add(holder);groupHeaders[key]=heading;groupContents[key]=holder;
-            heading.Click+=(sender,e)=>{bool expanded=holder.Visibility!=Visibility.Visible;holder.Visibility=expanded?Visibility.Visible:Visibility.Collapsed;chevron.Text=expanded?"⌃":"⌄";};
-            var row=new WrapPanel();holder.Children.Add(row);
-            foreach(string item in items){var pair=item.Split('|');string command=pair[0];var b=Button(command+" · "+pair[1],false);b.Padding=new Thickness(10,2,10,2);b.MinWidth=120;b.Margin=new Thickness(3,2,3,2);b.Tag=command;b.ToolTip=HgpText.T("Lệnh gốc: ","Original command: ")+command+(command=="CFM"?", APFIELD":command=="BAS"?", HNLATTSEL, HNLSEL":"")+HgpText.T(" · Lối tắt an toàn: HGP_"," · Safe shortcut: HGP_")+command;b.Click+=(s,e)=>Choose(command);routes.Add(b);row.Children.Add(b);}
+            string label=key=="audit"?HgpText.T("Quản lý Field","Field audit"):key=="create"?HgpText.T("Tạo Field","Create fields"):key=="geometry"?HgpText.T("Thuộc tính & hình học","Attributes & geometry"):HgpText.T("Lệnh tương đương","Equivalent commands");
+            var heading=Button("",false);heading.Height=43;heading.HorizontalAlignment=HorizontalAlignment.Stretch;heading.Margin=new Thickness(0,0,0,5);heading.Padding=new Thickness(7,3,7,3);heading.HorizontalContentAlignment=HorizontalAlignment.Stretch;heading.ToolTip=title;AutomationProperties.SetName(heading,title);
+            var head=new Grid();head.ColumnDefinitions.Add(new ColumnDefinition());head.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(15)});head.Children.Add(new TextBlock{Text=label,Foreground=Fg,FontSize=13,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center});var arrow=new TextBlock{Text="›",FontSize=19,Foreground=Muted,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};Grid.SetColumn(arrow,1);head.Children.Add(arrow);heading.Content=head;groupRail.Children.Add(heading);groupHeaders[key]=heading;groupArrows[key]=arrow;
+            var g=Panel(title);g.Item1.Visibility=Visibility.Collapsed;body.Children.Add(g.Item1);groupContents[key]=g.Item1;
+            heading.Click+=(sender,e)=>{if(TestSettingsOpen)ToggleSettings();bool opening=!TestGroupExpanded(key);foreach(var group in groupContents){bool selected=opening&&group.Key==key;group.Value.Visibility=selected?Visibility.Visible:Visibility.Collapsed;groupHeaders[group.Key].BorderBrush=selected?Accent:InputBorder;groupHeaders[group.Key].BorderThickness=selected?new Thickness(2):new Thickness(1);groupArrows[group.Key].Foreground=selected?Accent:Muted;groupArrows[group.Key].Text=selected?"‹":"›";}if(opening){g.Item1.BringIntoView();}};
+            var row=new WrapPanel();g.Item2.Children.Add(row);
+            foreach(string item in items){var pair=item.Split('|');string command=pair[0];var b=Button(command+" · "+pair[1],false);b.Padding=new Thickness(10,2,10,2);b.MinWidth=120;b.Margin=new Thickness(3,2,3,2);b.Tag=command;b.ToolTip=HgpText.T("Lệnh gốc: ","Original command: ")+command+(command=="CFM"?", APFIELD":command=="BAS"?", HNLATTSEL, HNLSEL":"")+HgpText.T(" · Lối tắt an toàn: HGP_"," · Safe shortcut: HGP_")+command;b.Click+=(sender,e)=>Choose(command);routes.Add(b);row.Children.Add(b);}
         }
         public bool TestGroupsCollapsed{get{return groupContents.Values.All(x=>x.Visibility==Visibility.Collapsed);}}
         public void TestToggleGroup(string key){groupHeaders[key].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));}
         public bool TestGroupExpanded(string key){return groupContents[key].Visibility==Visibility.Visible;}
-        public void TestOpenAllGroups(){foreach(var key in groupContents.Keys.ToArray())if(!TestGroupExpanded(key))TestToggleGroup(key);}
+        public void TestOpenGroupFor(string command){var key=command=="CFM"||command=="CFA"||command=="CFE"||command=="CFL"||command=="CFB"||command=="CFS"?"audit":command=="AF"||command=="AFM"||command=="LF"||command=="LFM"||command=="BF"?"create":command=="BAS"||command=="BASD"||command=="OFT"?"geometry":"aliases";if(!TestGroupExpanded(key))TestToggleGroup(key);}
+        public bool TestGroupRailVisible(){var r=groupRail.TransformToAncestor(surface).TransformBounds(new Rect(0,0,groupRail.ActualWidth,groupRail.ActualHeight));var g=gear.TransformToAncestor(surface).TransformBounds(new Rect(0,0,gear.ActualWidth,gear.ActualHeight));var st=stop.TransformToAncestor(surface).TransformBounds(new Rect(0,0,stop.ActualWidth,stop.ActualHeight));return r.Left>surface.ActualWidth-155&&r.Right<=surface.ActualWidth&&r.Top>=st.Bottom&&r.Bottom<=g.Top&&groupHeaders.Values.All(x=>x.ActualHeight>=42&&x.ActualWidth>=125);}
         static bool CanNative(string command){return NativeCommands.All.Contains(command);}
         void Choose(string command){LegacyCommand=command;
 #if HGP_NATIVE_ONLY
