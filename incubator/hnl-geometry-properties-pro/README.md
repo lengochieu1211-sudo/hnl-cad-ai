@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.39 TEST
+# HNL Geometry Properties Pro — 0.1.40 TEST
 
 Independent AutoCAD extension, HCF icon, original private Lisp input. Native HGP measurements: object selection, area, length/perimeter, volume, conversion, copy. The 18 verified original commands are routed through isolated execution copies, NOT rewritten as native functionality. HGP does not register original command names; `HGP_<original>` is available from keyboard.
 
@@ -95,3 +95,5 @@ Khối lượng (TKT) và Mở rộng trên thanh phải gọn 66px, sau đó n�
 Tích hợp lệnh FIELDOBJECTS trong Mở rộng → Kiểm tra và quản lý Field, giữ tên gốc; HGP_FIELDOBJECTS và HGP_NATIVE_FIELDOBJECTS, mặc định shortcut tên gốc OFF. Single nested, Multiple TEXT/MTEXT/INSERT + ATT/TABLE, nguồn Field 331/360 xác minh từ DXF cục bộ, viền xanh nguồn Field/đỏ đối tượng tham chiếu/vàng kết nối, margin viewheight/50, dựa vào toàn bộ góc chiếu DCS với transform nested hợp lệ. Hiển thị TransientManager không ghi DWG, đổi viewport refresh khi chuột di chuyển, Enter/Esc/click để thoát và xóa transient riêng; chưa chứng minh thoát mọi ký tự như grread và host thực tế. 19 lệnh, 41 alias, bản native không nhúng LISP; 5 payload riêng chỉ còn cho transitional build cũ.
 
 0.1.39: sửa tương thích IntegerCollection (không triển khai IDisposable); mỗi hiển thị FIELDOBJECTS yêu cầu sub-drawing mode trống từ TransientManager, không dùng số cố định. Vẫn chỉ xóa Line tạm do HGP tạo riêng.
+
+0.1.40 TEST: FIELDOBJECTS bounded all attempted references (including missing), bounded large attribute selections, parallel-view-only projection and active viewport validation, retained unconfirmed transient cleanup rather than disposing live graphics. See AUDIT-0.1.40.md.

@@ -1,0 +1,14 @@
+# HGP 0.1.40 TEST deep audit
+Baseline cd7be42142ab60327e8ce380a30fbb6ee834237e.
+
+## Confirmed code defects addressed
+- High: prior cleanup disposed lines even if EraseTransient returned false or threw; AutoCAD documents success boolean. Retain unconfirmed owned drawables, retry once, stop refresh and warn; later retry only same document/viewport, otherwise restart required. No global transient erasure. If AddTransient throws, retain candidate for cleanup rather than disposing possibly linked graphics. Do not silently claim clearance.
+- High: affine WCS/DCS transform is invalid for perspective and cached CVPORT could refer to a different current viewport. Refuse perspective and current-document/viewport mismatch before drawing, clear existing owned lines. No change to drawing.
+- Medium: linked-object cap previously counted successful geometry only; corrupted/missing references could exceed intended work cap. Count every distinct attempted reference per source. Enforce source budget inside attribute iteration and segment budget before accumulating next batch.
+- Pure regressions: attempted budget, cleanup success/failure/retry/exception/owned-only, prior geometric clipping and angle margin. Full shared test suite and SDK matrix rerun.
+
+## Verified code contracts and open host checks
+Review of .37 safeguards for FIELD header counts/360/331 vs postheader metadata, CFE selected root, OFT transaction/ownership, BTBL unrounded sort, shortcut default OFF/unknown-only; no new contradictory code change identified in this focused pass. Six originals preserved privately; no raw payload publication.
+Single nested placement uses CAD-provided container transform; current-space ATTRIB coordinates are not transformed again. Any target outside current space or same source definition is omitted as ambiguous. Multiple blocks expand direct attributes, table cell contents enumerated with a limit. Same-handle targets deduplicate per source; different source groups remain distinct. Host tests still required for nested attribute/container matrix, duplicate instances, cell roots and current-space visibility. No proof of pixel-perfect parity, any-key grread exit, perspective display, CAD graphics erase/re-entry stability, or actual Excel COM.
+DXF snapshot 400 MiB safety bound, cleanup finally with path warning on failure, graph limits and no writes. Native only no Lisp dependency. Actual CAD licensed runtime absent.
+References: Autodesk TransientManager EraseTransient and GetFreeSubDrawingMode contracts, AbstractViewTableRecord.PerspectiveEnabled, PromptNestedEntityResult.Transform (Autodesk 2027 managed reference).

@@ -19,6 +19,12 @@ namespace HNL.HGP {
         public readonly OutlinePoint Start,End;public readonly short Color;
         public OutlineSegment(OutlinePoint a,OutlinePoint b,short color){Start=a;End=b;Color=color;}
     }
+    public static class OutlineCleanup {
+        public static bool Release<T>(IList<T> owned,Func<T,bool> erase,Action<T> dispose){
+            for(int i=owned.Count-1;i>=0;i--){T item=owned[i];bool erased=false;for(int attempt=0;attempt<2&&!erased;attempt++)try{erased=erase(item);}catch{}if(erased){owned.RemoveAt(i);dispose(item);}}return owned.Count==0;
+        }
+    }
+    public sealed class OutlineBudget { readonly int cap; int used; public OutlineBudget(int cap){if(cap<=0)throw new ArgumentOutOfRangeException("cap");this.cap=cap;} public bool TryTake(){if(used>=cap)return false;used++;return true;} }
     public static class FieldOutline {
         public static double Margin(double viewHeight){if(double.IsNaN(viewHeight)||double.IsInfinity(viewHeight)||viewHeight<=0)throw new ArgumentException("Invalid view height.");return viewHeight/50.0;}
         static OutlinePoint Boundary(OutlineBox box,OutlinePoint toward){
