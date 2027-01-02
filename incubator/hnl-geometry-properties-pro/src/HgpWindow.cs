@@ -13,7 +13,7 @@ namespace HNL.HGP
 {
     public static class BuildInfo
     {
-        public const string Version="v0.1.31 TEST";
+        public const string Version="v0.1.32 TEST";
         public static readonly string Stamp=Read();
         static string Read(){foreach(AssemblyDescriptionAttribute a in typeof(BuildInfo).Assembly.GetCustomAttributes(typeof(AssemblyDescriptionAttribute),false)){string s=a.Description??"";DateTime d;if(s.StartsWith("HGP_BUILD:",StringComparison.Ordinal)&&DateTime.TryParseExact(s.Substring(10),"dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out d))return d.ToString("dd/MM/yyyy HH:mm",CultureInfo.InvariantCulture);}return "--/--/---- --:--";}
         public static string Title{get{return "HNL Geometry Properties Pro • "+Stamp;}}
@@ -76,7 +76,7 @@ namespace HNL.HGP
             var switches=new StackPanel{Orientation=Orientation.Horizontal};shortcuts.Item2.Children.Add(switches);var on=Button(HgpText.T("Bật tất cả","Enable all"),false);var off=Button(HgpText.T("Tắt tất cả","Disable all"),false);switches.Children.Add(on);switches.Children.Add(off);on.Click+=(s,e)=>SetShortcuts(true);off.Click+=(s,e)=>SetShortcuts(false);
             var names=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Margin=new Thickness(0,5,0,0)};shortcuts.Item2.Children.Add(names);
             foreach(var name in NativeCommands.All){var box=new CheckBox{Content=name,IsChecked=preferences.Shortcuts.Enabled(name),Foreground=Fg,MinHeight=30,VerticalContentAlignment=VerticalAlignment.Center,ToolTip=HgpText.T("Nếu CAD không nhận lệnh ","If CAD does not recognize ")+name+HgpText.T(", cho phép đề nghị dùng HGP_",", offer to run HGP_")+name+HgpText.T(". Không ghi đè lệnh có sẵn.",". Existing commands are never replaced.")};shortcutBoxes.Add(name,box);names.Children.Add(box);box.Checked+=(s,e)=>UpdateShortcut(name,true);box.Unchecked+=(s,e)=>UpdateShortcut(name,false);}
-            shortcutStatus=new TextBlock{Foreground=Muted,FontSize=13,Margin=new Thickness(0,3,0,2),Text=HgpText.T("Ưu tiên lệnh có sẵn; hỏi trước khi thay thế.","Existing commands take priority; confirm before fallback."),TextWrapping=TextWrapping.Wrap};shortcutStatus.ToolTip=HgpText.T("Chỉ hoạt động sau khi CAD báo không nhận lệnh. Không đăng ký tên trần, không chỉnh PGP hoặc LISP. HGP_ luôn dùng được.","Only offered if CAD reports an unknown command. No bare registration or PGP/LISP edits. HGP_ remains available.");shortcuts.Item2.Children.Add(shortcutStatus);
+            shortcutStatus=new TextBlock{Foreground=Muted,FontSize=13,Margin=new Thickness(0,3,0,2),Text=HgpText.T("Giữ lệnh có sẵn; chỉ hỏi chạy HGP khi CAD không nhận lệnh.","Keep existing commands; offer HGP only when CAD does not recognize a command."),TextWrapping=TextWrapping.Wrap};shortcutStatus.ToolTip=HgpText.T("Chỉ hoạt động sau khi CAD báo không nhận lệnh. Không đăng ký tên trần, không chỉnh PGP hoặc LISP. HGP_ luôn dùng được.","Only offered if CAD reports an unknown command. No bare registration or PGP/LISP edits. HGP_ remains available.");shortcuts.Item2.Children.Add(shortcutStatus);
 #endif
             var returnButton=Button(HgpText.T("Quay lại","Back"),false);returnButton.Height=30;returnButton.Width=110;returnButton.Click+=(s,e)=>ToggleSettings();settingsBody.Children.Add(returnButton);
             var full=Panel(HgpText.T("Bảng và cấu hình","Tables and settings"));body.Children.Add(full.Item1);
@@ -104,7 +104,7 @@ namespace HNL.HGP
         void SetShortcuts(bool enabled){preferences.Shortcuts.SetAll(enabled);RefreshShortcuts();PersistShortcuts();}
         void RefreshShortcuts(){updatingShortcuts=true;try{foreach(var box in shortcutBoxes)box.Value.IsChecked=preferences.Shortcuts.Enabled(box.Key);}finally{updatingShortcuts=false;}}
         void UpdateShortcut(string name,bool enabled){if(updatingShortcuts)return;preferences.Shortcuts.Set(name,enabled);PersistShortcuts();}
-        void PersistShortcuts(){try{preferences.SaveShortcuts?.Invoke(preferences.Shortcuts);shortcutStatus.Text=HgpText.T("Ưu tiên lệnh có sẵn; hỏi trước khi thay thế.","Existing commands take priority; confirm before fallback.");}catch{preferences.Shortcuts.SetAll(false);RefreshShortcuts();shortcutStatus.Text=HgpText.T("Không lưu được. Đã tắt lệnh tắt cho phiên này.","Could not save. Shortcuts disabled for this session.");}}
+        void PersistShortcuts(){try{preferences.SaveShortcuts?.Invoke(preferences.Shortcuts);shortcutStatus.Text=HgpText.T("Giữ lệnh có sẵn; chỉ hỏi chạy HGP khi CAD không nhận lệnh.","Keep existing commands; offer HGP only when CAD does not recognize a command.");}catch{preferences.Shortcuts.SetAll(false);RefreshShortcuts();shortcutStatus.Text=HgpText.T("Không lưu được. Đã tắt lệnh tắt cho phiên này.","Could not save. Shortcuts disabled for this session.");}}
         public void TestShortcut(string command,bool enabled){shortcutBoxes[command].IsChecked=enabled;}
         public void TestAllShortcuts(bool enabled){SetShortcuts(enabled);}
         public void TestShortcutScroll(){settingsScroll.ScrollToEnd();}
