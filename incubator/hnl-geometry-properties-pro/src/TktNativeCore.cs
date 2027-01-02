@@ -113,6 +113,9 @@ namespace HNL.HGP {
     }
     public static class TktTable {
         public static readonly string[] ColumnIds={"STT","TEN","DT","CD","TT","LAYER","CUST1","CUST2","CUST3","CUST4","CUST5"};
+        // New/remapped samples start with table STT independently of the ATT order.
+        // Saved/configured row order is deliberately not passed through this helper.
+        public static string[] DefaultSampleOrder(IEnumerable<TktColumn> mapped){return new[]{"STT"}.Concat(mapped.Select(c=>c.Id)).Concat(ColumnIds).Where(ColumnIds.Contains).Distinct().ToArray();}
         static string Num(double d){if(double.IsNaN(d)||double.IsInfinity(d))throw new ArgumentException(HgpText.T("Kết quả ngoài phạm vi.","Result out of range."));return d.ToString("F4",CultureInfo.InvariantCulture);}
         static string Factor(double d){if(double.IsNaN(d)||double.IsInfinity(d)||d<=0)throw new ArgumentException(HgpText.T("Hệ số không hợp lệ.","Invalid scale factor."));if(d<1e-20||d>1e20)throw new ArgumentException(HgpText.T("Hệ số ngoài giới hạn Field.","Scale factor outside field limits."));return d.ToString("0.####################",CultureInfo.InvariantCulture);}
         static string Ref(ulong id,string prop){if(id==0)throw new ArgumentException(HgpText.T("ObjectId không hợp lệ.","Invalid ObjectId."));return "%<\\AcObjProp Object(%<\\_ObjId "+id.ToString(CultureInfo.InvariantCulture)+">%)."+prop+">%";}

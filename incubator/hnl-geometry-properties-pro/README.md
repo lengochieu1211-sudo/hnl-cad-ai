@@ -1,4 +1,4 @@
-# HNL Geometry Properties Pro — 0.1.62 TEST
+# HNL Geometry Properties Pro — 0.1.63 TEST
 
 Current delivery: standalone native C# AutoCAD extension with HCF installer icon and WPF dockable palette. No LISP files/runtime required in the native-only setup. Original supplied LISP files are kept privately for parity comparison, never published here.
 
@@ -120,8 +120,13 @@ Tích hợp lệnh FIELDOBJECTS trong Mở rộng → Kiểm tra và quản lý 
 
 0.1.52 TEST: original Field Manager session options remembered per DWG, quick command does not overwrite CFM action set, CFS input validation and independent cancellation/selection preservation.
 
-### 0.1.62 TEST: Nhận diện AutoCAD khi cài
+### 0.1.63 TEST: Nhận diện AutoCAD khi cài
 Setup xác minh acad.exe và version qua HKLM/HKCU 32/64-bit, hiển thị các bản 2013–2027 và tự chọn .NET 8/10 khi rõ ràng. AutoCAD 2025 từ Update 1.4 (25.0.189), 2026 từ Update 1.2 (25.1.179) chọn .NET10. Nếu trạng thái không xác định hoặc nhiều bản cùng đời dùng khác .NET, kiểm tra thủ công; chỉ một runtime mỗi đời trong manifest. Có thể cài trước khi chưa có CAD. Sau cài, kiểm tra SHA256 manifest và 11 DLL với hash đóng trong EXE; cảnh báo bản HGP khác, không tự xóa.
 
-### 0.1.62 TEST: kiểm tra bản đang nạp
+### 0.1.63 TEST: kiểm tra bản đang nạp
 Gõ HGP_DIAG để xem phiên bản/build thực tế, đường dẫn assembly, MVID, SHA-256 tệp, manifest và tiêu đề palette hiện tại. Lệnh chỉ đọc, không đổi bản vẽ. HGP đặt lại tiêu đề palette sau khi mở và ở lần idle đầu tiên, vẫn giữ nguyên GUID và cách ghim/dock. Các 43 lệnh cũ giữ nguyên; bổ sung HGP_DIAG, không đăng ký lệnh LISP gốc.
+
+### 0.1.63 TEST: STT bảng Block mẫu
+Khi chọn mẫu mới hoặc tự nhận TAG, STT mặc định ở cột đầu tiên, kể cả Block không có TAG STT. BLK vẫn tự đánh số theo STT bắt đầu và sắp xếp; TAG ghi vào Block là tùy chọn. BTBL giữ giá trị TAG STT có sẵn nếu có như lệnh gốc, tự đánh số khi không gán hoặc TAG rỗng. Cấu hình đã lưu (kể cả thứ tự tự chỉnh, hoặc tắt STT) được giữ nguyên khi mở lại đúng mẫu. Chỉ thao tác tự nhận TAG/mẫu mới/khôi phục mặc định đặt lại thứ tự.
+
+Cả hộp Block mẫu và Block ký hiệu mới hiển thị Tiền tố, Hậu tố, STT bắt đầu như C93 của LISP gốc. Giá trị dùng chung với TKT chính, cập nhật vào xem trước, tạo bảng và ký hiệu; Lưu & quay lại mới ghi cấu hình, Hủy không ghi. STT bắt đầu phải là số nguyên dương.

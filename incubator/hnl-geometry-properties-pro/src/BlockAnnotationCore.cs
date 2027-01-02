@@ -38,7 +38,7 @@ namespace HNL.HGP {
             var order=new List<string>();var values=new Dictionary<string,TktColumn>();int idx=0;
             foreach(var attr in attributes){int n=Array.FindIndex(Rules,x=>x.Split(',').Any(p=>Match(attr.Tag,p)));string id=n>=0?Ids[n]:idx<5?"CUST"+(++idx).ToString(CultureInfo.InvariantCulture):null;if(id==null)continue;
                 if(!values.ContainsKey(id))order.Add(id);values[id]=new TktColumn(id,n>=0?Headers[n]:attr.Tag,n>=0?"":attr.Text,false,attr.Tag);}
-            return order.Select(id=>values[id]).ToArray();
+            return order.OrderBy(id=>id=="STT"?0:1).Select(id=>values[id]).ToArray();
         }
         public static TktColumn[] Validate(IEnumerable<TktColumn> columns,IEnumerable<FormulaAttribute> sample=null){
             var a=columns.ToArray();if(!a.Any(c=>c.Id!="LAYER")||a.Length>11||a.Any(c=>!TktTable.ColumnIds.Contains(c.Id)||string.IsNullOrWhiteSpace(c.Header)||c.Formula)||a.Select(c=>c.Id).Distinct().Count()!=a.Length)throw new ArgumentException(HgpText.T("Cột ký hiệu không hợp lệ.","Invalid annotation column."));
