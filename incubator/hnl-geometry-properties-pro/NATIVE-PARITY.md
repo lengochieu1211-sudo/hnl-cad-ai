@@ -59,16 +59,19 @@ BAS/BASC direct aliases and HGP palette wrapper use Modal/UsePickSet/Redraw for 
 ## 0.1.59 TEST
 TKT receives explicit measured HGP ObjectIds without PickFirst handoff; direct commands still use implied selection. Main workflow returns after per-action create/Excel/save/cancel; BTBL selection independent. Scoped source highlight cleanup and saved exact Block definition reuse, with source reselection and change-sample in annotation subwindow. Context-specific BLK sort UI shares original V101 TBL/BLK SortK/O, BTBL separate; .58 remaining-gap wording on independent BLK keys was mistaken. Generated STT default and explicit exact-sample mapping, clear warning when sample lacks STT. See AUDIT-0.1.59.md; no host acceptance claim.
 
-### 0.1.63 BAS/BASC user acceptance follow-up
+### 0.1.64 BAS/BASC user acceptance follow-up
 Actual AutoCAD: PICKFIRST=1; both direct HGP_BAS and HGP palette returned correct-looking count but no objects remained selected. One-shot managed post-command selection finalization with document/space/object validity and no override of a changed pickset. Native SDK/Core checks cannot establish real AutoCAD behavior. Verify F2 post-command line, highlighted handles and subsequent command reuse.
 
-### 0.1.63 installer-only audit
+### 0.1.64 installer-only audit
 No native command algorithm change. Verified HCF universal reference 75f1b61c6c86b06e4f89d406805724e01cecf0f7; HGP expands detection to all 2013–2027 and both registry views with actual executable/version evidence. Explicit .NET overrides remain local installation choices. Hash-verify selected manifest and all 11 installed DLLs. CAD host runtime still not instrumented by installer.
 
-### 0.1.63 identity and palette repair
+### 0.1.64 identity and palette repair
 Original 43 command aliases preserved; one new read-only HGP_DIAG. Runtime assembly identity, expected vs actual palette title, post-visible and first-idle refresh, stable palette GUID; no global CAD profile reset. No effect on BAS/TKT algorithms.
 
-### 0.1.63 STT default position
+### 0.1.64 STT default position
 New BLK/BTBL mapping uses STT as first output column independently of attribute iteration order; BLK exact sample with no TAG has sequential table STT and no generated ATT. BTBL missing/blank TAG yields sequence; mapped nonblank ATT retains original BTBL value. Same sample saved/imported order and visibility retained; arrows can rearrange. Preview and CAD table use same ordered plan. Generated reset already uses STT first.
 
 Both Block annotation modes expose C93 naming controls (c93_pre, c93_suf, c93_stnum) locally, seeded from shared TKT config; positive integer validation, local preview and field plan share number/name, save/return commits 3 original keys, cancel discards local edits.
+
+### 0.1.64 naming and sort UI
+Main/BLK share TKT form row and input factory and STT-prefix-suffix sequence, fixed form column width. V101 sort UI primary default/nearest, second/third not used, disable dependent sort/direction while primary=0 without mutating original settings. No plan, geometry, naming persistence or TAG algorithms changed.

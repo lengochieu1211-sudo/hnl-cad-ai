@@ -3,9 +3,9 @@
 #else
 #define AppTitle "HNL Geometry Properties Pro TEST"
 #endif
-#define AppVer "0.1.63"
+#define AppVer "0.1.64"
 #ifndef SetupOutput
-#define SetupOutput "HNL_Geometry_Properties_Pro_0.1.63_TEST_Setup_x64"
+#define SetupOutput "HNL_Geometry_Properties_Pro_0.1.64_TEST_Setup_x64"
 #endif
 #ifndef BuildStamp
 #define BuildStamp "--/--/---- --:--"
@@ -15,7 +15,7 @@ AppId={{BB12D193-AB77-458B-8C97-EA30C01C5DA6}
 AppName={#AppTitle}
 AppVersion={#AppVer}
 AppPublisher=HNL Tool
-VersionInfoVersion=0.1.63.0
+VersionInfoVersion=0.1.64.0
 #ifdef NativeOnly
 VersionInfoDescription=HGP C# NATIVE TEST • {#BuildStamp}
 #else
