@@ -19,7 +19,7 @@ static class Program {
     [STAThread] static int Main(string[] args){
         HgpText.Set(false);
         Require(NativeRoutePolicy.IsRelay("_.hgp")&&NativeRoutePolicy.IsRelay(".HGP")&&!NativeRoutePolicy.IsRelay("HGP CFE")&&!NativeRoutePolicy.IsRelay("HGP_DIAG"),"normalize only fixed HGP relay");
-        foreach(string route in new[]{"CFM","APFIELD","CFE","CFA","CFL","CFB","CFS","BAS","BASC","HNLATTSEL","HNLSEL"}){Require(NativeRoutePolicy.SelectionResult("_HGP_"+route)&&NativeRoutePolicy.SelectionResult(".HGP_NATIVE_"+route),"shared post-command selection whitelist "+route);}
+        foreach(string auditedSelectionAlias in new[]{"CFM","APFIELD","CFE","CFA","CFL","CFB","CFS","BAS","BASC","HNLATTSEL","HNLSEL"}){Require(NativeRoutePolicy.SelectionResult("_HGP_"+auditedSelectionAlias)&&NativeRoutePolicy.SelectionResult(".HGP_NATIVE_"+auditedSelectionAlias),"shared post-command selection whitelist "+auditedSelectionAlias);}
         Require(!NativeRoutePolicy.SelectionResult("CFE")&&!NativeRoutePolicy.SelectionResult("HGP_BASD")&&!NativeRoutePolicy.SelectionResult("HGP_CFE_PREVIEW"),"never apply pickset for unowned/diagnostic alias");
         Require(NativeRoutePolicy.CanRun(HgpAction.Native,"CFM",true,true,true,true)&&!NativeRoutePolicy.CanRun(HgpAction.Native,"(load xxx)",true,true,true,true),"typed native allowlist");
         foreach(int invalidGuard in Enumerable.Range(0,4)){var guards=new[]{true,true,true,true};guards[invalidGuard]=false;Require(!NativeRoutePolicy.CanRun(HgpAction.Native,"CFE",guards[0],guards[1],guards[2],guards[3]),"stale relay guard "+invalidGuard);}
